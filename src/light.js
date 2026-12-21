@@ -77,13 +77,20 @@ export function lit(material, {bounceScale = 1} = {}) {
   return material
 }
 
+// In a tight corner the lens backs into the cake, so whatever stands between it and
+// the spider is cut away. xyz: the spider in view space, w: radius of the opening.
+export const cutaway = {value: new T.Vector4(0, 0, -1, 0)}
+
 // Static surfaces: the atlas already holds sky and bounce light, so the
 // environment only supplies reflections, dimmed where the bake is dark.
 export function baked(material, atlas, range) {
   material.lightMap = atlas
   material.lightMapIntensity = range * Math.PI
   material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_maps>', T.ShaderChunk.lights_fragment_maps
+    shader.uniforms.cutaway = cutaway
+    shader.fragmentShader = 'uniform vec4 cutaway;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      if (cutaway.w > 0.) { vec3 p = -vViewPosition; float t = dot(p, cutaway.xyz) / dot(cutaway.xyz, cutaway.xyz);
+        if (t < .8 && length(p - cutaway.xyz * t) < cutaway.w * (.75 + .25 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))))) discard; }`).replace('#include <lights_fragment_maps>', T.ShaderChunk.lights_fragment_maps
       .replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '')
       + `
       {

@@ -1,5 +1,5 @@
-// Every thread in the game is one instanced ribbon: the swing line, the safety
-// dragline and the strands left behind, which slowly web up the breakfast.
+// The dragline: a hair-thin safety thread that a jumping spider fixes down before
+// every leap. Each one is an instanced ribbon.
 import * as T from 'three'
 import {screen} from './hair.js'
 const SEG = 28, MAX = 64
@@ -27,7 +27,7 @@ export function createSilk(scene) {
   const left = [] // strands that stay in the kitchen
   const set = (i, a, b, sag, alpha, wobble, width) => { from.setXYZ(i, a.x, a.y, a.z); to.setXYZ(i, b.x, b.y, b.z); look.setXYZW(i, sag, alpha, wobble, width) }
   return {
-    // 0 is the swing line, 1 the dragline
+    // 0 is the climb back up, 1 the thread behind a leap
     live(i, a, b, {sag = 0, wobble = 0, width = .00028, alpha = 1} = {}) { set(i, a, b, sag, a ? alpha : 0, wobble, width) },
     hide(i) { look.setY(i, 0) },
     leave(a, b, sag, life = Infinity) {
@@ -41,7 +41,7 @@ export function createSilk(scene) {
       for (let i = left.length - 1; i >= 0; i--) { left[i].age += dt; if (left[i].age > left[i].life) left.splice(i, 1) }
       for (let i = 0; i < MAX - 2; i++) {
         const s = left[i]
-        if (s) set(i + 2, s.a, s.b, s.sag, Math.min(1, (s.life - s.age) / 1.5) * .8, Math.exp(-s.age * 5) * .6, .0002)
+        if (s) set(i + 2, s.a, s.b, s.sag, Math.min(1, (s.life - s.age) / 1.5) * .22, 0, .00006)
         else look.setY(i + 2, 0)
       }
       from.needsUpdate = to.needsUpdate = look.needsUpdate = true

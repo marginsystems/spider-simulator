@@ -26,13 +26,13 @@ export function createAudio() {
     step: v => hiss({f0: 2600 + Math.random() * 2600, d: .014, v: .035 * v, q: 3}),
     jump: () => { hiss({f0: 500, f1: 1900, d: .13, v: .16, a: .01}); tone({f: 210, f1: 480, d: .1, v: .1, type: 'triangle'}) },
     thwip: () => { hiss({f0: 6500, f1: 1100, d: .13, v: .34, q: 2.2}); tone({f: 1500, f1: 260, d: .11, v: .1, type: 'sawtooth'}) },
-    release: () => { tone({f: 300, f1: 720, d: .16, v: .09, type: 'triangle'}); hiss({f0: 900, f1: 2600, d: .16, v: .1, a: .02}) },
     land: v => { tone({f: 150, f1: 70, d: .09, v: .22 * v}); hiss({f0: 900, d: .05, v: .1 * v}) },
     snap: k => { hiss({f0: 3200, d: .04, v: .3, q: 1.4}); hiss({f0: 1500, d: .05, v: .22, t: now() + .045}); const scale = [0, 2, 4, 7, 9, 12, 14, 16]; tone({f: hz(76 + scale[Math.min(7, k - 1)]), d: .5, v: .15}); tone({f: hz(83 + scale[Math.min(7, k - 1)]), d: .4, v: .08, t: now() + .06}) },
     warn: () => { hiss({f0: 260, f1: 620, d: .9, v: .2, a: .4}) }, lock: () => tone({f: 880, f1: 860, d: .16, v: .14, type: 'square'}), swing: () => hiss({f0: 500, f1: 3200, d: .09, v: .55, a: .02}),
     slam: () => { hiss({f0: 2400, f1: 300, d: .16, v: .95, q: .4}); tone({f: 120, f1: 38, d: .32, v: .85}); for (let i = 0; i < 7; i++) tone({f: 1700 + Math.random() * 3600, d: .2 + Math.random() * .35, v: .035, t: now() + .02 + Math.random() * .14}) },
     squash: () => { hiss({f0: 700, f1: 180, d: .2, v: .5, q: .7}); tone({f: 260, f1: 55, d: .5, v: .24, type: 'sawtooth'}) },
     alarm: () => { for (let i = 0; i < 34; i++) { const t = now() + i * .052; tone({f: 2350, d: .06, v: .13, t}); tone({f: 2910, d: .05, v: .1, t: t + .02}) } },
+    note: () => { [72, 76, 81].forEach((n, i) => tone({f: hz(n), d: .4, v: .1, type: 'triangle', t: now() + i * .07})) },
     tick: () => { hiss({f0: 4200, d: .012, v: .22, q: 6}) }, go: () => { tone({f: hz(76), d: .3, v: .13}); tone({f: hz(81), d: .5, v: .13, t: now() + .09}) }
   }
   return {

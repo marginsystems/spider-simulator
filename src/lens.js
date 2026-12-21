@@ -72,8 +72,8 @@ export function createLens(canvas, scene, camera, sun) {
   vec3 s(vec2 o){vec3 c=min(texture2D(map,vUv+o*pixel).rgb,vec3(30.));if(first>.5){float l=max(c.r,max(c.g,c.b));c*=smoothstep(.9,3.2,l);}return c;}
   void main(){gl_FragColor=vec4((s(vec2(0.))*4.+s(vec2(1.,1.))+s(vec2(-1.,1.))+s(vec2(1.,-1.))+s(vec2(-1.,-1.))+(s(vec2(1.4,0.))+s(vec2(-1.4,0.))+s(vec2(0.,1.4))+s(vec2(0.,-1.4)))*2.)/16.,1.);}`)
   const mUp = pass({map: u(null), base: u(null), pixel: u(new T.Vector2())}, `uniform sampler2D map,base;uniform vec2 pixel;void main(){vec3 c=vec3(0.);for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)c+=texture2D(map,vUv+vec2(x,y)*pixel).rgb*(x==0?2.:1.)*(y==0?2.:1.);gl_FragColor=vec4(c/16.*.95+texture2D(base,vUv).rgb,1.);}`)
-  const mEnd = pass({...common, beams: u(beams.texture), bokeh: u(bokeh.texture), bloom: u(ups[0].texture), speed: u(0), fade: u(0), exposure: u(1), grey: u(0)}, `
-  uniform sampler2D frame,depth,beams,bokeh,bloom;uniform vec2 pixel;uniform float time,speed,fade,exposure,grey;${coc}${zfn}
+  const mEnd = pass({...common, beams: u(beams.texture), bokeh: u(bokeh.texture), bloom: u(ups[0].texture), speed: u(0), fade: u(0), exposure: u(1), grey: u(0), eyes: u(0), gaze: u(new T.Vector2()), span: u(new T.Vector2(1, 1)), movers: u(Array.from({length: 8}, () => new T.Vector3()))}, `
+  uniform sampler2D frame,depth,beams,bokeh,bloom;uniform vec2 pixel;uniform float time,speed,fade,exposure,grey,eyes;uniform vec2 gaze,span;uniform vec3 movers[8];${coc}${zfn}
   // AgX, Troy Sobotka. Polynomial fit by Benjamin Wrensch.
   vec3 agx(vec3 v){
     v=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104)*v;
@@ -92,6 +92,15 @@ export function createLens(canvas, scene, camera, sun) {
     vec4 soft=texture2D(bokeh,q);
     float k=max(smoothstep(.0006,.0022,abs(b)),soft.a);k=max(k,smoothstep(.2,.5,r)*.5);
     vec3 c=mix(sharp,soft.rgb,k)+texture2D(bloom,q).rgb*.055;
+    if(eyes>.001){
+      // Six wide eyes: a soft picture in which anything that moves lights up.
+      vec3 wide=vec3(0.);float w=0.;for(int i=0;i<28;i++){float e=float(i),a=e*2.399963,s=sqrt((e+.5)/28.);wide+=texture2D(bokeh,q+vec2(cos(a)*span.y/span.x,sin(a))*s*.02).rgb;w+=1.;}
+      wide/=w;float l=dot(wide,vec3(.3,.59,.11));wide=mix(wide,vec3(l)*vec3(.9,1.02,1.),.6);
+      for(int i=0;i<8;i++){vec2 o=(q-movers[i].xy)*vec2(span.x/span.y,1.);wide+=vec3(1.3,.85,.25)*movers[i].z*exp(-dot(o,o)*900.)*.55;}
+      // Two big eyes: sharp, five degrees across, and free to wander.
+      float off=length(atan((q*2.-1.)*span)-gaze);
+      c=mix(c,mix(wide*1.5,c*2.,1.-smoothstep(.04,.05,off)),eyes);
+    }
     c*=exposure*(1.-.62*smoothstep(.1,.62,r));
     c=agx(c);
     c=mix(c,vec3(dot(c,vec3(.3,.59,.11)))*vec3(1.02,.98,.92),grey);
@@ -113,7 +122,7 @@ export function createLens(canvas, scene, camera, sun) {
     camera.aspect = w / h; camera.updateProjectionMatrix()
   }
   resize(); addEventListener('resize', resize)
-  function render({time, focus, aperture = 1, speed = 0, fade = 0, exposure = 1, grey = 0}) {
+  function render({time, focus, aperture = 1, speed = 0, fade = 0, exposure = 1, grey = 0, eyes = 0, gaze = null, movers = null}) {
     renderer.info.reset()
     common.time.value = time; common.focus.value = focus; common.aperture.value = aperture
     renderer.setRenderTarget(frame); renderer.render(scene, camera)
@@ -127,7 +136,10 @@ export function createLens(canvas, scene, camera, sun) {
     let from = pre
     mips.forEach((t, i) => { mDown.uniforms.map.value = from.texture; mDown.uniforms.first.value = i ? 0 : 1; mDown.uniforms.pixel.value.set(1 / from.width, 1 / from.height); draw(mDown, t); from = t })
     for (let i = 3; i >= 0; i--) { mUp.uniforms.map.value = (i === 3 ? mips[4] : ups[i + 1]).texture; mUp.uniforms.base.value = mips[i].texture; const t = mUp.uniforms.map.value.image; mUp.uniforms.pixel.value.set(1 / t.width, 1 / t.height); draw(mUp, ups[i]) }
-    Object.assign(mEnd.uniforms.speed, {value: speed}); mEnd.uniforms.fade.value = fade; mEnd.uniforms.exposure.value = exposure; mEnd.uniforms.grey.value = grey
+    Object.assign(mEnd.uniforms.speed, {value: speed}); mEnd.uniforms.fade.value = fade; mEnd.uniforms.exposure.value = exposure; mEnd.uniforms.grey.value = grey; mEnd.uniforms.eyes.value = eyes
+    if (eyes > .001) {
+      const t = Math.tan(camera.fov * Math.PI / 360); mEnd.uniforms.span.value.set(t * camera.aspect, t); movers?.forEach((m, i) => mEnd.uniforms.movers.value[i].copy(m)); if (gaze) mEnd.uniforms.gaze.value.copy(gaze)
+    }
     draw(mEnd, null)
   }
   // Hold the frame rate by moving resolution in small steps.

@@ -8,6 +8,8 @@ const V = T.Vector3, {clamp, lerp, smoothstep} = T.MathUtils
 export const RIDE = 5.2 // body centre above the surface, mm
 const seeded = seed => () => ((seed = Math.imul(seed ^ seed >>> 15, 1 | seed)), (seed ^= seed + Math.imul(seed ^ seed >>> 7, 61 | seed)), ((seed ^ seed >>> 14) >>> 0) / 4294967296)
 
+// Foot positions in the air for each leg pair, front to back, mm.
+const PUSH = [[4.8, 2.6, 13], [7.8, 1.4, 9], [10, -4.4, -6.5], [8.8, -4.8, -12]], REACH = [[5.4, .8, 17.5], [9, -.6, 12.5], [10.4, -2.6, -6.4], [8.6, -2.4, -12.8]], TOUCH = [[5.6, -5.4, 14.5], [9.4, -6, 9.5], [10.6, -6, -1], [8.6, -5.6, -8.5]]
 const INK = new T.Color(.018, .014, .013), SMOKE = new T.Color(.075, .058, .05)
 const RUST = new T.Color(.42, .125, .03), CREAM = new T.Color(.82, .71, .56), WHITE = new T.Color(.92, .88, .82)
 
@@ -127,7 +129,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
   const random = seeded(seed), root = new T.Group(), body = new T.Group(), head = new T.Group(), tail = new T.Group()
   root.scale.setScalar(.001)
   root.add(body); body.add(head, tail)
-  const hide = lit(new T.MeshStandardMaterial({color: 0x0b0807, roughness: .62}))
+  const hide = lit(new T.MeshStandardMaterial({color: 0x0b0807, roughness: .62}), {bounceScale: 1.3})
   const n = k => Math.round(k * density)
 
   head.add(skin(headShape, hide), furMesh(bodyFur(headShape, headTint, n(30000), .8, random, true)))
@@ -184,7 +186,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
       legs.push({
         side, row, bones, bone: spec.bone, hip: new V(spec.hip[0] * side, -1.1, spec.hip[1]),
         rest: new V(spec.foot[0] * side, -RIDE, spec.foot[1]), foot: new V(), planted: new V(),
-        from: new V(), to: new V(), step: 1, time: .06, group: (row + (side > 0 ? 0 : 1)) % 2
+        from: new V(), to: new V(), step: 1, straight: 0, time: .06, group: (row + (side > 0 ? 0 : 1)) % 2
       })
     }
   })
@@ -204,12 +206,13 @@ export function createSpider({density = 1, seed = 7} = {}) {
     group.matrix.copy(basis.makeBasis(X, Y, Z).setPosition(from)); group.matrixWorldNeedsUpdate = true
   }
   const out = new V(), ankle = new V(), knee = new V(), across = new V(), mid = new V(), q = new V()
-  function solve(leg, foot) {
+  function solve(leg, foot, straight = 0) {
     const [a, b, c] = leg.bone
     out.set(foot.x - leg.hip.x, 0, foot.z - leg.hip.z)
     if (out.lengthSq() < .5) out.set(leg.side, 0, 0)
     out.normalize()
     ankle.copy(foot).addScaledVector(up, c * .9).addScaledVector(out, -c * .43)
+    if (straight > 0) ankle.lerp(mid.subVectors(leg.hip, foot).setLength(c).add(foot).addScaledVector(up, c * .12), straight)
     mid.subVectors(ankle, leg.hip)
     const reach = clamp(mid.length(), .8, a + b - .02)
     mid.normalize(); ankle.copy(leg.hip).addScaledVector(mid, reach)
@@ -225,7 +228,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
   const inverse = new T.Matrix4(), want = new V(), hit = new V(), sway = new V(), swayV = new V(), pose = new V()
   const state = {squash: 0, air: 0, clock: 0, wave: 0, tailLift: 0}
   // surface(point, out) returns the closest walkable point in world space.
-  function update(dt, {grounded, velocity, surface, wave = 0, tuck = 0, squash = 0, crouch = 0, lookYaw = 0, lookPitch = 0}) {
+  function update(dt, {grounded, velocity, surface, wave = 0, near = 0, flight = 0, push = 0, squash = 0, crouch = 0, ready = 0, lookYaw = 0, lookPitch = 0}) {
     state.clock += dt
     const time = state.clock
     // Flattening keeps the feet where they are and presses everything else onto the table.
@@ -240,7 +243,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
     const bob = grounded ? Math.sin(time * 46) * .1 * Math.min(1, speed / 90) : 0
     body.position.set(sway.x, bob + Math.sin(time * 2.1) * .06 - crouch * 1.5, sway.z - crouch * .9)
     head.rotation.set(lookPitch, lookYaw, 0)
-    state.tailLift += ((grounded ? .02 + crouch * .22 : -.34) - state.tailLift) * (1 - Math.exp(-dt * 9))
+    state.tailLift += ((grounded ? .02 - ready * .3 + (1 - ready) * crouch * .2 : .06) - state.tailLift) * (1 - Math.exp(-dt * (grounded ? 14 : 60)))
     tail.rotation.set(state.tailLift + Math.sin(time * 1.7) * .018 + sway.z * .22 + bob * .2, -sway.x * .35, 0)
     const breathe = 1 + Math.sin(time * 2.1) * .008; tail.scale.set(breathe, breathe, 1)
     wind.value.set(-v.x, -v.y, -v.z).multiplyScalar(.0011).clampLength(0, .9)
@@ -252,10 +255,10 @@ export function createSpider({density = 1, seed = 7} = {}) {
       for (const l of legs) if (l.step < 1) busy[l.group] = true
       for (const l of legs) {
         // Where this foot would like to be, a little ahead of the motion.
-        want.copy(l.rest).add(q.set(v.x, 0, v.z).multiplyScalar(.021)).applyMatrix4(root.matrixWorld)
+        want.copy(l.rest); if (l.row > 1) want.z *= 1 - ready * .25; want.add(q.set(v.x, 0, v.z).multiplyScalar(.021)).applyMatrix4(root.matrixWorld)
         if (state.air > .5) { surface(want, l.planted); l.step = 1 }
         const far = want.distanceTo(l.planted) * 1000
-        if (l.step >= 1 && far > lerp(1.7, 3.9, lead) && (!busy[1 - l.group] || far > 8.5)) {
+        if (!push && l.step >= 1 && far > lerp(1.7, 3.9, lead) && (!busy[1 - l.group] || far > 8.5)) {
           surface(want, hit)
           l.from.copy(l.planted); l.to.copy(hit); l.step = 0; busy[l.group] = true
           l.time = lerp(.1, .036, lead)
@@ -266,15 +269,16 @@ export function createSpider({density = 1, seed = 7} = {}) {
           l.planted.lerpVectors(l.from, l.to, t)
           l.lift = Math.sin(l.step * Math.PI) * lerp(1.5, 2.6, lead)
         } else l.lift = 0
-        l.foot.copy(l.planted).applyMatrix4(inverse); l.foot.y += l.lift
+        l.foot.copy(l.planted).applyMatrix4(inverse); l.foot.y += l.lift; l.straight = push && l.row > 1 ? Math.min(.85, l.straight + dt * 60) : l.straight * Math.exp(-dt * 24)
       }
     }
     state.air += ((grounded ? 0 : 1) - state.air) * (grounded ? 1 : 1 - Math.exp(-dt * 18))
     if (!grounded) for (const l of legs) {
-      // Reach forward when leaping, fold in on the silk.
-      const front = l.row < 2 ? 1 : -1, flutter = Math.sin(time * 9 + l.row * 1.7 + l.side) * .35
-      want.set(l.side * lerp(9.5, 5.2, tuck), lerp(-1.2, front > 0 ? 6.5 : -4.6, tuck) + flutter, lerp([13, 9.5, -4, -13][l.row], [8.5, 7.5, -2.5, -7.5][l.row], tuck))
-      l.foot.lerp(want, 1 - Math.exp(-dt * 16)); l.planted.copy(l.foot).applyMatrix4(root.matrixWorld); l.step = 1
+      // Legs I and II reach forward, III and IV trail straight back from the push. Before contact
+      // they all swing forward into a "catching basket" (Hill 2006, figs. 7 and 10).
+      want.fromArray(PUSH[l.row]).lerp(q.fromArray(REACH[l.row]), smoothstep(flight, .05, .4)).lerp(q.fromArray(TOUCH[l.row]), near); want.x *= l.side
+      l.straight += ((l.row > 1 ? .95 : .7) * (1 - near * .8) - l.straight) * (1 - Math.exp(-dt * 110))
+      l.foot.lerp(want, 1 - Math.exp(-dt * 150)); l.planted.copy(l.foot).applyMatrix4(root.matrixWorld); l.step = 1
     }
     state.wave += (wave - state.wave) * (1 - Math.exp(-dt * 7))
     for (const l of legs) {
@@ -284,7 +288,8 @@ export function createSpider({density = 1, seed = 7} = {}) {
         q.set(l.side * (7.4 + Math.sin(time * 7 + l.side) * 1.9), 7.6 + Math.sin(time * 7 + l.side * .6) * 1.5, 11.5)
         hit.lerp(q, state.wave)
       }
-      hit.sub(body.position); solve(l, hit)
+      if (l.row === 0 && ready > .01) hit.lerp(q.set(l.side * 5.4, -1.2, 14.5), ready * .75) // front legs up, measuring the gap
+      hit.sub(body.position); solve(l, hit, l.straight)
     }
     palps.forEach(({side, bones}) => {
       const tap = Math.sin(time * (wave > .5 ? 11 : 5.4) + side * 1.3) * (wave > .5 ? .75 : .32 + lead * .2)

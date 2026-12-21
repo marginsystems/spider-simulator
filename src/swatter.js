@@ -20,7 +20,7 @@ export function createSwatter(scene, bvh) {
   function start(p, speed) { st.phase = 'hover'; st.t = 0; st.speed = speed; st.at.copy(p); st.yaw = (Math.random() - .5) * .9; g.visible = mark.visible = true; st.ground = ground(p) }
   function update(dt, p, vel, grounded, events) {
     if (st.phase === 'away') { st.danger = 0; return }
-    st.t += dt; const hover = 1.35 / st.speed, lock = .34, slam = .075, stay = .5
+    st.t += dt; const hover = 1.35 / st.speed, lock = .3 + .14 / st.speed, slam = .075, stay = .5
     if (st.phase === 'hover') {
       aim.copy(p).addScaledVector(vel, .1); aim.x = T.MathUtils.clamp(aim.x, -.84, .84); aim.z = T.MathUtils.clamp(aim.z, -.46, .46); st.at.lerp(aim, 1 - Math.exp(-dt * 5.5)); st.ground += (ground(st.at) - st.ground) * Math.min(1, dt * 12)
       if (st.t > hover) { st.phase = 'lock'; st.t = 0; events.lock() }

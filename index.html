@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1a0f08">
-<meta name="description" content="You are a very small jumping spider on a very large breakfast table.">
+<meta name="description" content="You are a real jumping spider on a very large breakfast table. Jumps are checked against published measurements.">
 <link rel="icon" href="data:,"><title>Spider Simulator</title>
 </head>
 <body data-screen="loading">
@@ -13,15 +13,26 @@
   <h1><span id="titleA">Spider</span><em id="titleB">Simulator</em></h1>
   <p id="story">Eight legs. One breakfast. Catch every fly you can before the alarm wakes the giants.</p>
   <dl id="results"></dl>
-  <button id="play" disabled><span id="label">Loading</span><i id="bar"></i></button>
-  <p id="keys"><span class="desk"><kbd>WASD</kbd> crawl anywhere</span><span class="desk"><kbd>Mouse</kbd> look</span><span class="desk"><kbd>Space</kbd> jump, hold in the air to swing</span><span class="touch">Left thumb crawls, right thumb looks. Tap Jump, then hold it in the air to swing.</span></p>
+  <div id="go"><button id="play" disabled><span id="label">Loading</span><i id="bar"></i></button><button id="open" disabled>Field notes <b id="have">0/12</b></button></div>
+  <p id="keys"><span class="desk"><kbd>WASD</kbd> crawl anywhere</span><span class="desk"><kbd>Mouse</kbd> look</span><span class="desk"><kbd>Space</kbd> hold to crouch, let go to pounce</span><span class="desk"><kbd>Shift</kbd> stalk</span><span class="desk"><kbd>E</kbd> its eyes</span><span class="touch">Left thumb crawls, right thumb looks. Hold Pounce to crouch, let go to leap.</span></p>
 </main>
-<section id="hud" aria-hidden="true">
+<section id="notes" inert>
+  <p id="page"></p>
+  <h2 id="figure"></h2>
+  <h3 id="fact"></h3>
+  <p id="words"></p>
+  <p id="source"></p>
+  <div id="turn"><button id="prev" aria-label="Previous note"><svg viewBox="0 0 24 24"><path d="M14.5 6 8.5 12l6 6"/></svg></button><div id="marks" role="tablist" aria-label="Field notes"></div><button id="next" aria-label="Next note"><svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></button><button id="back">Back</button></div>
+</section>
+<section id="hud" inert>
   <div id="score"><b id="points">0</b><span id="combo"></span></div>
   <div id="clock"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle id="ring" cx="18" cy="18" r="15" pathLength="1"/></svg><b id="time">75</b></div>
   <div id="toast" role="status"></div><div id="hint"></div>
   <div id="reticle"></div><div id="prey"><i></i></div>
-  <div id="stick"><i></i></div><button id="leap" aria-label="Jump and swing">Jump</button>
+  <div id="lab" aria-hidden="true"><p id="labTitle">Aiming</p><dl><div><dt>Gap</dt><dd id="gap"></dd></div><div><dt>Take-off</dt><dd id="speed"></dd></div><div><dt>Angle</dt><dd id="angle"></dd></div><div><dt>In the air</dt><dd id="air"></dd></div></dl><p id="path"></p></div>
+  <aside id="card" role="status"><b id="cardFigure"></b><div><strong id="cardTitle"></strong><p id="cardText"></p></div></aside>
+  <button id="eyes" aria-label="Hold to see through its eyes">Eyes</button>
+  <div id="stick"><i></i></div><button id="leap" aria-label="Hold to crouch, let go to pounce">Pounce</button>
 </section>
 <div id="floaters"></div>
 <script type="module" src="/src/main.js"></script>

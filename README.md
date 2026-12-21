@@ -4,11 +4,11 @@
 [![Release](https://img.shields.io/github/v/release/marginsystems/spider-simulator)](https://github.com/marginsystems/spider-simulator/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Eight legs. One breakfast. Catch every fly you can before the alarm wakes the giants.
+Be a real jumping spider on a very large breakfast table.
 
-Spider Simulator is an open-source, third-person browser game built with **Three.js** and WebGL 2. You are a jumping spider on a breakfast table in the morning sun. An apple is a hill, a stack of books is a cliff, and the fairy lights are the best way across.
+Spider Simulator is an open-source, third-person browser game built with **Three.js** and WebGL 2. Its jumps, steps, silk and eyes follow published research. Catch flies before the alarm wakes the giants, and pick up twelve true facts along the way.
 
-<p align="center"><img src="docs/swing.gif" alt="A furry jumping spider crosses a breakfast table and swings on silk from fairy lights"></p>
+<p align="center"><img src="docs/pounce.gif" alt="A furry jumping spider crouches, leaps in slow motion and catches a fly, while a panel shows its take-off speed and angle"></p>
 
 ## Download and play
 
@@ -19,22 +19,65 @@ There is nothing to install or build. Without Node.js, `python3 -m http.server 5
 
 ## How to hunt
 
-Crawl on anything: tabletops, fruit, the underside of a plate. Leap, then hold the button in the air to throw silk at the ringed bulb. Let go on the upswing to fly. Catches in quick succession build a combo, catches in the air score double, and each one wins back two seconds.
+Get within about 10 cm of a fly. Walk the last stretch slowly, because running scares it. Hold Space to crouch: dots show the path of the leap. Let go to pounce. Catches in quick succession build a combo, and each one wins back three seconds.
 
-Stay on the table too long and a red outline closes around you. Be somewhere else when the swatter lands. It cannot reach under a plate.
-
-<p align="center"><img src="docs/splat.gif" alt="The spider waves at the camera, a red outline closes in, and a flyswatter flattens it"></p>
+Stay in one place too long and a red outline closes around you. Be somewhere else when the swatter lands. It cannot reach under a plate.
 
 | Action | Keyboard and mouse | Touch |
 | --- | --- | --- |
 | Crawl | WASD or arrow keys | Left stick |
+| Stalk | Hold Shift | Tilt the stick gently |
 | Look | Mouse | Drag |
-| Jump | Space | Jump |
-| Swing | Hold Space in the air | Hold Jump in the air |
+| Pounce | Hold Space, let go | Hold Pounce, let go |
+| See through its eyes | Hold E | Hold Eyes |
 | Pause | Escape | Pause button |
 | Sound | M | Speaker button |
 
 The game starts muted.
+
+## The real spider
+
+The animal is modelled on *Phidippus*, the regal jumping spider and its relatives. A pounce is over in about a tenth of a second, so the game shows it 8 times slower, like the high-speed cameras used to study it.
+
+**The launch.** To reach a fly at distance *x* and height *y*, there is a cheapest possible take-off speed:
+
+$$v_{min} = \sqrt{g\left(y + \sqrt{x^2 + y^2}\right)}$$
+
+The game's spider leaves 18% faster than that, up to 1 m/s, and takes the flatter of the two paths that hit. The path starts where the feet let go, about 5 mm into the push. After that, only gravity acts:
+
+$$y = x\tan\theta - \frac{g x^2}{2 v^2 \cos^2\theta}$$
+
+The 18% is our one fitted number. This is how it compares with filmed spiders:
+
+| Level jump | In the game | Measured |
+| --- | --- | --- |
+| 3 cm, take-off speed | 0.56 m/s | 0.57 m/s [1] |
+| 6 cm, take-off speed | 0.85 m/s | 0.83 m/s [1], 0.95 m/s [2] |
+| 6 cm, take-off angle | 21.5° | 22° [1], 26.5° [2] |
+| 6 cm, push | 23 ms at 3.8 g | 21 ms at 4.7 g [2] |
+
+`npm test` holds the speeds inside the error bands published in [1], and the angle between the two papers' values, give or take 2°.
+
+| What the spider does | Why |
+| --- | --- |
+| Pushes with the two back pairs of legs, front pair raised | Filmed take-offs of *P. regius* [2] |
+| Tips backward in the air, belly to the target, then levels out | Backward pitch, then dragline braking [1] |
+| Throws all eight legs forward before contact | The "catching basket" [1] |
+| Trails a thin thread, and climbs it after a fall | A safety line fixed down before each jump [1] |
+| Steps with four feet at a time | Left 1 and 3 with right 2 and 4 [3] |
+| Sees one small sharp spot in a wide blur | Principal eyes cover 2 to 5 degrees, the other six watch for movement [4] |
+
+**Simplified for play:** walking speed, how easily flies scare, and how long the crouch takes are tuned by feel. Whether the push comes mostly from muscle or from fluid pressure is still debated [2, 5].
+
+1. Hill, D. E. (2006). [Targeted jumps by salticid spiders](https://www.peckhamia.com/epublications/Hill%202006%20Targeted%20jumps%20by%20salticid%20spiders%20V9%20EB%20PDF.pdf).
+2. Nabawy, M. R. A. et al. (2018). [Energy and time optimal trajectories in exploratory jumps of the spider *Phidippus regius*](https://doi.org/10.1038/s41598-018-25227-9). *Scientific Reports* 8, 7142.
+3. Foelix, R. F. (1996). *Biology of Spiders*.
+4. [Jumping spider: Vision](https://en.wikipedia.org/wiki/Jumping_spider#Vision), Wikipedia, and Nagata, T. et al. (2012). [Depth perception from image defocus in a jumping spider](https://doi.org/10.1126/science.1211667). *Science* 335, 469-471.
+5. Parry, D. A. and Brown, R. H. J. (1959). The jumping mechanism of salticid spiders. *Journal of Experimental Biology* 36, 654-664.
+
+Each field note in the game names its own source. They are all in [`src/notes.js`](src/notes.js).
+
+<p align="center"><img src="docs/splat.gif" alt="The spider waves at the camera, a red outline closes in, and a flyswatter flattens it"></p>
 
 ## Build from source
 
@@ -56,7 +99,7 @@ Then open `http://localhost:5199`.
 | What you see | How it works |
 | --- | --- |
 | Fur that catches the light | [Instanced strands](src/hair.js) with Kajiya-Kay highlights, grown over a [procedural body](src/spider.js). |
-| Feet that stay where they land | Two-bone leg IK with an alternating gait, planted on the real collision mesh. |
+| Feet that stay where they land | Three-segment leg IK with an alternating gait, planted on the real collision mesh. |
 | Crawling on any surface | [A small ball](src/player.js) held at ride height by the closest point of a bounding volume hierarchy. |
 | Sunlight that bounces | [Cycles](blender/bake.py) bakes indirect light and six-way probes. The sun and its shadows stay live. |
 | Tiny scale | [Bokeh, sunbeams and bloom](src/lens.js) driven by the spider's distance from the lens. |

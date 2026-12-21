@@ -154,7 +154,7 @@ def build():
     put('painted_wooden_shelves', (-1.52, -.4, .12), 90, tag='back'); put('wall_clock', (1.735, -.35, .75), -90, tag='back', drop=False)
     put('pot_enamel_01', (-1.5, -.4, 1.13), 30, tag='back'); put('brass_pan_01', (1.71, -1.0, .55), 0, tilt=(90, 90), tag='back', drop=False)
 
-    # ---------------------------------------------------------------- fairy lights: the swing points
+    # ---------------------------------------------------------------- fairy lights
     cable = material('cable', (.03, .045, .03), .6); cap = material('cap', (.55, .36, .14), .35, metal=1)
     glow = material('bulb', (1, .8, .5), .2, emit=((1, .52, .18), 9))
     anchors = []
