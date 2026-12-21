@@ -105,7 +105,7 @@ function page(i) {
 }
 NOTES.forEach((n, i) => { const b = document.createElement('button'); b.setAttribute('role', 'tab'); b.setAttribute('aria-label', 'Note ' + (i + 1)); b.append(document.createElement('i')); b.onclick = () => page(i); $('#marks').append(b) })
 $('#open').onclick = openNotes; $('#back').onclick = closeNotes; $('#prev').onclick = () => page(game.note - 1); $('#next').onclick = () => page(game.note + 1)
-count()
+count(); document.body.classList.toggle('arcade', !!window.OWA)
 // The launch, live: the same numbers the physics is about to use.
 function lab(real) {
   const el = $('#lab'), playing = game.screen === 'play' && !game.over, live = playing && (player.charging || player.leaping)

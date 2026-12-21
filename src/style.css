@@ -74,3 +74,7 @@ kbd{font:700 13px Barlow,sans-serif;color:var(--butter);margin-right:4px}.touch{
 @media(max-height:480px) and (pointer:coarse){#eyes{right:calc(max(26px,env(safe-area-inset-right)) + 108px);bottom:max(36px,env(safe-area-inset-bottom))}#lab,#card{top:62px}#card{width:280px}#card p{font-size:13px}}
 @media(max-height:480px){h1{font-size:54px}#story{margin:.6em 0;font-size:15px}#keys{margin-top:10px}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important}#menu,#notes,#lab,#card,#toast,#hint{transition:opacity .3s!important}}
+/* Open Web Arcade keeps its own small button in the top left corner. */
+.arcade #score{margin-top:36px}@media(max-height:620px){.arcade #lab{top:98px}}@media(max-aspect-ratio:1/1){.arcade #lab,.arcade #card{top:148px}}
+/* On a narrow screen there is room for one panel: the numbers step aside while a note is up. */
+@media(max-aspect-ratio:1/1){#hud:has(#card.on) #lab{opacity:0;transform:translateY(24px) scale(.96)}}

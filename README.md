@@ -8,6 +8,8 @@ Be a real jumping spider on a very large breakfast table.
 
 Spider Simulator is an open-source, third-person browser game built with **Three.js** and WebGL 2. Its jumps, steps, silk and eyes follow published research. Catch flies before the alarm wakes the giants, and pick up twelve true facts along the way.
 
+**[Play it now in your browser](https://openwebarcade.com/games/spider-simulator)**. Nothing to install. Touch controls are included.
+
 <p align="center"><img src="docs/pounce.gif" alt="A furry jumping spider crouches, leaps in slow motion and catches a fly, while a panel shows its take-off speed and angle"></p>
 
 ## Download and play
