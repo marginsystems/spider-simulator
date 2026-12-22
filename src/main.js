@@ -24,7 +24,7 @@ if (TEST) { window.errs = []; for (const k of ['error', 'warn']) { const f = con
 const ROUND = 75, scene = new T.Scene(), camera = new T.PerspectiveCamera(58, 1, .0035, 14)
 const audio = createAudio(), orbit = createOrbit()
 const sun = new T.DirectionalLight(0xffffff, 1), close = new T.DirectionalLight(0x000000, 1)
-let eyesight, lens, world, spider, player, silk, flies, swatter, view, remains
+let eyesight, lens, world, spider, player, silk, flies, swatter, view, remains, net = null // net: only at a shared table, see src/net
 
 // ---------------------------------------------------------------- interface
 const places = new Map()
@@ -114,18 +114,18 @@ function finish(reason) {
   game.over = 1e-6; game.reason = reason; hint(''); player.calm()
 }
 // On Open Web Arcade the best round goes on the leaderboard. Anywhere else this does nothing.
-const report = checkpoint => { if (game.score) window.OWA?.score?.(game.score, checkpoint ? {unit: 'pts', checkpoint} : {unit: 'pts'}) }
+const report = checkpoint => { if (game.score && !net) window.OWA?.score?.(game.score, checkpoint ? {unit: 'pts', checkpoint} : {unit: 'pts'}) }
 function results() {
   report()
-  const top = game.score > store.get(); if (top) store.set(game.score)
+  const top = !net && game.score > store.get(); if (top) store.set(game.score)
   const swat = game.reason === 'swat'
   menu('over', swat ? 'Swatted' : 'Good', swat ? 'flat' : 'morning', swat ? 'Jump clear when the red mark appears, or get under something.' : 'The alarm rang and the giants are awake.', 'Go again',
     [[top ? 'New best' : 'Score', game.score.toLocaleString('en')], ...(top || !store.get() ? [] : [['Best', store.get().toLocaleString('en')]]), ['Flies', game.caught], ...(found().size > game.had ? [['New facts', found().size - game.had]] : []), ['Longest', (game.longest * 100).toFixed(1) + ' cm']])
   if (game.fresh) { game.note = NOTES.indexOf(game.fresh); bump($('#have')) }
 }
-function caught(p) {
+function caught(p, air = player.mode === 'air' && player.leaping) {
   game.combo = Math.min(8, game.combo + 1); game.comboTime = 8; game.topCombo = Math.max(game.topCombo, game.combo); game.caught++
-  const air = player.mode === 'air' && player.leaping, points = 100 * game.combo * (air ? 2 : 1); game.score += points; game.time = Math.min(ROUND, game.time + 3)
+  const points = 100 * game.combo * (air ? 2 : 1); game.score += points; game.time = Math.min(ROUND, game.time + 3)
   $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); $('#combo').textContent = '×' + game.combo; $('#combo').classList.toggle('on', game.combo > 1); if (game.combo > 1) bump($('#combo'))
   floater(p, '+' + points); audio.play('snap', game.combo); if (air) learn('ruler'); game.slow = air ? .2 : .7
   const far = Math.hypot(p.x - player.launch.x, p.z - player.launch.z)
@@ -314,7 +314,7 @@ function target() {
   return best && at.copy(best.pos)
 }
 // Under a plate or between two books the swatter cannot reach.
-const exposed = () => { ray.origin.copy(player.pos); ray.direction.set(0, 1, 0); const h = world.bvh.raycastFirst(ray, T.DoubleSide); return !h || h.distance > .3 }
+const exposed = (at = player.pos) => { ray.origin.copy(at); ray.direction.set(0, 1, 0); const h = world.bvh.raycastFirst(ray, T.DoubleSide); return !h || h.distance > .3 }
 const ray = new T.Ray(), UP = new V(0, 1, 0), wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
 const heading = () => cam.yaw + cam.hold
 const SIDES = [[0, 0], [0, .4], [.5, .1], [-.5, .1], [0, .8], [1, .2], [-1, .2], [1.6, .3], [-1.6, .3], [2.3, .4], [-2.3, .4], [3.1, .4], [0, 1.3]] // turns away from the wanted view of a page, nearest first
@@ -427,7 +427,8 @@ function createArc() {
 let arc
 const spinner = new V(), idleLook = {yaw: 0, wave: 0}
 function tick(real) {
-  if (game.screen === 'pause') {
+  net?.step(real)
+  if (game.screen === 'pause' && !net) {
     // Time stands still. The lens only finishes its move, then rests.
     audio.update({}); if ((game.still += real) < 2.5) { frameCamera(0, real); arc?.(real); interfaceMarks(null); expose(real, false) }
     return
@@ -528,7 +529,7 @@ function loop(now) {
 }
 function stuck(why) {
   if (wait.failed) return
-  if (game.screen !== 'over') { report(); if (game.score > store.get()) store.set(game.score) }
+  if (game.screen !== 'over') { report(); if (!net && game.score > store.get()) store.set(game.score) }
   wait.failed = true; $('#go').classList.add('ready', 'up'); $('#play').disabled = false
   menu('over', 'Stuck', 'still', why + ' Your best score is safe.', 'Load again')
 }
@@ -575,8 +576,9 @@ async function start() {
   for (const o of shown) o.visible = true
   world.scene.visible = true; world.show(scene); const dark = room; room = createRoom(renderer, scene, sun, undefined, scenery); dark.dispose(); eyesight.forget()
   player = createPlayer(bvh, events); player.reset(); view = createView(bvh); ({remains, silk, flies, swatter, crumbs, arc} = parts); flies.reset(START.at)
+  if (query.has('room')) try { net = (await import('./net/join.js')).join({room: query.get('room'), dev: import.meta.env.DEV, game, scene, camera, bvh, player, flies, swatter, caught, toast, audio, exposed: at => exposed(at), coarse}); ({flies, swatter} = net) } catch (e) { console.error(e); toast('The table could not be reached. Hunting alone', true, 5000) }
   dawn.open(); ready()
-  if (TEST) Object.assign(window, {view, orbit, audio, game, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close})
+  if (TEST) Object.assign(window, {net, view, orbit, audio, game, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close})
   if (TEST) window.setClock = v => { clock = v; wasStep = 0 }
   if (TEST) window.shot = (p, l, fov = 60, focus = .1, ev = EXPOSURE, ap = 1) => { window.__manual = 1; camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(...l); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); lens.render({time: 1, near: focus - .005, far: focus + .005, aperture: ap, exposure: ev}) }
 }

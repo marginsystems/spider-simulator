@@ -98,5 +98,5 @@ export function createFlies(scene, bvh, count = 18) {
     }
     return {near, nearest}
   }
-  return {flies, update, holding: () => held, reset(spot = null) { clear = spot; flies.forEach(f => { f.alive = false; f.held = 0 }); held = 0; flies.forEach(f => place(f)) }}
+  return {flies, update, place, leave, arrive, holding: () => held, reset(spot = null) { clear = spot; flies.forEach(f => { f.alive = false; f.held = 0 }); held = 0; flies.forEach(f => place(f)) }}
 }
