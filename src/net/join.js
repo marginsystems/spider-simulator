@@ -21,6 +21,7 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
   style.textContent = STYLE; document.head.append(style); list.id = 'rivals'; document.body.append(list); camera.layers.enable(LAYER)
   // The run this player is on belongs to a round; `best` is its best run in it.
   const run = {round: 0, waiting: false, entered: false, best: 0, counted: 0}
+  const seat = new V(9, 9, 9)
   let me = 1, colour = 1, last = 0, sent = 0, counting = 0, status = 'connecting', board = '', shown = 0, now = 0
   const clock = createClock(Date.now() - performance.now()), here = () => clock.at(performance.now())
 
@@ -58,7 +59,7 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
   }
   function message(m, at) {
     const t = clock.at(at)
-    if (m.t === 'welcome') { for (const id of [...rivals.keys()]) part(id); me = m.id; for (const p of m.players) meet(p); table.arrive(me, m.players.map(p => p.id), t); colour = 0; dress(); share(t) }
+    if (m.t === 'welcome') { for (const id of [...rivals.keys()]) part(id); me = m.id; for (const p of m.players) meet(p); table.arrive(me, m.players.map(p => p.id), t); colour = 0; dress(); if (run.entered && run.waiting && player.pos.distanceTo(seat) < .002) sit(); share(t) } // it sat down before it knew who is here
     else if (m.t === 'snap') { if (m.jump) { table.shift(m.jump); sent = 0; for (const r of rivals.values()) if (r.body) r.body.track.list.length = 0 } for (const [id, s] of m.players) if (id !== me) hear(id, s) }
     else if (m.t === 'join') { meet(m.player); table.greet(); if (run.entered) toast(`${m.player.name} joined`) }
     else if (m.t === 'leave') { const r = rivals.get(m.id); if (r?.state?.here && run.entered) toast(`${r.name} left`, true); part(m.id) }
@@ -86,17 +87,22 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
       people.push({id: r.id, away: p.away, waiting: p.waiting, hunting: p.here && !p.over && !p.waiting, at: p.at, speed, air: p.mode !== 'ground', level: 1 - 2 * (p.q[0] ** 2 + p.q[2] ** 2)}) }
     return people
   }
-  // Sit down at the table: into the round if there is enough of it left, otherwise ready for the next.
-  function enter() {
-    run.entered = true; const t = here(), left = table.round.start + ROUND - t; run.waiting = !(table.round.n && left > LAST && t >= table.round.start); if (!run.waiting) { if (run.round !== table.round.n) run.best = run.counted = 0; run.round = table.round.n } else counting = 0
-    // Nobody starts on top of somebody else.
+  // Nobody starts on top of somebody else. The welcome says who is at the table, but not yet where: two who start at the
+  // same moment would pick the same spot, so each begins looking at a place of their own.
+  function sit() {
     const taken = [...rivals.values()].filter(r => r.state?.here).map(r => r.state.at), at = new V(), ray = new T.Ray(new V(), new V(0, -1, 0))
-    for (const [x, z] of [[0, 0], [-.04, .01], [.04, .01], [-.08, 0], [.08, 0], [-.02, .045], [.03, .05], [-.06, .05]]) {
+    const places = [[0, 0], [-.04, .01], [.04, .01], [-.08, 0], [.08, 0], [-.02, .045], [.03, .05], [-.06, .05]], mine = [...rivals.keys()].filter(id => id < me).length % places.length
+    for (const [x, z] of [...places.slice(mine), ...places.slice(0, mine)]) {
       at.set(START.at.x + x, START.at.y, START.at.z + z); ray.origin.set(at.x, .3, at.z); const hit = bvh.raycastFirst(ray, T.DoubleSide)
       if (!hit || Math.abs(hit.point.y) > .002 || taken.some(p => Math.hypot(p[0] - at.x, p[2] - at.z) < .03)) continue
       for (const p of [player.pos, player.safe, player.launch]) p.copy(at); break
     }
-    sent = 0; if (SAY[status]) toast(...SAY[status], 2600) // the menu has no room for it
+    seat.copy(player.pos)
+  }
+  // Sit down at the table: into the round if there is enough of it left, otherwise ready for the next.
+  function enter() {
+    run.entered = true; const t = here(), left = table.round.start + ROUND - t; run.waiting = !(table.round.n && left > LAST && t >= table.round.start); if (!run.waiting) { if (run.round !== table.round.n) run.best = run.counted = 0; run.round = table.round.n } else counting = 0
+    sit(); sent = 0; if (SAY[status]) toast(...SAY[status], 2600) // the menu has no room for it
   }
   function follow(t) {
     if (!run.entered) return
@@ -190,6 +196,8 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
   // The swatter lays its mark on the table only while it hovers, so it hovers for no time at all.
   function drape(at) { const {phase, t} = tool; tool.phase = 'hover'; tool.t = 0; tool.update(0, at, NONE, true, {}); tool.phase = phase; tool.t = t }
   for (const f of own.flies) { f.alive = false; f.g.visible = false }
+  // The browser may keep a page somebody has left, connection and all. Without this their spider would sit there, frozen.
+  addEventListener('pagehide', () => wire.leave())
   wire.connect()
   return {step, flies, swatter, table, wire, rivals, run, get me() { return me }, get status() { return status }}
 }

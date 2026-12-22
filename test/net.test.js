@@ -140,6 +140,11 @@ test('says hello the way the server wants it, and holds back before the limit', 
   await w.connect(); socket.onopen(); assert.deepEqual(out, [{t: 'hello', v: 1, ticket: 'owa1.a.b', world: 'x', profile: {}}]); for (let i = 0; i < 40; i++) w.event({k: 'x'}); assert.equal(out.length, 1 + EVENTS); t = 1001; assert.ok(w.event({k: 'x'}))
   socket.onclose({code: 4409}); assert.equal(said.at(-1), 'elsewhere')
 })
+test('somebody who leaves the page hangs up, and comes back when the page does', async () => {
+  const said = []; let opened = 0, socket; const open = () => { opened++; return socket = {readyState: 1, send() {}, close() { this.readyState = 3; this.onclose({code: 1005}) }} }
+  const w = createWire({world: 'x', session: async () => ({server: 'wss://a', ticket: 'owa1.a.b'}), open, on: {status: s => said.push(s), message() {}}})
+  await w.connect(); w.leave(); assert.equal(w.online, false); assert.equal(said.at(-1), 'offline'); await new Promise(r => setTimeout(r, 1150)); assert.equal(opened, 2); assert.equal(w.online, true); w.close()
+})
 test('if the next in line is frozen too, someone else hosts', () => {
   const k = kitchen(), a = k.join(), b = k.join(), c = k.join(); start(k, a, b, c); a.asleep = b.asleep = true; k.run(SILENT * 2 + 800); assert.ok(c.table.hosting()); b.asleep = false; k.run(1500); assert.ok(!b.table.hosting()); assert.equal(b.table.host, c.id)
 })

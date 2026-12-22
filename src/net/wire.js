@@ -74,5 +74,7 @@ export function createWire({world, session, on, open = url => new WebSocket(url)
     state: s => write({t: 'state', s}),
     // The server drops what goes over its limit without a word, so it is kept under it here. What is held back is sent again anyway.
     event(e) { const t = now(); while (sent.length && sent[0] <= t - 1000) sent.shift(); if (sent.length >= EVENTS || !write({t: 'event', e})) return false; sent.push(t); return true },
+    // Leaves the table for now. A page that comes back finds its way in again by itself.
+    leave() { socket?.close() },
     close() { over = true; clearTimeout(timer); socket?.close(); socket = null }}
 }
