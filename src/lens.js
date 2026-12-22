@@ -1,5 +1,6 @@
 // The camera: 4x MSAA HDR frame, sun beams marched through the live shadow map,
 // a golden-angle bokeh gather, bloom and a filmic finish.
+import {createPace} from './pace.js'
 import * as T from 'three'
 import {createSteady, squeeze} from './steady.js'
 
@@ -172,11 +173,7 @@ export function createLens(canvas, scene, camera, sun) {
     } finally { for (const l of all) l.layers.disable(5); spot.dispose(); plain.dispose() }
   }
   // Hold the frame rate by moving resolution in small steps.
-  let slow = 0, fast = 0
-  function adapt(ms) {
-    slow = ms > 21 ? slow + 1 : Math.max(0, slow - 1); fast = ms < 12.5 ? fast + 1 : 0
-    if (slow > 45 && quality > .5) { quality = Math.max(.5, quality - .1); slow = 0; resize() }
-    if (fast > 600 && quality < 1) { quality = Math.min(1, quality + .1); fast = 0; resize() }
-  }
+  const pace = createPace()
+  function adapt(ms) { const q = pace(ms); if (q !== quality) { quality = q; resize() } }
   return {renderer, render, resize, adapt, warm, rehearse, forget: steady.forget, size: () => [W, H], quality: () => quality}
 }

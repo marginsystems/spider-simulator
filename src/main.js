@@ -512,10 +512,26 @@ function adapt(real) {
 // A graphics reset wipes every picture on the card. The game waits, then takes them again and fades back in.
 let room = null, lost = false
 function survive(canvas) {
-  canvas.addEventListener('webglcontextlost', () => { lost = true })
-  canvas.addEventListener('webglcontextrestored', () => { lost = false; cam.dawn = 0; eyesight?.forget(); lens.forget(); room?.picture() }) // picture last: if it fails, the round still goes on
+  let given = 0
+  canvas.addEventListener('webglcontextlost', () => { lost = true; clearTimeout(given); given = setTimeout(() => { if (lost) stuck('The graphics card stopped and did not come back.') }, 6000) })
+  canvas.addEventListener('webglcontextrestored', () => { lost = false; clearTimeout(given); cam.dawn = game.still = 0; eyesight?.forget(); lens.forget(); room?.picture() }) // picture last: if it fails, the round still goes on
 }
-function loop(now) { const ms = now - last; last = now; if (!window.__manual && !lost) { waiting(ms / 1000); dawn?.step(Math.min(.05, ms / 1000), wait.all); tick(Math.min(.05, ms / 1000)); if (ms < 200) lens.adapt(ms) } requestAnimationFrame(loop) }
+// One bad frame must not end the game: the next is asked for first. Half a second of nothing else is told to the player.
+let faults = 0
+function loop(now) {
+  requestAnimationFrame(loop); const ms = now - last; last = now
+  if (window.__manual || lost || faults > 30) return
+  try {
+    waiting(ms / 1000); dawn?.step(Math.min(.05, ms / 1000), wait.all); tick(Math.min(.05, ms / 1000)); faults = 0
+    if (ms < 200 && dawn?.done && (game.screen === 'play' || game.screen === 'menu')) lens.adapt(ms)
+  } catch (e) { console.error(e); if (++faults > 30) stuck('Something went wrong in the kitchen.') }
+}
+function stuck(why) {
+  if (wait.failed) return
+  if (game.screen !== 'over') { report(); if (game.score > store.get()) store.set(game.score) }
+  wait.failed = true; $('#go').classList.add('ready', 'up'); $('#play').disabled = false
+  menu('over', 'Stuck', 'still', why + ' Your best score is safe.', 'Load again')
+}
 
 let dawn = null
 // What is on the wait line: how much has come down, then how much of it the graphics card has ready.

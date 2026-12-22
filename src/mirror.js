@@ -58,7 +58,7 @@ export function createMirror(renderer, scene, spider, sun) {
     update(watched) {
       now.set(0, 1.2, 9.4).applyMatrix4(spider.head.matrixWorld)
       const far = now.distanceTo(last)
-      if (far > .05) { place(); while (face < 6) film(face++) } // a new place, all at once
+      if (far > 1) { place(); while (face < 6) film(face++) } // the first time, all at once. After that one face a frame, and only while someone sees the eyes
       else if (face < 6) film(face++)
       else if (watched && far > .0012) { place(); film(face++) }
       let n = 0
