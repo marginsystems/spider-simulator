@@ -79,6 +79,35 @@ try {
       return [...hits]
     }, NOTES.map(({figure, title, text}) => ({figure, title, text}))), [], width + ' by ' + height)
   }
+  // The menu, a round's end, the pause and the notebook, the same way. Text counts as wide as its words.
+  for (const [width, height] of [[390, 800], [375, 553], [320, 568], [844, 390], [734, 283], [667, 331], [568, 320], [366, 229], [340, 213]]) {
+    await pocket.setViewportSize({width, height})
+    assert.deepEqual(await pocket.evaluate(notes => {
+      const $ = s => document.querySelector(s), hits = new Set(), put = o => { for (const k in o) $(k).textContent = o[k] }
+      const box = e => { const r = e.getBoundingClientRect(), words = document.createRange(); words.selectNodeContents(e); const w = e.matches('button,a,#marks,#corner') ? r : words.getBoundingClientRect(); return {left: w.left, right: w.right, top: r.top, bottom: r.bottom} }
+      const look = (name, parts) => {
+        const seen = parts.map(k => [k, $(k)]).filter(([, e]) => e.getBoundingClientRect().height > 1).map(([k, e]) => [k, box(e)])
+        seen.forEach(([k, a], i) => { if (a.left < -1 || a.right > innerWidth + 1 || a.top < -1 || a.bottom > innerHeight + 1) hits.add(name + ': ' + k + ' leaves the screen'); for (const [l, b] of seen.slice(i + 1)) if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) hits.add(name + ': ' + k + ' on ' + l) })
+      }
+      const menu = (screen, a, b, story, label, results = []) => {
+        document.body.dataset.screen = screen; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = screen !== 'pause'
+        put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '24/24'}); $('#results').classList.toggle('show', results.length > 0)
+        $('#results').innerHTML = results.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
+        look(screen, ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#keys', '#maker', '#corner'])
+      }
+      const round = [['Score', '12,840'], ['Best', '13,260'], ['Flies', 24], ['New facts', 12], ['Longest', '31.4 cm']]
+      menu('menu', 'Spider', 'Simulator', 'Eight legs. One breakfast.\nCatch flies before the alarm rings.', 'Start hunting')
+      menu('over', 'Swatted', 'flat', 'Jump clear when the red mark appears, or get under something.', 'Go again', round)
+      menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going')
+      document.body.dataset.screen = 'notes'
+      for (const n of notes) for (const open of [true, false]) {
+        $('#notes').classList.toggle('locked', !open); put({'#page': 'Field note 24 of 24', '#figure': open ? n.figure : '', '#fact': open ? n.title : 'Still to find', '#words': open ? n.text : n.how, '#source': open ? n.source : ''})
+        look('note ' + n.id, ['#page', '#figure', '#fact', '#words', '#source', '#prev', '#marks', '#next', '#back', '#corner'])
+      }
+      document.body.dataset.screen = 'play'
+      return [...hits]
+    }, NOTES), [], width + ' by ' + height)
+  }
   step('nothing covers anything on a phone, upright or on its side')
   assert.deepEqual(bad, []); step('no errors')
 } catch (e) { console.error(e, '\nErrors on the page:', bad); process.exitCode = 1 } finally { await browser.close(); await new Promise(r => server.httpServer.close(r)) }

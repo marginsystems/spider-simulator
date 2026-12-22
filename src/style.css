@@ -86,6 +86,10 @@ kbd{font:700 13px Barlow,sans-serif;color:var(--butter);margin-right:4px}.touch{
 #card{top:56px;width:min(280px,43vw);display:flex;flex-wrap:wrap;column-gap:9px;align-items:baseline}#card>div{display:contents}#card p{width:100%;font-size:13px}
 #hint{top:auto;bottom:max(36px,env(safe-area-inset-bottom));max-width:calc(100vw - 480px);font-size:15px;transform:translate(-50%,10px)}#toast.low{top:56%}}
 @media(max-height:385px) and (pointer:coarse) and (min-aspect-ratio:1/1){#lab,body.arcade #lab{left:172px;top:76px}#toast,#toast.low{top:65%}}
+/* After a round on a phone or in a low window: the help makes way for the results, and upright the score takes a line of its own. */
+@media(pointer:coarse),(max-height:480px){#results.show~#keys{display:none}}
+@media(max-aspect-ratio:1/1){#results.show{display:flex;flex-wrap:wrap;gap:10px 18px}#results div:first-child{flex-basis:100%}#results dd{font-size:26px}}
+@media(max-width:350px){#go{gap:4px}#go>button{padding:0 6px;font-size:14px}}
 @media(max-height:560px){#maker{left:auto;right:16px;bottom:14px}}
 @media(max-height:480px){h1,.round h1{font-size:46px}#story{margin:.6em 0;font-size:15px}#keys{margin-top:10px}}
 /* A game page on a phone gives the game a box about 230px high. The title takes one line there and everything still fits. */
@@ -96,6 +100,8 @@ h1,.round h1{font-size:34px;display:flex;align-items:baseline;gap:.22em}#story{m
 @media(max-height:330px) and (pointer:coarse) and (min-aspect-ratio:1/1){#eyes{right:100px;bottom:14px}#card{top:50px;right:14px}#lab,body.arcade #lab{left:150px;top:58px;width:150px}#toast,#toast.low{top:71%}#hint{top:auto;bottom:14px;font-size:14px;max-width:calc(100vw - 372px)}}
 /* The game page's own small box: a note is its headline only, the rest waits in the notebook. */
 @media(max-height:330px) and (max-width:480px) and (pointer:coarse){#eyes{right:14px;bottom:98px}#lab{display:none}#hint{max-width:calc(100vw - 224px)}#card{top:56px;width:220px;padding:4px 9px}#card p{display:none}#cardFigure{font-size:17px}#card strong{font-size:13px;line-height:1.1;margin:0}#toast,#toast.low{top:103px;font-size:17px}}
+@media(max-height:330px) and (max-width:480px){#results.show{display:flex;flex-wrap:wrap;gap:2px 9px;margin-right:-12px}#results dt{font-size:12px}#results dd{font-size:16px}#results div:first-child dd{font-size:23px}}
+@media(max-height:225px){#menu,#notes{top:8px}#figure{font-size:26px}#fact{font-size:16px;margin-bottom:.15em}#words{font-size:13px;line-height:1.25}#source{margin:2px 0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important}#menu,#notes,#lab,#card,#toast,#hint{transition:opacity .3s!important}}
 /* Open Web Arcade keeps its own small button in the top left corner. */
 .arcade #score{margin-top:36px}@media(max-height:620px) and (min-aspect-ratio:1/1){.arcade #lab{top:98px}}@media(max-aspect-ratio:1/1){.arcade #score{margin-top:0}}@media(max-aspect-ratio:1/1) and (max-width:350px){#score{top:74px}#lab,#card{top:174px}#toast.low{top:350px}}
