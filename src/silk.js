@@ -20,7 +20,7 @@ export function createSilk(scene) {
     void main(){float t=position.y;vec3 c=at(t),d=normalize(at(min(1.,t+.02))-at(max(0.,t-.02))+1e-7),e=normalize(cameraPosition-c);
       vec3 side=normalize(cross(d,e)+1e-7);float dist=-(viewMatrix*vec4(c,1.)).z;
       float px=dist/(projectionMatrix[1][1]*screen.y)*2.,w=max(look.w,px*.62);vA=look.y*min(1.,.35+look.w/px*.8);vT=t;
-      vSpark=pow(1.-abs(dot(d,e)),3.);gl_Position=projectionMatrix*viewMatrix*vec4(c+side*position.x*w*.5,1.);if(look.y<=0.)gl_Position=vec4(2.,2.,2.,1.);}`,
+      vSpark=pow(max(1.-abs(dot(d,e)),0.),3.);gl_Position=projectionMatrix*viewMatrix*vec4(c+side*position.x*w*.5,1.);if(look.y<=0.)gl_Position=vec4(2.,2.,2.,1.);}`,
     fragmentShader: `varying float vA,vT,vSpark;void main(){float bead=.7+.3*sin(vT*240.);gl_FragColor=vec4(vec3(1.7,1.55,1.3)*(.55+vSpark*bead),vA);}`
   })
   const mesh = new T.Mesh(g, material); mesh.frustumCulled = false; mesh.renderOrder = 2; scene.add(mesh)

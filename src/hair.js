@@ -76,7 +76,7 @@ void main() {
   vec3 ambient = bounce(vWorld, normalize(N + T * .35));
   vec3 col = albedo * ambient * deep;
   // Sky reflected along the strand.
-  col += ambient * .028 * gloss * pow(1. - abs(dot(T, V)), 2.) * deep;
+  col += ambient * .028 * gloss * pow(max(1. - abs(dot(T, V)), 0.), 2.) * deep;
   #if NUM_DIR_LIGHTS > 0
     vec3 L = normalize((vec4(directionalLights[0].direction, 0.) * viewMatrix).xyz);
     float shadow = 1.;
