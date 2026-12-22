@@ -4,12 +4,12 @@ import {heard} from './audio.js'
 const V = T.Vector3
 export function createFlies(scene, bvh, count = 18) {
   const model = bottleFly(), skin = bottleSkin(), wing = bottleWing()
-  let held = 0; const flies = [], a = new V(), b = new V(), back = new V(), here = new V(), ray = new T.Ray(), DOWN = new V(0, -1, 0), SEAT = UNIT * 2, pose = new T.Euler(0, 0, 0, 'YXZ')
+  let held = 0, met = 0; const flies = [], a = new V(), b = new V(), back = new V(), here = new V(), ray = new T.Ray(), DOWN = new V(0, -1, 0), SEAT = UNIT * 2, pose = new T.Euler(0, 0, 0, 'YXZ')
   for (let i = 0; i < count; i++) {
     const g = new T.Group(), part = (geo, mat = skin) => { const m = new T.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = mat === skin; return m }
     g.add(part(model.body)); const arms = model.fronts.map((geo, k) => { const m = part(geo); m.position.copy(model.hips[k]); g.add(m); return m })
     const wings = [1, -1].map(s => { const side = new T.Group(), w = new T.Group(), m = part(wing.geometry, wing.material); m.castShadow = false; side.scale.x = s; w.position.set(.42, .5, -.25); w.rotation.order = 'YXZ'; w.add(m); side.add(w); g.add(side); return w })
-    g.scale.setScalar(UNIT); g.traverse(o => o.frustumCulled = false); scene.add(g)
+    g.scale.setScalar(UNIT); g.traverse(o => o.frustumCulled = false); scene.add(g) // see `met`
     flies.push({g, wings, arms, spread: 0, wash: 0, tilt: new T.Quaternion(), grabbed: new V(), grip: new T.Quaternion(), up: new V(0, 1, 0), home: new V(), from: new V(), arch: 0, time: 1, fled: false, pos: new V(), prev: new V(), trip: 1, stay: 0, alarm: 0, held: 0, dart: 0, yaw: 0, phase: i * 2.17, alive: true, wait: 0, pop: 0, size: 1, index: i})
   }
   // They are heard from where they are seen. The six lenses of a reflection belong to a parent, the player's does not.
@@ -61,6 +61,8 @@ export function createFlies(scene, bvh, count = 18) {
   // `spider.speed` matters: running at a fly scares it, creeping up does not, but sitting right next to it for half a second does.
   function update(dt, time, spider, {airborne, speed, mouth, quat}, onCatch, onScare) {
     let near = null, nearest = Infinity; held = 0
+    // All are drawn once, seen or not, so the graphics card has met them. After that only those in the picture are, each is 20,000 triangles.
+    if (met < 2 && ++met === 2) for (const f of flies) f.g.traverse(o => o.frustumCulled = true)
     for (const f of flies) {
       if (f.held > .18) held = 1
       if (f.held > 0) { // the jaws close on it over 45 ms, then it is carried crosswise

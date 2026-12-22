@@ -124,19 +124,26 @@ function materials() {
   return {look, cast}
 }
 
+// The coat's shadow drops hairs finer than a dot of the map, on a number each hair carries: `lot` here, `fract` in
+// the shader. Hairs are stored in that order, so those that never cast are not even sent to be thrown away.
+const lot = x => { x = Math.fround(x) * 57.31; return x - Math.floor(x) }
+export const casting = (lots, kept) => { let a = 0, b = lots.length; while (a < b) { const m = a + b >> 1; if (lots[m] <= kept + .001) a = m + 1; else b = m } return a }
 // sample(i, out) fills out = {root, normal, lean, tint, length, width}
 export function grow(count, sample, random) {
-  const g = strand(), data = {root: [], normalDir: [], lean: [], tint: [], shape: []}
+  const g = strand(), data = {root: [], normalDir: [], lean: [], tint: [], shape: []}; let widest = 0
   const out = {root: new T.Vector3(), normal: new T.Vector3(), lean: new T.Vector3(), tint: new T.Color(), length: 1, width: .05}
   let made = 0
   for (let i = 0; i < count; i++) {
     if (sample(i, out) === false) continue
     made++
     data.root.push(...out.root); data.normalDir.push(...out.normal); data.lean.push(...out.lean)
-    data.tint.push(out.tint.r, out.tint.g, out.tint.b); data.shape.push(out.length, out.width, random())
+    data.tint.push(out.tint.r, out.tint.g, out.tint.b); data.shape.push(out.length, out.width, random()); widest = Math.max(widest, out.width)
   }
-  for (const k in data) g.setAttribute(k, new T.InstancedBufferAttribute(new Float32Array(data[k]), 3))
-  g.instanceCount = made
+  // Sorted as plain numbers, the place of the hair behind its lot: a hundred thousand of them take a few milliseconds.
+  const M = 2 ** 20, order = new Float64Array(made), lots = new Float32Array(made); for (let i = 0; i < made; i++) order[i] = Math.floor(lot(data.shape[i * 3 + 2]) * M) * M + i
+  order.sort(); for (let i = 0; i < made; i++) { lots[i] = Math.floor(order[i] / M) / M; order[i] %= M }
+  for (const k in data) { const all = new Float32Array(made * 3), from = data[k]; for (let i = 0; i < made; i++) for (let c = 0; c < 3; c++) all[i * 3 + c] = from[order[i] * 3 + c]; g.setAttribute(k, new T.InstancedBufferAttribute(all, 3)) }
+  g.instanceCount = made; g.userData = {widest, lots}
   return g
 }
 export function furMesh(geometry) {
@@ -144,5 +151,8 @@ export function furMesh(geometry) {
   mesh.customDepthMaterial = cast
   mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false
+  const {widest, lots} = geometry.userData, across = new T.Vector3()
+  mesh.onBeforeShadow = (renderer, object, camera, sun) => { geometry.instanceCount = casting(lots, widest * across.setFromMatrixColumn(mesh.matrixWorld, 0).length() * 1.1 * sun.projectionMatrix.elements[0] * castSize.value.x / 2.4) }
+  mesh.onAfterShadow = () => { geometry.instanceCount = lots.length }
   return mesh
 }

@@ -54,3 +54,8 @@ test('a startled fly gets away fast and never towards the spider', () => {
     assert.ok(f.pos.distanceTo(start) > .05, `only ${(f.pos.distanceTo(start) * 100).toFixed(1)} cm away after a fifth of a second`); assert.ok(least > gap - .004, `came ${((gap - least) * 1000).toFixed(0)} mm closer`)
   })
 })
+
+test('flies are all drawn once, and then only where they can be seen', () => seeded(3, () => {
+  const F = createFlies(new T.Scene(), bvh, 3), meshes = []; F.flies.forEach(f => f.g.traverse(o => o.isMesh && meshes.push(o))); F.reset(); step(F)
+  assert.ok(meshes.every(m => !m.frustumCulled), 'the first picture leaves one out'); step(F); assert.ok(meshes.every(m => m.frustumCulled), 'still drawn behind your back')
+}))
