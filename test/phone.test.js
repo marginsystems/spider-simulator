@@ -27,12 +27,11 @@ test('a phone needs less than 12 MB before the curtains open, and less than 20 i
   assert.ok(mb(files(look)) < 12, mb(files(look)).toFixed(1) + ' MB'); assert.ok(mb([...files(look), ...more(look)]) < 20)
 })
 test('every texture has its picture, and on a phone none is larger than it may be', () => {
-  const seen = new Set()
-  for (const m of root.listMaterials()) for (const [t, kind] of kinds(m)) {
-    const n = new DataView(t.getImage().slice().buffer).getUint32(0, true), px = size(picture(n, LOOKS.phone)); seen.add(n)
-    assert.ok(px <= largest(m.getName(), kind) || kinds(m).some(([o]) => o === t && px <= 2048), `${m.getName()} ${kind} ${px}`); assert.ok(px >= size(steps[0][n]) && size(picture(n, LOOKS.full)) >= px)
-  }
-  assert.deepEqual([...seen].sort((a, b) => a - b), steps[0].map((_, i) => i)); assert.ok(steps.every(s => s.length === steps[0].length))
+  // One picture can be in several places. Then the most demanding one decides.
+  const most = new Map(), number = t => new DataView(t.getImage().slice().buffer).getUint32(0, true)
+  for (const m of root.listMaterials()) for (const [t, kind] of kinds(m)) most.set(number(t), Math.max(most.get(number(t)) || 0, largest(m.getName(), kind)))
+  for (const [n, limit] of most) { const px = size(picture(n, LOOKS.phone)); assert.ok(px <= limit, `picture ${n} has ${px}, not ${limit}`); assert.ok(px >= size(steps[0][n]) && size(picture(n, LOOKS.full)) >= px) }
+  assert.deepEqual([...most.keys()].sort((a, b) => a - b), steps[0].map((_, i) => i)); assert.ok(steps.every(s => s.length === steps[0].length))
 })
 test('a picture taken apart and put together again is the same, byte for byte', () => {
   const whole = steps[0].map((_, n) => picture(n, LOOKS.full)).sort((a, b) => b.length - a.length)[0], count = open(whole).sizes.length; assert.ok(count > 4)
