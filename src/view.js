@@ -55,7 +55,7 @@ export function createView(bvh) {
     return true
   }
   s.reset = () => { s.fresh = true; s.pull = 0; s.slip.set(0, 0, 0); s.bow.set(0, 0, 0); s.aim.set(0, 0, 0); s.push.set(0, 0, 0); s.stuck = 0; s.place = 0; s.turn.x = s.turn.v = s.tilt.x = s.tilt.v = s.bad = s.good = s.lost = s.hidden = s.rush = s.cut = 0 }
-  s.step = (dt, {pos, normal, vel = null, yaw, pitch, dist, low = 0}) => {
+  s.step = (dt, {pos, normal, vel = null, yaw, pitch, dist, low = 0, quick = 0}) => {
     // Where it will be in a moment, and which way is up there.
     next.copy(pos); lie.copy(normal); pos0.copy(pos).addScaledVector(normal, .002)
     if (vel && vel.lengthSq() > 1e-4) {
@@ -69,7 +69,7 @@ export function createView(bvh) {
       Math.max(.001, cast(pos, side, .05) - .006)); s.rise += (lift - s.rise) * (1 - Math.exp(-dt * (lift < s.rise ? 9 : 3))); if (s.fresh) s.rise = lift
     want.copy(pos).addScaledVector(side, s.rise)
     tmp.subVectors(want, pos); const off = tmp.length(); if (off > 1e-5) { tmp.divideScalar(off); const free = cast(pos, tmp, off + .003); if (free < off + .003) want.copy(pos).addScaledVector(tmp, Math.max(0, free - .004)) }
-    if (s.fresh || s.focus.distanceTo(want) > .12) s.focus.copy(want); else s.focus.lerp(want, 1 - Math.exp(-dt * 11))
+    if (s.fresh || s.focus.distanceTo(want) > .12) s.focus.copy(want); else s.focus.lerp(want, 1 - Math.exp(-dt * (11 + 22 * quick)))
     // On a wall or an underside the open side is where the surface faces.
     // Going down the far side of something, it looks over the top in good time.
     point(yaw, pitch, dir); const away = Math.max(0, -up.x * Math.sin(yaw) - up.z * Math.cos(yaw)); dir.y += away * 1.3; const lean = clamp(1.15 - up.y * 1.25, 0, 1.5); dir.addScaledVector(up, lean)

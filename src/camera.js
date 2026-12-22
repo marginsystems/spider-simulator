@@ -1,5 +1,6 @@
 // Where the camera is on every screen: around the animal in the menu, at what a page of the notebook is about, and
 // behind the animal in play. How it stays clear of things in play is worked out in view.js.
+import {TURN, HURRY} from './view.js'
 import * as T from 'three'
 import {cutaway} from './light.js'
 import {NOTES} from './notes.js'
@@ -61,6 +62,8 @@ export function createCamera(camera, orbit) {
       cam.blend = Math.min(1, cam.blend + real * .85); const ease = 1 - Math.pow(1 - cam.blend, 4)
       cam.free = Math.max(0, cam.free - real); if (game.screen === 'over') cam.yaw += real * .1
       // Left alone, the view drifts in behind the direction of travel. It waits until that is clearly somewhere else.
+      // On its thread it is seen from outside the table, a little from the side, which is also the way back.
+      cam.round = damp(cam.round || 0, player.rope && !cam.free ? clamp(wrap(Math.atan2(player.rope.w.x, player.rope.w.z) + .5 - cam.yaw) * 4, -TURN * HURRY, TURN * HURRY) : 0, 9, real); cam.yaw += cam.round * real
       const h = Math.hypot(player.vel.x, player.vel.z), off = wrap(Math.atan2(-player.vel.x, -player.vel.z) - cam.yaw), lost = cam.free === 0 && !game.over && !player.charging && !fly && h > .05 && player.up.y > .75
       cam.lost = lost && Math.abs(off) < 2.3 && Math.abs(off) > (cam.lost ? .12 : .6)
       cam.drift = damp(cam.drift || 0, cam.lost ? clamp(off * .9, -.6, .6) : 0, 2.5, real); cam.yaw += cam.drift * real
@@ -69,9 +72,11 @@ export function createCamera(camera, orbit) {
       // Once the swatter is gone the view rises to look at what is left.
       if (struck) cam.pitch = damp(cam.pitch, .72, 1.5, real)
       cam.dist = damp(cam.dist, want, 1.6, real)
-      view.step(real, {pos: player.pos, normal: player.mode === 'ground' ? player.climb?.normal || player.up : UP, vel: player.mode === 'ground' ? player.vel : null, yaw: cam.yaw + orbit.yaw.x, pitch: clamp(cam.pitch + orbit.pitch.x, -.75, 1.35), dist: cam.dist, low: struck ? .9 : 0})
+      // Caught by its thread it moves faster than at any other time.
+      cam.quick = damp(cam.quick || 0, player.rope || player.mode === 'air' && player.pos.y < -.03 ? 1 : 0, 14, real)
+      view.step(real, {pos: player.pos, normal: player.mode === 'ground' ? player.climb?.normal || player.up : UP, vel: player.mode === 'ground' ? player.vel : null, yaw: cam.yaw + orbit.yaw.x, pitch: clamp(cam.pitch + orbit.pitch.x, -.75, 1.35), dist: cam.dist, low: struck ? .9 : 0, quick: cam.quick})
       cam.pos.copy(view.pos); cam.look.copy(view.look); cam.cut = cam.first ? 0 : view.cut
-      cam.sink = damp(cam.sink || 0, portrait && game.screen !== 'play' ? game.screen === 'pause' ? .06 : .046 : 0, 3, real); cam.look.y -= cam.sink // clear of the results
+      cam.sink = damp(cam.sink || 0, portrait && game.screen !== 'play' ? game.screen === 'pause' ? .06 : struck ? .057 : .046 : 0, 3, real); cam.look.y -= cam.sink // clear of the results
       const k = ease; camera.position.lerpVectors(camera.position, cam.pos, k < 1 ? k * .14 + (k > .97 ? .86 : 0) : 1)
       tmp2.copy(cam.look); if (k < 1) tmp2.lerp(player.pos, 1 - k); camera.lookAt(tmp2)
       // Through its eyes.

@@ -53,19 +53,31 @@ run('starting to wave', 160, t => ({wave: t % .5 < .25 ? 1 : 0}))
 run('crouching', 40, {crouch: 1}); run('aiming', 40, {crouch: 1, ready: 1}); run('holding a fly', 90, {hold: 1})
 for (const speed of [.05, .19]) for (let a = 0; a < 6.2; a += Math.PI / 4) run(`walking ${speed} at ${Math.round(a * 57.3)}`, 60, {}, speed, a)
 run('pouncing', 30, t => ({grounded: false, flight: t * 1.1, near: T.MathUtils.smoothstep(t, .7, 1)}), .6)
-// Swatted: checked on its own, since crushed limbs may touch each other.
-const struck = {low: 9, long: 0, eye: 9, wide: 0}
-{
+// Notebook pages: the pressure let out of the legs and back in, the back legs straightening, wiping its face.
+run('letting the pressure out', 120, t => ({curl: T.MathUtils.smoothstep(Math.sin(t * Math.PI), 0, 1)})); run('asleep and twitching', 90, {curl: .62, twitch: 1})
+run('showing the push', 60, t => ({reach: t})); run('wiping its face', 120, {clean: 1}); run('climbing its thread', 60, {grounded: false, flight: 2, near: 1, climb: 1})
+// Swatted: checked on its own, since the crushed body is another shape. Every pose it can be caught in.
+const struck = {low: 9, long: 0, eye: 9, head: 9, legs: 9, wide: 0, jump: 0, back: 0, whole: true, folds: []}
+for (const [caught, before] of [['standing', {}], ['waving', {wave: 1}], ['in the air', {grounded: false, flight: .3}]]) {
   const v = new V(), p = new V(), tail = s.tail.children[0].geometry.attributes.position, whole = tail.array.slice(); s.root.position.set(0, RIDE * .001, 0); s.root.quaternion.identity(); s.plant(flat)
-  for (let i = 0; i < 260; i++) {
-    s.update(1 / 60, {grounded: true, velocity: v, surface: flat, squash: 1}); s.body.updateMatrix(); s.head.updateMatrix(); s.tail.updateMatrix()
-    for (const l of s.legs) {
-      ;[[l.root, l.knee], [l.knee, l.ankle], [l.ankle, l.foot]].forEach(([a, b], k) => { struck.long = Math.max(struck.long, Math.abs(a.distanceTo(b) - l.bone[k])); struck.low = Math.min(struck.low, b.y + RIDE) })
-      for (const [x, y, z, r] of s.eyeballs) for (const side of [-1, 1]) { const e = p.set(x * side, y, z).applyMatrix4(s.head.matrix), at = beads('', l.bones, l.parts, new T.Matrix4()); for (const b of at.all) struck.eye = Math.min(struck.eye, b.p.distanceTo(e) - b.r - r) }
-    }
+  for (let i = 0; i < 40; i++) s.update(1 / 60, {grounded: true, velocity: v, surface: flat, ...before})
+  const joints = () => s.legs.map(l => [...l.bones.map(b => new V().setFromMatrixPosition(b.matrix)), new V(0, l.bone[2], 0).applyMatrix4(l.bones[2].matrix)].map(p => p.add(s.body.position))), span = () => s.legs.map(l => l.foot.distanceTo(l.root)); let last = null, wide = null
+  for (let i = 0; i < 280; i++) {
+    s.update(1 / 60, {grounded: true, velocity: v, surface: flat, squash: 1}); s.body.updateMatrix(); s.head.updateMatrix(); s.tail.updateMatrix(); inv.copy(s.head.matrix).invert()
+    for (const l of s.legs) [[l.root, l.knee], [l.knee, l.ankle], [l.ankle, l.foot]].forEach(([a, b], k) => { struck.long = Math.max(struck.long, Math.abs(a.distanceTo(b) - l.bone[k])); struck.low = Math.min(struck.low, b.y + RIDE) })
+    const now = joints(); if (last && i > 6) now.forEach((l, a) => l.forEach((q, b) => { struck.jump = Math.max(struck.jump, q.distanceTo(last[a][b])) })); last = now; if (i === 40) wide = span()
+    if (i < 6 || i % 4) continue
+    const all = s.legs.map(l => beads('', l.bones, l.parts, new T.Matrix4()).all.filter(b => b.k || b.t > .45))
+    all.forEach((leg, a) => {
+      for (const b of leg) { for (const [x, y, z, r] of s.eyeballs) for (const side of [-1, 1]) struck.eye = Math.min(struck.eye, b.p.distanceTo(p.set(x * side, y, z).applyMatrix4(s.head.matrix)) - b.r - r); if (b.k || b.t > .6) struck.head = Math.min(struck.head, headDistance(p.copy(b.p).applyMatrix4(inv)) * .77 - b.r) }
+      for (let c = a + 1; c < all.length; c++) for (const b of leg) for (const d of all[c]) struck.legs = Math.min(struck.legs, b.p.distanceTo(d.p) - b.r - d.r)
+    })
   }
-  let top = -9; for (let i = 0; i < tail.count; i++) { p.fromBufferAttribute(tail, i).add(v.set(0, 0, 1)).applyMatrix4(s.tail.matrix); top = Math.max(top, p.y + RIDE); struck.wide = Math.max(struck.wide, Math.abs(p.x)) } v.set(0, 0, 0)
-  struck.top = top; s.update(1 / 60, {grounded: true, velocity: v, surface: flat}); struck.back = whole.every((x, i) => x === tail.array[i]) && s.head.scale.y === 1 && s.tail.position.z === -1
+  struck.folds.push(Math.max(...span().map((x, i) => x / wide[i])))
+  let top = -9; for (let i = 0; i < tail.count; i++) { p.fromBufferAttribute(tail, i).add(v.set(0, 0, 1)).applyMatrix4(s.tail.matrix); top = Math.max(top, p.y + RIDE); struck.wide = Math.max(struck.wide, Math.abs(p.x)) } v.set(0, 0, 0); struck.top = top
+  // From the results to the notebook it gets up; a new round starts at once.
+  let was = joints(), size = s.head.scale.y; for (let i = 0; i < 60; i++) { if (caught === 'waving' && i === 9) s.whole(); s.update(1 / 60, {grounded: true, velocity: v, surface: flat}); const now = joints(); if (caught !== 'waving') { now.forEach((l, a) => l.forEach((q, b) => { struck.back = Math.max(struck.back, q.distanceTo(was[a][b])) })); struck.back = Math.max(struck.back, Math.abs(s.head.scale.y - size) * 10) } was = now; size = s.head.scale.y }
+  struck.whole &&= whole.every((x, i) => x === tail.array[i]) && s.head.scale.y === 1 && s.tail.position.z === -1
 }
 if (process.env.SHOW) { console.log(struck); console.table(worst); for (const w in by) console.log(w, JSON.stringify(by[w])) }
 
@@ -91,5 +103,10 @@ test('a hair left out of the shadow map leaves as a whole', () => {
 
 test('a swatted spider lies on the table with its limbs whole, and the next round starts unharmed', () => {
   assert.ok(struck.low > 0, 'a joint is ' + struck.low + ' mm above the table'); assert.ok(struck.long < .01, 'a limb changed length by ' + struck.long)
-  assert.ok(struck.eye > 0, 'a leg enters an eye by ' + struck.eye); assert.ok(struck.top < 3.6, 'the abdomen still stands ' + struck.top + ' mm tall'); assert.ok(struck.wide > 5, 'the abdomen did not spread'); assert.ok(struck.back, 'the shape was not restored')
+  assert.ok(struck.top < 3.8, 'the abdomen still stands ' + struck.top + ' mm tall'); assert.ok(struck.wide > 5, 'the abdomen did not spread'); assert.ok(struck.whole, 'the shape was not restored')
 })
+test('its legs curl in slowly, every one of them, without passing through each other, the head or an eye', () => {
+  assert.ok(Math.max(...struck.folds) < .62, 'a leg stayed out: ' + struck.folds); assert.ok(struck.jump < .5, 'a joint jumped ' + struck.jump + ' mm in one frame')
+  assert.ok(struck.eye > .3, 'a leg enters an eye by ' + struck.eye); assert.ok(struck.legs > 0, 'two legs cross by ' + struck.legs); assert.ok(struck.head > -.25, 'a leg enters the head by ' + struck.head)
+})
+test('it gets up again without a jump', () => assert.ok(struck.back < 1.6, struck.back + ' mm in one frame'))

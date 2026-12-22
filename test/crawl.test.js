@@ -57,3 +57,23 @@ test('falling off the table reels the spider back on', () => {
   // The quickest part moves at about 2.2 m/s, 3.7 cm a frame.
   assert.ok(jump < .04, 'teleported ' + jump)
 })
+test('it hangs on its thread, then climbs it, and the thread is bent over the edge of the table', () => {
+  const log = [], p = createPlayer(world(new T.BoxGeometry(1.8, .03, 1).translate(0, -.015, 0)), new Proxy({}, {get: (_, k) => () => log.push(k)})); p.reset()
+  p.safe.set(.2, .0052, .47); p.mode = 'air'; p.airTime = 1; p.pos.set(.2, -.02, .56); p.vel.set(0, -.6, .3)
+  const long = q => { const lip = p.over(q); return lip ? lip.distanceTo(q) + lip.distanceTo(p.tie) : q.distanceTo(p.tie) }; let still = 0, high = -9, rope = 0, turn = 0, before = null
+  for (let i = 0; i < 300 && p.mode !== 'ground'; i++) {
+    p.update(1 / 60, idle, 0); if (!p.rope) continue; rope++
+    assert.ok(p.pos.z > .5 || p.pos.y > .003, 'inside the table at ' + p.pos.toArray()); if (p.pos.y < -.03) assert.ok(p.over(p.pos), 'the thread goes through the table')
+    if (p.rope.t > .7 && p.rope.t < .9) still = Math.max(still, p.vel.length()); if (p.haul === 1) { assert.ok(long(p.pos) < high + .002 || high < 0, 'it slid back'); high = long(p.pos) }
+    if (before) turn = Math.max(turn, before.angleTo(p.orientation)); before = p.orientation.clone()
+  }
+  assert.ok(p.tie.y > 0 && p.tie.y < .001, 'the thread is glued to the table'); assert.ok(rope > 60, 'it hung for ' + rope + ' frames'); assert.ok(still < .06, 'still swinging at ' + still); assert.ok(turn < .9, 'it flipped by ' + turn + ' in one frame')
+  assert.equal(p.mode, 'ground'); assert.ok(log.includes('back')); assert.equal(p.over(p.tie), null)
+})
+test('struck on the very edge of the table, it comes to rest on top with its whole body', () => {
+  const p = createPlayer(world(new T.BoxGeometry(1.8, .03, 1).translate(0, -.015, 0)), nothing)
+  for (const [y, z, n] of [[.004, .503, .8], [.0052, .496, 0], [-.004, .505, 1]]) {
+    p.reset(); p.pos.set(.2, y, z); p.forward.set(0, 0, 1); p.pin(); const up = new T.Vector3(0, 1, 0).applyQuaternion(p.orientation)
+    assert.ok(up.y > .999, 'lies tilted, ' + up.toArray() + ' from ' + z); assert.ok(Math.abs(p.pos.y - .0052) < 1e-4); assert.ok(p.pos.z < .4945 && p.pos.z > .47, 'at ' + p.pos.z)
+  }
+})

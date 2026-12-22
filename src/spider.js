@@ -2,7 +2,7 @@
 // Units inside this file are millimetres. +Z is forward, +Y is up.
 import * as T from 'three'
 import {grow, furMesh, wind, puff} from './hair.js'
-import {crushable, lie, LOST} from './crushed.js'
+import {FILLED, crushable, folding, folded, flattened, bendTo, mix, pose as posed, BLOW, LIFTED} from './crushed.js'
 import {lit} from './light.js'
 import {mirror, mirrorGLSL} from './mirror.js'
 
@@ -353,7 +353,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
   EYES.forEach(([x, y, z], i) => eyeSpots[i].set(x, y, z))
 
   const inverse = new T.Matrix4(), pace = new V(), want = new V(), hit = new V(), sway = new V(), swayV = new V(), pose = new V()
-  const state = {dead: 0, air: 0, clock: 0, wave: 0, tailLift: 0}
+  const ghost = {at: new V(), p: new V(), q: new T.Quaternion(), s: new V(), h: new T.Quaternion(), r: new V()}, state = {dead: 0, risen: 0, blow: 0, late: false, air: 0, clock: 0, wave: 0, clean: 0, tailLift: 0}
   // Is this leg, bent the way it is now, free of whatever is around? `open` tests a straight line in world space.
   const limbs = [new V(), new V(), new V(), new V()], heart = new V()
   function passes(leg, open) {
@@ -362,11 +362,13 @@ export function createSpider({density = 1, seed = 7} = {}) {
     return open(heart, limbs[1]) && open(limbs[1], limbs[2]) && open(limbs[2], limbs[3])
   }
   // surface(point, out) returns the closest walkable point in world space.
-  function update(dt, {grounded, velocity, surface, open, wave = 0, near = 0, flight = 0, push = 0, squash = 0, crouch = 0, ready = 0, hold = 0, lookYaw = 0, lookPitch = 0}) {
+  function update(dt, {grounded, velocity, surface, open, wave = 0, near = 0, flight = 0, push = 0, squash = 0, since = 0, climb = 0, curl = 0, reach = 0, twitch = 0, clean = 0, crouch = 0, ready = 0, hold = 0, lookYaw = 0, lookPitch = 0}) {
     state.clock += dt
     const time = state.clock
-    crush.forEach(f => f(squash > 0)); if (squash > 0) return collapse(dt)
-    if (state.dead) { state.dead = 0; head.position.set(0, 0, 0); head.scale.setScalar(1); tail.position.set(0, 0, -1) }
+    if (squash > 0) return collapse(dt, surface, since)
+    if (state.dead) { state.dead = 0; state.risen = 1; ghost.at.copy(head.position); ghost.q.copy(tail.quaternion); ghost.p.copy(tail.position); ghost.s.copy(tail.scale); ghost.h.copy(head.quaternion); ghost.r.copy(head.scale); for (const l of legs) grasp(l, l.fallen ??= posed(), p => p, -RIDE) }
+    // Turning from the results to the notebook, it gets up again rather than being whole from one frame to the next.
+    const back = state.risen; let rise = 0; if (back) { state.risen = Math.max(0, back - dt / .9); rise = state.risen; crush.forEach(f => f(rise)); head.position.set(0, 0, 0); head.scale.setScalar(1).lerp(ghost.r, rise); tail.position.set(0, 0, -1) }
     root.updateMatrixWorld(true)
     inverse.copy(root.matrixWorld).invert()
     const v = pace.copy(velocity).transformDirection(inverse).multiplyScalar(velocity.length() * 1000) // mm/s, local
@@ -375,11 +377,12 @@ export function createSpider({density = 1, seed = 7} = {}) {
     pose.set(clamp(-v.x * .0016, -.5, .5), 0, clamp(-v.z * .0016, -.6, .6))
     swayV.addScaledVector(pose.sub(sway), dt * 260).multiplyScalar(Math.exp(-dt * 15)); sway.addScaledVector(swayV, dt)
     const bob = grounded ? Math.sin(time * 46) * .1 * Math.min(1, speed / 90) : 0
-    body.position.set(sway.x, bob + Math.sin(time * 2.1) * .06 - crouch * 1.5, sway.z - crouch * .9)
+    body.position.set(sway.x, bob + Math.sin(time * 2.1) * .06 - crouch * 1.5 - Math.max(curl, rise) * 1.35 + reach * 3.4, sway.z - crouch * .9 + reach * 4.2)
     head.rotation.set(lookPitch, lookYaw, 0)
     state.tailLift += ((grounded ? .02 - ready * .3 + (1 - ready) * crouch * .2 : .06) - state.tailLift) * (1 - Math.exp(-dt * (grounded ? 14 : 60)))
     tail.rotation.set(state.tailLift + Math.sin(time * 1.7) * .018 + sway.z * .22 + bob * .2, -sway.x * .35, 0)
     const breathe = 1 + Math.sin(time * 2.1) * .008; tail.scale.set(breathe, breathe, 1)
+    if (rise) { head.position.lerp(q.copy(ghost.at).sub(body.position), rise); head.quaternion.slerp(ghost.h, rise); tail.quaternion.slerp(ghost.q, rise); tail.scale.lerp(ghost.s, rise); tail.position.lerp(q.copy(ghost.p).sub(body.position), rise) }
     wind.value.set(-v.x, -v.y, -v.z).multiplyScalar(.0011).clampLength(0, .9)
     puff.value += ((wave > .5 ? .12 : 0) - puff.value) * Math.min(1, dt * 6)
 
@@ -410,7 +413,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
           l.planted.lerpVectors(l.from, l.to, t)
           l.lift = Math.sin(l.step * Math.PI) * lerp(1.5, 2.6, lead)
         } else l.lift = 0
-        l.foot.copy(l.planted).applyMatrix4(inverse); l.foot.y += l.lift; l.straight = push && l.row > 1 ? Math.min(.85, l.straight + dt * 60) : l.straight * Math.exp(-dt * 24)
+        l.foot.copy(l.planted).applyMatrix4(inverse); l.foot.y += l.lift; l.straight = push && l.row > 1 ? Math.min(.85, l.straight + dt * 60) : Math.max(l.row > 1 ? reach * .85 : 0, l.straight * Math.exp(-dt * 24))
       }
     }
     state.air += ((grounded ? 0 : 1) - state.air) * (grounded ? 1 : 1 - Math.exp(-dt * 18))
@@ -418,6 +421,8 @@ export function createSpider({density = 1, seed = 7} = {}) {
       // Legs I and II reach forward, III and IV trail straight back from the push. Before contact
       // they all swing forward into a "catching basket" (Hill 2006, figs. 7 and 10).
       want.fromArray(PUSH[l.row]).lerp(q.fromArray(REACH[l.row]), smoothstep(flight, .05, .4)).lerp(q.fromArray(TOUCH[l.row]), near); want.x *= l.side
+      // Up the thread, hand over hand: legs I and II haul in turn, III and IV are held out behind [H, fig. 19].
+      if (climb) { const beat = time * 21 + (l.row + (l.side > 0 ? 0 : 1)) % 2 * Math.PI + l.row * .5, grip = l.row < 2; want.lerp(grip ? q.set(l.side * (l.row ? 8.6 : 5.6), -4.6 + Math.cos(beat) * 1.1, (l.row ? 8.6 : 14) + Math.sin(beat) * (l.row ? 1.8 : 2.4)) : q.set(l.side * 11.6, -3, l.row > 2 ? -10.5 : -3.5), climb) }
       l.straight += ((l.row > 1 ? .95 : .7) * (1 - near * .8) - l.straight) * (1 - Math.exp(-dt * 110))
       l.foot.lerp(want, 1 - Math.exp(-dt * 150)); l.planted.copy(l.foot).applyMatrix4(root.matrixWorld); l.step = 1
     }
@@ -438,31 +443,76 @@ export function createSpider({density = 1, seed = 7} = {}) {
       // A leg that would go through a plate, or has nothing under it, is drawn in and set down again where there is room.
       l.stuck = !!(grounded && open && !passes(l, open)); l.tuck += ((l.stuck ? 1 : grounded && l.bare ? .7 : 0) - l.tuck) * (1 - Math.exp(-dt * (l.stuck ? 34 : 12)))
       if (l.tuck > .01) { q.set(l.rest.x * .72, -RIDE + 1.5, l.rest.z * .72).sub(body.position); hit.lerp(q, l.tuck); solve(l, hit, straight, lift) }
+      if (rise) drain(l, rise, 0, l.fallen); else if (curl > .001) drain(l, curl, twitch)
     }
+    state.clean += (clean - state.clean) * (1 - Math.exp(-dt * 6))
     palps.forEach(({side, bones}) => {
       const tap = Math.sin(time * (wave > .5 ? 11 : 5.4) + side * 1.3) * (wave > .5 ? .75 : .32 + lead * .2)
       ankle.set(2.55 * side, -2.3, 6.7); knee.set(2.72 * side, -2 + tap * .5, 8.75); mid.set((2 - hold * .7) * side, -3.1 + tap * (1 - hold * .7), 9.7 + hold * .9)
+      // Wiping its face: the feelers stroke down over the big eyes, one after the other.
+      if (state.clean > .001) { const s = .5 + .5 * Math.sin(time * 9 + side * 1.2); knee.lerp(q.set(2.72 * side, -1.75, 8.72), state.clean); mid.lerp(q.set(lerp(1.75, 2.1, s) * side, lerp(-2.6, .1, s), lerp(10.2, 10.5, s)), state.clean) }
+      across.set(side, 0, 0); aim(bones[0], ankle, knee, across); aim(bones[1], knee, mid, across)
+    })
+    last.copy(root.matrixWorld)
+  }
+  // Swatted. The blow presses it flat, from whatever pose it was in. Then the pressure is gone and the legs draw in.
+  const crush = tail.children.map(crushable), last = new T.Matrix4(), turn = new T.Quaternion(), size = new V(), under = new V(), flatTo = {p: new V(), q: new T.Quaternion(), s: new V(), e: new T.Euler()}
+  const held = {head: {p: new V(), q: new T.Quaternion(), s: new V()}, tail: {p: new V(), q: new T.Quaternion(), s: new V()}}, now = posed(), lying = posed(), curled = posed()
+  // The pose a leg is in now, over ground at height `low`.
+  function grasp(l, h, at, low) {
+    const [thigh, shin, tip] = l.bones
+    at(ankle.setFromMatrixPosition(tip.matrix)); at(knee.setFromMatrixPosition(shin.matrix)); at(h.foot.set(0, l.bone[2], 0).applyMatrix4(tip.matrix)); at(mid.setFromMatrixPosition(thigh.matrix))
+    h.shin.subVectors(ankle, h.foot).normalize(); h.pole.subVectors(knee, mid.add(ankle).multiplyScalar(.5)).normalize(); h.foot.y = Math.max(0, h.foot.y - low - l.parts[2].r1)
+  }
+  // A living leg with the pressure let out of it, by `k`: the same fold as in death, and it fills again.
+  function drain(l, k, twitch, fallen) {
+    const low = -RIDE - body.position.y; grasp(l, now, p => p, low); if (fallen) l.root.add(head.position); folded(l, l.root, low, curled, FILLED[l.row])
+    if (twitch) { const beat = Math.sin(state.clock * 31 + l.row * 2.1 + l.side) * Math.sin(state.clock * 13.7 + l.row * 1.3 - l.side); k -= Math.max(0, beat) * twitch * .22 }
+    if (fallen && k > .5) mix(curled, fallen, smoothstep(k, .5, 1), lying); else mix(now, curled, smoothstep(fallen ? k * 2 : k, 0, 1), lying); bendTo(l, l.root, lying, low, l.knee, l.ankle, spot); const p = [l.root, l.knee, l.ankle, spot]
+    l.bones.forEach((b, i) => { across.setFromMatrixColumn(b.matrix, 0); aim(b, p[i], p[i + 1], across) })
+  }
+  function freeze() {
+    // Kept where it was in the world: the body may be set down on the nearest surface in the same moment.
+    root.updateMatrixWorld(true); const move = inverse.copy(root.matrixWorld).invert().multiply(last); under.setFromMatrixPosition(move); if (!(under.length() < 80)) move.identity()
+    turn.setFromRotationMatrix(basis.extractRotation(move))
+    for (const [part, to] of [[head, held.head], [tail, held.tail]]) { to.p.copy(part.position).add(body.position).applyMatrix4(move); to.q.copy(turn).multiply(part.quaternion); to.s.copy(part.scale) }
+    for (const l of legs) {
+      grasp(l, l.held ??= posed(), p => p.add(body.position).applyMatrix4(move), -RIDE); l.low = null
+      l.across ??= l.bones.map(() => new V()); l.bones.forEach((b, i) => l.across[i].setFromMatrixColumn(b.matrix, 0).applyQuaternion(turn))
+    }
+    for (const p of palps) { p.held ??= [new V(), new V(), new V()]; p.bones.forEach((b, i) => p.held[i].setFromMatrixPosition(b.matrix)); p.held[2].set(0, p.parts[1].len, 0).applyMatrix4(p.bones[1].matrix) }
+  }
+  const settle = (part, from, x, y, z, rx, ry, rz, sx, sy, sz, k) => { part.position.copy(from.p).lerp(flatTo.p.set(x, y, z), k); part.quaternion.copy(from.q).slerp(flatTo.q.setFromEuler(flatTo.e.set(rx, ry, rz)), k); part.scale.copy(from.s).lerp(flatTo.s.set(sx, sy, sz), k) }
+  // Height of the ground under a place beside the body: legs also come to lie over a crack or the rim of a board.
+  function ground(surface, x, z) { under.set(x, -RIDE, z).applyMatrix4(root.matrixWorld); if (surface(under, size) === false) return 0; return clamp(size.applyMatrix4(inverse).y + RIDE, -4, 4) }
+  // `since` is how long ago it was struck: back from the notebook, it lies down again as it was.
+  function collapse(dt, surface, since) {
+    if (!state.dead) { freeze(); state.blow = 0; state.late = since > 1; if (state.late) state.dead = 9 }
+    const time = state.dead += dt, floor = -RIDE, hit = state.late ? smoothstep(state.blow += dt, 0, .6) : 1 - (1 - Math.min(1, time / BLOW)) ** 3, slump = smoothstep(time, LIFTED, LIFTED + 3)
+    root.updateMatrixWorld(true); inverse.copy(root.matrixWorld).invert()
+    crush.forEach(f => f(hit)); body.position.set(0, 0, 0); wind.value.set(0, 0, 0); puff.value = lerp(puff.value, -.42, hit)
+    settle(head, held.head, .35, floor + 3.15 + slump * 1.15, -.2, .1 - slump * .04, .17, -.12 - slump * .16, 1.07, .77, 1.03, hit)
+    settle(tail, held.tail, -.25, floor + .74 + slump * .1, -1.15, -.02 + slump * .05, .3, .035 - slump * .06, 1 + slump * .05, 1 - slump * .13, 1 + slump * .03, hit)
+    head.updateMatrix()
+    for (const l of legs) {
+      const k = folding(l, time); l.root.copy(l.hip).applyMatrix4(head.matrix); flattened(l, l.root, lying)
+      if (state.late) mix(l.held, folded(l, l.root, floor, curled), hit, now); else if (k > 0) mix(lying, folded(l, l.root, floor, curled), k, now); else mix(l.held, lying, hit, now)
+      const deep = ground(surface, now.foot.x, now.foot.z); l.low = l.low === null ? deep : l.low + clamp(deep - l.low, -dt * 12, dt * 12)
+      bendTo(l, l.root, now, floor + l.low, l.knee, l.ankle, l.foot); const p = [l.root, l.knee, l.ankle, l.foot]
+      l.bones.forEach((b, i) => { roll(across, p[i], p[i + 1], l, i); aim(b, p[i], p[i + 1], across) })
+    }
+    palps.forEach(({side, bones, held}) => {
+      ankle.copy(held[0]).lerp(q.set(2.55 * side, -2.3, 6.7), hit); knee.copy(held[1]).lerp(q.set((side > 0 ? 3 : 2.75) * side, -2.75, 8.6), hit); mid.copy(held[2]).lerp(q.set((side > 0 ? 3.3 : 2.1) * side, -3.3, 10.1), hit)
       across.set(side, 0, 0); aim(bones[0], ankle, knee, across); aim(bones[1], knee, mid, across)
     })
   }
-  // Swatted. The blow itself takes no time; what comes after is the pressure leaving the body.
-  const crush = tail.children.map(crushable)
-  function collapse(dt) {
-    const time = state.dead += dt, sag = 1 - Math.exp(-time * 2.2), floor = -RIDE, shiver = Math.exp(-time * 3) * Math.sin(time * 38) * .03
-    body.position.set(0, 0, 0); wind.value.set(0, 0, 0); puff.value = -.42
-    head.position.set(.35, floor + 3.25 - sag * .3, -.2); head.rotation.set(.1 + sag * .05, .17, -.2 - sag * .04 + shiver); head.scale.set(1.07, .77, 1.03)
-    tail.position.set(-.25, floor + .74 - sag * .12, -1.15); tail.rotation.set(-.02, .3, .035); tail.scale.set(1 + sag * .05, 1 - sag * .13, 1 + sag * .03)
-    head.updateMatrix()
-    for (const l of legs) {
-      l.root.copy(l.hip).applyMatrix4(head.matrix); if (l.row === LOST.row && l.side === LOST.side) { l.root.fromArray(LOST.at); l.root.y += floor }
-      lie(l, l.root, time, floor, l.knee, l.ankle, l.foot); const p = [l.root, l.knee, l.ankle, l.foot]
-      l.bones.forEach((b, i) => { across.subVectors(p[i + 1], p[i]); across.set(across.z, 0, -across.x); if (across.lengthSq() < .01) across.set(0, 0, l.side); aim(b, p[i], p[i + 1], across.normalize()) })
-    }
-    palps.forEach(({side, bones}) => { ankle.set(2.55 * side, -2.3, 6.7); knee.set(3.1 * side, -2.6, 8.6); mid.set((side > 0 ? 3.6 : 2.1) * side, -3.2, 10.3); across.set(side, 0, 0); aim(bones[0], ankle, knee, across); aim(bones[1], knee, mid, across) })
-  }
+  // A leg turns about its own length no more than it has to: the way it faced a moment ago is carried along.
+  function roll(to, from, end, l, i) { const x = l.across[i]; line.subVectors(end, from).normalize(); x.addScaledVector(line, -x.dot(line)); if (x.lengthSq() < 1e-4) x.set(0, 0, l.side).addScaledVector(line, -l.side * line.z); to.copy(x.normalize()) }
+  // A new round starts with an unharmed spider, at once.
+  function whole() { state.dead = state.risen = 0; crush.forEach(f => f(0)); head.position.set(0, 0, 0); head.scale.setScalar(1); tail.position.set(0, 0, -1) }
   function plant(surface) { root.updateMatrixWorld(true); for (const l of legs) { want.copy(l.rest).applyMatrix4(root.matrixWorld); surface(want, l.planted); l.step = 1; l.foot.copy(l.rest) } }
   // The animal as a few rounded rods, coat included, for whoever needs to know which part is where.
   const solid = [{on: head, a: new V(0, .2, 2.4), b: new V(0, .2, 5.4), r: 5.6}, {on: tail, a: new V(0, .5, -4), b: new V(0, .5, -9), r: 6.2},
     ...[...palps, ...legs].flatMap(l => l.bones.map((on, i) => ({on, a: new V(), b: new V(0, l.parts[i].len, 0), r: Math.max(l.parts[i].r0, l.parts[i].r1) * 1.16 + .75})))]
-  return {root, body, head, tail, solid, jaws, palps, eyeballs: EYES.map(([x, y, z, r]) => [x, y, z, r * RIMMED]), eyes: eyeMat, legs, update, plant, hide, spinneret: new V(0, .3, -13)}
+  return {root, body, head, tail, solid, jaws, palps, eyeballs: EYES.map(([x, y, z, r]) => [x, y, z, r * RIMMED]), eyes: eyeMat, legs, update, plant, whole, hide, spinneret: new V(0, .3, -12)}
 }

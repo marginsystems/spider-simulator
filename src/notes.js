@@ -2,65 +2,66 @@
 // marked `quiet` turn up by themselves, in a calm moment. Every figure comes from the source named with it.
 //
 // `shot` is where the camera goes in the notebook, in body millimetres from the
-// spider: [angle from its face in radians, height, distance, look at z, look at y].
+// spider: [angle from its face in radians, height, distance, look at z, look at y]. Some pages show their fact
+// happening: see STORIES in show.js.
 export const NOTES = [
   {id: 'eight', figure: '8 eyes', title: 'Looking everywhere', how: 'Stand still and let it look at you.', shot: [.12, 3, 27, 7, 1],
-    text: 'The two big ones see detail. The other six watch for movement. Together they see almost all the way around, so it is hard to sneak up on a jumping spider.',
-    source: 'Spano et al. 2012, Biology Letters'},
-  {id: 'window', figure: '5 degrees', title: 'A tiny sharp window', how: 'Look through its eyes.', shot: [-.3, 2, 20, 8, 1.2],
-    text: 'The big eyes see sharply, but only through a window 2 to 5 degrees wide. They are fixed in its head, so it slides the retinas around inside to look at things.',
+    text: 'The two big eyes see sharp detail. The other six watch for anything that moves. Together they see nearly all the way around, so it is very hard to sneak up on one from behind.',
     source: 'Wikipedia, Jumping spider: Vision'},
+  {id: 'window', figure: 'Hidden tubes', title: 'It looks around on the inside', how: 'Look through its eyes.', shot: [.62, 13, 25, 5, 1],
+    text: 'The big eyes never turn. Behind each one hangs a long tube, and six muscles swing it about inside the head. In newly hatched babies you can see it through the skin.',
+    source: 'Land 1969, and Roessler et al. 2022'},
   {id: 'ruler', figure: '4 layers', title: 'Blur is a ruler', how: 'Catch a fly in mid air.', shot: [.5, 4, 24, 7, 1],
     text: 'Each big eye has four layers of light cells. Green light is sharp on one and blurry on the next. How blurry it is tells the spider how far to jump.',
     source: 'Nagata et al. 2012, Science'},
-  {id: 'pump', figure: '0 muscles', title: 'Legs that pump', how: 'Make your first pounce.', shot: [1.5, 5, 40, -1, -1], pose: 'ready',
-    text: 'Two joints in every leg have no muscle to straighten them. The spider pumps body fluid into the leg instead, and it stiffens like a garden hose.',
+  {id: 'pump', figure: 'No muscle', title: 'Legs that blow up', how: 'Make your first pounce.', shot: [.95, 11, 38, 2, -1],
+    text: 'Two joints in every leg have no muscle to straighten them. The spider pumps fluid in instead, and the leg unrolls like a party blower. Let the pressure out and it folds. Watch.',
     source: 'Parry and Brown 1959, J. Exp. Biology'},
-  {id: 'push', figure: '21 ms', title: 'Faster than a blink', how: 'Pounce 5 centimetres or more.', shot: [2.2, 6, 40, -3, -1], pose: 'ready',
-    text: 'That is how long the back legs push for a 6 centimetre jump. The push is almost 5 times as strong as gravity. The two back pairs of legs do the work.',
+  {id: 'push', figure: '21 ms', title: 'Faster than a blink', how: 'Pounce 5 centimetres or more.', shot: [1.75, 5, 42, -3, -1],
+    text: 'That is how long the back legs need to snap straight for a 6 centimetre jump. The push is almost 5 times as strong as gravity. Here it is again, much slower.',
     source: 'Nabawy et al. 2018, Scientific Reports'},
-  {id: 'arc', figure: '1 metre a second', title: 'Gravity draws the path', how: 'Pounce 8 centimetres or more.', shot: [1.57, 3, 46, 0, 0], pose: 'ready',
-    text: 'Once the feet leave the ground, the path is set. Short hops fly low to arrive sooner. Long jumps start steeper, because that takes less energy.',
-    source: 'Nabawy et al. 2018, Scientific Reports'},
+  {id: 'wave', figure: 'Stop!', title: 'Front legs in the air', how: 'Stand still until it waves.', shot: [.3, 4, 38, 6, 2],
+    text: 'When two of these spiders meet, they lift their front legs and wave them. It works like a stop sign: that is close enough. This one is waving at you.',
+    source: 'Wikipedia, Phidippus californicus'},
   {id: 'line', figure: '1 thread', title: 'The safety line', how: 'Fall off the table.', shot: [2.75, 9, 38, -8, 0],
-    text: 'Before each jump the spider glues down a silk thread. If it misses, it climbs back up. Swinging from thread to thread is only for comics.',
+    text: 'The silk does not pull it along. It glues the thread down before it jumps, in case it misses. Then it hangs there, turns around and climbs back up, winding in the thread as it goes.',
     source: 'Hill 2006, Targeted jumps by salticid spiders'},
   {id: 'brake', figure: '45 ms', title: 'Silk brakes', how: 'Pounce down from something high.', shot: [2.4, 14, 42, -4, 0],
-    text: 'In the air it tips backward, belly toward the target. Near the end of a long jump it brakes on its own thread, tips level and throws all eight legs forward.',
+    text: 'Near the end of a long jump it brakes on its own thread, in as little as 45 thousandths of a second. That swings the body level, with all eight legs held out to grab.',
     source: 'Hill 2006, Targeted jumps by salticid spiders'},
   {id: 'grip', figure: '173 times', title: 'Feet that hold on', how: 'Walk upside down.', shot: [.8, 1, 30, 4, -4],
     text: 'The feet end in hairs that split into about 624,000 tiny tips. A small cousin of this spider could hold 173 times its own weight. No glue, no suction.',
     source: 'Kesel et al. 2004, Smart Materials and Structures'},
-  {id: 'gait', figure: '4 and 4', title: 'Four feet at a time', how: 'Crawl 4 metres in one round.', shot: [1.2, 22, 34, 0, -2],
-    text: 'Four feet hold the ground while the other four step. Left 1 and 3 go with right 2 and 4, then they swap. Watch the feet: this one does it too.',
-    source: 'Foelix 1996, Biology of Spiders'},
+  {id: 'curl', figure: 'Out of pressure', title: 'Why dead spiders curl up', how: 'Get swatted.', shot: [.95, 11, 38, 2, -1],
+    text: 'Muscles pull the legs in. Blood pressure pushes them out. When it dies, only the pull is left. Engineers once turned a dead spider into a gripper that opens with a puff of air.',
+    source: 'Yap et al. 2022, Advanced Science'},
   {id: 'hear', figure: '3 metres', title: 'Hearing with hair', how: 'Dodge the swatter.', shot: [.9, 5, 30, 6, 0],
-    text: 'It has no ears. Hairs on its legs feel sound moving the air, even from 3 metres away. A low hum makes it freeze, maybe because hunting wasps hum.',
+    text: 'It has no ears. Hairs on its legs feel sound shake the air, even from about 3 metres away. A low hum makes it freeze on the spot.',
     source: 'Shamble et al. 2016, Current Biology'},
-  {id: 'sleep', figure: 'Dreams?', title: 'Twitching at night', how: 'Last until the alarm.', shot: [-.7, 7, 34, 3, 0],
-    text: 'While young jumping spiders rest at night, their eyes flicker and their legs twitch, a lot like our dreaming sleep. Nobody knows yet if spiders dream.',
+  {id: 'sleep', figure: 'Dreams?', title: 'Twitching at night', how: 'Last until the alarm.', shot: [.8, 12, 36, 2, -1],
+    text: 'Resting at night, young jumping spiders pull in their legs. About every 17 minutes their eyes start to flicker and their legs twitch, a lot like us when we dream. Nobody knows yet if they do.',
     source: 'Roessler et al. 2022, PNAS'},
   {id: 'fly', figure: '14 ms', title: 'Why flies get away', how: 'Scare a fly off.', shot: [.25, 3, 30, 8, 0],
     text: 'Houseflies and their relatives are off the ground within 14 thousandths of a second. Running at one is no use. Creep up slowly, then jump.',
     source: 'Yarger et al. 2021, Proc. Royal Society B'},
-  {id: 'nest', figure: '570 eggs', title: 'A good place to hide', how: 'Take cover from the swatter.', shot: [2.4, 12, 36, -5, 0],
-    text: 'Hiding is what the real ones do. A mother regal jumping spider spins a thick silk nest under tree bark. One big female laid 570 eggs in a single sac.',
-    source: 'University of Florida, Featured Creatures EENY-152'},
+  {id: 'nest', figure: 'Silk bed', title: 'A sleeping bag it makes itself', how: 'Take cover from the swatter.', shot: [2.4, 12, 36, -5, 0],
+    text: 'Hiding is what the real ones do. A regal jumping spider spins itself a silk nest to sleep in at night, often tucked away in a palm leaf.',
+    source: 'Wikipedia, Phidippus regius'},
   {id: 'hang', figure: 'All night', title: 'Asleep on a string', how: 'Fall off the table a second time.', shot: [1.9, 8, 40, -3, 0],
     text: 'Some jumping spiders spend the night hanging in the air from one thread. A hunter on foot, like an ant, may never find them up there.',
     source: 'Roessler et al. 2021, Frontiers in Zoology'},
   {id: 'high', figure: '6,700 metres', title: 'The spider on Everest', how: 'Climb to the top of something tall.', shot: [-1.1, 1, 36, 2, 1],
     text: 'In 1924 climbers on Mount Everest found small jumping spiders at 6,700 metres. The name they got, omnisuperstes, means standing above everything.',
-    source: 'Wanless 1975, and Wikipedia, Euophrys omnisuperstes'},
+    source: 'Wikipedia, Euophrys omnisuperstes'},
   {id: 'many', figure: '1 in 8', title: 'A huge family', how: 'Catch 8 flies in one round.', shot: [-.5, 6, 32, 4, 0],
-    text: 'About one in every eight known kinds of spider is a jumping spider. That is more than 6,700 kinds, and new ones are still being found.',
-    source: 'World Spider Catalog'},
-  {id: 'blue', figure: 'Blue blood', title: 'Copper, not iron', how: 'Get swatted.', shot: [1.3, 14, 34, -4, 0],
+    text: 'Pick any kind of spider in the world, and one time in eight it is a jumping spider. There are about 7,000 kinds of them.',
+    source: 'Wikipedia, Jumping spider'},
+  {id: 'blue', figure: 'Blue blood', title: 'Copper, not iron', how: 'Get swatted a second time.', shot: [1.3, 14, 34, -4, 0],
     text: 'Your blood carries oxygen with iron, which makes it red. Spider blood uses copper instead, and turns blue when it is full of oxygen.',
     source: 'Wikipedia, Hemocyanin'},
-  {id: 'plan', quiet: true, figure: '2 paths', title: 'It thinks ahead', how: 'Keep playing. This one turns up by itself.', shot: [.4, 3, 26, 7, 1],
-    text: 'A cousin called Portia looks at two paths, works out which one leads to food, and then walks it, even while the food is out of sight.',
-    source: 'Tarsitano and Jackson 1997, Animal Behaviour'},
+  {id: 'plan', quiet: true, figure: '15 kinds', title: 'It plans its route', how: 'Keep playing. This one turns up by itself.', shot: [.4, 3, 26, 7, 1],
+    text: 'From the top of a tower, spiders could see a meal but not reach it. They had to climb down, lose sight of it, and pick the right one of two paths. All 15 kinds that were tested could do it.',
+    source: 'Cross and Jackson 2016, J. Exp. Analysis of Behavior'},
   {id: 'milk', quiet: true, figure: '4 times', title: 'Spider milk', how: 'Keep playing. This one turns up by itself.', shot: [1.7, 6, 36, -4, -1],
     text: 'One jumping spider that looks like an ant feeds her babies milk. It has about 4 times the protein of cow milk, and they drink it for weeks.',
     source: 'Chen et al. 2018, Science'},
@@ -74,8 +75,8 @@ export const NOTES = [
     text: 'Bagheera kiplingi lives in acacia trees and mostly eats the tips of the leaves. In Mexico they are about 90 percent of its food. Ants guard them, so it dodges.',
     source: 'Meehan et al. 2009, Current Biology'},
   {id: 'space', quiet: true, figure: '100 days', title: 'A spider in space', how: 'Keep playing. This one turns up by itself.', shot: [2.8, 7, 42, -2, 0], pose: 'ready',
-    text: 'Nefertiti, a jumping spider, lived on the space station in 2012. Leaping at flies no longer worked, so she sidled up to them. Back on Earth she got used to weight again.',
-    source: 'Smithsonian, 2012'}
+    text: 'Nefertiti the jumping spider spent 100 days in space in 2012. A leap that never comes down is no way to catch a fly, so she changed how she hunted, and still caught them.',
+    source: 'University of Colorado Boulder, 2012'}
 ]
 // One line per jump, on the panel with the numbers: what is happening right then.
 export const JUMPS = [
@@ -85,13 +86,13 @@ export const JUMPS = [
   'In the air you tip back, belly to the target.', // Hill 2006
   'Near the end you brake on your own thread.', // Hill 2006
   'All eight legs reach out for the catch.', // Hill 2006
-  'Body fluid helps to push the legs straight.', // Parry and Brown 1959
+  'Fluid pressed into the legs helps to straighten them.', // Parry and Brown 1959
   'Once your feet let go, only gravity steers.', // Nabawy et al. 2018
   'Longer jumps start steeper.' // Nabawy et al. 2018
 ]
 const KEY = 'spider-notes'
 let have = null
-export const found = () => { if (!have) try { have = new Set(JSON.parse(localStorage.getItem(KEY)) || []) } catch { have = new Set() } return have }
+export const found = () => { if (!have) try { have = new Set((JSON.parse(localStorage.getItem(KEY)) || []).filter(id => NOTES.some(n => n.id === id))) } catch { have = new Set() } return have }
 export function find(id) {
   if (found().has(id)) return null
   have.add(id); try { localStorage.setItem(KEY, JSON.stringify([...have])) } catch {}

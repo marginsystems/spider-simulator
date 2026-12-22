@@ -80,7 +80,7 @@ The 18% is our one fitted number. This is how it compares with filmed spiders:
 | Pushes with the two back pairs of legs, front pair raised | Filmed take-offs of *P. regius* [2] |
 | Tips backward in the air, belly to the target, then levels out | Backward pitch, then dragline braking [1] |
 | Throws all eight legs forward before contact | The "catching basket" [1] |
-| Trails a thin thread, and climbs it after a fall | A safety line fixed down before each jump [1] |
+| Trails a straight, tight thread that is glued down first. It brakes and steadies the spider but never pulls it along. After a fall it hangs on the thread, turns round and climbs back, front legs first | The same, though a real one hangs for 5 to 15 seconds [1] |
 | Steps with four feet at a time | Left 1 and 3 with right 2 and 4 [3] |
 | Sees one small sharp spot in a wide blur | Principal eyes cover 2 to 5 degrees, the other six watch for movement [4] |
 
@@ -91,10 +91,11 @@ The 18% is our one fitted number. This is how it compares with filmed spiders:
 3. Foelix, R. F. (1996). *Biology of Spiders*.
 4. [Jumping spider: Vision](https://en.wikipedia.org/wiki/Jumping_spider#Vision), Wikipedia, and Nagata, T. et al. (2012). [Depth perception from image defocus in a jumping spider](https://doi.org/10.1126/science.1211667). *Science* 335, 469-471.
 5. Parry, D. A. and Brown, R. H. J. (1959). The jumping mechanism of salticid spiders. *Journal of Experimental Biology* 36, 654-664.
+6. Yap, T. F. et al. (2022). [Necrobotics: Biotic materials as ready-to-use actuators](https://doi.org/10.1002/advs.202201174). *Advanced Science* 9, 2201174.
 
-Each field note in the game names its own source. They are all in [`src/notes.js`](src/notes.js).
+Some field notes show their fact while you read: legs that fold and fill again, back legs that snap straight, eye tubes that swing inside the head. Each one names its own source. They are all in [`src/notes.js`](src/notes.js).
 
-<p align="center"><img src="docs/swatted.jpg" alt="A swatted spider on the table: the abdomen has sunk in, the legs have folded up, and one has come off"></p>
+<p align="center"><img src="docs/swatted.jpg" alt="A swatted spider on the table: the abdomen has sunk in and all eight legs have curled in under the body"></p>
 
 ## Build from source
 
@@ -124,7 +125,7 @@ Then open `http://localhost:5199`.
 | Crawling on any surface | [A small ball](src/player.js) held at ride height by the closest point of a bounding volume hierarchy. Where two surfaces meet, it looks for the next place with room for the whole body and climbs there in one move. At a rim it steps or hops down instead of walking on underneath, unless it is stalking. |
 | A calm camera | [One spring with a speed limit](src/view.js). The mouse turns it one to one. It looks a moment ahead, slides round what comes between it and the spider, and only looks through what is thin. |
 | A spider that is there first | [The spider is built in code](src/spider.js) in a moment, so it turns on [a dark floor](src/stage.js) while the kitchen downloads around it. |
-| What a flyswatter leaves | [The soft abdomen sinks and keeps the print of the net, the hard head only tips over](src/crushed.js). The legs fold on their own: spiders push their legs out with blood pressure [5], and it is gone. |
+| What a flyswatter leaves | [The soft abdomen sinks and keeps the print of the net, the hard head only tips over](src/crushed.js). Then all eight legs slowly curl in: muscles pull a spider's legs in, blood pressure pushes them out [5], and the pressure is gone [6]. How long that takes has not been published, so the speed is a guess. |
 | Sunlight that bounces | [Cycles](blender/bake.py) bakes indirect light and six-way probes. The sun and its shadows stay live. |
 | Detail at a spider's scale | [Shader relief](src/light.js) adds wood pores, crumb and glaze finer than the scanned textures hold. |
 | Weight | The spider's body and feet, and the nearest flies, shade the baked light under them. |

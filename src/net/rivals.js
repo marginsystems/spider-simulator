@@ -1,7 +1,7 @@
 // The other spiders: the real body and gait, with a thinner coat of thicker hairs, in a colour of their own.
 import * as T from 'three'
 import {createSpider} from '../spider.js'
-import {createPlayer} from '../player.js'
+import {createPlayer, CATCH} from '../player.js'
 import {wind, puff} from '../hair.js'
 import {createTrack} from './track.js'
 
@@ -26,7 +26,7 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
   let s = id * 7919 + 1; const random = () => (s = s * 16807 % 2147483647) / 2147483647
   geometries.forEach((g, i) => { shuffle(g, random); first[i].set(g.attributes.tint.array); const {array} = g.attributes.shape, k = Math.min(2.4, .72 / Math.sqrt(density)); for (let n = 1; n < array.length; n += 3) array[n] *= k })
   spider.hide.color.set(0x14100e); spider.root.traverse(o => { o.layers.set(LAYER) }); spider.root.visible = false; scene.add(spider.root)
-  const c = new T.Color(), me = {id, name, colour: -1, spider, track, pose: null, pos: ghost.pos, mouth: new V(), facing: new T.Quaternion(), shown: false, eating: false}
+  const c = new T.Color(), me = {id, name, colour: -1, spider, track, pose: null, pos: ghost.pos, mouth: new V(), facing: new T.Quaternion(), shown: false, eating: false, climb: 0, hung: 0}
   function paint(n) {
     if (n === me.colour) return; me.colour = n; c.set(shade(n))
     geometries.forEach((g, i) => {
@@ -50,10 +50,13 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
     root.position.copy(ghost.pos); root.quaternion.fromArray(p.q); ghost.up.set(0, 1, 0).applyQuaternion(root.quaternion); ghost.forward.set(0, 0, 1).applyQuaternion(root.quaternion)
     for (const o of fine) o.visible = far < close
     const part = clamp(1 - .8 * smoothstep(far, NEAR, WIDE), .2, 1); geometries.forEach((g, i) => { g.instanceCount = Math.ceil(full[i] * part) })
+    if (me.flat && !p.flat) { spider.whole(); fresh = true } me.flat = p.flat // back for a new round
     if (fresh || p.cut || owed > .3) { root.updateMatrixWorld(true); spider.plant(ghost.surface); fresh = false }
     // The wind in the fur and how far it stands up are shared by every coat. They belong to the player's own spider.
     const air = wind.value.clone(), up = puff.value, ground = p.mode === 'ground' || p.mode === 'push'
-    spider.update(Math.min(.1, owed), {grounded: ground, push: p.mode === 'push', flight: p.flight, near: ground ? 0 : smoothstep(p.flight, .58, .95), velocity: velocity.fromArray(p.vel), surface: ghost.foothold, open: far < close ? ghost.open : null, crouch: p.crouch, ready: p.ready, squash: p.flat ? 1 : 0, hold: me.eating ? 1 : 0})
+    me.hung = p.mode === 'reel' ? me.hung + owed : 0; const climbs = me.hung > CATCH; // it hangs for a moment first
+    me.climb += ((climbs ? 1 : 0) - me.climb) * (1 - Math.exp(-owed * (climbs ? 14 : 20)))
+    spider.update(Math.min(.1, owed), {grounded: ground, push: p.mode === 'push', flight: p.flight, near: ground ? 0 : smoothstep(p.flight, .58, .95), velocity: velocity.fromArray(p.vel), surface: ghost.foothold, open: far < close ? ghost.open : null, climb: me.climb, crouch: p.crouch, ready: p.ready, squash: p.flat ? 1 : 0, hold: me.eating ? 1 : 0})
     wind.value.copy(air); puff.value = up; owed = 0; root.updateMatrixWorld(true); hold()
   }
   function hold() { me.mouth.set(0, -3.3, 9.9).applyMatrix4(spider.head.matrixWorld); spider.head.getWorldQuaternion(me.facing) }

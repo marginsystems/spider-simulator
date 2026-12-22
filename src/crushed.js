@@ -1,6 +1,8 @@
-// What a flyswatter leaves. The abdomen is a soft bag: it bursts, sinks and keeps the print of the net.
-// The head is a hard shell, so it only sags and tips over. Spiders have no muscle to straighten their legs,
-// they pump them out with blood; when the pressure is gone the legs fold up on their own.
+// What a flyswatter leaves. The abdomen is a soft bag: it is pressed flat, sinks and keeps the print of the net.
+// The head is a hard shell, so it only sags and tips over. Two joints of every leg have no muscle to straighten
+// them, only blood pressure [Parry and Brown 1959]. When a spider dies the pressure goes, the muscles that bend
+// the legs are all that is left, and the legs curl in under the body [Yap et al. 2022, Necrobotics].
+// How long that takes is in neither paper: the few seconds here are chosen so that it can be watched.
 // Lengths in this file are millimetres in the frame of the body, +Y up, floor at -RIDE.
 import * as T from 'three'
 import {lit} from './light.js'
@@ -14,10 +16,11 @@ export function sunk(p, out) {
   const bar = Math.exp(-(((ox * .82 + oz * .57 + 4.6) / 1.05) ** 2))
   return out.set(ox, .5 + (y > 0 ? y * .4 : y * .3) - top * (.3 * (wave(ox, oz) + .5) + .85 * bar), oz)
 }
-// Rebuild a mesh, or the coat on it, in the crushed shape. Both shapes are kept, so a new round starts whole.
+// Rebuild a mesh, or the coat on it, on the way to the crushed shape: 0 is whole, 1 is flat. Both shapes are kept,
+// so a new round starts whole.
 export function crushable(mesh) {
   const g = mesh.geometry, hair = !!g.attributes.root, at = hair ? g.attributes.root : g.attributes.position, up = hair ? g.attributes.normalDir : g.attributes.normal
-  let whole, crushed, now = false
+  let whole, crushed, now = 0
   function make() {
     const p = new V(), n = new V(), a = new V(), b = new V(), o = new V(), q = new V(), u = new V(), w = new V(), h = .05, pos = at.array.slice(), nor = up.array.slice()
     for (let i = 0; i < at.count; i++) {
@@ -28,30 +31,63 @@ export function crushable(mesh) {
     }
     whole = [at.array.slice(), up.array.slice()]; crushed = [pos, nor]
   }
-  return on => { if (on === now) return; now = on; if (on && !crushed) make(); const [p, n] = on ? crushed : whole; at.array.set(p); up.array.set(n); at.needsUpdate = up.needsUpdate = true }
+  return k => {
+    if (k === now) return; now = k; if (k && !crushed) make()
+    ;[at, up].forEach((to, n) => { const a = whole[n], b = crushed[n], {array} = to; if (k === 0 || k === 1) array.set(k ? b : a); else for (let i = 0; i < array.length; i++) array[i] = a[i] + (b[i] - a[i]) * k; to.needsUpdate = true })
+  }
 }
 
 // ---------- the legs ----------
-// For each leg: the way its three parts point as it is hit (degrees forward of straight out), how high the
-// knee ends up, how far it folds afterwards, and when it twitches. One came off, as spiders' legs do.
-const FATE = {
-  '0 1': [[40, 74, 18], .04, .78, .75], '0 -1': [[60, 112, 150], -.04, .3, 0], '1 1': [[14, -24, 12], .06, .95, 0], '1 -1': [[26, 58, 14], .3, .6, 1.25],
-  '2 1': [[-34, 6, -62], 0, .1, .4], '2 -1': [[-22, -58, -18], .34, 1, .5], '3 1': [[-62, -28, -80], .02, .85, 0], '3 -1': [[-38, -96, -140], 0, .25, 1.6]
+// Where each pair ends up when it is folded, front to back, for a left leg: the ankle and the tip of the foot as x and z,
+// which way the knee goes, outward and forward, for the left and the right leg, and how wide it swings on the way there.
+// The knee stands up and out beside the body, the shin comes back in and the foot hooks under the hip, whether or
+// not there is ground to touch. The numbers were searched for: on the way nothing goes through anything else.
+const FOLDED = [
+  {ankle: [4.53, 11.8], tip: [2.81, 10.3], knee: [[1.73, .86], [.15, .02]], round: 1.1},
+  {ankle: [6.47, 5.62], tip: [2.81, 5.99], knee: [[2.83, -.77], [1.43, .15]], round: 1.48},
+  {ankle: [6.17, .87], tip: [2.56, 1.63], knee: [[-.07, -1.11], [.67, -.77]], round: .32},
+  {ankle: [6.15, -1.03], tip: [2.62, -.27], knee: [[-.22, -2.26], [.8, -.77]], round: -.28}]
+// The same for a living spider, whose body is higher and rounder.
+export const FILLED = [[1, .3, .6], [1.1, -.1, .5], [.8, -.9, .2], [.4, -1.2, .2]].map(([out, turn, round], i) => ({...FOLDED[i], knee: [[out, turn], [out, turn]], round}))
+// How far from straight out each pair is pressed flat, degrees forward.
+const FLAT = [45, 1, -16, -14]
+// No two legs do the same: when each starts, how long it takes, s, how far it folds, and to which side its knee gives way.
+const EACH = {'0 1': [.5, 2.3, 1, -.6], '0 -1': [.05, 2, .97, -1], '1 1': [.2, 2.4, .96, -.5], '1 -1': [.35, 2.1, 1, .4], '2 1': [.15, 2.2, 1, -.8], '2 -1': [.55, 2.2, .95, .6], '3 1': [0, 2.5, .98, -.8], '3 -1': [.25, 2.3, 1, 1]}
+export const BLOW = .07, LIFTED = .8 // s: how long it takes to be pressed flat, and when the swatter is out of the way
+const soft = x => { x = clamp(x, 0, 1); return x * x * x * (x * (x * 6 - 15) + 10) }
+// How far this leg has folded, `time` seconds after the blow. It only ever goes one way.
+export const folding = (leg, time) => { const [wait, long, far] = EACH[`${leg.row} ${leg.side}`]; return far * soft((time - LIFTED - wait) / long) }
+
+const mid = new V(), UP = new V(0, 1, 0)
+// A pose of a leg is where its foot is (y above the ground), which way the last part points from there, and to
+// which side the knee goes. Every pose here is mixed from two of them, so nothing jumps and no part changes length.
+export const pose = () => ({foot: new V(), shin: new V(), pole: new V()})
+export function mix(a, b, k, to) {
+  // From leaning one way to leaning the other the foot stands up on its tip in between, as a closing hand does.
+  const over = Math.max(0, -a.shin.dot(b.shin)) * 4 * k * (1 - k)
+  to.foot.lerpVectors(a.foot, b.foot, k); to.shin.lerpVectors(a.shin, b.shin, k).addScaledVector(UP, over).normalize(); to.pole.lerpVectors(a.pole, b.pole, k); to.pole.x += Math.sign(b.pole.x) * (b.round || 0) * 4 * k * (1 - k); to.pole.normalize(); return to
 }
-export const LOST = {row: 2, side: 1, at: [8.6, .95, -5.4]}
-const dir = (side, yaw, pitch, out) => out.set(side * Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch))
-const step = new V()
-export function lie(leg, hip, time, floor, knee, ankle, foot) {
-  const [turn, high, fold, jerk] = FATE[`${leg.row} ${leg.side}`], ease = smoothstep(time, .35 + leg.row * .12, 1.9 + leg.row * .22), k = fold * ease
-  const twitch = jerk && time > jerk ? Math.exp(-(time - jerk) * 7) * Math.sin((time - jerk) * 30) * .3 : 0, yaw = turn.map(d => d * Math.PI / 180)
-  // Folding turns every part in the plane of the leg: thigh up, shin down and in, foot under the body.
-  const pitch = [high + k * .75 + twitch * .4, -.12 - k * 1.66 + twitch, -.04 - k * 2.3 + twitch * 1.6], sweep = [yaw[0], lerp(yaw[1], yaw[0], k), lerp(yaw[2], yaw[0], k)]
-  ;[[hip, knee], [knee, ankle], [ankle, foot]].forEach(([from, to], i) => {
-    const long = leg.bone[i], low = floor + [leg.parts[1].r0, leg.parts[2].r0, .12][i] * 1.1; dir(leg.side, sweep[i], pitch[i], step); to.copy(from).addScaledVector(step, long)
-    if (to.y < low) { // it lies on the table
-      const y = clamp((low - from.y) / long, -1, 1), flat = Math.hypot(step.x, step.z) || 1, s = Math.sqrt(1 - y * y) / flat; to.set(from.x + step.x * s * long, from.y + y * long, from.z + step.z * s * long)
-    }
-  })
+// How a leg lies when it has just been pressed flat: stretched out over the ground, the knee giving way to one side.
+export function flattened(leg, hip, to) {
+  const yaw = FLAT[leg.row] * Math.PI / 180, x = Math.cos(yaw) * leg.side, z = Math.sin(yaw), far = (leg.bone[0] + leg.bone[1] + leg.bone[2]) * .9, way = EACH[`${leg.row} ${leg.side}`][3]
+  to.foot.set(hip.x + x * far, 0, hip.z + z * far); to.shin.set(-x, .12, -z).normalize(); to.pole.set(-z * way, .5, x * way).normalize(); return to
+}
+export function folded(leg, hip, low, to, other) {
+  const {ankle: [ax, az], tip: [x, z], knee, round} = other || FOLDED[leg.row], [out, turn] = knee[leg.side > 0 ? 0 : 1]
+  to.foot.set(x * leg.side, Math.max(0, hip.y - low - 3.1), z); to.shin.set((ax - x) * leg.side, .7, az - z).normalize(); to.pole.set(out * leg.side, 1, turn).normalize(); to.round = round; return to
+}
+// The joints of a leg in a pose, over ground at height `low`.
+export function bendTo(leg, hip, at, low, knee, ankle, foot) {
+  const [a, b, c] = leg.bone, {r0, r1} = leg.parts[2]
+  foot.copy(at.foot); foot.y = Math.max(low + r1, low + r1 + at.foot.y); ankle.copy(foot).addScaledVector(at.shin, c); ankle.y = Math.max(ankle.y, low + r0 * 1.1)
+  // The hip and the knee decide how far the ankle can be; the foot then follows along the ground.
+  for (let i = 0; i < 3; i++) {
+    mid.subVectors(ankle, hip); const reach = clamp(mid.length(), Math.abs(a - b) + 1.5, a + b - .02); ankle.copy(hip).addScaledVector(mid.normalize(), reach); ankle.y = Math.max(ankle.y, low + r0 * 1.1)
+  }
+  mid.subVectors(ankle, hip); const reach = Math.min(mid.length(), a + b - .001), along = (a * a - b * b + reach * reach) / (2 * reach), high = Math.sqrt(Math.max(0, a * a - along * along))
+  mid.normalize(); knee.copy(at.pole).addScaledVector(mid, -at.pole.dot(mid)).normalize().multiplyScalar(high).add(hip).addScaledVector(mid, along)
+  const drop = clamp(foot.y - ankle.y, -c, c), flat = Math.hypot(foot.x - ankle.x, foot.z - ankle.z) || 1e-6, wide = Math.sqrt(c * c - drop * drop) / flat
+  foot.set(ankle.x + (foot.x - ankle.x) * wide, ankle.y + drop, ankle.z + (foot.z - ankle.z) * wide)
 }
 
 // ---------- the mark on the table ----------
@@ -59,7 +95,7 @@ const N = 30, HAIRS = 90
 export function createRemains(scene) {
   const g = new T.PlaneGeometry(2, 2, N, N), count = g.attributes.position.count, tint = new Float32Array(count * 4), reach = new Float32Array(count)
   g.setAttribute('color', new T.BufferAttribute(tint, 4))
-  const wet = new T.Mesh(g, lit(new T.MeshPhysicalMaterial({color: 0xffffff, vertexColors: true, roughness: .16, specularIntensity: .55, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3})))
+  const wet = new T.Mesh(g, lit(new T.MeshPhysicalMaterial({color: 0xffffff, vertexColors: true, roughness: .3, specularIntensity: .015, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3})))
   wet.receiveShadow = true; wet.frustumCulled = false; wet.visible = false; scene.add(wet)
   const strand = new T.PlaneGeometry(1, 1, 5, 1), p = strand.attributes.position
   for (let i = 0; i < p.count; i++) { const x = p.getX(i) + .5; p.setXYZ(i, x - .5, p.getY(i) * (1 - x * .85) + .16 * x * x, .1 * Math.sin(x * 3.14)) } // a curved, tapering hair

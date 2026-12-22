@@ -21,6 +21,7 @@ import {createRemains} from './crushed.js'
 import {createRoom} from './room.js'
 import {createMirror, mirror} from './mirror.js'
 import {NOTES, found, find} from './notes.js'
+import {createTubes, glance, story} from './show.js'
 import {createOrbit} from './orbit.js'
 import {blank, take, run, fade, hunted, ROUND, DODGE} from './round.js'
 import {createWait} from './wait.js'
@@ -49,7 +50,7 @@ function begin() {
   if (wait.failed) { location.reload(); return }
   if (!flies || game.screen === 'play') return
   if (game.screen === 'pause') { setScreen('play'); hands.lock(); return }
-  player.reset(); flies.reset(); swatter.reset(); silk.clear(); silk.hide(0); silk.hide(1); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.plant(player.surface)
+  player.reset(); flies.reset(); swatter.reset(); silk.clear(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.whole(); spider.plant(player.surface)
   Object.assign(game, blank(), {had: found().size}); view.reset(); cam.hold = cam.drift = 0; game.nest.copy(player.pos)
   cam.yaw = Math.atan2(-START.look.x, -START.look.z); cam.pitch = .2; $('#points').textContent = '0'; $('#combo').classList.remove('on'); $('#clock').classList.remove('late')
   setScreen('play'); hands.lock(); audio.play('go')
@@ -90,7 +91,7 @@ function results() {
   report()
   const top = !net && game.score > store.get(); if (top) store.set(game.score)
   const swat = game.reason === 'swat'
-  menu('over', swat ? 'Swatted' : 'Good', swat ? 'flat' : 'morning', swat ? 'Jump clear when the red mark appears, or get under something.' : 'The alarm rang and the giants are awake.', 'Go again',
+  menu('over', swat ? 'Swatted' : 'Good', swat ? 'flat' : 'morning', swat ? 'Its legs curl in because the blood pressure that held them out is gone. Jump clear when the red mark appears.' : 'The alarm rang and the giants are awake.', 'Go again',
     [[top ? 'New best' : 'Score', game.score.toLocaleString('en')], ...(top || !store.get() ? [] : [['Best', store.get().toLocaleString('en')]]), ['Flies', game.caught], ...(found().size > game.had ? [['New facts', found().size - game.had]] : []), ['Longest', (game.longest * 100).toFixed(1) + ' cm']])
   if (game.fresh) { game.note = NOTES.indexOf(game.fresh); bump($('#have')) }
 }
@@ -158,13 +159,20 @@ const hands = createInput({screen: () => game.screen, orbit, coarse, free: TEST,
 $('#sound').onclick = sound; $('#pause').onclick = pause; $('#play').onclick = begin
 
 // ---------------------------------------------------------------- loop
+// After the landing the thread goes slack. It hangs a little where there is room under it, and never through a table.
+function slacken() {
+  const b = player.closest(tmp.copy(player.pos).addScaledVector(player.forward, -.0125), new V()); b.addScaledVector(player.up, .0004); let room = .003
+  for (const t of [.25, .5, .75]) room = Math.min(room, player.closest(tmp.lerpVectors(player.tie, b, t), tmp2).distanceTo(tmp) * .6 - .0002)
+  silk.leave(player.tie, b, Math.max(0, room), 3)
+}
 const events = {
   jump: () => { audio.play('jump'); game.idle = 0; game.film = FILM },
   land: (fell, leapt) => {
     audio.play('land', clamp(fell, .2, 1)); const d = Math.hypot(player.pos.x - player.launch.x, player.pos.z - player.launch.z)
     if (!leapt) return
-    if (game.screen === 'play' && !game.over && player.launch.distanceTo(player.pos) > .008) { game.longest = Math.max(game.longest, d); learn('pump'); if (player.launch.y - player.pos.y > .035) learn('brake'); if (d > .078) learn('arc'); if (d > .05) learn('push') }
-    silk.leave(player.launch, tmp.copy(player.pos).addScaledVector(player.up, -RIDE * .0008), .004, 2.5) },
+    if (game.screen === 'play' && !game.over && player.launch.distanceTo(player.pos) > .008) { game.longest = Math.max(game.longest, d); learn('pump'); if (player.launch.y - player.pos.y > .035) learn('brake'); if (d > .05) learn('push') }
+    slacken() },
+  back: slacken,
   rescue: () => { toast('Saved by the dragline'); if (found().has('line') && ++game.falls) learn('hang'); learn('line'); audio.play('thwip'); game.combo = 0; $('#combo').classList.remove('on') }
 }
 // A real pounce is over in about a tenth of a second, so it is shown the way it is
@@ -174,7 +182,7 @@ const swat = {
   lock: () => audio.play('lock'), swing: () => audio.play('swing'),
   hit({hit, saved, close}, p, floor) {
     audio.play('slam'); crumbs.burst(p, floor); const d = p.distanceTo(player.pos); game.shake = Math.max(game.shake, clamp(1.15 - d * 1.6, .25, 1))
-    if (hit && !game.over) { finish('swat'); learn('blue'); player.squash = 1; player.pin(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.root.updateMatrixWorld(true); remains.leave(spider.root.matrixWorld, player.closest, -RIDE); audio.play('squash') }
+    if (hit && !game.over) { finish('swat'); learn(found().has('curl') ? 'blue' : 'curl'); player.squash = 1; player.pin(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.root.updateMatrixWorld(true); remains.leave(spider.root.matrixWorld, player.closest, -RIDE); audio.play('squash') }
     else if (saved && !game.over) { toast('Under cover'); learn('nest') }
     else if (close && !game.over) { game.score += DODGE; $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); toast('Close one +' + DODGE); learn('hear') }
   }
@@ -193,7 +201,7 @@ function rules(dt, real) {
   if (ticked) { $('#time').textContent = shown; if (late) audio.play('tick'); $('#clock').classList.toggle('late', late) }
   $('#ring').style.strokeDashoffset = 1 - Math.max(0, game.time / ROUND)
   if (out) { learn('sleep'); finish('time'); audio.play('alarm'); toast('Alarm!', true, 1700); return }
-  if (player.mode === 'ground') { game.walked += player.vel.length() * dt; if (game.walked > 4) learn('gait'); if (player.up.y < -.6 && player.vel.length() > .03) learn('grip') }
+  if (player.mode === 'ground') { game.walked += player.vel.length() * dt; if (player.up.y < -.6 && player.vel.length() > .03) learn('grip') }
   if (player.mode === 'ground' && player.up.y > .6 && player.pos.y > .1) learn('high')
   if (game.elapsed > 40 && !game.sent) { game.sent = true; report(true) }
   if (game.look && (game.seen += real) > 1.2) learn('window')
@@ -226,7 +234,8 @@ function shadeGround() {
 }
 const marks = createMarks(camera), interfaceMarks = near => marks(near, player, game.screen === 'play' && !game.over, game.screen === 'play' && player.mode === 'ground' && !player.charging && !!target())
 const quat = new T.Quaternion()
-const spinner = new V(), idleLook = {yaw: 0, wave: 0}
+let tubes = null // the eyes seen through the head, made when that page is first opened
+const spinner = new V(), idleLook = new T.Vector2(), idle = new T.Vector2(), idle0 = new T.Vector2()
 const seen = () => ({game, player, spider, view, bvh: world.bvh, clock})
 function tick(real) {
   net?.step(real)
@@ -245,18 +254,20 @@ function tick(real) {
   // Left alone, it turns around to see who is playing.
   const curious = playing && !game.over && !game.look && game.idle > 3.2
   if (curious) { tmp.subVectors(camera.position, player.pos); tmp.addScaledVector(player.up, -tmp.dot(player.up)).normalize(); const turn = player.forward.angleTo(tmp); if (turn > .06) { if (turn > 3) tmp.addScaledVector(tmp2.crossVectors(player.up, player.forward), .3); player.forward.lerp(tmp, 1 - Math.exp(-dt * 3.4)).normalize(); player.up && player.update(0, input, cam.yaw) } }
-  const book = game.screen === 'notes', pose = book && NOTES[game.note].pose, intro = game.screen === 'menu' || game.screen === 'loading' || book && NOTES[game.note].id === 'eight', wave = intro ? (Math.sin(clock * .7) > .55 ? 1 : 0) : curious && game.idle > 4.6 && game.idle % 6 < 2.6 ? 1 : 0
+  const book = game.screen === 'notes', pose = book && NOTES[game.note].pose, intro = game.screen === 'menu' || game.screen === 'loading' || book && NOTES[game.note].id === 'eight', leaf = book && found().has(NOTES[game.note].id) ? NOTES[game.note].id : '', tale = story(leaf, real), wave = leaf === 'wave' ? tale.wave : intro ? (Math.sin(clock * .7) > .55 ? 1 : 0) : curious && game.idle > 4.6 && game.idle % 6 < 2.6 ? 1 : 0
   // To look at something a jumping spider turns its whole body, so it does that before the view moves in.
   game.facing = false
   if (playing && game.look && !game.over && player.mode === 'ground') { tmp.set(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)); tmp.addScaledVector(player.up, -tmp.dot(player.up)); if (tmp.lengthSq() > .02) { const off = player.forward.angleTo(tmp.normalize()); game.facing = off < .7; if (off > .02) { if (off > 3) tmp.addScaledVector(tmp2.crossVectors(player.up, player.forward), .3); player.forward.lerp(tmp, 1 - Math.exp(-dt * 11)).normalize(); player.update(0, input, cam.yaw) } } else game.facing = true }
-  if (curious && game.idle > 5) learn('eight')
+  if (curious && game.idle > 4) learn('eight'); if (curious && wave && game.idle > 6.6) learn('wave')
   // In the menu it looks at the pointer, and around the room when nothing moves.
-  if (game.watched === undefined || clock - game.watched > 4) watchTo.set(Math.sin(clock * .8) * .75, -.1 + Math.sin(clock * .5) * .25)
-  watch.lerp(watchTo, 1 - Math.exp(-real * 5)); mirror.gaze.value.set(watch.x * .1 + Math.sin(clock * 1.9) * .05, -watch.y * .07)
+  const alone = game.watched === undefined || clock - game.watched > 4, looking = glance(real, idleLook); if (alone) watchTo.set(looking.x * .9, -.1 + looking.y * .3)
+  watch.lerp(watchTo, 1 - Math.exp(-real * (alone ? 13 : 8))); mirror.gaze.value.set(watch.x * .1 + Math.sin(clock * 4.3) * .05, -watch.y * .07)
+  if (leaf === 'window') tubes ||= createTubes(spider.head); tubes?.update(real, leaf === 'window', mirror.gaze.value)
+  idle.lerp(moving || player.charging ? idle0 : looking, 1 - Math.exp(-dt * 15))
   game.pose = damp(game.pose || 0, pose ? 1 : 0, 6, real)
   spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation)
-  const flat = player.squash && (playing || game.screen === 'over' || game.screen === 'pause') ? 1 : 0; remains?.show(!!flat); if (flat) remains.update(dt)
-  spider.update(dt, {grounded: player.mode === 'ground' || player.mode === 'push', push: player.mode === 'push', flight: player.airTime / Math.max(.02, player.flight), velocity: player.vel, surface: player.foothold, open: player.open, wave, near: player.near, ready: Math.max(game.pose, player.charging ? smoothstep(player.ready, 0, .16) : 0), squash: flat, hold: flies ? flies.holding() : 0, crouch: clamp(Math.max(player.landing, player.charging ? smoothstep(player.ready, 0, .12) : 0, game.pose), 0, 1), lookYaw: intro ? clamp(watch.x * .22 * Math.cos(orbit.yaw.x) + Math.sin(orbit.yaw.x) * .3, -.24, .24) : Math.sin(clock * 1.3) * .05 * (moving ? 0 : 1), lookPitch: intro ? clamp(-.05 + watch.y * .09, -.14, .06) : 0})
+  const flat = player.squash && (playing || game.screen === 'over' || game.screen === 'pause' || game.screen === 'notes' && NOTES[game.note].id === 'curl') ? 1 : 0; remains?.show(!!flat); if (flat) remains.update(dt)
+  spider.update(dt, {grounded: player.mode === 'ground' || player.mode === 'push', push: player.mode === 'push', flight: player.airTime / Math.max(.02, player.flight), velocity: player.vel, surface: player.foothold, open: player.open, wave, near: player.near, climb: player.haul, curl: tale.curl, reach: tale.reach, twitch: tale.twitch, clean: !wave && !moving && !leaf && (intro || playing) && clock % 11 > 8.4 && (intro || game.idle > 1.5) ? 1 : 0, ready: Math.max(game.pose, tale.ready, player.charging ? smoothstep(player.ready, 0, .16) : 0), squash: flat, since: game.over, hold: flies ? flies.holding() : 0, crouch: clamp(Math.max(player.landing, player.charging ? smoothstep(player.ready, 0, .12) : 0, game.pose, tale.crouch), 0, 1), lookYaw: intro ? clamp(watch.x * .22 * Math.cos(orbit.yaw.x) + Math.sin(orbit.yaw.x) * .3, -.24, .24) : idle.x * .17, lookPitch: intro ? clamp(-.05 + watch.y * .09, -.14, .06) : idle.y * .05})
   if (player.mode === 'ground' && moving && playing && clock - wasStep > .055) { wasStep = clock; audio.play('step', clamp(player.vel.length() / .19, 0, 1)) }
   spider.root.updateMatrixWorld(true)
   let hunt = {near: null, nearest: 9}
@@ -264,9 +275,7 @@ function tick(real) {
     hunt = flies.update(dt, clock, playing && !game.over ? player.pos : spinner.set(0, -9, 0), {airborne: player.mode === 'air', speed: player.vel.length(), mouth: tmp.set(0, -3.3, 9.9).applyMatrix4(spider.head.matrixWorld), quat: spider.head.getWorldQuaternion(quat)}, caught, () => { game.scared = 2.6; if (!game.lesson) learn('fly'); if (!game.spooked++ && !game.lesson) hint(coarse ? 'Running scares flies. Push gently' : 'Running scares flies. Hold Shift to creep closer') })
     if (playing) { coach(real, hunt.nearest); if (!game.over) chat(real, hunt.nearest) }
     swatter.update(dt, player.pos, player.vel, player.mode === 'ground', swat)
-    spinner.copy(spider.spinneret).applyMatrix4(spider.body.matrixWorld)
-    if (player.anchor) silk.live(0, player.anchor, spinner, {width: .00007, alpha: .4}); else silk.hide(0)
-    if (player.mode === 'air' && player.leaping) silk.live(1, player.launch, spinner, {sag: .0003, width: .00006, alpha: .22}); else silk.hide(1)
+    silk.follow(player, spinner.copy(spider.spinneret).applyMatrix4(spider.tail.matrixWorld), tmp.set(0, -2.6, 11).applyMatrix4(spider.root.matrixWorld))
     silk.update(dt, clock); crumbs.update(dt)
   }
   cam.frame(dt, real, seen()); arc?.(real, player, game.screen === 'play'); lab(real, player, game.screen === 'play' && !game.over)
@@ -345,7 +354,7 @@ async function start() {
   room = createRoom(renderer, scene, sun)
   spider = createSpider({density: Number(query.get('fur')) || (coarse ? .45 : 1)}); scene.add(spider.root); eyesight = createMirror(renderer, scene, spider, sun)
   player = createPlayer(world.bvh, events); player.reset(); view = createView(world.bvh); dust = createDust(scene); dawn = createDawn(scene, sun, stage)
-  spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.plant(player.surface)
+  spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.whole(); spider.plant(player.surface)
   await lens.warm(scene); awake = true
 
   // Then the kitchen, built out of sight. Its shapes come first. While the pictures are on their way, all shaders are built

@@ -2,6 +2,7 @@
 // swatter of the single player game, with the same handles, and follows the round everyone shares.
 import * as T from 'three'
 import {START} from '../player.js'
+import {blow} from '../swatter.js'
 import {createTable, spot, swatTimes, ROUND, LAST, CAUGHT, FLY} from './table.js'
 import {createWire, createClock, ticket, worldOf} from './wire.js'
 import {createRival, shade, COLOURS, LAYER} from './rivals.js'
@@ -189,6 +190,7 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
       // It follows the one it is after. The rest is each spider's own business: am I under it?
       if (was === 'hover') tool.update(step, mine ? at : other?.shown ? other.pos : tool.at, mine ? vel : NONE, grounded, events)
       else tool.update(step, at, vel, grounded, {...events, hit: (how, ...rest) => events.hit(playing() && !run.waiting ? how : MISS, ...rest)})
+      if (tool.phase === 'stay' && !tool.body) for (const r of rivals.values()) if (r.state?.flat && blow(v.fromArray(r.state.at), tool.at, tool.yaw, tool.top).hit) tool.body = true // it lies on them too
       if (was === 'hover' && tool.phase === 'lock' && mine) table.lock(k.n, [tool.at.x, tool.top, tool.at.z])
     }}
   })

@@ -14,6 +14,7 @@
 import * as T from 'three'
 import {RIDE} from './spider.js'
 const V = T.Vector3, {clamp, lerp} = T.MathUtils, UP = new V(0, 1, 0), X = new V(1, 0, 0)
+export const CATCH = .95 // how long it hangs before it climbs, s
 const R = RIDE * .001, WALK = .2, SPIN = 9, // m, m/s, how fast it can turn over an edge, rad/s
    AHEAD = new T.Vector2(0, 1), AHEAD_OF = [[0, .0115], [.005, .0125], [.0095, .013]] // height above the middle, how far to look, m
 export const G = 9.81, TOP_SPEED = 1, STROKE = .0098 // m/s2, m/s [N], push-off length m [N]
@@ -41,12 +42,12 @@ export function takeoff(x, y) {
 export function createPlayer(bvh, events) {
   const pos = START.at.clone(), vel = new V(), up = new V(0, 1, 0), forward = START.facing.clone(), smoothUp = up.clone()
   const target = {point: new V(), distance: 0}, a = new V(), b = new V(), c = new V(), wish = new V(), right = new V(), q = new T.Quaternion(), m = new T.Matrix4(), before = new V(), ray = new T.Ray()
-  const s = {mode: 'ground', pos, vel, up: smoothUp, forward, anchor: null, airTime: 0, squash: 0, charging: false, held: false, fire: false, charge: 0, ready: 0, near: 0, prey: false, pushed: 0, speed: 0, angle: 0, flight: 0, pitch: 0, pitchRate: 0, leap: new V(), lift: new V(), aim: new V(), launch: START.at.clone(), safe: START.at.clone(), landing: 0, leaping: false, from: new V(), reel: 0, side: new T.Vector2(), orientation: new T.Quaternion(), climb: null, loose: 9, rest: 0, push: 0}
+  const s = {mode: 'ground', pos, vel, up: smoothUp, forward, rope: null, haul: 0, tie: START.at.clone(), airTime: 0, squash: 0, charging: false, held: false, fire: false, charge: 0, ready: 0, near: 0, prey: false, pushed: 0, speed: 0, angle: 0, flight: 0, pitch: 0, pitchRate: 0, leap: new V(), lift: new V(), aim: new V(), launch: START.at.clone(), safe: START.at.clone(), landing: 0, leaping: false, from: new V(), orientation: new T.Quaternion(), climb: null, loose: 9, rest: 0, push: 0}
   const closest = (p, out) => { bvh.closestPointToPoint(p, target); return out.copy(target.point) }
   const surface = (p, out) => closest(p, out)
 
   function reset() {
-    pos.copy(START.at); vel.set(0, 0, 0); up.copy(UP); smoothUp.copy(UP); forward.copy(START.facing); s.mode = 'ground'; s.anchor = null; s.squash = s.landing = s.charge = s.ready = s.near = s.pitch = 0; s.charging = s.held = s.fire = s.leaping = false; s.safe.copy(pos); s.launch.copy(pos); s.airTime = 0; s.climb = null; s.loose = 9; settle(1)
+    pos.copy(START.at); vel.set(0, 0, 0); up.copy(UP); smoothUp.copy(UP); forward.copy(START.facing); s.mode = 'ground'; s.rope = null; s.haul = s.squash = s.landing = s.charge = s.ready = s.near = s.pitch = 0; s.charging = s.held = s.fire = s.leaping = false; s.safe.copy(pos); s.launch.copy(pos); s.airTime = 0; s.climb = null; s.loose = 9; settle(1)
   }
   // Which way is "away from the camera" on a surface with this normal?
   function steer(input, yaw, normal, out) {
@@ -179,10 +180,26 @@ export function createPlayer(bvh, events) {
     out.copy(want); return false
   }
   const free_line = (p, q) => { b.subVectors(q, p); const l = b.length(); return l < 1e-5 || sight(p, b.divideScalar(l), l) > l - .0004 }
-  // Struck: whatever it was doing, it is now lying on the nearest surface.
+  // How far the ground around `at` is from flat, for a body lying there with its back along `n`, m.
+  const tip = new T.Quaternion()
+  // The abdomen reaches much further back than the head reaches forward, so the ground is felt further out behind.
+  const UNDER = [[0, .007], [.0055, .0045], [-.0055, .0045], [.007, -.002], [-.007, -.002], [.0055, -.009], [-.0055, -.009], [0, -.0135]]
+  function bumps(at, n) {
+    let most = 0; tip.setFromUnitVectors(UP, n); const yaw = Math.atan2(s.forward.x, s.forward.z), c = Math.cos(yaw), k = Math.sin(yaw)
+    for (const [x, z] of UNDER) { probe.set(x * c + z * k, .002, z * c - x * k).applyQuaternion(tip).add(at); most = Math.max(most, Math.abs(closest(probe, way).distanceTo(probe) - .002)) }
+    return most
+  }
+  // Struck: whatever it was doing, it is now lying on the nearest surface. On a rim or an edge, where a flat body cannot
+  // lie, that is the nearest place beside it where one can.
   function pin() {
-    closest(pos, a); b.subVectors(pos, a); if (b.lengthSq() > 1e-12) up.copy(b.normalize()); pos.copy(a).addScaledVector(up, R); smoothUp.copy(up); s.pitch = 0; face()
-    vel.set(0, 0, 0); s.mode = 'ground'; s.anchor = null; s.leaping = false; s.climb = null
+    closest(pos, a); b.subVectors(pos, a); if (b.lengthSq() > 1e-12) up.copy(b.normalize())
+    if (up.y < .8 || bumps(a, up) > .0012) {
+      let least = Infinity; const from = a.clone(), place = a.clone(), back = up.clone(), at = new V(), n = new V()
+      for (const r of [0, .004, .008, .012, .016, .02, .024]) for (let i = 0; i < (r ? 12 : 1); i++) { probe.set(Math.cos(i * .5236) * r, .009, Math.sin(i * .5236) * r).add(from); n.subVectors(probe, closest(probe, at)); if (n.lengthSq() < 1e-12) continue; n.normalize(); if (n.y < .8) continue; const cost = bumps(at, n) + r * .06; if (cost < least) { least = cost; place.copy(at); back.copy(n) } }
+      a.copy(place); up.copy(back)
+    }
+    pos.copy(a).addScaledVector(up, R); smoothUp.copy(up); s.pitch = 0; face()
+    vel.set(0, 0, 0); s.mode = 'ground'; s.rope = null; s.haul = 0; s.leaping = false; s.climb = null
   }
   // Where would this launch come down?
   function follow(v, out) {
@@ -223,18 +240,50 @@ export function createPlayer(bvh, events) {
   function spring() {
     s.charging = s.fire = false; s.leaping = true; s.near = s.pushed = 0; s.mode = 'push'; s.speed = s.leap.length(); vel.set(0, 0, 0)
     s.launch.copy(pos).addScaledVector(up, -R); keep(); s.from.copy(pos)
+    // In the crouch the tip of the abdomen touches down behind the feet. That is where the thread is glued on [H].
+    a.copy(s.launch).addScaledVector(forward, -.0125).addScaledVector(up, .001); closest(a, s.tie); if (a.distanceTo(s.tie) > .005) s.tie.copy(s.launch); s.tie.addScaledVector(up, .0004)
     s.angle = Math.asin(clamp(s.leap.y / s.speed, -1, 1)); s.pitchRate = Math.min(1.5, .74 + 7.2 * s.launch.distanceTo(s.aim)) * 1000 * Math.PI / 180 // backward pitch in flight [H, fig. 9C]
     events.jump()
   }
   function land() {
     const fell = -vel.dot(up), leapt = s.leaping
-    s.mode = 'ground'; s.anchor = null; s.leaping = false; s.climb = null; s.loose = 4; s.landing = clamp(fell * 1.1, .15, 1); keep()
+    s.mode = 'ground'; s.leaping = false; s.climb = null; s.loose = 4; s.landing = clamp(fell * 1.1, .15, 1); keep()
     c.copy(vel).addScaledVector(up, -vel.dot(up)); if (c.lengthSq() > .003) forward.copy(c).normalize()
     vel.copy(c).clampLength(0, WALK * .5); events.land(fell, leapt); if (s.held) press()
   }
+  // Where the thread bends over the edge of the table, if it does. Below the table top there is no straight way back.
+  const EDGE = [.9, .5], lip = new V(), ways = [new V(1, 0, 0), new V(-1, 0, 0), new V(0, 0, 1), new V(0, 0, -1)]
+  function over(end) {
+    if (end.y > 0 || Math.abs(end.x) < EDGE[0] && Math.abs(end.z) < EDGE[1]) return null
+    const dx = end.x - s.tie.x, dz = end.z - s.tie.z; let t = 1
+    if (Math.abs(end.x) > EDGE[0]) t = Math.min(t, (Math.sign(end.x) * EDGE[0] - s.tie.x) / dx); if (Math.abs(end.z) > EDGE[1]) t = Math.min(t, (Math.sign(end.z) * EDGE[1] - s.tie.z) / dz)
+    return lip.set(s.tie.x + dx * t, .0002, s.tie.z + dz * t)
+  }
+  // It fell. The thread was glued down before the leap, so it comes to a stop on it, hangs there for a moment, turns
+  // round, and climbs the thread hand over hand, front legs first [H]. A real one hangs 5 to 15 seconds.
+  const FLIP = .28, HAUL = .42 // s, m/s
   function dragline() {
-    s.side.set(Math.abs(s.from.copy(pos).x) > .85 ? 1 : 0, Math.abs(pos.z) > .5 ? 1 : 0)
-    s.reel = 0; s.anchor = s.safe.clone(); s.anchor.x = clamp(s.anchor.x, -.84, .84); s.anchor.z = clamp(s.anchor.z, -.48, .48); s.anchor.y = Math.max(s.anchor.y, R) + .014; s.mode = 'reel'; s.leaping = s.charging = s.fire = false; events.rescue()
+    if (!s.leaping) s.tie.copy(s.safe).addScaledVector(UP, .0004 - R); s.tie.x = clamp(s.tie.x, -.89, .89); s.tie.z = clamp(s.tie.z, -.49, .49)
+    const home = s.safe.clone(); home.x = clamp(home.x, -.86, .86); home.z = clamp(home.z, -.47, .47); home.y = Math.max(home.y, R)
+    const edge = (over(pos) || lip.set(clamp(pos.x, -EDGE[0], EDGE[0]), 0, EDGE[1] * (Math.sign(pos.z) || 1))).clone(); let away = null; for (const w of ways) { const d = Math.abs(w.x ? edge.x * w.x - EDGE[0] : edge.z * w.z - EDGE[1]); if (!away || d < away.d) away = {d, w} }
+    const w = away.w, off = (d, y) => edge.clone().addScaledVector(w, d).setY(y), hang = off(.013, -.12), way = [hang, off(.011, -.004), off(.004, R + .004), off(-.012, R + .003), home], size = [0]
+    for (let i = 1; i < way.length; i++) size.push(size[i - 1] + way[i].distanceTo(way[i - 1]))
+    b.subVectors(home, edge).setY(0); if (b.lengthSq() < 1e-5) b.copy(w).negate(); b.normalize()
+    s.rope = {t: 0, hang, way, size, w, x: 0, off: pos.clone().sub(hang), speed: vel.clone(), poses: [frame(w, DOWN), frame(w, UP), frame(UP, w.clone().negate()), frame(UP, b.clone())], turn: s.orientation.clone()}
+    s.haul = s.near = 0; s.mode = 'reel'; s.leaping = s.charging = s.fire = false; s.pitch = 0; events.rescue()
+  }
+  function reeling(dt) {
+    const k = s.rope, end = k.size.at(-1); k.t += dt; before.copy(pos)
+    // The thread gives a little and swings: a spring, softer sideways than along its length.
+    for (const [axis, w] of [['x', 9], ['y', 24], ['z', 9]]) { k.speed[axis] += (-w * w * k.off[axis] - 2 * (axis === 'y' ? .42 : .3) * w * k.speed[axis]) * dt; k.off[axis] += k.speed[axis] * dt }
+    const inward = -k.off.dot(k.w) - .008; if (inward > 0) { k.off.addScaledVector(k.w, inward); if (k.speed.dot(k.w) < 0) k.speed.addScaledVector(k.w, -k.speed.dot(k.w)) }
+    const late = k.t - CATCH - FLIP; s.haul = T.MathUtils.smoothstep(k.t, CATCH, CATCH + FLIP); s.near = T.MathUtils.smoothstep(k.t, 0, .2)
+    if (late > 0) { k.x = Math.min(end, k.x + HAUL * Math.min(1, late / .12, .35 + (end - k.x) / .02) * dt); k.off.multiplyScalar(Math.exp(-dt * 12)); k.speed.multiplyScalar(Math.exp(-dt * 12)) }
+    const soft = Math.min(.005, k.x, end - k.x); pos.set(0, 0, 0); for (const o of [-1, -.5, 0, .5, 1]) pos.addScaledVector(onWay(k, k.x + o * soft, a), .2); pos.add(k.off)
+    const to = k.poses[k.t < CATCH ? 0 : k.x < k.size[1] - .003 ? 1 : k.x < k.size[3] + .004 ? 2 : 3]
+    k.turn.slerp(to, 1 - Math.exp(-dt * (k.t < CATCH ? 13 : 17))); smoothUp.set(0, 1, 0).applyQuaternion(k.turn); forward.set(0, 0, 1).applyQuaternion(k.turn); face()
+    vel.subVectors(pos, before).divideScalar(Math.max(dt, 1e-4)).clampLength(0, 1)
+    if (k.x >= end) { up.copy(UP); vel.set(0, 0, 0); s.rope = null; s.mode = 'ground'; s.loose = 4; s.haul = s.near = s.airTime = 0; s.landing = .3; events.back() }
   }
   function step(dt, input, yaw) {
     if (s.mode !== 'air') s.pitch *= Math.exp(-dt * 26)
@@ -295,15 +344,7 @@ export function createPlayer(bvh, events) {
       if (pos.y < -.17) dragline()
       return
     }
-    if (s.mode === 'reel') {
-      s.reel = Math.min(1, s.reel + dt / .75); const k = s.reel * s.reel * (3 - 2 * s.reel)
-      before.copy(pos); pos.lerpVectors(s.from, s.anchor, k); pos.y += Math.sin(Math.PI * k) * .05
-      // Swing wide of the table edge on the way up.
-      const wide = Math.sin(Math.PI * k) * .1; pos.x += Math.sign(s.from.x) * wide * s.side.x; pos.z += Math.sign(s.from.z) * wide * s.side.y
-      vel.subVectors(pos, before).divideScalar(Math.max(dt, 1e-4)).clampLength(0, 1); up.lerp(UP, .1).normalize(); settle(1 - Math.exp(-dt * 9))
-      if (s.reel >= 1) { vel.set(0, 0, 0); s.anchor = null; s.mode = 'air'; s.airTime = s.pitchRate = s.pitch = 0; s.flight = .05 }
-      return
-    }
+    if (s.mode === 'reel') return reeling(dt)
     if (s.mode === 'push') {
       // Feet planted, back legs straightening: constant acceleration over the stroke, a = v2 / 2s [N].
       const acc = s.speed * s.speed / (2 * STROKE); s.pushed += dt; const gone = Math.min(STROKE, acc * s.pushed * s.pushed / 2)
@@ -338,5 +379,5 @@ export function createPlayer(bvh, events) {
     const n = Math.max(1, Math.ceil(dt / (s.mode === 'ground' || s.mode === 'reel' ? .0085 : .003))); for (let i = 0; i < n; i++) step(dt / n, input, yaw)
     s.landing *= Math.exp(-dt * 11); if (!s.charging) s.charge *= Math.exp(-dt * 30)
   }
-  return Object.assign(s, {update, plan, press, release: let_go, calm, reset, pin, surface, closest, foothold, open: free_line})
+  return Object.assign(s, {update, plan, press, release: let_go, calm, reset, pin, surface, closest, foothold, over, open: free_line})
 }
