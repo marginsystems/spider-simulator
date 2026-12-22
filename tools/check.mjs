@@ -27,7 +27,8 @@ try {
   for (let i = bad.length; i--;) if (/ERR_FAILED/.test(bad[i])) bad.splice(i, 1) // the browser's own line about the refused file
   await drawn(page); step('draws the menu')
   await page.keyboard.press('Enter'); await at(page, 'play'); await page.keyboard.down('KeyW'); await drawn(page); await page.keyboard.up('KeyW'); step('starts a round and walks')
-  await page.keyboard.press('Space'); await drawn(page); step('leaps')
+  await page.keyboard.down('Space'); await page.waitForFunction(() => document.querySelector('#lab').classList.contains('on') && /^\d+\.\d cm$/.test(document.querySelector('#gap').textContent) && document.querySelector('#reticle').style.getPropertyValue('--o') === '1' && document.querySelector('#prey').style.getPropertyValue('--o') === '1', null, {timeout: 30000}); step('shows the leap while it takes aim')
+  await page.keyboard.up('Space'); await page.waitForFunction(() => document.querySelector('#labTitle').textContent === 'Landed', null, {timeout: 30000, polling: 30}); step('leaps and lands')
   await page.evaluate(() => { Object.defineProperty(document, 'hidden', {value: true, configurable: true}); document.dispatchEvent(new Event('visibilitychange')) }); await at(page, 'pause'); step('holds still out of sight')
   await page.evaluate(() => { const gl = document.querySelector('#world').getContext('webgl2'), x = gl.getExtension('WEBGL_lose_context'); x.loseContext(); setTimeout(() => x.restoreContext(), 300) })
   await page.waitForTimeout(1000); await drawn(page); step('draws again after a graphics reset')

@@ -4,11 +4,12 @@ import {createLens} from './lens.js'
 import {loadLevel, loadWorld} from './world.js'
 import {createStage, createDawn, levelGround} from './stage.js'
 import {createSpider, RIDE} from './spider.js'
-import {createPlayer, ballistics, START, G} from './player.js'
+import {createPlayer, ballistics, START} from './player.js'
 import {createSilk} from './silk.js'
 import {createFlies} from './flies.js'
 import {createSwatter} from './swatter.js'
 import {createAudio} from './audio.js'
+import {$, swap, flow, bump, toast, hint, floater, createLab, createMarks} from './hud.js'
 import {createArc, createCrumbs, createDust} from './effects.js'
 import {screen as hairScreen, castSize, turn} from './hair.js'
 import {cutaway, blockers, field, CLOSE} from './light.js'
@@ -16,11 +17,11 @@ import {createView} from './view.js'
 import {createRemains} from './crushed.js'
 import {createRoom} from './room.js'
 import {createMirror, mirror} from './mirror.js'
-import {NOTES, JUMPS, found, find} from './notes.js'
+import {NOTES, found, find} from './notes.js'
 import {createOrbit} from './orbit.js'
 import {LOOK, files} from './phone.js'
 
-const $ = s => document.querySelector(s), V = T.Vector3, {clamp, lerp, smoothstep, damp} = T.MathUtils
+const V = T.Vector3, {clamp, lerp, smoothstep, damp} = T.MathUtils
 const query = new URLSearchParams(location.search), TEST = import.meta.env.DEV && query.has('test'), coarse = matchMedia('(pointer:coarse)').matches
 if (TEST) { window.errs = []; for (const k of ['error', 'warn']) { const f = console[k]; console[k] = (...a) => { errs.push(a.map(String).join(' ').slice(0, 1500)); f(...a) } } }
 const ROUND = 75, scene = new T.Scene(), camera = new T.PerspectiveCamera(58, 1, .0035, 14)
@@ -29,47 +30,12 @@ const sun = new T.DirectionalLight(0xffffff, 1), close = new T.DirectionalLight(
 let eyesight, lens, world, spider, player, silk, flies, swatter, view, remains, dust, crumbs, arc, net = null // net: only at a shared table, see src/net
 
 // ---------------------------------------------------------------- interface
-const places = new Map()
-// The old words leave upward while the new ones spring in, so no text is ever replaced between two frames.
-function swap(el, text) {
-  if (el.textContent === text) return
-  const spot = places.get(el) || el, room = el.closest('#menu,#notes')
-  if (el.textContent.trim() && el.offsetParent && (!room || getComputedStyle(room).opacity > .1)) {
-    const old = document.createElement('div'), look = getComputedStyle(el); old.textContent = el.textContent; old.className = 'gone'; old.setAttribute('aria-hidden', 'true')
-    for (const k of ['font', 'letterSpacing', 'color', 'textShadow', 'textWrap', 'whiteSpace', 'textAlign']) old.style[k] = look[k]
-    Object.assign(old.style, {left: spot.offsetLeft + 'px', top: spot.offsetTop + 'px', width: Math.ceil(spot.offsetWidth) + 1 + 'px'}); el.offsetParent.append(old); setTimeout(() => old.remove(), 200)
-  }
-  const button = el.closest('button'), wide = button?.offsetWidth
-  button?.stretch?.cancel(); el.textContent = text // from wherever the last change had got to
-  if (wide && button.offsetWidth !== wide) button.stretch = button.animate([{width: wide + 'px'}, {width: button.offsetWidth + 'px'}], {duration: 520, easing: SPRING}) // a button is always as wide as its words
-  el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap')
-}
-// Whatever moves because something above it grew or shrank glides to its new place.
-const SPRING = 'linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,1.129 32.8%,1.051 39.6%,1.017 43.1%,.991,.977 51%,.974 53.8%,.975 57.1%,.997 69.8%,1.003 76.9%,1)'
-function flow(box, change) {
-  const kids = [...box.children], top = e => e.offsetTop, size = box.offsetHeight, middle = innerWidth > innerHeight, was = kids.map(e => e.offsetParent ? top(e) : null)
-  for (const e of box.querySelectorAll('[id]')) places.set(e, {offsetLeft: e.offsetLeft, offsetTop: e.offsetTop, offsetWidth: e.offsetWidth})
-  change(); places.clear(); const grew = box.offsetHeight - size, shift = middle ? grew / 2 : grew
-  for (const e of box.querySelectorAll('.gone')) e.style.top = parseFloat(e.style.top) + shift + 'px' // the box itself moved
-  kids.forEach((e, i) => { if (was[i] === null || !e.offsetParent) return; const d = was[i] - top(e) + shift; if (Math.abs(d) > 1) e.animate([{translate: `0 ${d}px`}, {translate: '0 0'}], {duration: 620, easing: SPRING}) })
-}
-function bump(el) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump') }
-let toastTimer, hintTimer
-function toast(text, bad = false, ms = 1100) { const t = $('#toast'); t.textContent = text; t.classList.toggle('low', $('#card').classList.contains('on')); t.classList.toggle('bad', bad); t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), ms) }
-// One line at a time: the old one leaves before the next comes in. `ms` = 0 keeps it until something else is said.
-let said = ''
-function hint(text, ms = 5200) {
-  const h = $('#hint'), was = h.classList.contains('on'); if (text === said && was) return
-  said = text; clearTimeout(hintTimer); h.classList.remove('on'); if (!text) return
-  hintTimer = setTimeout(() => { h.textContent = text; h.classList.add('on'); if (ms) hintTimer = setTimeout(() => { said = ''; h.classList.remove('on') }, ms) }, was ? 220 : 0)
-}
-function floater(p, text) { const v = p.clone().project(camera), b = document.createElement('b'); b.textContent = text; b.style.left = clamp(v.x * 50 + 50, 6, 92) + '%'; b.style.top = clamp(50 - v.y * 50, 12, 84) + '%'; $('#floaters').append(b); b.onanimationend = () => b.remove() }
 const store = {get() { try { return Number(localStorage.getItem('spider-best')) || 0 } catch { return this.v || 0 } }, set(v) { this.v = v; try { localStorage.setItem('spider-best', v) } catch {} }}
 
 // ---------------------------------------------------------------- state
 const game = {screen: 'loading', time: ROUND, score: 0, combo: 0, comboTime: 0, best: 0, caught: 0, topCombo: 0, idle: 0, onTable: 0, attack: 0, over: 0, reason: '', shake: 0, slow: 1, grey: 0, elapsed: 0, spooked: 0, tick: 0, film: 1}
 const cam = {yaw: 0, pitch: .24, dist: .1, pos: new V(), look: new V(), fov: 58, free: 0, near: .05, far: .06, open: 1, blend: 0, hold: 0, held: new T.Vector2()}
-game.nest = new V(); Object.assign(game, {jumps: 0, calm: 0, told: 0, falls: 0, look: 0, seen: 0, walked: 0, longest: 0, fresh: 0, note: 0, labTime: 0})
+game.nest = new V(); Object.assign(game, {calm: 0, told: 0, falls: 0, look: 0, seen: 0, walked: 0, longest: 0, fresh: 0, note: 0})
 const watch = new T.Vector2(), watchTo = new T.Vector2(), gaze = new T.Vector2(), gazeTo = new T.Vector2(), movers = Array.from({length: 8}, () => new T.Vector3())
 const keys = new Set(), stick = new T.Vector2(), input = new T.Vector2()
 let clock = 0, last = 0, wasStep = 0
@@ -129,7 +95,7 @@ function caught(p, air = player.mode === 'air' && player.leaping) {
   game.combo = Math.min(8, game.combo + 1); game.comboTime = 8; game.topCombo = Math.max(game.topCombo, game.combo); game.caught++
   const points = 100 * game.combo * (air ? 2 : 1); game.score += points; game.time = Math.min(ROUND, game.time + 3)
   $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); $('#combo').textContent = '×' + game.combo; $('#combo').classList.toggle('on', game.combo > 1); if (game.combo > 1) bump($('#combo'))
-  floater(p, '+' + points); audio.play('snap', game.combo); if (air) learn('ruler'); game.slow = air ? .2 : .7
+  floater(p, '+' + points, camera); audio.play('snap', game.combo); if (air) learn('ruler'); game.slow = air ? .2 : .7
   const far = Math.hypot(p.x - player.launch.x, p.z - player.launch.z)
   const record = air && far > Math.max(.05, game.longest + .001); if (air) game.longest = Math.max(game.longest, far)
   if (record) toast(`Longest yet: ${(far * 100).toFixed(1)} cm`); else if (game.combo === 5) toast('Feast')
@@ -137,7 +103,7 @@ function caught(p, air = player.mode === 'air' && player.leaping) {
 }
 
 // ---------------------------------------------------------------- learning
-const MM = 1000, count = () => { $('#have').textContent = found().size + '/' + NOTES.length }
+const count = () => { $('#have').textContent = found().size + '/' + NOTES.length }
 const cards = []; let cardTimer = 0
 function learn(id) {
   const n = find(id); if (!n) return
@@ -176,19 +142,6 @@ $('#open').onclick = openNotes; $('#again').onclick = restart; $('#back').onclic
 count(); document.body.classList.toggle('arcade', !!window.OWA)
 // The arcade's frame opens no new windows by itself: the page around it does it for the game.
 if (window.OWA?.open) $('#maker').onclick = e => { e.preventDefault(); OWA.open($('#maker').href) }; else if (window.OWA) $('#maker').removeAttribute('href')
-// The launch, live: the same numbers the physics is about to use.
-function lab(real) {
-  const el = $('#lab'), playing = game.screen === 'play' && !game.over, live = playing && (player.charging || player.leaping)
-  game.labTime = live ? 1.8 : Math.max(0, game.labTime - real); const on = playing && game.labTime > 0
-  if (on !== game.labOn) { game.labOn = on; el.classList.toggle('on', on) }
-  if (!live) { game.aimed = false; if (on) swap($('#labTitle'), 'Landed'); return }
-  if (!game.aimed) { game.aimed = true; swap($('#why'), JUMPS[game.jumps++ % JUMPS.length]) }
-  const v = player.leap.length(), a = player.leaping ? player.angle : Math.asin(clamp(player.leap.y / Math.max(v, 1e-4), -1, 1)), from = player.leaping ? player.launch : player.pos, gap = Math.hypot(player.aim.x - from.x, player.aim.z - from.z)
-  swap($('#labTitle'), player.leaping ? `Slowed ${Math.round(1 / FILM)} times` : player.prey ? 'Locked on' : 'Aiming')
-  $('#gap').textContent = `${(gap * 100).toFixed(1)} cm`; $('#speed').textContent = `${v.toFixed(2)} m/s`; $('#angle').textContent = `${Math.round(a * 180 / Math.PI)}°`
-  $('#air').textContent = `${Math.round((player.mode === 'air' ? Math.min(player.airTime, player.flight) : player.flight) * MM)} ms`
-  const c = Math.cos(a); $('#path').textContent = c > .2 ? `y = ${Math.tan(a).toFixed(2)}x − ${(G / (2 * v * v * c * c)).toFixed(1)}x²` : ''
-}
 
 // ---------------------------------------------------------------- input
 const lock = () => { if (!coarse && !TEST) try { $('#world').requestPointerLock?.()?.catch?.(() => {}) } catch {} }
@@ -245,7 +198,7 @@ const events = {
 }
 // A real pounce is over in about a tenth of a second, so it is shown the way it is
 // studied: through a high-speed camera.
-const FILM = 1 / 5
+const FILM = 1 / 5, lab = createLab(Math.round(1 / FILM))
 const swat = {
   lock: () => audio.play('lock'), swing: () => audio.play('swing'),
   hit({hit, saved, close}, p, floor) {
@@ -381,19 +334,7 @@ function shadeGround() {
   const close = !flies ? [] : flies.flies.filter(f => f.g.visible && f.held <= 0).sort((p, q) => p.pos.distanceToSquared(player.pos) - q.pos.distanceToSquared(player.pos))
   for (let i = 0; i < 4; i++) close[i] ? set(10 + i, close[i].pos, .0024) : b[10 + i].set(0, -9, 0, 0)
 }
-function interfaceMarks(near) {
-  const inRange = game.screen === 'play' && player.mode === 'ground' && !player.charging && !!target(); if (inRange !== game.inRange) { game.inRange = inRange; $('#prey').classList.toggle('close', inRange) }
-  const ret = $('#reticle'), prey = $('#prey'), playing = game.screen === 'play' && !game.over
-  const showR = playing && player.charging
-  if (showR) { tmp.copy(player.aim).project(camera); if (tmp.z < 1) ret.style.transform = `translate(${(tmp.x * 50 + 50) * innerWidth / 100}px,${(50 - tmp.y * 50) * innerHeight / 100}px)` }
-  ret.style.setProperty('--s', showR ? 1 : .4); ret.style.setProperty('--o', showR ? 1 : 0)
-  if (near && playing) {
-    tmp.copy(near.pos).project(camera); let x = tmp.x, y = tmp.y; const behind = tmp.z > 1; if (behind) { x = -x; y = -Math.abs(y) - 1 }
-    const off = behind || Math.abs(x) > .93 || Math.abs(y) > .86; let r = 0
-    if (off) { const k = Math.max(Math.abs(x) / .92, Math.abs(y) / .8, 1e-3); x /= k; y /= k; r = Math.atan2(-x * innerWidth, -y * innerHeight) * 180 / Math.PI }
-    prey.style.transform = `translate(${(x * 50 + 50) * innerWidth / 100}px,${(50 - y * 50) * innerHeight / 100}px)`; prey.style.setProperty('--r', (off ? r : 0) + 'deg'); prey.style.setProperty('--o', 1)
-  } else prey.style.setProperty('--o', 0)
-}
+const marks = createMarks(camera), interfaceMarks = near => marks(near, player, game.screen === 'play' && !game.over, game.screen === 'play' && player.mode === 'ground' && !player.charging && !!target())
 const m4 = new T.Matrix4(), quat = new T.Quaternion()
 const spinner = new V(), idleLook = {yaw: 0, wave: 0}
 function tick(real) {
@@ -437,7 +378,7 @@ function tick(real) {
     if (player.mode === 'air' && player.leaping) silk.live(1, player.launch, spinner, {sag: .0003, width: .00006, alpha: .22}); else silk.hide(1)
     silk.update(dt, clock); crumbs.update(dt)
   }
-  frameCamera(dt, real); arc?.(real, player, game.screen === 'play'); lab(real)
+  frameCamera(dt, real); arc?.(real, player, game.screen === 'play'); lab(real, player, game.screen === 'play' && !game.over)
   if (cam.first > .002) {
     // The retinas wander, then settle on the nearest fly in view.
     gazeTo.set(Math.sin(clock * 1.3) * .22, Math.sin(clock * 2.1) * .07); if (hunt.near) { tmp.copy(hunt.near.pos).applyMatrix4(camera.matrixWorldInverse); if (tmp.z < 0) { const x = Math.atan(tmp.x / -tmp.z), y = Math.atan(tmp.y / -tmp.z); if (Math.abs(x) < .45 && Math.abs(y) < .35 && clock % 5 > 1.2) gazeTo.set(x, y) } }
