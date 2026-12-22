@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {bottleFly, bottleSkin, bottleWing, UNIT} from './bottle.js'
+import {heard} from './audio.js'
 const V = T.Vector3
 export function createFlies(scene, bvh, count = 18) {
   const model = bottleFly(), skin = bottleSkin(), wing = bottleWing()
@@ -11,6 +12,8 @@ export function createFlies(scene, bvh, count = 18) {
     g.scale.setScalar(UNIT); g.traverse(o => o.frustumCulled = false); scene.add(g)
     flies.push({g, wings, arms, spread: 0, wash: 0, tilt: new T.Quaternion(), grabbed: new V(), grip: new T.Quaternion(), up: new V(0, 1, 0), home: new V(), from: new V(), arch: 0, time: 1, fled: false, pos: new V(), prev: new V(), trip: 1, stay: 0, alarm: 0, held: 0, dart: 0, yaw: 0, phase: i * 2.17, alive: true, wait: 0, pop: 0, size: 1, index: i})
   }
+  // They are heard from where they are seen. The six lenses of a reflection belong to a parent, the player's does not.
+  heard.flies = flies; scene.onBeforeRender = (renderer, scene, camera) => { if (!camera.parent) heard.ear.copy(camera.matrixWorld) }
   // Somewhere level to sit: the table, a croissant, the top of a book.
   let clear = null // where the menu films the spider
   function seat(f, away) {

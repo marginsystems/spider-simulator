@@ -1,6 +1,9 @@
+import {Matrix4, Vector3} from 'three'
 // All sound is synthesised. Nothing plays until the player turns it on.
+// `flies` are the ones that may be heard, `ear` is where the listener is and which way is right.
+export const heard = {flies: [], ear: new Matrix4()}
 export function createAudio() {
-  let ctx, master, music, noise, buzz, on = false, beat = 0, timer
+  let ctx, master, music, noise, voices = [], on = false, beat = 0, timer
   const now = () => ctx.currentTime
   function boot() {
     ctx = new (window.AudioContext || window.webkitAudioContext)(); master = ctx.createGain(); master.gain.value = 0
@@ -10,8 +13,28 @@ export function createAudio() {
     const ir = ctx.createBuffer(2, ctx.sampleRate * .9, ctx.sampleRate); for (let c = 0; c < 2; c++) { const x = ir.getChannelData(c); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / x.length, 3.4) }
     const verb = ctx.createConvolver(); verb.buffer = ir; const wet = ctx.createGain(); wet.gain.value = .22; verb.connect(wet).connect(master)
     music = ctx.createGain(); music.gain.value = .5; music.connect(master); music.connect(verb); master.verb = verb
-    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = o2.type = 'sawtooth'; o.frequency.value = 208; o2.frequency.value = 215; f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = .8; g.gain.value = 0; o.connect(f); o2.connect(f); f.connect(g).connect(master); o.start(); o2.start(); buzz = {o, o2, g}
+    voices = Array.from({length: 4}, voice)
     schedule()
+  }
+  // A fly hums with its wings, about 200 beats a second, so one that sits makes no sound at all.
+  function voice() {
+    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), side = ctx.createStereoPanner()
+    o.type = o2.type = 'sawtooth'; f.type = 'bandpass'; f.Q.value = .8; g.gain.value = 0; o.connect(f); o2.connect(f); f.connect(g).connect(side).connect(master); side.connect(master.verb); o.start(); o2.start()
+    return {o, o2, f, g, side, fly: null, loud: 0}
+  }
+  const way = new Vector3(), right = new Vector3(), loudness = f => f.alive ? f.spread * f.spread / (1 + (way.setFromMatrixPosition(heard.ear).distanceTo(f.pos) / .15) ** 1.5) : 0
+  function hum(play) {
+    for (const v of voices) if (!(v.loud = play && v.fly ? loudness(v.fly) : 0)) v.fly = null
+    if (play) for (const f of heard.flies) {
+      const loud = loudness(f); if (loud < .002 || voices.some(v => v.fly === f)) continue
+      const v = voices.reduce((p, q) => q.loud < p.loud ? q : p); if (v.loud < loud * .5) { v.fly = f; v.loud = loud } // a voice changes hands only for one twice as loud, or two alike would keep swapping it
+    }
+    for (const {o, o2, f, g, side, fly, loud} of voices) {
+      g.gain.setTargetAtTime(loud * .13, now(), .04); if (!fly) continue
+      const d = way.setFromMatrixPosition(heard.ear).subVectors(fly.pos, way).length() || 1, pitch = 196 + 26 * Math.abs(Math.sin(fly.phase)) + 12 * fly.spread
+      o.frequency.setTargetAtTime(pitch, now(), .06); o2.frequency.setTargetAtTime(pitch * 1.034, now(), .06); f.frequency.setTargetAtTime(560 + 640 / (1 + d / .15), now(), .06)
+      side.pan.setTargetAtTime(way.dot(right.setFromMatrixColumn(heard.ear, 0)) / d * .85, now(), .04)
+    }
   }
   function env(g, a, peak, d, t = now()) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + d) }
   function hiss({f0, f1 = f0, d, v, q = 1, type = 'bandpass', a = .002, t = now()}) { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + d); env(g, a, v, d, t); s.connect(f).connect(g).connect(master); g.connect(master.verb); s.start(t, Math.random()); s.stop(t + d + .1) }
@@ -39,6 +62,7 @@ export function createAudio() {
     get on() { return on },
     toggle() { on = !on; if (on && !ctx) boot(); if (on) ctx.resume(); if (ctx) master.gain.setTargetAtTime(on ? .85 : 0, now(), .06); return on },
     play(name, ...a) { if (on && ctx.state === 'running') sounds[name](...a) },
-    update({fly = 9, level = 0}) { if (!on) return; energy += (level - energy) * .02; const v = Math.max(0, 1 - fly / .22); buzz.g.gain.setTargetAtTime(v * v * .13, now(), .08); buzz.o.frequency.setTargetAtTime(196 + v * 34, now(), .1) }
+// `fly` is how far the nearest one is. In the menu there is none, and when the game is paused all is quiet.
+    update({fly = 9, level = 0}) { if (!on) return; energy += (level - energy) * .02; hum(fly < 2) }
   }
 }
