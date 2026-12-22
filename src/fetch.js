@@ -32,3 +32,21 @@ export async function get(url, {onBytes = () => {}, onWait = () => {}, whole = 0
     } finally { clearTimeout(timer) }
   }
 }
+
+// A server that packs a file while it sends it cannot go on from the middle, and the arcade does that to .glb files.
+// So the kitchen is cut into pieces when the game is built (tools/pieces.mjs), and a lost connection costs one piece.
+export const PIECE = 2 * 1024 * 1024
+export const pieces = size => Math.ceil(size / PIECE), piece = (url, i) => url.replace(/(?=\.\w+$)/, '.' + i)
+export async function getPieces(url, {whole, onWait = () => {}, hands = 3, ...how}) {
+  if (!whole) throw new Error('Missing when the game was built: ' + url)
+  const all = new Uint8Array(whole), left = Array.from({length: pieces(whole)}, (_, i) => i), late = new Set(); let failed = false
+  await Promise.all(Array.from({length: hands}, async () => {
+    while (left.length && !failed) try {
+      const i = left.shift(), size = Math.min(PIECE, whole - i * PIECE)
+      const got = await get(piece(url, i), {...how, whole: size, onWait: w => { late[w ? 'add' : 'delete'](i); onWait(late.size > 0) }})
+      if (got.byteLength !== size) throw new Error('Not the right size: ' + piece(url, i))
+      all.set(new Uint8Array(got), i * PIECE); got.transfer?.(0) // gives its memory back at once
+    } catch (e) { failed = true; throw e }
+  }))
+  return all.buffer
+}
