@@ -153,5 +153,5 @@ export function createLens(canvas, scene, camera, sun) {
     if (slow > 45 && quality > .5) { quality = Math.max(.5, quality - .1); slow = 0; resize() }
     if (fast > 600 && quality < 1) { quality = Math.min(1, quality + .1); fast = 0; resize() }
   }
-  return {renderer, render, resize, adapt, size: () => [W, H], quality: () => quality}
+  return {renderer, render, resize, adapt, forget: steady.forget, size: () => [W, H], quality: () => quality}
 }

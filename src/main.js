@@ -12,6 +12,7 @@ import {screen as hairScreen, castSize, turn} from './hair.js'
 import {cutaway, blockers, CLOSE} from './light.js'
 import {createView} from './view.js'
 import {createRemains} from './crushed.js'
+import {createRoom} from './room.js'
 import {createMirror, mirror} from './mirror.js'
 import {NOTES, found, find} from './notes.js'
 import {createOrbit} from './orbit.js'
@@ -455,10 +456,16 @@ function adapt(real) {
   ray.direction.copy(UP); const roof = shade && world.bvh.raycastFirst(ray, T.DoubleSide), open = roof && roof.distance < .2 ? 3 : shade ? 1.8 : 1
   iris = damp(iris, open, shade ? 1.6 : 3, real); return EXPOSURE * iris
 }
-function loop(now) { const ms = now - last; last = now; if (!window.__manual) { tick(Math.min(.05, ms / 1000)); if (ms < 200) lens.adapt(ms) } requestAnimationFrame(loop) }
+// A graphics reset wipes every picture on the card. The game waits, then takes them again and fades back in.
+let room = null, lost = false
+function survive(canvas) {
+  canvas.addEventListener('webglcontextlost', () => { lost = true })
+  canvas.addEventListener('webglcontextrestored', () => { lost = false; cam.dawn = 0; eyesight?.forget(); lens.forget(); room?.picture() }) // picture last: if it fails, the round still goes on
+}
+function loop(now) { const ms = now - last; last = now; if (!window.__manual && !lost) { tick(Math.min(.05, ms / 1000)); if (ms < 200) lens.adapt(ms) } requestAnimationFrame(loop) }
 
 async function start() {
-  lens = createLens($('#world'), scene, camera, sun)
+  lens = createLens($('#world'), scene, camera, sun); survive($('#world'))
   const total = __BYTES__
   world = await loadWorld(scene, lens.renderer, n => { $('#bar').style.transform = `scaleX(${Math.min(1, n / total)})` })
   sun.color.setRGB(1, .8, .56); sun.intensity = world.level.sunEnergy; sun.castShadow = close.castShadow = true
@@ -466,11 +473,7 @@ async function start() {
   sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, {left: -1.3, right: 1.3, top: 1, bottom: -1, near: .3, far: 4.4}); sun.shadow.bias = -.00012; sun.shadow.normalBias = .0012; sun.shadow.radius = 1.4
   close.shadow.mapSize.set(TEXELS, TEXELS); castSize.value.setScalar(TEXELS); Object.assign(close.shadow.camera, {near: CLOSE.near, far: CLOSE.far}); close.shadow.bias = -.0004; shadowReach(.055)
   scene.add(sun, sun.target, close, close.target)
-  sun.shadow.autoUpdate = false; sun.shadow.needsUpdate = true
-  // Photograph the kitchen from the middle of the table for every reflection.
-  const probe = new T.WebGLCubeRenderTarget(512, {type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter}), eye = new T.CubeCamera(.01, 12, probe); eye.position.set(.08, .16, -.02); scene.add(eye); eye.update(lens.renderer, scene); scene.remove(eye)
-  const pm = new T.PMREMGenerator(lens.renderer); scene.environment = pm.fromCubemap(probe.texture).texture
-  probe.dispose(); pm.dispose()
+  room = createRoom(lens.renderer, scene, sun)
   spider = createSpider({density: Number(query.get('fur')) || (coarse ? .45 : 1)}); scene.add(spider.root); eyesight = createMirror(lens.renderer, scene, spider, sun)
   player = createPlayer(world.bvh, events); player.reset(); view = createView(world.bvh); remains = createRemains(scene); silk = createSilk(scene); flies = createFlies(scene, world.bvh); flies.reset(); swatter = createSwatter(scene, world.bvh)
   dust = createDust(); crumbs = createCrumbs(); arc = createArc()

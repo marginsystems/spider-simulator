@@ -5,7 +5,7 @@
 <p align="center"><b>Built by <a href="https://mergestorm.ai">Mergestorm</a></b>, the software factory for AI agents.</p>
 
 <p align="center">
-  <a href="https://openwebarcade.com/games/spider-simulator"><b>Play in your browser</b></a> &nbsp;·&nbsp;
+  <a href="https://openwebarcade.com/games/spider-simulator"><b>Play it on Open Web Arcade</b></a> &nbsp;·&nbsp;
   <a href="https://github.com/marginsystems/spider-simulator/releases/latest"><b>Download</b></a> &nbsp;·&nbsp;
   <a href="#the-real-spider"><b>The science</b></a>
 </p>
@@ -20,7 +20,7 @@ Be a real jumping spider on a very large breakfast table.
 
 Spider Simulator is an open-source, third-person browser game built with **Three.js** and WebGL 2. Its jumps, steps, silk and eyes follow published research. Catch flies before the alarm wakes the giants, and pick up twelve true facts along the way.
 
-There is nothing to install to [play it in your browser](https://openwebarcade.com/games/spider-simulator), and touch controls are included.
+[Play it free on Open Web Arcade](https://openwebarcade.com/games/spider-simulator). It runs in your browser, there is nothing to install, and touch controls are included.
 
 <p align="center"><img src="docs/pounce.gif" alt="A furry jumping spider crouches, leaps in slow motion and catches a fly, while a panel shows its take-off speed and angle"></p>
 

@@ -1,7 +1,7 @@
 {
  "title": "Spider Simulator",
  "summary": "Be a real jumping spider on a giant breakfast table. Stalk flies, pounce with true-to-life physics, and collect twelve facts about how spiders work.",
- "description": "You are a jumping spider about two centimetres long, and breakfast is the size of a city. Crawl over apples, teacups and books, creep up on a fly, crouch and pounce. Every leap is worked out with real gravity and checked against measurements of real jumping spiders, then shown 8 times slower with the numbers on screen. See through its eight eyes, hang upside down, climb back up a safety thread, and collect twelve short field notes from published research. Stay in one place too long and a red outline appears: be somewhere else when the flyswatter lands.",
+ "description": "You are a jumping spider about two centimetres long, and breakfast is the size of a city. Crawl over apples, teacups and books, creep up on a fly, crouch and pounce. Every leap is worked out with real gravity and checked against measurements of real jumping spiders, then shown 5 times slower with the numbers on screen. See through its eight eyes, hang upside down, climb back up a safety thread, and collect twelve short field notes from published research. Stay in one place too long and a red outline appears: be somewhere else when the flyswatter lands.",
  "developer": "Margin Systems",
  "developer_url": "https://github.com/marginsystems",
  "engine": "three-js",

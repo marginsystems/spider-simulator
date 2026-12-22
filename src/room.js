@@ -1,0 +1,26 @@
+// The room never changes, so two pictures of it are taken once and kept on the graphics card: where the
+// sun reaches, and what everything reflects. A graphics reset wipes both. Phones do that to save power
+// and busy computers do it too, so the pictures can be taken again, with everything that moves out of shot.
+import * as T from 'three'
+
+// Seen from the middle of the table, for every reflection.
+function film(renderer, scene) {
+  const probe = new T.WebGLCubeRenderTarget(512, {type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter}), eye = new T.CubeCamera(.01, 12, probe), pm = new T.PMREMGenerator(renderer)
+  eye.position.set(.08, .16, -.02); scene.add(eye); eye.update(renderer, scene); scene.remove(eye)
+  const shot = pm.fromCubemap(probe.texture); probe.dispose(); pm.dispose(); return shot
+}
+
+// Call this while only the room and its lights are in the scene.
+export function createRoom(renderer, scene, sun, shoot = film) {
+  const room = new Set(scene.children); let shot = null
+  sun.shadow.autoUpdate = false
+  function picture() {
+    const moving = scene.children.filter(o => o.visible && !room.has(o)), old = shot
+    for (const o of moving) o.visible = false
+    scene.environment = null; sun.shadow.needsUpdate = true // drawn along with the first face
+    try { shot = shoot(renderer, scene); scene.environment = shot.texture } finally { for (const o of moving) o.visible = true }
+    old?.dispose()
+  }
+  picture()
+  return {picture}
+}

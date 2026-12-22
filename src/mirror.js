@@ -49,6 +49,7 @@ export function createMirror(renderer, scene, spider, sun) {
   function place() { eye.position.copy(now); eye.updateMatrixWorld(true); last.copy(now); face = 0 }
   if (eye.coordinateSystem !== renderer.coordinateSystem) { eye.coordinateSystem = renderer.coordinateSystem; eye.updateCoordinateSystem() }
   return {
+    forget() { last.set(9, 9, 9) },
     // watched: someone can see the eyes well enough for it to matter.
     update(watched) {
       now.set(0, 1.2, 9.4).applyMatrix4(spider.head.matrixWorld)
