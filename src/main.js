@@ -210,6 +210,7 @@ addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space') le
 { const b = $('#eyes'), hold = on => { b.classList.toggle('down', on); game.look = on ? 1 : 0 }; b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); hold(true) }); b.addEventListener('lostpointercapture', () => hold(false)) }
 addEventListener('resize', () => { game.still = 0 })
 addEventListener('blur', () => { keys.clear(); game.look = 0; pause() })
+document.addEventListener('visibilitychange', () => { if (document.hidden) { keys.clear(); game.look = 0; pause() } }) // a phone does not always say blur
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && game.screen === 'play' && !coarse && !TEST) pause() })
 function look(dx, dy, k) { cam.yaw -= dx * k; cam.pitch = clamp(cam.pitch + dy * k, -.75, 1.25); cam.free = 1.6 }
 let dragging = null
@@ -515,7 +516,7 @@ let room = null, lost = false
 function survive(canvas) {
   let given = 0
   canvas.addEventListener('webglcontextlost', () => { lost = true; clearTimeout(given); given = setTimeout(() => { if (lost) stuck('The graphics card stopped and did not come back.') }, 6000) })
-  canvas.addEventListener('webglcontextrestored', () => { lost = false; clearTimeout(given); cam.dawn = game.still = 0; eyesight?.forget(); lens.forget(); room?.picture() }) // picture last: if it fails, the round still goes on
+  canvas.addEventListener('webglcontextrestored', () => { lost = false; clearTimeout(given); cam.dawn = game.still = 0; eyesight?.forget(); lens.forget(); world.sky?.fill(); room?.picture() }) // picture last: if it fails, the round still goes on
 }
 // One bad frame must not end the game: the next is asked for first. Half a second of nothing else is told to the player.
 let faults = 0
@@ -536,17 +537,17 @@ function stuck(why) {
 
 let dawn = null
 // What is on the wait line: how much has come down, then how much of it the graphics card has ready.
-const wait = {failed: false, bytes: 0, built: 0, shown: 0, words: '', get all() { return .82 * this.bytes + .18 * this.built }}
+const wait = {failed: false, late: false, bytes: 0, built: 0, shown: 0, words: '', get all() { return .82 * this.bytes + .18 * this.built }}
 function waiting(real) {
   if (game.screen !== 'loading') return
   wait.shown = Math.max(wait.shown, damp(wait.shown, wait.all, 5, real)); const n = Math.min(99, Math.round(wait.shown * 100))
   $('#thread').style.transform = `scaleX(${wait.shown.toFixed(4)})`; $('#bead').style.transform = `translateX(${(wait.shown * $('#wait').offsetWidth).toFixed(1)}px)`
   if (wait.n !== n) { wait.n = n; $('#percent').textContent = n + '%'; $('#wait').setAttribute('aria-valuenow', n) }
-  const words = wait.bytes < .999 ? 'Laying the table' : 'Opening the curtains'; if (words !== wait.words) swap($('#stage'), wait.words = words)
+  const words = wait.late ? 'Slow connection, still trying' : wait.bytes < .999 ? 'Laying the table' : 'Opening the curtains'; if (words !== wait.words) swap($('#stage'), wait.words = words)
 }
 async function start() {
   lens = createLens($('#world'), scene, camera, sun); survive($('#world'))
-  const {renderer} = lens, level = await loadLevel(), total = __BYTES__
+  const {renderer} = lens, level = await loadLevel(), total = Object.values(__SIZES__).reduce((a, b) => a + b)
   // First the spider, alone, on a level bit of nothing.
   world = {bvh: levelGround(), sunDir: new V(...level.sun).normalize()}
   sun.color.setRGB(1, .8, .56); sun.intensity = level.sunEnergy; sun.castShadow = close.castShadow = true
@@ -554,7 +555,7 @@ async function start() {
   sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, {left: -1.3, right: 1.3, top: 1, bottom: -1, near: .3, far: 4.4}); sun.shadow.bias = -.00012; sun.shadow.normalBias = .0012; sun.shadow.radius = 1.4
   close.shadow.mapSize.set(TEXELS, TEXELS); castSize.value.setScalar(TEXELS); Object.assign(close.shadow.camera, {near: CLOSE.near, far: CLOSE.far}); close.shadow.bias = -.0004; shadowReach(.055)
   const lights = [sun, sun.target, close, close.target], stage = createStage(scene, START.at); scene.add(...lights)
-  const coming = loadWorld(level, renderer, n => { wait.bytes = Math.min(1, n / total) }); coming.catch(() => {})
+  const coming = loadWorld(level, renderer, n => { wait.bytes = Math.min(1, n / total) }, late => { wait.late = late }); coming.catch(() => {})
   room = createRoom(renderer, scene, sun)
   spider = createSpider({density: Number(query.get('fur')) || (coarse ? .45 : 1)}); scene.add(spider.root); eyesight = createMirror(renderer, scene, spider, sun)
   player = createPlayer(world.bvh, events); player.reset(); view = createView(world.bvh); dust = createDust(); dawn = createDawn(scene, sun, stage)
@@ -567,11 +568,12 @@ async function start() {
   const bvh = world.bvh, scenery = [world.scene, ...lights]
   await lens.warm(world.scene, n => { wait.built = n * .6 })
   for (const [i, picture] of world.pictures.entries()) { renderer.initTexture(picture); wait.built = .6 + .3 * (i + 1) / world.pictures.length; await new Promise(r => requestAnimationFrame(r)) }
+  world.sky.fill()
   // Everyone else at the table waits outside until their own shaders are ready.
   const here = new Set(scene.children), parts = {remains: createRemains(scene), silk: createSilk(scene), flies: createFlies(scene, bvh), swatter: createSwatter(scene, bvh), crumbs: createCrumbs(), arc: createArc()}
   const guests = scene.children.filter(o => !here.has(o)), shown = guests.filter(o => o.visible); for (const o of guests) o.visible = false
   await lens.warm(scene); wait.built = 1
-  world.scene.visible = false; scene.add(world.scene); await lens.rehearse(world.scene, lights, world.sky, () => new Promise(r => requestAnimationFrame(r)))
+  world.scene.visible = false; scene.add(world.scene); await lens.rehearse(world.scene, lights, world.sky.texture, () => new Promise(r => requestAnimationFrame(r)))
   await dawn.close()
   for (const o of shown) o.visible = true
   world.scene.visible = true; world.show(scene); const dark = room; room = createRoom(renderer, scene, sun, undefined, scenery); dark.dispose(); eyesight.forget()

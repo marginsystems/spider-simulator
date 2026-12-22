@@ -1,0 +1,35 @@
+// Opens the built game in a real browser, plays a little and fails on any error. Run `npm run build` first.
+// Drawing is swapped for a counter: without a graphics card it would take minutes. Shaders are still built.
+// CHROME=/path/to/chrome picks the browser, otherwise it is the installed Chrome.
+import {chromium} from 'playwright-core'
+import {preview} from 'vite'
+import assert from 'node:assert/strict'
+
+const server = await preview({preview: {port: 5197}, logLevel: 'warn'}), url = server.resolvedUrls.local[0]
+const browser = await chromium.launch({...(process.env.CHROME ? {executablePath: process.env.CHROME} : {channel: 'chrome'}), args: ['--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']})
+const bad = []
+async function open() {
+  const page = await (await browser.newContext({viewport: {width: 844, height: 390}})).newPage()
+  page.on('pageerror', e => bad.push(e.message)); page.on('console', m => { if (m.type() === 'error') bad.push(m.text()) })
+  await page.addInitScript(() => {
+    window.draws = 0; for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[k] = () => { window.draws++ }
+  })
+  return page
+}
+const at = (page, screen) => page.waitForFunction(s => document.body.dataset.screen === s, screen, {timeout: 120000, polling: 100})
+const drawn = async page => { const n = await page.evaluate(() => window.draws); await page.waitForFunction(n => window.draws > n + 1000, n, {timeout: 30000, polling: 100}) }
+const step = name => console.log('ok  ' + name)
+try {
+  const page = await open(); let cut = 0
+  // The sky is refused once on the way, as a bad connection would.
+  await page.route('**/data/sky.webp', r => cut++ ? r.continue() : r.abort())
+  await page.goto(url, {waitUntil: 'commit'}); await at(page, 'menu'); assert.equal(cut, 2); step('loads, and asks again for a file that failed')
+  for (let i = bad.length; i--;) if (/ERR_FAILED/.test(bad[i])) bad.splice(i, 1) // the browser's own line about the refused file
+  await drawn(page); step('draws the menu')
+  await page.keyboard.press('Enter'); await at(page, 'play'); await page.keyboard.down('KeyW'); await drawn(page); await page.keyboard.up('KeyW'); step('starts a round and walks')
+  await page.keyboard.press('Space'); await drawn(page); step('leaps')
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', {value: true, configurable: true}); document.dispatchEvent(new Event('visibilitychange')) }); await at(page, 'pause'); step('holds still out of sight')
+  await page.evaluate(() => { const gl = document.querySelector('#world').getContext('webgl2'), x = gl.getExtension('WEBGL_lose_context'); x.loseContext(); setTimeout(() => x.restoreContext(), 300) })
+  await page.waitForTimeout(1000); await drawn(page); step('draws again after a graphics reset')
+  assert.deepEqual(bad, []); step('no errors')
+} catch (e) { console.error(e, '\nErrors on the page:', bad); process.exitCode = 1 } finally { await browser.close(); await new Promise(r => server.httpServer.close(r)) }

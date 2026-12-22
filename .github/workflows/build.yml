@@ -18,6 +18,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - run: npm run check
       - name: Package the playable build
         run: |
           cp tools/release/play.mjs tools/release/HOW-TO-PLAY.txt LICENSE dist/

@@ -3,44 +3,34 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {MeshBVH} from 'three-mesh-bvh'
+import {get} from './fetch.js'
+import {createSky} from './sky.js'
 import {arrives, baked, lit, setProbes} from './light.js'
 
 const at = name => new URL(name, document.baseURI).href
-async function get(name, onBytes) {
-  const r = await fetch(at(name))
-  if (!r.ok) throw new Error('Missing ' + name)
-  const reader = r.body.getReader(), parts = []; let size = 0
-  for (;;) { const {done, value} = await reader.read(); if (done) break; parts.push(value); size += value.length; onBytes(value.length) }
-  const all = new Uint8Array(size); let o = 0
-  for (const p of parts) { all.set(p, o); o += p.length }
-  return all.buffer
-}
 const picture = async (buffer, type) => createImageBitmap(new Blob([buffer], {type}), {colorSpaceConversion: 'none', premultiplyAlpha: 'none'})
 
-export const loadLevel = async () => JSON.parse(new TextDecoder().decode(await get('data/level.json', () => {})))
+export const loadLevel = async () => JSON.parse(new TextDecoder().decode(await get(at('data/level.json'))))
 // Long jobs are cut into pieces, so the spider keeps moving while they are done.
 const breathe = () => new Promise(r => setTimeout(r))
 
 // Everything the kitchen is made of. It is not in the scene yet: the caller decides when.
-export async function loadWorld(level, renderer, onProgress) {
-  let bytes = 0
-  const tick = n => onProgress(bytes += n)
-  const [glb, light, sky, probes] = await Promise.all(['data/world.glb', 'data/light.webp', 'data/sky.webp', 'data/probes.bin'].map(n => get(n, tick)))
+export async function loadWorld(level, renderer, onProgress, onWait) {
+  let bytes = 0; const late = new Set()
+  // The texture decoder is asked for now, not when it is needed. If that fails, reading the textures says so.
+  const ktx = new KTX2Loader().setTranscoderPath(at('basis/')).detectSupport(renderer); ktx.init().catch(() => {})
+  const load = n => get(at('data/' + n), {whole: __SIZES__[n], onBytes: b => onProgress(bytes += b), onWait: w => { late[w ? 'add' : 'delete'](n); onWait(late.size > 0) }})
+  const [glb, light, sky, probes] = await Promise.all(['world.glb', 'light.webp', 'sky.webp', 'probes.bin'].map(load)).catch(e => { ktx.dispose(); throw e })
   setProbes(probes, level.probes)
 
   MeshoptDecoder.useWorkers?.(2)
-  const ktx = new KTX2Loader().setTranscoderPath(at('basis/')).detectSupport(renderer)
   const loader = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder)
   const [gltf, lightBitmap, skyBitmap] = await Promise.all([loader.parseAsync(glb, ''), picture(light, 'image/webp'), picture(sky, 'image/webp')])
   ktx.dispose()
 
   const atlas = new T.Texture(lightBitmap)
   Object.assign(atlas, {flipY: false, colorSpace: T.SRGBColorSpace, channel: 1, anisotropy: 4, needsUpdate: true})
-  // Bitmaps cannot be flipped on upload, so the panorama is flipped by its matrix.
-  const canvas = document.createElement('canvas'); canvas.width = skyBitmap.width; canvas.height = skyBitmap.height
-  canvas.getContext('2d').drawImage(skyBitmap, 0, 0)
-  const panorama = new T.CanvasTexture(canvas)
-  Object.assign(panorama, {mapping: T.EquirectangularReflectionMapping, colorSpace: T.SRGBColorSpace})
+  const outside = createSky(renderer, skyBitmap)
   await breathe()
 
   const anis = Math.min(16, renderer.capabilities.getMaxAnisotropy()), seen = new Set(), solids = []
@@ -80,7 +70,7 @@ export async function loadWorld(level, renderer, onProgress) {
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(flat, 3))
   await breathe()
   const bvh = new MeshBVH(g, {maxLeafTris: 8})
-  const pictures = new Set([atlas, panorama]); for (const m of seen) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) if (m[k]) pictures.add(m[k])
-  return {level, bvh, settled, pictures: [...pictures], sky: panorama,
-    show(scene) { scene.background = panorama; scene.userData.sky = 6 * level.skyStrength * .55; scene.backgroundIntensity = 0; scene.backgroundRotation.y = Math.PI + level.skyYaw; scene.add(gltf.scene) }, scene: gltf.scene, bulbs, anchors: level.bulbs.map(a => new T.Vector3(...a)), sunDir: new T.Vector3(...level.sun).normalize()}
+  const pictures = new Set([atlas]); for (const m of seen) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) if (m[k]) pictures.add(m[k])
+  return {level, bvh, settled, pictures: [...pictures], sky: outside,
+    show(scene) { scene.background = outside.texture; scene.userData.sky = 6 * level.skyStrength * .55; scene.backgroundIntensity = 0; scene.backgroundRotation.y = Math.PI + level.skyYaw; scene.add(gltf.scene) }, scene: gltf.scene, bulbs, anchors: level.bulbs.map(a => new T.Vector3(...a)), sunDir: new T.Vector3(...level.sun).normalize()}
 }
