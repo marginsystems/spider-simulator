@@ -4,6 +4,7 @@
 import {chromium} from 'playwright-core'
 import {preview} from 'vite'
 import assert from 'node:assert/strict'
+import {NOTES} from '../src/notes.js'
 
 const server = await preview({preview: {port: 5197}, logLevel: 'warn'}), url = server.resolvedUrls.local[0]
 const browser = await chromium.launch({...(process.env.CHROME ? {executablePath: process.env.CHROME} : {channel: 'chrome'}), args: ['--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']})
@@ -44,5 +45,28 @@ try {
   const pocket = await open(true), asked = []; pocket.on('request', r => asked.push(new URL(r.url()).pathname))
   await pocket.goto(url, {waitUntil: 'commit'}); await at(pocket, 'menu'); await pocket.tap('#play'); await at(pocket, 'play'); await drawn(pocket)
   assert.ok(asked.includes('/data/phone/world.glb') && !asked.includes('/data/world.glb')); step('a phone plays, with the phone files alone')
+  // Everything a round can show at once, with the longest texts, on phones held both ways. The arcade adds its own class.
+  await pocket.addStyleTag({content: '*{transition:none!important;animation:none!important}'})
+  for (const [width, height] of [[390, 800], [375, 553], [320, 568], [844, 390], [820, 280], [734, 283], [667, 331], [568, 320], [366, 229]]) {
+    await pocket.setViewportSize({width, height})
+    assert.deepEqual(await pocket.evaluate(notes => {
+      const $ = s => document.querySelector(s), hits = new Set(), upright = innerWidth < innerHeight
+      const put = o => { for (const k in o) { $(k).textContent = o[k] } }
+      put({'#points': '1840', '#combo': 'x4', '#labTitle': 'Slowed 10 times', '#gap': '12.3 cm', '#speed': '0.88 m/s', '#angle': '42°', '#air': '120 ms', '#toast': 'Saved by the dragline'})
+      for (const k of ['#combo', '#lab', '#toast']) $(k).classList.add('on'); $('#toast').classList.add('low')
+      const look = (card, hint) => {
+        $('#card').classList.toggle('on', card); $('#hint').classList.toggle('on', hint)
+        const seen = ['#card', '#hint', '#lab', '#toast', '#eyes', '#leap', '#stick', '#clock', '#score', '#corner'].filter(k => getComputedStyle($(k)).display !== 'none' && getComputedStyle($(k)).opacity !== '0').map(k => [k, $(k).getBoundingClientRect()])
+        seen.forEach(([k, a], i) => { if (a.left < -1 || a.right > innerWidth + 1 || a.top < -1 || a.bottom > innerHeight + 1) hits.add(k + ' leaves the screen'); for (const [l, b] of seen.slice(i + 1)) if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) hits.add(k + ' on ' + l) })
+      }
+      for (const arcade of [false, true]) {
+        document.body.classList.toggle('arcade', arcade)
+        for (const n of notes) { put({'#cardFigure': n.figure, '#cardTitle': n.title, '#cardText': n.text, '#hint': 'Left thumb crawls, right thumb looks'}); look(true, !upright) } // upright, a note waits until the hint is gone
+        for (const text of ['Close enough. Hold Pounce to crouch', 'Got it! More, before the alarm rings']) { put({'#hint': text}); look(false, true) }
+      }
+      return [...hits]
+    }, NOTES.map(({figure, title, text}) => ({figure, title, text}))), [], width + ' by ' + height)
+  }
+  step('nothing covers anything on a phone, upright or on its side')
   assert.deepEqual(bad, []); step('no errors')
 } catch (e) { console.error(e, '\nErrors on the page:', bad); process.exitCode = 1 } finally { await browser.close(); await new Promise(r => server.httpServer.close(r)) }
