@@ -9,7 +9,7 @@ import {createFlies} from './flies.js'
 import {createSwatter} from './swatter.js'
 import {createAudio} from './audio.js'
 import {screen as hairScreen} from './hair.js'
-import {cutaway} from './light.js'
+import {cutaway, blockers} from './light.js'
 import {NOTES, found, find} from './notes.js'
 
 const $ = s => document.querySelector(s), V = T.Vector3, {clamp, lerp, smoothstep, damp} = T.MathUtils
@@ -21,7 +21,27 @@ const sun = new T.DirectionalLight(0xffffff, 1), close = new T.DirectionalLight(
 let lens, world, spider, player, silk, flies, swatter
 
 // ---------------------------------------------------------------- interface
-function swap(el, text) { if (el.textContent === text) return; el.textContent = text; el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap') }
+const places = new Map()
+// The old words leave upward while the new ones spring in, so no text is ever replaced between two frames.
+function swap(el, text) {
+  if (el.textContent === text) return
+  const spot = places.get(el) || el, room = el.closest('#menu,#notes')
+  if (el.textContent.trim() && el.offsetParent && (!room || getComputedStyle(room).opacity > .1)) {
+    const old = document.createElement('div'), look = getComputedStyle(el); old.textContent = el.textContent; old.className = 'gone'; old.setAttribute('aria-hidden', 'true')
+    for (const k of ['font', 'letterSpacing', 'color', 'textShadow', 'textWrap', 'whiteSpace', 'textAlign']) old.style[k] = look[k]
+    Object.assign(old.style, {left: spot.offsetLeft + 'px', top: spot.offsetTop + 'px', width: Math.ceil(spot.offsetWidth) + 1 + 'px'}); el.offsetParent.append(old); setTimeout(() => old.remove(), 200)
+  }
+  el.textContent = text; el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap')
+}
+// Whatever moves because something above it grew or shrank glides to its new place.
+const SPRING = 'linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,1.129 32.8%,1.051 39.6%,1.017 43.1%,.991,.977 51%,.974 53.8%,.975 57.1%,.997 69.8%,1.003 76.9%,1)'
+function flow(box, change) {
+  const kids = [...box.children], top = e => e.offsetTop, size = box.offsetHeight, middle = innerWidth > innerHeight, was = kids.map(e => e.offsetParent ? top(e) : null)
+  for (const e of box.querySelectorAll('[id]')) places.set(e, {offsetLeft: e.offsetLeft, offsetTop: e.offsetTop, offsetWidth: e.offsetWidth})
+  change(); places.clear(); const grew = box.offsetHeight - size, shift = middle ? grew / 2 : grew
+  for (const e of box.querySelectorAll('.gone')) e.style.top = parseFloat(e.style.top) + shift + 'px' // the box itself moved
+  kids.forEach((e, i) => { if (was[i] === null || !e.offsetParent) return; const d = was[i] - top(e) + shift; if (Math.abs(d) > 1) e.animate([{translate: `0 ${d}px`}, {translate: '0 0'}], {duration: 620, easing: SPRING}) })
+}
 function bump(el) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump') }
 let toastTimer, hintTimer
 function toast(text, bad = false, ms = 1100) { const t = $('#toast'); t.textContent = text; t.classList.toggle('bad', bad); t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), ms) }
@@ -31,7 +51,7 @@ const store = {get() { try { return Number(localStorage.getItem('spider-best')) 
 
 // ---------------------------------------------------------------- state
 const game = {screen: 'loading', time: ROUND, score: 0, combo: 0, comboTime: 0, best: 0, caught: 0, topCombo: 0, idle: 0, onTable: 0, attack: 0, over: 0, reason: '', shake: 0, slow: 1, grey: 0, elapsed: 0, spooked: 0, tick: 0, film: 1}
-const cam = {yaw: 0, pitch: .24, dist: .1, pos: new V(), look: new V(), fov: 58, free: 0, roll: 0, focus: .1, blend: 0, arm: .1, lean: new V(), dodge: new V(), side: new V(), dir: new V(), gap: 0, swing: 0, swingTo: 0}
+const cam = {yaw: 0, pitch: .24, dist: .1, pos: new V(), look: new V(), fov: 58, free: 0, roll: 0, near: .05, far: .06, open: 1, blend: 0, arm: .1, lean: new V(), dodge: new V(), side: new V(), dir: new V(), gap: 0, swing: 0, swingTo: 0}
 game.nest = new V(); Object.assign(game, {look: 0, seen: 0, walked: 0, longest: 0, fresh: 0, note: 0, labTime: 0})
 const gaze = new T.Vector2(), gazeTo = new T.Vector2(), movers = Array.from({length: 8}, () => new T.Vector3())
 const keys = new Set(), stick = new T.Vector2(), input = new T.Vector2()
@@ -51,9 +71,12 @@ function begin() {
 function pause() { if (game.screen !== 'play' || game.over) return; menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going') }
 function menu(kind, a, b, text, label, results) {
   setScreen(kind); keys.clear(); game.look = 0; count(); stick.set(0, 0); player?.calm(); document.exitPointerLock?.()
-  swap($('#titleA'), a); swap($('#titleB'), b); swap($('#story'), text); swap($('#label'), label)
-  const r = $('#results'); r.classList.toggle('show', !!results)
-  if (results) r.innerHTML = results.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
+  $('#menu').classList.add('round')
+  flow($('#menu'), () => {
+    swap($('#titleA'), a); swap($('#titleB'), b); swap($('#story'), text); swap($('#label'), label)
+    const r = $('#results'); r.classList.toggle('show', !!results)
+    if (results) r.innerHTML = results.map(([k, v], i) => `<div style="--i:${i}"><dt>${k}</dt><dd>${v}</dd></div>`).join('')
+  })
 }
 function finish(reason) {
   if (game.over) return
@@ -65,8 +88,8 @@ function results() {
   report()
   const top = game.score > store.get(); if (top) store.set(game.score)
   const swat = game.reason === 'swat'
-  menu('over', swat ? 'Swatted' : 'Good', swat ? 'flat' : 'morning', swat ? 'When a red outline appears, be on any other part of the table.' : top ? 'The giants are awake and you have a new best.' : `The alarm got you. Your best is ${store.get().toLocaleString('en')}.`, 'Go again',
-    [['Score', game.score.toLocaleString('en')], ['Flies', game.caught], ['Longest pounce', (game.longest * 100).toFixed(1) + ' cm']])
+  menu('over', swat ? 'Swatted' : 'Good', swat ? 'flat' : 'morning', swat ? 'Jump clear when the red mark appears.' : 'The alarm rang and the giants are awake.', 'Go again',
+    [[top ? 'New best' : 'Score', game.score.toLocaleString('en')], ...(top || !store.get() ? [] : [['Best', store.get().toLocaleString('en')]]), ['Flies', game.caught], ['Longest', (game.longest * 100).toFixed(1) + ' cm']])
   if (game.fresh) { game.note = NOTES.indexOf(game.fresh); bump($('#have')) }
 }
 function caught(p) {
@@ -99,13 +122,12 @@ function openNotes() { if (game.screen === 'play' || game.screen === 'loading') 
 function closeNotes() { setScreen(game.from === 'pause' ? 'pause' : game.from || 'menu') }
 function page(i) {
   game.note = i = (i + NOTES.length) % NOTES.length; const n = NOTES[i], open = found().has(n.id)
-  $('#notes').classList.toggle('locked', !open)
-  swap($('#page'), `Field note ${i + 1} of ${NOTES.length}`); swap($('#figure'), open ? n.figure : '?'); swap($('#fact'), open ? n.title : 'Not found yet'); swap($('#words'), open ? n.text : 'To find it: ' + n.how[0].toLowerCase() + n.how.slice(1)); swap($('#source'), open ? n.source : ' ')
+  flow($('#notes'), () => { swap($('#page'), `Field note ${i + 1} of ${NOTES.length}`); swap($('#figure'), open ? n.figure : ''); swap($('#fact'), open ? n.title : 'Still to find'); swap($('#words'), open ? n.text : n.how); swap($('#source'), open ? n.source : ''); $('#notes').classList.toggle('locked', !open) })
   ;[...$('#marks').children].forEach((b, k) => { b.classList.toggle('now', k === i); b.classList.toggle('have', found().has(NOTES[k].id)); b.setAttribute('aria-selected', k === i) })
 }
 NOTES.forEach((n, i) => { const b = document.createElement('button'); b.setAttribute('role', 'tab'); b.setAttribute('aria-label', 'Note ' + (i + 1)); b.append(document.createElement('i')); b.onclick = () => page(i); $('#marks').append(b) })
 $('#open').onclick = openNotes; $('#back').onclick = closeNotes; $('#prev').onclick = () => page(game.note - 1); $('#next').onclick = () => page(game.note + 1)
-count(); document.body.classList.toggle('arcade', !!window.OWA)
+count(); document.body.classList.toggle('arcade', !!window.OWA); if (window.OWA) $('#maker').removeAttribute('href') // the arcade frame opens no new windows
 // The launch, live: the same numbers the physics is about to use.
 function lab(real) {
   const el = $('#lab'), playing = game.screen === 'play' && !game.over, live = playing && (player.charging || player.leaping)
@@ -137,6 +159,7 @@ addEventListener('keydown', e => {
 })
 addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space') leap(false); if (e.code === 'KeyE') game.look = 0 })
 { const b = $('#eyes'), hold = on => { b.classList.toggle('down', on); game.look = on ? 1 : 0 }; b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); hold(true) }); b.addEventListener('lostpointercapture', () => hold(false)) }
+addEventListener('resize', () => { game.still = 0 })
 addEventListener('blur', () => { keys.clear(); game.look = 0; pause() })
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && game.screen === 'play' && !coarse && !TEST) pause() })
 function look(dx, dy, k) { cam.yaw -= dx * k; cam.pitch = clamp(cam.pitch + dy * k, -.75, 1.25); cam.free = 1.6 }
@@ -231,6 +254,7 @@ function target() {
     ray.origin.copy(player.pos).addScaledVector(player.up, .004); ray.direction.subVectors(f.pos, ray.origin).normalize(); const h = world.bvh.raycastFirst(ray, T.DoubleSide); if (h && h.distance < d - .012) continue
     score = k; best = f
   }
+  game.prey = best || (player.leaping ? game.prey : null)
   return best && at.copy(best.pos)
 }
 // Under a plate or between two books the swatter cannot reach.
@@ -245,19 +269,19 @@ function frameCamera(step, real) {
     // The notebook: the camera walks around the animal to whatever the page is about.
     const [turn, height, away, z, y] = NOTES[game.note].shot, a = Math.atan2(player.forward.x, player.forward.z) + turn + Math.sin(clock * .3) * .07, d = away * .001 * (portrait ? 1.35 : 1.1)
     at.copy(player.pos).addScaledVector(player.forward, z * .001); at.y += y * .001; tmp.set(at.x + Math.sin(a) * d, at.y + height * .001, at.z + Math.cos(a) * d)
-    const k = cam.paged ? 1 - Math.exp(-real * 4.2) : 1; cam.paged = true
+    const k = 1 - Math.exp(-real * 4.2)
     // Swing round on an arc so the lens never cuts through the spider.
     tmp2.subVectors(cam.pos, player.pos); const far = tmp2.length(); cam.pos.lerp(tmp, k); const near = tmp2.subVectors(cam.pos, player.pos).length(), keep = lerp(far, tmp.distanceTo(player.pos), k); if (near < keep && near > 1e-5) cam.pos.copy(player.pos).addScaledVector(tmp2, keep / near)
     tmp.subVectors(at, cam.pos).normalize(); tmp2.set(-tmp.z, 0, tmp.x); tmp.copy(at).addScaledVector(tmp2, portrait ? 0 : -d * .26); if (portrait) tmp.y -= d * .22
-    cam.look.lerp(tmp, k); camera.position.copy(cam.pos); camera.lookAt(cam.look); cam.fov = damp(cam.fov, portrait ? 52 : 40, 5, real); cam.focus = Math.max(.008, cam.pos.distanceTo(at) - .004); cam.blend = 0; cam.roll = 0
+    cam.look.lerp(tmp, k); camera.position.copy(cam.pos); camera.lookAt(cam.look); cam.fov = damp(cam.fov, portrait ? 52 : 40, 5, real); focus(real, depth(at) - .005, depth(at) + .003, 1); cam.blend = 0; cam.roll = 0
   } else if (game.screen === 'menu' || game.screen === 'loading') {
-    cam.paged = game.screen === 'menu'
     // Portrait shot: the spider looks at whoever is holding the screen.
-    const t = clock * .16, a = Math.atan2(player.forward.x, player.forward.z) + .1 + Math.sin(t) * .2, d = portrait ? .064 : .05 + Math.sin(t * .7) * .003
-    at.copy(player.pos).addScaledVector(player.up, .001); cam.pos.set(at.x + Math.sin(a) * d, at.y + .004 + Math.sin(t * 1.3) * .0015, at.z + Math.cos(a) * d)
-    tmp.subVectors(at, cam.pos).normalize(); tmp2.set(-tmp.z, 0, tmp.x)
-    cam.look.copy(at).addScaledVector(tmp2, portrait ? 0 : -.0125); if (portrait) cam.look.y -= .013
-    camera.position.copy(cam.pos); camera.lookAt(cam.look); cam.fov = portrait ? 52 : 38; cam.focus = d - .006; cam.blend = 0; cam.roll = 0
+    const t = clock * .16, a = Math.atan2(player.forward.x, player.forward.z) + .1 + Math.sin(t) * .1, d = portrait ? .064 : .05 + Math.sin(t * .7) * .003
+    at.copy(player.pos).addScaledVector(player.up, .001); tmp.set(at.x + Math.sin(a) * d, at.y + .004 + Math.sin(t * 1.3) * .0015, at.z + Math.cos(a) * d)
+    // Coming back from the notebook the camera glides, on an arc that never passes through the animal.
+    const k = cam.home ? 1 - Math.exp(-real * 5) : 1; cam.home = true; tmp2.subVectors(cam.pos, player.pos); const far = tmp2.length(); cam.pos.lerp(tmp, k); const near = tmp2.subVectors(cam.pos, player.pos).length(), keep = lerp(far, tmp.distanceTo(player.pos), k); if (near < keep && near > 1e-5) cam.pos.copy(player.pos).addScaledVector(tmp2, keep / near)
+    tmp2.subVectors(at, tmp).normalize(); tmp.copy(at); tmp.x += tmp2.z * .0125 * (portrait ? 0 : 1); tmp.z -= tmp2.x * .0125 * (portrait ? 0 : 1); if (portrait) tmp.y -= .013
+    cam.look.lerp(tmp, k); camera.position.copy(cam.pos); camera.lookAt(cam.look); cam.fov = k < 1 ? damp(cam.fov, portrait ? 52 : 38, 5, real) : portrait ? 52 : 38; eyesAt(tmp); focus(real, depth(tmp) - .004, depth(tmp) + .005, 1.35); cam.blend = 0; cam.roll = 0
   } else {
     cam.blend = Math.min(1, cam.blend + real * .85); const ease = 1 - Math.pow(1 - cam.blend, 4)
     cam.free = Math.max(0, cam.free - real); if (game.screen === 'over') cam.yaw += real * .1
@@ -298,7 +322,7 @@ function frameCamera(step, real) {
     cam.pos.copy(player.pos).addScaledVector(cam.dir, Math.max(TIGHT, Math.min(cam.gap, sight(cam.dir, cam.gap))))
     cam.cut = damp(cam.cut || 0, sight(cam.dir, TIGHT) < TIGHT - .0005 && !cam.first ? 1 : 0, 11, real)
     cam.look.copy(cam.smooth).addScaledVector(cam.dir, -.05); cam.look.y += .004
-    cam.sink = damp(cam.sink || 0, portrait && game.screen === 'over' ? .032 : 0, 3, real); cam.look.y -= cam.sink // clear of the results
+    cam.sink = damp(cam.sink || 0, portrait && game.screen !== 'play' ? game.screen === 'pause' ? .06 : .046 : 0, 3, real); cam.look.y -= cam.sink // clear of the results
     const k = ease; camera.position.lerpVectors(camera.position, cam.pos, k < 1 ? k * .14 + (k > .97 ? .86 : 0) : 1)
     tmp2.copy(cam.look); if (k < 1) tmp2.lerp(player.pos, 1 - k); camera.lookAt(tmp2)
     right: { const side = tmp2.set(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw)).dot(player.vel); cam.roll = damp(cam.roll, fly ? -side * .13 : 0, 4, dt); camera.rotateZ(cam.roll) }
@@ -309,12 +333,27 @@ function frameCamera(step, real) {
       tmp2.set(-Math.sin(cam.yaw), -Math.sin(Math.max(-.6, cam.pitch - .2)), -Math.cos(cam.yaw)).addScaledVector(player.up, -Math.max(0, 1 - Math.abs(player.up.y)) * .2); m4.lookAt(tmp, tmp.clone().add(tmp2), UP); camera.quaternion.slerp(quat.setFromRotationMatrix(m4), e)
     }
     if (game.shake > .001) { const s = game.shake * game.shake * .02; camera.rotateX(Math.sin(clock * 91) * s); camera.rotateY(Math.sin(clock * 77 + 2) * s); camera.rotateZ(Math.sin(clock * 63 + 1) * s * 1.6); game.shake *= Math.exp(-real * 6) }
-    cam.fov = damp(cam.fov, (portrait ? 74 : 60) + clamp(speed - .25, 0, 1.4) * 15 - (cam.first || 0) * 14, 5, dt); cam.focus = Math.max(.02, camera.position.distanceTo(player.pos), (cam.first || 0) * .09)
+    cam.fov = damp(cam.fov, (portrait ? 74 : 60) + clamp(speed - .25, 0, 1.4) * 15 - (cam.first || 0) * 14, 5, dt);
+    // Hold the hunter sharp, and the hunted with it.
+    const own = depth(player.pos), prey = game.prey?.alive ? depth(game.prey.pos) : 0, first = (cam.first || 0) > .5
+    if (first) focus(real, .04, .5, .8); else focus(real, own - .008, Math.max(own, prey < .3 ? prey : 0) + .006, lerp(.95, .7, clamp(cam.dist * 8 - .5, 0, 1)))
   }
   if (Math.abs(camera.fov - cam.fov) > .01) { camera.fov = cam.fov; camera.updateProjectionMatrix() }
   camera.updateMatrixWorld()
   if (game.screen !== 'play' && game.screen !== 'over') cam.cut = 0
   tmp.copy(player.pos).applyMatrix4(camera.matrixWorldInverse); cutaway.value.set(tmp.x, tmp.y, tmp.z, cam.cut > .02 ? cam.cut * .045 : 0)
+}
+// Distance straight out from the lens, which is what the blur is measured from.
+const deep = new V(), depth = p => { camera.updateMatrixWorld(); return -deep.copy(p).applyMatrix4(camera.matrixWorldInverse).z }
+const eyesAt = out => out.set(0, 1.05, 8.9).applyMatrix4(spider.head.matrixWorld)
+function focus(real, near, far, open) { const k = cam.set ? 12 : 1e3; cam.set = true; cam.near = damp(cam.near, Math.max(.006, near), k, real); cam.far = damp(cam.far, Math.max(.008, far), k, real); cam.open = damp(cam.open, open, k / 2, real) }
+// What darkens the table under it: the two halves of the body, each foot, and the nearest flies.
+function shadeGround() {
+  const b = blockers.value, set = (i, p, r) => b[i].set(p.x, p.y, p.z, r)
+  set(0, tmp.set(0, .2, 3.6).applyMatrix4(spider.root.matrixWorld), .0043); set(1, tmp.set(0, .2, -7.4).applyMatrix4(spider.root.matrixWorld), .0046)
+  spider.legs.forEach((l, i) => set(2 + i, tmp.copy(l.foot).setY(l.foot.y + .9).applyMatrix4(spider.root.matrixWorld), .00095))
+  const close = flies.flies.filter(f => f.g.visible && f.held <= 0).sort((p, q) => p.pos.distanceToSquared(player.pos) - q.pos.distanceToSquared(player.pos))
+  for (let i = 0; i < 4; i++) close[i] ? set(10 + i, close[i].pos, .0024) : b[10 + i].set(0, -9, 0, 0)
 }
 function interfaceMarks(near) {
   const inRange = game.screen === 'play' && player.mode === 'ground' && !player.charging && !!target(); if (inRange !== game.inRange) { game.inRange = inRange; $('#prey').classList.toggle('close', inRange) }
@@ -343,7 +382,12 @@ function createArc() {
 let arc
 const spinner = new V(), idleLook = {yaw: 0, wave: 0}
 function tick(real) {
-  if (game.screen === 'pause') { audio.update({}); return }
+  if (game.screen === 'pause') {
+    // Time stands still. The lens only finishes its move, then rests.
+    audio.update({}); if ((game.still += real) < 2.5) { frameCamera(0, real); interfaceMarks(null); expose(real, false) }
+    return
+  }
+  game.still = 0
   if (!player.leaping || player.airTime > player.flight * 1.25) game.film = Math.min(1, game.film + real * 2.2 * (.15 + game.film))
   const dt = real * Math.min(game.slow, game.film); clock += dt
   const playing = game.screen === 'play'
@@ -361,11 +405,12 @@ function tick(real) {
   game.pose = damp(game.pose || 0, pose ? 1 : 0, 6, real)
   spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation)
   player.squashNow = damp(player.squashNow || 0, playing && player.squash ? 1 : 0, 34, real); if (game.screen === 'over') player.squashNow = player.squash ? 1 : 0
-  spider.update(dt, {grounded: player.mode === 'ground' || player.mode === 'push', push: player.mode === 'push', flight: player.airTime / Math.max(.02, player.flight), velocity: player.vel, surface: player.surface, wave, near: player.near, ready: Math.max(game.pose, player.charging ? smoothstep(player.ready, 0, .16) : 0), squash: player.squashNow, crouch: clamp(Math.max(player.landing, player.charging ? smoothstep(player.ready, 0, .12) : 0, game.pose), 0, 1), lookYaw: intro ? Math.sin(clock * .8) * .1 : Math.sin(clock * 1.3) * .05 * (moving ? 0 : 1), lookPitch: intro ? -.06 : 0})
+  spider.update(dt, {grounded: player.mode === 'ground' || player.mode === 'push', push: player.mode === 'push', flight: player.airTime / Math.max(.02, player.flight), velocity: player.vel, surface: player.surface, wave, near: player.near, ready: Math.max(game.pose, player.charging ? smoothstep(player.ready, 0, .16) : 0), squash: player.squashNow, hold: flies.holding(), crouch: clamp(Math.max(player.landing, player.charging ? smoothstep(player.ready, 0, .12) : 0, game.pose), 0, 1), lookYaw: intro ? Math.sin(clock * .8) * .1 : Math.sin(clock * 1.3) * .05 * (moving ? 0 : 1), lookPitch: intro ? -.06 : 0})
   if (player.mode === 'ground' && moving && playing && clock - wasStep > .055) { wasStep = clock; audio.play('step', clamp(player.vel.length() / .19, 0, 1)) }
-  const hunt = flies.update(dt, clock, playing && !game.over ? player.pos : spinner.set(0, -9, 0), {airborne: player.mode === 'air', speed: player.vel.length(), mouth: tmp.set(0, -2.6, 10).applyMatrix4(spider.root.matrixWorld), quat: spider.root.quaternion}, caught, () => { if (!game.spooked++) hint('Running scares flies. Pounce from further away') })
+  spider.root.updateMatrixWorld(true)
+  const hunt = flies.update(dt, clock, playing && !game.over ? player.pos : spinner.set(0, -9, 0), {airborne: player.mode === 'air', speed: player.vel.length(), mouth: tmp.set(0, -3.3, 9.9).applyMatrix4(spider.head.matrixWorld), quat: spider.head.getWorldQuaternion(quat)}, caught, () => { if (!game.spooked++) hint('Running scares flies. Pounce from further away') })
   swatter.update(dt, player.pos, player.vel, player.mode === 'ground', swat)
-  spider.root.updateMatrixWorld(true); spinner.copy(spider.spinneret).applyMatrix4(spider.body.matrixWorld)
+  spinner.copy(spider.spinneret).applyMatrix4(spider.body.matrixWorld)
   if (player.anchor) silk.live(0, player.anchor, spinner, {width: .00007, alpha: .4}); else silk.hide(0)
   if (player.mode === 'air' && player.leaping) silk.live(1, player.launch, spinner, {sag: .0003, width: .00006, alpha: .22}); else silk.hide(1)
   silk.update(dt, clock); crumbs.update(dt)
@@ -380,13 +425,20 @@ function tick(real) {
   }
   // The close shadow map follows the action.
   tmp.copy(player.pos); if (swatter.phase !== 'away') tmp.lerp(swatter.at, .3)
+  // It moves by whole texels, so the edges of shadows stand still while it does.
+  if (!snap.side) { snap.side = new V().crossVectors(UP, world.sunDir).normalize(); snap.top = new V().crossVectors(world.sunDir, snap.side) }
+  for (const axis of [snap.side, snap.top]) { const d = tmp.dot(axis); tmp.addScaledVector(axis, Math.round(d / TEXEL) * TEXEL - d) }
   close.target.position.copy(tmp); close.position.copy(tmp).addScaledVector(world.sunDir, .5); close.target.updateMatrixWorld(); close.updateMatrixWorld()
   dust.time.value = clock; dust.map.value = sun.shadow.map?.texture; dust.matrix.value.copy(sun.shadow.matrix)
   hairScreen.value.set(...lens.size())
-  interfaceMarks(hunt.near); audio.update({fly: hunt.nearest, level: playing ? clamp(game.combo / 5 + (player.charging ? .3 : 0), .15, 1) : 0})
-  const speed = player.leaping ? 0 : clamp((player.vel.length() - .7) * .9, 0, 1)
-  lens.render({time: clock, focus: cam.focus, aperture: intro ? 1.25 : lerp(.8, .5, clamp(cam.dist * 8 - .5, 0, 1)), speed: playing ? speed : 0, exposure: adapt(real), grey: game.screen === 'play' || game.screen === 'over' ? game.grey : 0, eyes: smoothstep(cam.first || 0, .35, .95), gaze, movers})
+  shadeGround(); interfaceMarks(hunt.near); audio.update({fly: hunt.nearest, level: playing ? clamp(game.combo / 5 + (player.charging ? .3 : 0), .15, 1) : 0})
+  expose(real, playing)
 }
+function expose(real, playing) {
+  const speed = player.leaping ? 0 : clamp((player.vel.length() - .7) * .9, 0, 1)
+  lens.render({time: clock, near: cam.near, far: cam.far, aperture: cam.open, fade: 1 - smoothstep(cam.dawn = Math.min(1, (cam.dawn || 0) + real / 1.1), 0, 1), speed: playing ? speed : 0, exposure: adapt(real), grey: game.screen === 'play' || game.screen === 'over' ? game.grey : 0, eyes: smoothstep(cam.first || 0, .35, .95), gaze, movers})
+}
+const snap = {}, TEXEL = .26 / 2048
 const EXPOSURE = Number(query.get('ev')) || .8
 // Eyes open up in the shade.
 let iris = 1
@@ -409,8 +461,11 @@ async function start() {
   sun.shadow.autoUpdate = false; sun.shadow.needsUpdate = true
   // Photograph the kitchen from the middle of the table for every reflection.
   const probe = new T.WebGLCubeRenderTarget(512, {type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter}), eye = new T.CubeCamera(.01, 12, probe); eye.position.set(.08, .16, -.02); scene.add(eye); eye.update(lens.renderer, scene); scene.remove(eye)
-  const pm = new T.PMREMGenerator(lens.renderer); scene.environment = pm.fromCubemap(probe.texture).texture; probe.dispose(); pm.dispose()
-  spider = createSpider({density: Number(query.get('fur')) || (coarse ? .45 : 1)}); scene.add(spider.root)
+  const pm = new T.PMREMGenerator(lens.renderer); scene.environment = pm.fromCubemap(probe.texture).texture
+  // Sky and sunlit plaster are far brighter than the room. A wet eye reflects only three percent, so
+  // there the difference shows: take a second picture for the eyes with both turned up.
+  scene.backgroundIntensity *= 5; sun.intensity *= 5; eye.update(lens.renderer, scene); scene.backgroundIntensity /= 5; sun.intensity /= 5; const bright = pm.fromCubemap(probe.texture).texture; probe.dispose(); pm.dispose()
+  spider = createSpider({density: Number(query.get('fur')) || (coarse ? .45 : 1)}); spider.eyes.envMap = bright; scene.add(spider.root)
   player = createPlayer(world.bvh, events); player.reset(); silk = createSilk(scene); flies = createFlies(scene, world.bvh); flies.reset(); swatter = createSwatter(scene, world.bvh)
   dust = createDust(); crumbs = createCrumbs(); arc = createArc()
   spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.plant(player.surface)
@@ -418,7 +473,7 @@ async function start() {
   $('#play').disabled = $('#open').disabled = false; swap($('#label'), 'Start hunting')
   if (TEST) Object.assign(window, {audio, game, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close})
   if (TEST) window.setClock = v => { clock = v; wasStep = 0 }
-  if (TEST) window.shot = (p, l, fov = 60, focus = .1, ev = EXPOSURE, ap = 1) => { window.__manual = 1; camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(...l); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); lens.render({time: 1, focus, aperture: ap, exposure: ev}) }
+  if (TEST) window.shot = (p, l, fov = 60, focus = .1, ev = EXPOSURE, ap = 1) => { window.__manual = 1; camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(...l); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); lens.render({time: 1, near: focus - .005, far: focus + .005, aperture: ap, exposure: ev}) }
   requestAnimationFrame(t => { last = t; loop(t) })
 }
 start().catch(e => { console.error(e); $('#play').disabled = true; swap($('#label'), 'Could not load'); swap($('#story'), 'This game needs WebGL 2 and a working connection. Reload to try again.') })

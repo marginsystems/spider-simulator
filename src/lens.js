@@ -15,12 +15,12 @@ export function createLens(canvas, scene, camera, sun) {
   const beams = new T.WebGLRenderTarget(4, 4, half), beams2 = beams.clone(), pre = new T.WebGLRenderTarget(4, 4, half), rough = pre.clone(), bokeh = pre.clone()
   const mips = Array.from({length: 5}, () => new T.WebGLRenderTarget(4, 4, half)), ups = Array.from({length: 4}, () => new T.WebGLRenderTarget(4, 4, half))
   const near = camera.near, far = camera.far
-  const common = {frame: u(frame.texture), depth: u(frame.depthTexture), pixel: u(new T.Vector2()), focus: u(.1), aperture: u(1), time: u(0)}
+  const common = {frame: u(frame.texture), depth: u(frame.depthTexture), pixel: u(new T.Vector2()), sharp: u(new T.Vector2(.1, .1)), aperture: u(1), time: u(0)}
   const zfn = `float metres(float z){return ${near.toFixed(5)}*${far.toFixed(2)}/(${far.toFixed(2)}-z*(${far.toFixed(2)}-${near.toFixed(5)}));}
   float hash(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}`
-  const coc = `uniform float focus,aperture;
-  // Signed blur radius as a fraction of frame height. Negative is in front.
-  float blurOf(float d){float c=aperture*focus*(d-focus)/max(d,1e-4)/focus;return clamp(c*.0125,-.016,.0125);}`
+  const coc = `uniform vec2 sharp;uniform float aperture;
+  // Signed blur radius as a fraction of frame height. Negative is in front of the sharp band.
+  float blurOf(float d){return clamp(aperture*(d-clamp(d,sharp.x,sharp.y))/max(d,1e-3)*.0105,-.013,.0105);}`
 
   const mBeam = pass({depth: common.depth, inverse: u(new T.Matrix4()), eye: u(new T.Vector3()), shadowMap: u(null), shadowMatrix: u(new T.Matrix4()), sunDir: u(new T.Vector3()), time: common.time}, `
   #include <packing>
@@ -53,7 +53,7 @@ export function createLens(canvas, scene, camera, sun) {
   const mBokeh = pass({map: u(pre.texture), ratio: u(1), time: common.time}, `
   uniform sampler2D map;uniform float ratio;${zfn}
   void main(){
-    vec4 mid=texture2D(map,vUv);float reach=.016,spin=hash(gl_FragCoord.xy)*6.2832;
+    vec4 mid=texture2D(map,vUv);float reach=.013,spin=hash(gl_FragCoord.xy)*6.2832;
     vec3 sum=mid.rgb;float w=1.,nearSum=0.,front=0.;
     for(int i=1;i<49;i++){
       float r=sqrt(float(i)/48.),a=float(i)*2.399963+spin;
@@ -90,7 +90,7 @@ export function createLens(canvas, scene, camera, sun) {
     if(speed>.01){sharp=vec3(0.);for(int i=0;i<8;i++)sharp+=texture2D(frame,q-p*speed*float(i)*.0065*smoothstep(.02,.3,r)).rgb;sharp/=8.;}
     sharp+=texture2D(beams,q).rgb*vec3(1.,.8,.56);
     vec4 soft=texture2D(bokeh,q);
-    float k=max(smoothstep(.0006,.0022,abs(b)),soft.a);k=max(k,smoothstep(.2,.5,r)*.5);
+    float k=max(smoothstep(.0009,.0028,abs(b)),soft.a);
     vec3 c=mix(sharp,soft.rgb,k)+texture2D(bloom,q).rgb*.055;
     if(eyes>.001){
       // Six wide eyes: a soft picture in which anything that moves lights up.
@@ -122,9 +122,9 @@ export function createLens(canvas, scene, camera, sun) {
     camera.aspect = w / h; camera.updateProjectionMatrix()
   }
   resize(); addEventListener('resize', resize)
-  function render({time, focus, aperture = 1, speed = 0, fade = 0, exposure = 1, grey = 0, eyes = 0, gaze = null, movers = null}) {
+  function render({time, near, far, aperture = 1, speed = 0, fade = 0, exposure = 1, grey = 0, eyes = 0, gaze = null, movers = null}) {
     renderer.info.reset()
-    common.time.value = time; common.focus.value = focus; common.aperture.value = aperture
+    common.time.value = time; common.sharp.value.set(near, far); common.aperture.value = aperture
     renderer.setRenderTarget(frame); renderer.render(scene, camera)
     const b = mBeam.uniforms
     b.shadowMap.value = sun.shadow.map.texture; b.shadowMatrix.value.copy(sun.shadow.matrix); b.eye.value.copy(camera.position); b.sunDir.value.copy(sun.position).sub(sun.target.position).normalize()

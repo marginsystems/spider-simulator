@@ -18,10 +18,10 @@ const vertex = shadow => `
 attribute vec3 root, normalDir, lean, tint;
 attribute vec3 shape; // length, width, random
 uniform vec2 screen;
-uniform vec3 wind;
+uniform vec3 wind, raise;
 uniform float puff;
 varying vec3 vTint, vTangent, vNormalW, vWorld;
-varying float vT, vRand;
+varying float vT, vRand, vCover;
 ${shadow ? '#include <common>' : '#include <common>\n#include <shadowmap_pars_vertex>'}
 void main() {
   float t = position.y;
@@ -32,15 +32,19 @@ void main() {
   vec3 c = root + len * (dir * t + (tip - dir) * t * t * .5);
   vec3 tangent = normalize(dir + (tip - dir) * t);
   vec4 world = modelMatrix * vec4(c, 1.);
+  world.xyz += raise;
   vec3 tw = normalize(mat3(modelMatrix) * tangent);
   vec3 eye = ${shadow ? 'vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])' : 'normalize(cameraPosition - world.xyz)'};
   vec3 side = normalize(cross(tw, eye) + 1e-6);
-  float scale = length(modelMatrix[1].xyz);
-  float w = shape.y * scale * (1. - t * t * .85);
+  float scale = length(modelMatrix[0].xyz); // across, so a swatted spider keeps its fur
+  float w = shape.y * scale * pow(max(1. - t, 0.), .75);
+  vCover = 1.;
   ${shadow ? 'w *= 1.5;' : `
-  // Never thinner than about half a pixel, so fur stays smooth in motion.
-  float dist = -(viewMatrix * world).z;
-  w = max(w, dist / (projectionMatrix[1][1] * screen.y) * (1.05 - t * .6));`}
+  // Never thinner than a pixel. A hair finer than that covers fewer samples instead, so it
+  // thins out with distance and does not turn into a needle.
+  float fine = w, dist = -(viewMatrix * world).z;
+  w = max(w, dist * 2. / (projectionMatrix[1][1] * screen.y));
+  vCover = fine / w;`}
   world.xyz += side * position.x * w * .5;
   vWorld = world.xyz; vTangent = tw; vT = t; vRand = shape.z;
   vNormalW = normalize(mat3(modelMatrix) * normalDir);
@@ -59,7 +63,7 @@ const fragment = `
 ${probeGLSL}
 uniform float gloss;
 varying vec3 vTint, vTangent, vNormalW, vWorld;
-varying float vT, vRand;
+varying float vT, vRand, vCover;
 void main() {
   vec3 T = normalize(vTangent), N = normalize(vNormalW);
   vec3 V = normalize(cameraPosition - vWorld);
@@ -78,7 +82,7 @@ void main() {
     #endif
     #if NUM_DIR_LIGHT_SHADOWS > 1
       s = directionalLightShadows[1];
-      shadow *= getShadow(directionalShadowMap[1], s.shadowMapSize, s.shadowIntensity, s.shadowBias, s.shadowRadius, vDirectionalShadowCoord[1]);
+      shadow = min(shadow, getShadow(directionalShadowMap[1], s.shadowMapSize, s.shadowIntensity, s.shadowBias, s.shadowRadius, vDirectionalShadowCoord[1]));
     #endif
     vec3 sun = directionalLights[0].color * shadow;
     float TL = dot(T, L), TV = dot(T, V);
@@ -88,12 +92,12 @@ void main() {
     float aim = max(0., sinL * sinV - TL * TV);
     float shift = max(0., sinL * sinV - (TL + .12) * TV);
     float facing = smoothstep(-.25, .35, dot(N, L));
-    col += sun * gloss * (.02 * pow(aim, 90.) + albedo * .4 * pow(shift, 22.)) * facing * deep;
+    col += sun * gloss * (.02 * pow(aim, 90.) + albedo * .2 * pow(shift, mix(18., 34., vRand))) * facing * deep;
     // Sun through the tips when it sits behind the animal.
     float behind = pow(max(0., dot(-V, L)), 3.);
     col += (albedo * .9 + .008) * sun * behind * smoothstep(.25, 1., vT) * .55;
   #endif
-  gl_FragColor = vec4(col, 1.);
+  gl_FragColor = vec4(col, clamp(vCover * 1.5 + .12, 0., 1.));
 }`
 const depth = `
 #include <common>
@@ -103,14 +107,15 @@ void main() { gl_FragColor = packDepthToRGBA(gl_FragCoord.z); }`
 export const screen = {value: new T.Vector2(1920, 1080)}
 export const wind = {value: new T.Vector3()}
 export const puff = {value: 0}
+export const raise = {value: new T.Vector3()} // keeps the coat above the skin once swatted flat
 let look, cast
 function materials() {
   look ??= new T.ShaderMaterial({
-    lights: true, side: T.DoubleSide, vertexShader: vertex(false), fragmentShader: fragment,
-    uniforms: {...T.UniformsUtils.clone(T.UniformsLib.lights), ...field, screen, wind, puff, gloss: {value: 1}}
+    lights: true, side: T.DoubleSide, alphaToCoverage: true, vertexShader: vertex(false), fragmentShader: fragment,
+    uniforms: {...T.UniformsUtils.clone(T.UniformsLib.lights), ...field, screen, wind, raise, puff, gloss: {value: 1}}
   })
   cast ??= new T.ShaderMaterial({
-    side: T.DoubleSide, vertexShader: vertex(true), fragmentShader: depth, uniforms: {screen, wind, puff}
+    side: T.DoubleSide, vertexShader: vertex(true), fragmentShader: depth, uniforms: {screen, wind, raise, puff}
   })
   return {look, cast}
 }

@@ -1,7 +1,7 @@
 // The whole animal is made here: no model file, no animation clips.
 // Units inside this file are millimetres. +Z is forward, +Y is up.
 import * as T from 'three'
-import {grow, furMesh, wind, puff} from './hair.js'
+import {grow, furMesh, wind, puff, raise} from './hair.js'
 import {lit} from './light.js'
 
 const V = T.Vector3, {clamp, lerp, smoothstep} = T.MathUtils
@@ -83,10 +83,15 @@ function bodyFur(shape, tint, count, length, random, isHead) {
     if (isHead && o.root.z > 6.6) o.lean.set(o.root.x * .16 + (random() - .5) * .5, o.root.y > .8 ? .75 : -.75, .1)
     o.lean.addScaledVector(n, -o.lean.dot(n)).normalize().multiplyScalar(.9)
     tint(o.root, n, o.tint, random())
-    const guard = random() < .06
-    o.length = length * (.6 + random() * .75) * (guard ? 1.75 : 1) * (isHead && o.root.z > 7 ? .62 : 1)
-    o.width = guard ? .042 : .058
-    if (guard) o.tint.lerp(CREAM, .25)
+    // Three coats: short cover, longer hairs between, and a few fine guard hairs. The lie of the
+    // coat wanders over half a millimetre and again over a millimetre and a half.
+    const p = o.root, sway = Math.sin(p.x * 4.2 + 1.7 * Math.sin(p.z * 2.6)) * .5 + Math.sin(p.z * 15 + p.x * 11 + p.y * 7) * .3
+    o.lean.applyAxisAngle(n, sway * .42)
+    const coat = random(), short = isHead && o.root.z > 7 ? .62 : 1
+    if (coat < .7) { o.length = length * lerp(.42, .72, random()); o.width = lerp(.04, .056, random()) }
+    else if (coat < .96) { o.length = length * lerp(.75, 1.12, random()); o.width = lerp(.03, .044, random()) }
+    else { o.length = length * lerp(1.25, 1.85, random()); o.width = lerp(.018, .026, random()); o.tint.lerp(CREAM, .25) }
+    o.length *= short
   }, random)
 }
 
@@ -109,8 +114,9 @@ function limbFur(length, r0, r1, count, hair, colour, random, fringe = 0) {
     o.lean.set((random() - .5) * .5, .9, (random() - .5) * .5)
     colour(t, o.tint, random())
     const under = Math.max(0, -o.normal.z) * fringe
-    o.length = hair * (.55 + random() * .8) * (1 + under) * (random() < .05 ? 1.7 : 1)
-    o.width = .05
+    const guard = random() < .05
+    o.length = hair * (.45 + random() * .75) * (1 + under) * (guard ? 1.9 : 1)
+    o.width = guard ? .022 : lerp(.032, .05, random())
   }, random)
 }
 const banded = (from, to, tone = CREAM) => (t, out, r) => {
@@ -137,20 +143,15 @@ export function createSpider({density = 1, seed = 7} = {}) {
   // Turn the abdomen about the waist.
   tail.position.set(0, 0, -1); tail.children.forEach(m => m.position.z = 1)
 
-  const eyeMat = lit(new T.MeshPhysicalMaterial({color: 0x050304, roughness: .035, clearcoat: 1, clearcoatRoughness: .02, envMapIntensity: 1.9}), {bounceScale: .4})
+  const eyeMat = lit(new T.MeshPhysicalMaterial({color: 0x050304, roughness: .05, ior: 1.4, envMapIntensity: 2.2}), {bounceScale: .4})
   eyeMat.onBeforeCompile = (prev => function (s, r) {
     prev.call(this, s, r)
-    // A faint amber retina that slides with the view, as in the real animal.
+    // A faint amber retina that slides with the view, as in the real animal. The window in
+    // each eye is a true reflection of the kitchen.
     s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
       float into = max(0., dot(normalize(vNormal), normalize(vViewPosition)));
-      diffuseColor.rgb += vec3(.034, .011, .003) * smoothstep(.72, .97, into) * (1. - .75 * smoothstep(.955, .985, into));`)
-      // The kitchen window, always caught in the big eyes.
-      .replace('#include <emissivemap_fragment>', `
-      #include <emissivemap_fragment>
-      { vec3 nn = normalize(vNormal); vec2 g = (nn.xy - vec2(-.27, .36)) * mat2(.97, -.24, .24, .97) / vec2(.17, .2);
-        float pane = smoothstep(1., .86, abs(g.x)) * smoothstep(1., .86, abs(g.y)) * smoothstep(.05, .12, abs(g.x)) * smoothstep(.05, .12, abs(g.y + .1));
-        totalEmissiveRadiance += vec3(1.5, 1.6, 1.75) * pane * step(.2, nn.z) + vec3(.5, .3, .14) * smoothstep(.1, .0, length(nn.xy - vec2(.38, -.3))) * .5; }`)
+      diffuseColor.rgb += vec3(.014, .0045, .0012) * smoothstep(.72, .97, into) * (1. - .75 * smoothstep(.955, .985, into));`)
   })(eyeMat.onBeforeCompile)
   for (const [x, y, z, r] of EYES) for (const s of [-1, 1]) {
     const e = new T.Mesh(new T.SphereGeometry(r, 36, 26), eyeMat)
@@ -225,17 +226,18 @@ export function createSpider({density = 1, seed = 7} = {}) {
     aim(leg.bones[2], ankle, foot, across)
   }
 
-  const inverse = new T.Matrix4(), want = new V(), hit = new V(), sway = new V(), swayV = new V(), pose = new V()
+  const inverse = new T.Matrix4(), pace = new V(), want = new V(), hit = new V(), sway = new V(), swayV = new V(), pose = new V()
   const state = {squash: 0, air: 0, clock: 0, wave: 0, tailLift: 0}
   // surface(point, out) returns the closest walkable point in world space.
-  function update(dt, {grounded, velocity, surface, wave = 0, near = 0, flight = 0, push = 0, squash = 0, crouch = 0, ready = 0, lookYaw = 0, lookPitch = 0}) {
+  function update(dt, {grounded, velocity, surface, wave = 0, near = 0, flight = 0, push = 0, squash = 0, crouch = 0, ready = 0, hold = 0, lookYaw = 0, lookPitch = 0}) {
     state.clock += dt
     const time = state.clock
     // Flattening keeps the feet where they are and presses everything else onto the table.
     if (squash > .001) root.translateY(-RIDE * .001 * .87 * squash); root.scale.set(1 + squash * .3, 1 - squash * .87, 1 + squash * .3).multiplyScalar(.001)
+    raise.value.set(0, 1, 0).applyQuaternion(root.quaternion).multiplyScalar(squash * .0003)
     root.updateMatrixWorld(true)
     inverse.copy(root.matrixWorld).invert()
-    const v = want.copy(velocity).transformDirection(inverse).multiplyScalar(velocity.length() * 1000) // mm/s, local
+    const v = pace.copy(velocity).transformDirection(inverse).multiplyScalar(velocity.length() * 1000) // mm/s, local
     const speed = v.length()
     // Body lags behind its own acceleration.
     pose.set(clamp(-v.x * .0016, -.5, .5), 0, clamp(-v.z * .0016, -.6, .6))
@@ -255,7 +257,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
       for (const l of legs) if (l.step < 1) busy[l.group] = true
       for (const l of legs) {
         // Where this foot would like to be, a little ahead of the motion.
-        want.copy(l.rest); if (l.row > 1) want.z *= 1 - ready * .25; want.add(q.set(v.x, 0, v.z).multiplyScalar(.021)).applyMatrix4(root.matrixWorld)
+        want.copy(l.rest); if (l.row > 1) want.z *= 1 - ready * .25; want.add(q.set(v.x, 0, v.z).multiplyScalar(.027).clampLength(0, 5.4)).applyMatrix4(root.matrixWorld)
         if (state.air > .5) { surface(want, l.planted); l.step = 1 }
         const far = want.distanceTo(l.planted) * 1000
         if (!push && l.step >= 1 && far > lerp(1.7, 3.9, lead) && (!busy[1 - l.group] || far > 8.5)) {
@@ -293,10 +295,10 @@ export function createSpider({density = 1, seed = 7} = {}) {
     }
     palps.forEach(({side, bones}) => {
       const tap = Math.sin(time * (wave > .5 ? 11 : 5.4) + side * 1.3) * (wave > .5 ? .75 : .32 + lead * .2)
-      ankle.set(1.95 * side, -1.9, 6.6); knee.set(2.35 * side, -1.6 + tap * .5, 8.7); mid.set(1.75 * side, -3.1 + tap, 9.7)
+      ankle.set(1.95 * side, -1.9, 6.6); knee.set(2.35 * side, -1.6 + tap * .5, 8.7); mid.set((1.75 - hold * .5) * side, -3.1 + tap * (1 - hold * .7), 9.7 + hold * .9)
       across.set(side, 0, 0); aim(bones[0], ankle, knee, across); aim(bones[1], knee, mid, across)
     })
   }
   function plant(surface) { root.updateMatrixWorld(true); for (const l of legs) { want.copy(l.rest).applyMatrix4(root.matrixWorld); surface(want, l.planted); l.step = 1; l.foot.copy(l.rest) } }
-  return {root, body, legs, update, plant, hide, spinneret: new V(0, .3, -13)}
+  return {root, body, head, eyes: eyeMat, legs, update, plant, hide, spinneret: new V(0, .3, -13)}
 }

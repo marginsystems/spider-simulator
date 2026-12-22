@@ -41,7 +41,7 @@ export async function loadWorld(scene, renderer, onProgress) {
   scene.backgroundRotation.y = Math.PI + level.skyYaw
 
   const anis = Math.min(16, renderer.capabilities.getMaxAnisotropy()), seen = new Set(), solids = []
-  const bulbs = [], movers = []
+  const bulbs = [], settled = []
   gltf.scene.updateMatrixWorld(true)
   gltf.scene.traverse(o => {
     if (!o.isMesh) return
@@ -60,6 +60,9 @@ export async function loadWorld(scene, renderer, onProgress) {
     }
     if (m.name === 'bulb') o.castShadow = false
   })
+  // Three props were packed a little above what carries them, by this many metres. At this scale it shows.
+  const HOVER = {'prop:cup': .00115, 'prop:cup.001': .00115, 'prop:carrot_cake': .00165}
+  gltf.scene.traverse(o => { const gap = HOVER[o.userData.name || o.name]; if (gap) { o.position.y -= gap; settled.push(o.name) } }); gltf.scene.updateMatrixWorld(true)
   scene.add(gltf.scene)
 
   // One collision mesh for everything the spider can touch.
@@ -72,5 +75,5 @@ export async function loadWorld(scene, renderer, onProgress) {
   }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(flat, 3))
   const bvh = new MeshBVH(g, {maxLeafTris: 8})
-  return {level, bvh, scene: gltf.scene, bulbs, anchors: level.bulbs.map(a => new T.Vector3(...a)), sunDir: new T.Vector3(...level.sun).normalize()}
+  return {level, bvh, settled, scene: gltf.scene, bulbs, anchors: level.bulbs.map(a => new T.Vector3(...a)), sunDir: new T.Vector3(...level.sun).normalize()}
 }

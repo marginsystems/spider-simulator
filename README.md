@@ -1,14 +1,26 @@
-# Spider Simulator
+<p align="center"><a href="https://mergestorm.ai"><img src="docs/mergestorm.png" width="112" alt="Mergestorm logo"></a></p>
 
-[![Build](https://github.com/marginsystems/spider-simulator/actions/workflows/build.yml/badge.svg)](https://github.com/marginsystems/spider-simulator/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/release/marginsystems/spider-simulator)](https://github.com/marginsystems/spider-simulator/releases/latest)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+<h1 align="center">Spider Simulator</h1>
+
+<p align="center"><b>Built by <a href="https://mergestorm.ai">Mergestorm</a></b>, the software factory for AI agents.</p>
+
+<p align="center">
+  <a href="https://openwebarcade.com/games/spider-simulator"><b>Play in your browser</b></a> &nbsp;·&nbsp;
+  <a href="https://github.com/marginsystems/spider-simulator/releases/latest"><b>Download</b></a> &nbsp;·&nbsp;
+  <a href="#the-real-spider"><b>The science</b></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/marginsystems/spider-simulator/actions/workflows/build.yml"><img src="https://github.com/marginsystems/spider-simulator/actions/workflows/build.yml/badge.svg" alt="Build"></a>
+  <a href="https://github.com/marginsystems/spider-simulator/releases/latest"><img src="https://img.shields.io/github/v/release/marginsystems/spider-simulator" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
+</p>
 
 Be a real jumping spider on a very large breakfast table.
 
 Spider Simulator is an open-source, third-person browser game built with **Three.js** and WebGL 2. Its jumps, steps, silk and eyes follow published research. Catch flies before the alarm wakes the giants, and pick up twelve true facts along the way.
 
-**[Play it now in your browser](https://openwebarcade.com/games/spider-simulator)**. Nothing to install. Touch controls are included.
+There is nothing to install to [play it in your browser](https://openwebarcade.com/games/spider-simulator), and touch controls are included.
 
 <p align="center"><img src="docs/pounce.gif" alt="A furry jumping spider crouches, leaps in slow motion and catches a fly, while a panel shows its take-off speed and angle"></p>
 
@@ -100,15 +112,26 @@ Then open `http://localhost:5199`.
 
 | What you see | How it works |
 | --- | --- |
-| Fur that catches the light | [Instanced strands](src/hair.js) with Kajiya-Kay highlights, grown over a [procedural body](src/spider.js). |
+| Fur that catches the light | [Instanced strands](src/hair.js) in three coats with Kajiya-Kay highlights, grown over a [procedural body](src/spider.js). |
+| Flies worth hunting | A [green bottle fly](src/bottle.js) built in code: faceted eyes, veined wings, bristles, and front feet it stops to clean. |
 | Feet that stay where they land | Three-segment leg IK with an alternating gait, planted on the real collision mesh. |
 | Crawling on any surface | [A small ball](src/player.js) held at ride height by the closest point of a bounding volume hierarchy. |
 | Sunlight that bounces | [Cycles](blender/bake.py) bakes indirect light and six-way probes. The sun and its shadows stay live. |
-| Tiny scale | [Bokeh, sunbeams and bloom](src/lens.js) driven by the spider's distance from the lens. |
+| Detail at a spider's scale | [Shader relief](src/light.js) adds wood pores, crumb and glaze finer than the scanned textures hold. |
+| Weight | The spider's body and feet, and the nearest flies, shade the baked light under them. |
+| Tiny scale | [Bokeh, sunbeams and bloom](src/lens.js). The lens holds the spider and its prey sharp together. |
 | Sound | [Synthesised in the browser](src/audio.js). There are no audio files. |
 
 The scene can be rebuilt from its Poly Haven sources. Each `scan.json` in `assets-src/` lists the original file URLs. Download them beside it, run `tools/sky.py`, then `blender -b --factory-startup -P blender/bake.py -- 4096 224` and `node tools/pack.mjs`.
 
+## Built by Mergestorm
+
+<a href="https://mergestorm.ai"><img src="docs/mergestorm.png" width="72" align="left" alt="Mergestorm logo"></a>
+
+Spider Simulator is made and maintained by [Mergestorm](https://mergestorm.ai), a cloud software factory for AI agents. Every change to this game goes through it: Mergestorm reviews each pull request and lands it on `main`.
+
+<br clear="left">
+
 ## License
 
-The code is [MIT](LICENSE). The scanned props, textures and sky are CC0 from [Poly Haven](https://polyhaven.com). Fonts have their own terms. See the [credits](public/credits.txt).
+The code is [MIT](LICENSE). The Mergestorm name and logo are not covered by that license. The scanned props, textures and sky are CC0 from [Poly Haven](https://polyhaven.com). Fonts have their own terms. See the [credits](public/credits.txt).

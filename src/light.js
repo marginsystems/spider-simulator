@@ -5,14 +5,16 @@ import * as T from 'three'
 
 // Two sun shadow maps. Light 0 covers the whole kitchen and is drawn once.
 // Light 1 follows the spider at a tenth of a millimetre per texel. It adds no
-// light of its own. Its shadow multiplies the sun in every material.
+// light of its own. Every material takes the darker of the two shadows.
 const sunLine = /directLight\.color \*= \( directLight\.visible && receiveShadow \) \? getShadow\( directionalShadowMap\[ i \][^;]*;/
 const chunk = T.ShaderChunk.lights_fragment_begin
 if (!sunLine.test(chunk)) throw new Error('Three.js light chunk changed')
-T.ShaderChunk.lights_fragment_begin = chunk.replace(sunLine, line => line + `
+T.ShaderChunk.lights_fragment_begin = chunk.replace(sunLine, line => `{ vec3 sunlit = directLight.color;
+    ` + line + `
     #if UNROLLED_LOOP_INDEX == 0 && NUM_DIR_LIGHT_SHADOWS > 1
-      directLight.color *= getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowIntensity, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ] );
-    #endif`)
+      directLight.color = min( directLight.color, sunlit * getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowIntensity, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ] ) );
+    #endif
+    }`)
 
 function flat(rgba) {
   const t = new T.Data3DTexture(new Uint8Array(rgba), 1, 1, 1)
@@ -81,23 +83,73 @@ export function lit(material, {bounceScale = 1} = {}) {
 // the spider is cut away. xyz: the spider in view space, w: radius of the opening.
 export const cutaway = {value: new T.Vector4(0, 0, -1, 0)}
 
+// The bake knows nothing about what moves, so moving bodies darken the ambient light
+// near them here. xyz: centre in metres, w: radius. Without this they seem to hover.
+export const BLOCKERS = 14
+export const blockers = {value: Array.from({length: BLOCKERS}, () => new T.Vector4(0, -9, 0, 0))}
+
+// Scanned textures run out at about an eighth of a millimetre, which is a leg's width
+// to a spider. These add the next step down, each octave fading before it can shimmer.
+const noise = `
+float speck(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
+float speck(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float grain(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(speck(i),speck(i+vec2(1,0)),f.x),mix(speck(i+vec2(0,1)),speck(i+vec2(1,1)),f.x),f.y);}
+float grain(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(speck(i),speck(i+vec3(1,0,0)),f.x),mix(speck(i+vec3(0,1,0)),speck(i+vec3(1,1,0)),f.x),f.y),mix(mix(speck(i+vec3(0,0,1)),speck(i+vec3(1,0,1)),f.x),mix(speck(i+vec3(0,1,1)),speck(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float seen(float size){return 1.-smoothstep(.35,.95,size);}`
+// Each sets relief (mm), shade (colour factor) and rub (added roughness). mm: position in millimetres.
+const surfaces = {
+  // Fibres and open pores along the grain, which runs along U on the table.
+  table: `vec2 g=vMapUv*550.;float px=length(fwidth(g)),a=seen(px*3.),b=seen(px*8.);
+    float fibre=grain(vec2(g.x*.35,g.y*3.2)),fine=grain(vec2(g.x*1.1,g.y*9.)),pore=smoothstep(.7,.86,grain(vec2(g.x*.55+7.,g.y*4.2)));
+    relief=(fibre*.022-pore*.03)*a+fine*.009*b;shade=1.+((fibre-.5)*.22-pore*.2)*a+(fine-.5)*.2*b;rub=(pore*.2+(fine-.5)*.14)*a;`,
+  wood: `float px=length(fwidth(mm)),a=seen(px*2.),b=seen(px*6.),n=grain(mm*2.),k=grain(mm*6.);
+    relief=n*.02*a+k*.008*b;shade=1.+(n-.5)*.24*a+(k-.5)*.22*b;rub=(k-.5)*.15*b;`,
+  crumb: `float px=length(fwidth(mm)),a=seen(px*1.7),b=seen(px*5.),n=grain(mm*1.7),k=grain(mm*5.);
+    relief=n*.07*a+k*.026*b;shade=1.+(n-.5)*.3*a+(k-.5)*.3*b;rub=(k-.5)*.2*b;`,
+  // Wax with fine scuffs and dust, not a mirror.
+  peel: `float px=length(fwidth(mm)),a=seen(px*1.3),b=seen(px*5.),n=grain(mm*1.3),k=grain(mm*5.);
+    relief=n*.012*a+k*.0035*b;shade=1.+(n-.5)*.14*a+(k-.5)*.12*b;rub=(n-.5)*.14*a+smoothstep(.62,.9,k)*.12*b;`,
+  glaze: `float px=length(fwidth(mm)),a=seen(px*.8),b=seen(px*4.),n=grain(mm*.8),k=grain(mm*4.),dust=smoothstep(.83,.93,k);
+    relief=n*.006*a+dust*.008*b;shade=1.-dust*.1*b+(n-.5)*.05*a;rub=dust*.3*b+(n-.5)*.05*a;`,
+  plain: `float px=length(fwidth(mm)),a=seen(px*1.5),b=seen(px*5.),n=grain(mm*1.5),k=grain(mm*5.);
+    relief=n*.008*a+k*.004*b;shade=1.+(n-.5)*.12*a+(k-.5)*.12*b;rub=(k-.5)*.1*b;`
+}
+const kind = name => /table wood/.test(name) ? 'table' : /cutting|bowl|spoon|shelves|floor/.test(name) ? 'wood' : /cake|croissant/.test(name) ? 'crumb' : /apple|pomegranate|lemon|kiwi/.test(name) ? 'peel' : /tea_set|vase|jug|pot_enamel/.test(name) ? 'glaze' : 'plain'
+
 // Static surfaces: the atlas already holds sky and bounce light, so the
 // environment only supplies reflections, dimmed where the bake is dark.
 export function baked(material, atlas, range) {
+  const surface = kind(material.name), close = !!material.map
   material.lightMap = atlas
   material.lightMapIntensity = range * Math.PI
   material.onBeforeCompile = shader => {
-    shader.uniforms.cutaway = cutaway
-    shader.fragmentShader = 'uniform vec4 cutaway;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    shader.uniforms.cutaway = cutaway; shader.uniforms.blockers = blockers
+    shader.fragmentShader = `uniform vec4 cutaway,blockers[${BLOCKERS}];float relief=0.,shade=1.,rub=0.;\n` + noise + '\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       if (cutaway.w > 0.) { vec3 p = -vViewPosition; float t = dot(p, cutaway.xyz) / dot(cutaway.xyz, cutaway.xyz);
-        if (t < .8 && length(p - cutaway.xyz * t) < cutaway.w * (.75 + .25 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))))) discard; }`).replace('#include <lights_fragment_maps>', T.ShaderChunk.lights_fragment_maps
-      .replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '')
-      + `
+        if (t < .8 && length(p - cutaway.xyz * t) < cutaway.w * (.75 + .25 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))))) discard; }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+      ${close ? `{ vec3 mm = (cameraPosition - vViewPosition * mat3(viewMatrix)) * 1000.; ${surfaces[surface]} diffuseColor.rgb *= shade; }` : ''}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      roughnessFactor = clamp(roughnessFactor + rub, .04, 1.);`)
+      // Plus, where three.js has minus: vViewPosition points from the surface to the eye, so both tangents are negated.
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      ${close ? `{ vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
+        normal = normalize(abs(det) * normal + sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2) * .001); }` : ''}`)
+      .replace('#include <lights_fragment_maps>', T.ShaderChunk.lights_fragment_maps
+        .replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '')
+        + `
       {
         float open = dot(lightMapTexel.rgb, vec3(.2126, .7152, .0722)) * ${range.toFixed(4)};
         radiance *= clamp(open * 2.6, .06, 1.15);
       }`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      {
+        vec3 spot = cameraPosition - vViewPosition * mat3(viewMatrix), wn = nonPerturbedNormal * mat3(viewMatrix); float open = 1.;
+        for (int i = 0; i < ${BLOCKERS}; i++) { vec3 d = blockers[i].xyz - spot; float r = blockers[i].w, q = dot(d, d);
+          if (q < r * r * 40.) open *= 1. - .92 * clamp(dot(wn, d) / sqrt(q) * .8 + .2, 0., 1.) * min(1., r * r / q); }
+        reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= open * open;
+      }`)
   }
-  material.customProgramCacheKey = () => 'baked'
+  material.customProgramCacheKey = () => 'baked' + (close ? surface : '')
   return material
 }
