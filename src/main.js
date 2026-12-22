@@ -9,6 +9,7 @@ import {createSilk} from './silk.js'
 import {createFlies} from './flies.js'
 import {createSwatter} from './swatter.js'
 import {createAudio} from './audio.js'
+import {createInput} from './input.js'
 import {$, swap, flow, bump, toast, hint, floater, createLab, createMarks} from './hud.js'
 import {createArc, createCrumbs, createDust} from './effects.js'
 import {screen as hairScreen, castSize, turn} from './hair.js'
@@ -37,7 +38,7 @@ const store = {get() { try { return Number(localStorage.getItem('spider-best')) 
 const game = {screen: 'loading', note: 0, nest: new V(), ...blank()}
 const cam = {yaw: 0, pitch: .24, dist: .1, pos: new V(), look: new V(), fov: 58, free: 0, near: .05, far: .06, open: 1, blend: 0, hold: 0, held: new T.Vector2()}
 const watch = new T.Vector2(), watchTo = new T.Vector2(), gaze = new T.Vector2(), gazeTo = new T.Vector2(), movers = Array.from({length: 8}, () => new T.Vector3())
-const keys = new Set(), stick = new T.Vector2(), input = new T.Vector2()
+const input = new T.Vector2()
 let clock = 0, last = 0, wasStep = 0
 const tmp = new V(), tmp2 = new V(), spin = new V(), at = new V()
 
@@ -45,11 +46,11 @@ function setScreen(name) { if (name !== game.screen && game.screen !== 'loading'
 function begin() {
   if (wait.failed) { location.reload(); return }
   if (!flies || game.screen === 'play') return
-  if (game.screen === 'pause') { setScreen('play'); lock(); return }
+  if (game.screen === 'pause') { setScreen('play'); hands.lock(); return }
   player.reset(); flies.reset(); swatter.reset(); silk.clear(); silk.hide(0); silk.hide(1); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.plant(player.surface)
   Object.assign(game, blank(), {had: found().size}); view.reset(); cam.hold = cam.drift = 0; game.nest.copy(player.pos)
   cam.yaw = Math.atan2(-START.look.x, -START.look.z); cam.pitch = .2; $('#points').textContent = '0'; $('#combo').classList.remove('on'); $('#clock').classList.remove('late')
-  setScreen('play'); lock(); audio.play('go')
+  setScreen('play'); hands.lock(); audio.play('go')
   hint(''); game.lesson = lessons.done() ? 0 : 1e-6; game.stage = 0
 }
 function restart() { if (game.screen !== 'pause') return; setScreen('menu'); begin() }
@@ -68,7 +69,7 @@ function coach(real, nearest) {
 }
 function pause() { if (game.screen !== 'play' || game.over) return; menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going') }
 function menu(kind, a, b, text, label, results) {
-  setScreen(kind); keys.clear(); game.look = 0; count(); stick.set(0, 0); player?.calm(); document.exitPointerLock?.()
+  setScreen(kind); hands.clear(); game.look = 0; count(); player?.calm(); document.exitPointerLock?.()
   $('#menu').classList.add('round')
   flow($('#menu'), () => {
     swap($('#titleA'), a); swap($('#titleB'), b); swap($('#story'), text); swap($('#label'), label)
@@ -141,46 +142,18 @@ count(); document.body.classList.toggle('arcade', !!window.OWA)
 if (window.OWA?.open) $('#maker').onclick = e => { e.preventDefault(); OWA.open($('#maker').href) }; else if (window.OWA) $('#maker').removeAttribute('href')
 
 // ---------------------------------------------------------------- input
-const lock = () => { if (!coarse && !TEST) try { $('#world').requestPointerLock?.()?.catch?.(() => {}) } catch {} }
 function leap(down) {
   $('#leap').classList.toggle('down', down)
   if (game.screen !== 'play' || game.over) return
   if (down) { player.press(); if (!game.lesson) hint('') } else player.release()
 }
-addEventListener('keydown', e => {
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && (game.screen === 'play' || !document.activeElement?.matches('button'))) e.preventDefault()
-  if (e.repeat) return
-  keys.add(e.code)
-  if (e.code === 'KeyM') sound()
-  else if (game.screen === 'notes') { if (e.code === 'ArrowLeft') page(game.note - 1); else if (e.code === 'ArrowRight') page(game.note + 1); else if (e.code === 'Escape') closeNotes() }
-  else if (game.screen === 'play') { if (e.code === 'Space') leap(true); else if (e.code === 'KeyE') game.look = 1; else if (e.code === 'Escape' || e.code === 'KeyP') pause() }
-  else if (game.screen === 'pause' && e.code === 'KeyR') restart()
-  else if ((game.screen === 'menu' || game.screen === 'loading') && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) orbit.push(e.code === 'ArrowLeft' ? -2.4 : 2.4)
-  else if ((e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyR' && game.screen === 'over') && !$('#play').disabled && document.activeElement !== $('#play') && !document.activeElement?.matches('#sound,#open,#again')) begin()
-})
-addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space') leap(false); if (e.code === 'KeyE') game.look = 0 })
-{ const b = $('#eyes'), hold = on => { b.classList.toggle('down', on); game.look = on ? 1 : 0 }; b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); hold(true) }); b.addEventListener('lostpointercapture', () => hold(false)) }
 addEventListener('resize', () => { game.still = 0 })
-addEventListener('blur', () => { keys.clear(); game.look = 0; pause() })
-document.addEventListener('visibilitychange', () => { if (document.hidden) { keys.clear(); game.look = 0; pause() } }) // a phone does not always say blur
-document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && game.screen === 'play' && !coarse && !TEST) pause() })
 function look(dx, dy, k) { cam.yaw -= dx * k; cam.pitch = clamp(cam.pitch + dy * k, -.75, 1.25); cam.free = 1.6 }
-let dragging = null
-addEventListener('pointermove', e => { watchTo.set(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); game.watched = clock; if (game.screen !== 'play') return; if (document.pointerLockElement) look(e.movementX, e.movementY, .0023); else if (dragging && dragging.id === e.pointerId) { look(e.clientX - dragging.x, e.clientY - dragging.y, coarse ? .006 : .004); dragging.x = e.clientX; dragging.y = e.clientY } })
-// In the menu and the notebook a drag anywhere but on a button turns the animal.
-const lobby = () => game.screen === 'menu' || game.screen === 'loading' || game.screen === 'notes' || game.screen === 'over'
-addEventListener('pointerdown', e => { if (!lobby() || e.button || e.target.closest?.('button,a')) return; orbit.grab(e); document.body.classList.add('turning') })
-addEventListener('pointermove', e => orbit.move(e))
-for (const k of ['pointerup', 'pointercancel']) addEventListener(k, e => { orbit.drop(e); if (!orbit.held()) document.body.classList.remove('turning') })
-addEventListener('blur', () => { orbit.release(); document.body.classList.remove('turning') })
-addEventListener('wheel', e => { if (lobby()) orbit.closer(-e.deltaY * (e.deltaMode ? 16 : 1) * .0016) }, {passive: true})
-$('#world').addEventListener('pointerdown', e => { if (game.screen !== 'play') return; if (!coarse && !document.pointerLockElement) lock(); dragging = {id: e.pointerId, x: e.clientX, y: e.clientY} })
-addEventListener('pointerup', e => { if (dragging?.id === e.pointerId) dragging = null })
-const pad = $('#stick'), nub = pad.firstElementChild
-const steer = e => { const r = pad.getBoundingClientRect(); stick.set((e.clientX - r.left - r.width / 2) / 40, -(e.clientY - r.top - r.height / 2) / 40).clampLength(0, 1); nub.style.transform = `translate(${stick.x * 34}px,${-stick.y * 34}px)` }
-pad.addEventListener('pointerdown', e => { pad.setPointerCapture(e.pointerId); steer(e) }); pad.addEventListener('pointermove', e => { if (pad.hasPointerCapture(e.pointerId)) steer(e) }); pad.addEventListener('lostpointercapture', () => { stick.set(0, 0); nub.style.transform = '' })
-$('#leap').addEventListener('pointerdown', e => { e.preventDefault(); $('#leap').setPointerCapture(e.pointerId); leap(true) }); $('#leap').addEventListener('lostpointercapture', () => leap(false))
 function sound() { const on = audio.toggle(), b = $('#sound'); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on') }
+const hands = createInput({screen: () => game.screen, orbit, coarse, free: TEST, on: {
+  begin, restart, pause, sound, leap, look, close: closeNotes, leaf: by => page(game.note + by), eyes: v => { game.look = v },
+  point(x, y) { watchTo.set(x, y); game.watched = clock }
+}})
 $('#sound').onclick = sound; $('#pause').onclick = pause; $('#play').onclick = begin
 
 // ---------------------------------------------------------------- loop
@@ -206,8 +179,7 @@ const swat = {
   }
 }
 function control(dt) {
-  const down = (a, b) => keys.has(a) || keys.has(b) ? 1 : 0
-  input.set(down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft'), down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown')).add(stick).clampLength(0, 1); if (keys.has('ShiftLeft') || keys.has('ShiftRight')) input.multiplyScalar(.28) // stalking
+  hands.way(input)
   if (game.over || game.screen !== 'play') input.set(0, 0)
   // Forward is away from the lens. While a direction is held it stays what it was, even if the view walks around something.
   if (input.length() < .1) { cam.hold = view.turn.x; cam.held.set(0, 0) } else if (cam.held.lengthSq() < .01 || Math.abs(cam.held.angleTo(input)) > .5) { cam.hold = view.turn.x; cam.held.copy(input) } else cam.hold += clamp(wrap(view.turn.x - cam.hold), -.35 * dt, .35 * dt)
@@ -483,7 +455,7 @@ async function start() {
   player = createPlayer(bvh, events); player.reset(); view = createView(bvh); ({remains, silk, flies, swatter, crumbs, arc} = parts); flies.reset(START.at)
   if (query.has('room')) try { net = (await import('./net/join.js')).join({room: query.get('room'), dev: import.meta.env.DEV, game, scene, camera, bvh, player, flies, swatter, caught, toast, audio, exposed: at => exposed(at), coarse}); ({flies, swatter} = net) } catch (e) { console.error(e); toast('The table could not be reached. Hunting alone', true, 5000) }
   dawn.open(); ready()
-  if (TEST) Object.assign(window, {net, view, orbit, audio, game, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close})
+  if (TEST) Object.assign(window, {net, view, orbit, audio, game, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close})
   if (TEST) window.setClock = v => { clock = v; wasStep = 0 }
   if (TEST) window.shot = (p, l, fov = 60, focus = .1, ev = EXPOSURE, ap = 1) => { window.__manual = 1; camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(...l); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); lens.render({time: 1, near: focus - .005, far: focus + .005, aperture: ap, exposure: ev}) }
 }
