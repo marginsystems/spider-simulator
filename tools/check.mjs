@@ -59,6 +59,11 @@ try {
   assert.ok(asked.includes('/data/phone/world.glb') && !asked.includes('/data/world.glb')); assert.equal(await pocket.evaluate(() => window.resets), 1); step('a phone plays, with the phone files alone, after a graphics reset while loading')
   // Everything a round can show at once, with the longest texts, on phones held both ways. The arcade adds its own class.
   await pocket.addStyleTag({content: '*{transition:none!important;animation:none!important}'})
+  // A full table of six, as the list shows it in a shared room.
+  await pocket.evaluate(() => {
+    const list = document.createElement('ul'); list.id = 'rivals'; list.className = 'playing'; document.body.append(list)
+    list.innerHTML = ['You', 'Maximiliana the Great', 'Guest-17D1', 'Guest-B48A', 'Guest-6DE1', 'Guest-A0C2'].map((name, i) => `<li style="--c:#7ab8ff"><i></i><span>${name}</span><b>${(12840 - i * 610).toLocaleString('en')}</b></li>`).join('')
+  })
   for (const [width, height] of [[390, 800], [375, 553], [320, 568], [844, 390], [820, 280], [734, 283], [667, 331], [568, 320], [366, 229]]) {
     await pocket.setViewportSize({width, height})
     assert.deepEqual(await pocket.evaluate(notes => {
@@ -68,7 +73,8 @@ try {
       for (const k of ['#combo', '#lab', '#toast']) $(k).classList.add('on'); $('#toast').classList.add('low')
       const look = (card, hint) => {
         $('#card').classList.toggle('on', card); $('#hint').classList.toggle('on', hint)
-        const seen = ['#card', '#hint', '#lab', '#toast', '#eyes', '#leap', '#stick', '#clock', '#score', '#corner'].filter(k => getComputedStyle($(k)).display !== 'none' && getComputedStyle($(k)).opacity !== '0').map(k => [k, $(k).getBoundingClientRect()])
+        const seen = ['#card', '#hint', '#lab', '#toast', '#eyes', '#leap', '#stick', '#clock', '#score', '#corner', '#rivals'].filter(k => getComputedStyle($(k)).display !== 'none' && getComputedStyle($(k)).opacity !== '0').map(k => [k, $(k).getBoundingClientRect()])
+        if (!card && !seen.some(([k]) => k === '#rivals')) hits.add('#rivals is missing')
         seen.forEach(([k, a], i) => { if (a.left < -1 || a.right > innerWidth + 1 || a.top < -1 || a.bottom > innerHeight + 1) hits.add(k + ' leaves the screen'); for (const [l, b] of seen.slice(i + 1)) if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) hits.add(k + ' on ' + l) })
       }
       for (const arcade of [false, true]) {
@@ -84,16 +90,16 @@ try {
     await pocket.setViewportSize({width, height})
     assert.deepEqual(await pocket.evaluate(notes => {
       const $ = s => document.querySelector(s), hits = new Set(), put = o => { for (const k in o) $(k).textContent = o[k] }
-      const box = e => { const r = e.getBoundingClientRect(), words = document.createRange(); words.selectNodeContents(e); const w = e.matches('button,a,#marks,#corner') ? r : words.getBoundingClientRect(); return {left: w.left, right: w.right, top: r.top, bottom: r.bottom} }
+      const box = e => { const r = e.getBoundingClientRect(), words = document.createRange(); words.selectNodeContents(e); const w = e.matches('button,a,#marks,#corner,#rivals') ? r : words.getBoundingClientRect(); return {left: w.left, right: w.right, top: r.top, bottom: r.bottom} }
       const look = (name, parts) => {
-        const seen = parts.map(k => [k, $(k)]).filter(([, e]) => e.getBoundingClientRect().height > 1).map(([k, e]) => [k, box(e)])
+        const seen = parts.map(k => [k, $(k)]).filter(([, e]) => e.getBoundingClientRect().height > 1 && getComputedStyle(e).opacity !== '0').map(([k, e]) => [k, box(e)])
         seen.forEach(([k, a], i) => { if (a.left < -1 || a.right > innerWidth + 1 || a.top < -1 || a.bottom > innerHeight + 1) hits.add(name + ': ' + k + ' leaves the screen'); for (const [l, b] of seen.slice(i + 1)) if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) hits.add(name + ': ' + k + ' on ' + l) })
       }
       const menu = (screen, a, b, story, label, results = []) => {
-        document.body.dataset.screen = screen; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = screen !== 'pause'
+        document.body.dataset.screen = screen; $('#rivals').className = ''; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = screen !== 'pause'
         put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '24/24'}); $('#results').classList.toggle('show', results.length > 0)
         $('#results').innerHTML = results.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
-        look(screen, ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#keys', '#maker', '#corner'])
+        look(screen, ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#keys', '#maker', '#corner', '#rivals'])
       }
       const round = [['Score', '12,840'], ['Best', '13,260'], ['Flies', 24], ['New facts', 12], ['Longest', '31.4 cm']]
       menu('menu', 'Spider', 'Simulator', 'Eight legs. One breakfast.\nCatch flies before the alarm rings.', 'Start hunting')
@@ -104,10 +110,15 @@ try {
         $('#notes').classList.toggle('locked', !open); put({'#page': 'Field note 24 of 24', '#figure': open ? n.figure : '', '#fact': open ? n.title : 'Still to find', '#words': open ? n.text : n.how, '#source': open ? n.source : ''})
         look('note ' + n.id, ['#page', '#figure', '#fact', '#words', '#source', '#prev', '#marks', '#next', '#back', '#corner'])
       }
-      document.body.dataset.screen = 'play'
+      document.body.dataset.screen = 'play'; $('#rivals').className = 'playing'
       return [...hits]
     }, NOTES), [], width + ' by ' + height)
   }
+  // Alone in a room there is no list, not even an empty box.
+  assert.deepEqual(await pocket.evaluate(() => {
+    const list = document.querySelector('#rivals'); list.replaceChildren()
+    return [['play', 'playing'], ['menu', ''], ['over', '']].map(([screen, name]) => { document.body.dataset.screen = screen; list.className = name; return getComputedStyle(list).display })
+  }), ['none', 'none', 'none'])
   step('nothing covers anything on a phone, upright or on its side')
   assert.deepEqual(bad, []); step('no errors')
 } catch (e) { console.error(e, '\nErrors on the page:', bad); process.exitCode = 1 } finally { await browser.close(); await new Promise(r => server.httpServer.close(r)) }

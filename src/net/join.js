@@ -9,20 +9,14 @@ import {pack, unpack} from './track.js'
 
 const V = T.Vector3, UP = new V(0, 1, 0), NOWHERE = new V(0, -9, 0), {smoothstep} = T.MathUtils
 const SEND = 66, IDLE = 500 // ms between states while hunting, and while only watching
-const STYLE = `#rivals{position:fixed;z-index:3;top:calc(max(16px,env(safe-area-inset-top)) + 42px);right:max(16px,env(safe-area-inset-right));list-style:none;margin:0;padding:8px 11px;border-radius:9px;background:#1a0f0880;backdrop-filter:blur(12px);font-size:15px;line-height:1.45;opacity:0;transition:opacity .3s;pointer-events:none}
-#rivals:empty{display:none}:is([data-screen=menu],[data-screen=play],[data-screen=pause],[data-screen=over]) #rivals{opacity:1}
-#rivals li{display:flex;align-items:center;gap:7px}#rivals i,.tag i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--c)}#rivals span{max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#rivals b{margin-left:auto;padding-left:12px;font-variant-numeric:tabular-nums}#rivals .me{color:var(--butter)}#rivals .out{opacity:.5}
-.tag{position:fixed;left:0;top:0;display:flex;align-items:center;gap:5px;font:600 13px Barlow,sans-serif;text-shadow:0 1px 6px #000c;pointer-events:none;white-space:nowrap;transition:opacity .25s;opacity:0}
-@media(pointer:coarse){#rivals{font-size:13px;padding:5px 9px}#rivals span{max-width:5.5em}}
-@media(pointer:coarse),(max-height:620px){body:has(#card.on) #rivals{opacity:0}}` // that is where the card goes
 
 export function join({room, dev, game, scene, camera, bvh, player, flies: own, swatter: tool, caught, toast, audio, exposed, coarse}) {
-  const rivals = new Map(), names = new Map(), people = [], frustum = new T.Frustum(), m4 = new T.Matrix4(), v = new V(), look = new T.Quaternion(), list = document.createElement('ul'), style = document.createElement('style'), css = n => '#' + shade(n).toString(16).padStart(6, '0')
-  style.textContent = STYLE; document.head.append(style); list.id = 'rivals'; document.body.append(list); camera.layers.enable(LAYER)
+  const rivals = new Map(), names = new Map(), people = [], frustum = new T.Frustum(), m4 = new T.Matrix4(), v = new V(), look = new T.Quaternion(), list = document.createElement('ul'), css = n => '#' + shade(n).toString(16).padStart(6, '0')
+  list.id = 'rivals'; document.body.append(list); camera.layers.enable(LAYER)
   // The run this player is on belongs to a round; `best` is its best run in it.
   const run = {round: 0, waiting: false, entered: false, best: 0, counted: 0}
   const seat = new V(9, 9, 9)
-  let me = 1, colour = 1, last = 0, sent = 0, counting = 0, status = 'connecting', board = '', shown = 0, now = 0
+  let me = 1, colour = 1, last = 0, sent = 0, counting = 0, status = 'connecting', board = '', seated = false, moving = 0, shown = 0, now = 0
   const clock = createClock(Date.now() - performance.now()), here = () => clock.at(performance.now())
 
   const table = createTable({
@@ -47,7 +41,7 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
     if (p.colour !== r.colour) { r.colour = p.colour; r.body?.paint(p.colour); r.tag?.style.setProperty('--c', css(p.colour)); dress() }
     if (p.here && !r.body) { // someone who only looks on costs nothing
       r.body = createRival({scene, bvh, id, name: r.name, colour: r.colour, thrift: coarse})
-      r.tag = document.createElement('div'); r.tag.className = 'tag'; r.tag.append(document.createElement('i'), r.name); r.tag.style.setProperty('--c', css(r.colour)); document.body.append(r.tag)
+      r.tag = document.createElement('div'); r.tag.className = 'tag'; r.tag.append(document.createElement('i'), r.name); r.tag.style.setProperty('--c', css(r.colour)); document.querySelector('#shade').after(r.tag) // behind the buttons and the menu
     }
     r.body?.track.push(p, here())
   }
@@ -120,7 +114,13 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
     // The clock belongs to everyone, so nothing slows it down, and the swatter is called by the host.
     game.slow = 1; game.onTable = 0
   }
+  // In a round the list has another place on a phone, so it fades out, moves and comes back.
+  function settle() {
+    const playing = game.screen === 'play'; if (playing === seated) return; seated = playing
+    list.classList.add('off'); clearTimeout(moving); moving = setTimeout(() => { list.classList.toggle('playing', seated); list.classList.remove('off') }, 300)
+  }
   function standings() {
+    settle()
     const n = table.round.n, rows = [{me: true, name: 'You', colour, score: run.round === n || run.waiting ? run.best : 0, on: run.entered}, ...[...rivals.values()].filter(r => r.state?.here).map(r => ({name: r.name, colour: r.colour, score: r.state.run === n ? r.state.score : 0, on: !r.state.away}))]
     const text = JSON.stringify(rows.sort((a, b) => b.score - a.score)); if (text === board) return; board = text
     list.replaceChildren(...(rows.length < 2 ? [] : rows).map(r => { const li = document.createElement('li'), dot = document.createElement('i'), name = document.createElement('span'), score = document.createElement('b'); dot.style.setProperty('--c', css(r.colour)); name.textContent = r.name; score.textContent = r.score.toLocaleString('en'); li.className = (r.me ? 'me' : '') + (r.on ? '' : ' out'); li.append(dot, name, score); return li }))
