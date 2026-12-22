@@ -7,7 +7,7 @@
 color:var(--paper);font:500 16px/1.4 Barlow,system-ui,sans-serif}
 *{box-sizing:border-box;margin:0;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overflow:hidden;background:var(--ink);touch-action:none;overscroll-behavior:none}
-#world{position:fixed;inset:0;width:100%;height:100%;display:block}
+#world{cursor:grab;position:fixed;inset:0;width:100%;height:100%;display:block}
 #shade{position:fixed;inset:0;pointer-events:none;background:linear-gradient(90deg,#140a05e0,#140a0590 30%,transparent 62%);transition:opacity .7s;opacity:1}
 [data-screen=play] #shade{opacity:0}
 #menu{position:fixed;left:var(--pad);top:50%;width:min(29rem,calc(100vw - 2*var(--pad)));transform:translateY(-50%);transition:transform .8s var(--spring),opacity .3s}
@@ -85,3 +85,4 @@ kbd{font:700 13px Barlow,sans-serif;color:var(--butter);margin-right:4px}.touch{
 .arcade #score{margin-top:36px}@media(max-height:620px){.arcade #lab{top:98px}}@media(max-aspect-ratio:1/1){.arcade #lab,.arcade #card{top:148px}}
 /* On a narrow screen there is room for one panel: the numbers step aside while a note is up. */
 @media(max-aspect-ratio:1/1){#hud:has(#card.on) #lab{opacity:0;transform:translateY(24px) scale(.96)}}
+:is([data-screen=menu],[data-screen=notes],[data-screen=over]) #menu,#notes{cursor:grab}[data-screen=play] #world,[data-screen=pause] #world{cursor:default}.turning,.turning *{cursor:grabbing!important}

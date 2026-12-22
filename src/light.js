@@ -12,9 +12,41 @@ if (!sunLine.test(chunk)) throw new Error('Three.js light chunk changed')
 T.ShaderChunk.lights_fragment_begin = chunk.replace(sunLine, line => `{ vec3 sunlit = directLight.color;
     ` + line + `
     #if UNROLLED_LOOP_INDEX == 0 && NUM_DIR_LIGHT_SHADOWS > 1
-      directLight.color = min( directLight.color, sunlit * getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowIntensity, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ] ) );
+      directLight.color = min( directLight.color, sunlit * closeShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize.x, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, directionalLightShadows[ 1 ].shadowIntensity, vDirectionalShadowCoord[ 1 ] ) );
     #endif
     }`)
+
+// The close shadow. The sun is a disc, so a shadow is crisp where it starts and softens with distance from
+// whatever casts it. `turn` counts frames: every pixel looks at a different ring of points each time and
+// the camera blends them. Inside a coat hairs dim the light little by little instead of cutting it.
+// `soft` is how fast it softens, in map widths per map depth.
+export const CLOSE = {near: .02, far: .85, soft: half => (.85 - .02) / half / 2 * .016}
+T.ShaderChunk.shadowmap_pars_fragment = T.ShaderChunk.shadowmap_pars_fragment.replace(/#endif\s*$/, `
+  float closeShadow( sampler2D map, float size, float bias, float turn, float soft, vec4 c ) {
+    vec3 p = c.xyz / c.w; p.z += bias;
+    if ( p.x < .005 || p.y < .005 || p.x > .995 || p.y > .995 || p.z > 1. ) return 1.;
+    float spin = 6.2832 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( .06711056, .00583715 ) ) ) + turn * .618034 ), ring = fract( turn * .7548777 ), sum = 0., n = 0.;
+    for ( int i = 0; i < 7; i ++ ) {
+      float a = float( i ) * 2.399963 + spin, d = p.z - unpackRGBAToDepth( texture2D( map, p.xy + vec2( cos( a ), sin( a ) ) * sqrt( ( float( i ) + ring ) / 7. ) * 7. / size ) );
+      if ( d > 0. ) { sum += d; n ++; }
+    }
+    if ( n < .5 ) return 1.;
+    if ( n > 6.5 ) return 0.;
+    float wide = clamp( sum / n * soft, 1.6 / size, 14. / size ), open = 0.;
+    for ( int i = 0; i < 12; i ++ ) {
+      float a = float( i ) * 2.399963 + spin, d = p.z - unpackRGBAToDepth( texture2D( map, p.xy + vec2( cos( a ), sin( a ) ) * sqrt( ( float( i ) + ring ) / 12. ) * wide ) );
+      open += step( d, 0. );
+    }
+    return open / 12.;
+  }
+  float coatShadow( sampler2D map, float size, float bias, float turn, float deep, vec4 c ) {
+    vec3 p = c.xyz / c.w; p.z += bias;
+    if ( p.x < .005 || p.y < .005 || p.x > .995 || p.y > .995 || p.z > 1. ) return 1.;
+    float a = 6.2832 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( .06711056, .00583715 ) ) ) + turn * .618034 ), open = 0.; vec2 o = vec2( cos( a ), sin( a ) ) * 2.2 / size;
+    for ( int i = 0; i < 4; i ++ ) { open += 1. - clamp( ( p.z - unpackRGBAToDepth( texture2D( map, p.xy + o ) ) ) / deep, 0., 1. ); o = vec2( - o.y, o.x ) * ( i == 1 ? .6 : 1. ); }
+    return open / 4.;
+  }
+#endif`)
 
 function flat(rgba) {
   const t = new T.Data3DTexture(new Uint8Array(rgba), 1, 1, 1)
@@ -95,13 +127,17 @@ float speck(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);ret
 float speck(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float grain(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(speck(i),speck(i+vec2(1,0)),f.x),mix(speck(i+vec2(0,1)),speck(i+vec2(1,1)),f.x),f.y);}
 float grain(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(speck(i),speck(i+vec3(1,0,0)),f.x),mix(speck(i+vec3(0,1,0)),speck(i+vec3(1,1,0)),f.x),f.y),mix(mix(speck(i+vec3(0,0,1)),speck(i+vec3(1,0,1)),f.x),mix(speck(i+vec3(0,1,1)),speck(i+vec3(1,1,1)),f.x),f.y),f.z);}
-float seen(float size){return 1.-smoothstep(.35,.95,size);}`
+float seen(float size){return 1.-smoothstep(.35,.95,size);}
+// The relief of the scanned wood, seen from so close that its compression blocks show as tiles.
+// Averaged over two blocks along the grain it leaves ridges, which is what wood has.
+vec3 along(sampler2D t,vec2 uv){float dot1=1./float(textureSize(t,0).x),near=1.-smoothstep(.5,1.2,fwidth(uv.x)/dot1);if(near<=0.)return texture2D(t,uv).xyz;
+  vec3 sum=vec3(0.);for(int k=0;k<7;k++){float o=float(k-3);sum+=texture2D(t,uv+vec2(o*1.7*dot1*near,0.)).xyz*(4.-abs(o))/16.;}return sum;}`
 // Each sets relief (mm), shade (colour factor) and rub (added roughness). mm: position in millimetres.
 const surfaces = {
   // Fibres and open pores along the grain, which runs along U on the table.
   table: `vec2 g=vMapUv*550.;float px=length(fwidth(g)),a=seen(px*3.),b=seen(px*8.);
-    float fibre=grain(vec2(g.x*.35,g.y*3.2)),fine=grain(vec2(g.x*1.1,g.y*9.)),pore=smoothstep(.7,.86,grain(vec2(g.x*.55+7.,g.y*4.2)));
-    relief=(fibre*.022-pore*.03)*a+fine*.009*b;shade=1.+((fibre-.5)*.22-pore*.2)*a+(fine-.5)*.2*b;rub=(pore*.2+(fine-.5)*.14)*a;`,
+    float fibre=grain(vec2(g.x*.35,g.y*3.2)),fine=grain(vec2(g.x*1.1,g.y*9.)),pore=smoothstep(.6,.98,grain(vec2(g.x*.16+7.,g.y*5.2)))*(.4+.6*fibre);
+    relief=(fibre*.02-pore*.016)*a+fine*.009*b;shade=1.+((fibre-.5)*.22-pore*.2)*a+(fine-.5)*.2*b;rub=(pore*.2+(fine-.5)*.14)*a;`,
   wood: `float px=length(fwidth(mm)),a=seen(px*2.),b=seen(px*6.),n=grain(mm*2.),k=grain(mm*6.);
     relief=n*.02*a+k*.008*b;shade=1.+(n-.5)*.24*a+(k-.5)*.22*b;rub=(k-.5)*.15*b;`,
   crumb: `float px=length(fwidth(mm)),a=seen(px*1.7),b=seen(px*5.),n=grain(mm*1.7),k=grain(mm*5.);
@@ -132,7 +168,7 @@ export function baked(material, atlas, range) {
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       roughnessFactor = clamp(roughnessFactor + rub, .04, 1.);`)
       // Plus, where three.js has minus: vViewPosition points from the surface to the eye, so both tangents are negated.
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      .replace('#include <normal_fragment_maps>', `${surface === 'table' ? T.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv ).xyz', 'along( normalMap, vNormalMapUv )') : '#include <normal_fragment_maps>'}
       ${close ? `{ vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
         normal = normalize(abs(det) * normal + sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2) * .001); }` : ''}`)
       .replace('#include <lights_fragment_maps>', T.ShaderChunk.lights_fragment_maps

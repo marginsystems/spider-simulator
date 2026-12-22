@@ -15,6 +15,8 @@ function beads(owner, bones, parts, frame, n = 9) {
   return {owner, all}
 }
 const inv = new T.Matrix4(), q = new V()
+// Both jaws and their fangs, point by point as drawn.
+const jawSkin = s.jaws.flatMap(jaw => { jaw.updateMatrix(); return [jaw, jaw.children[0]].flatMap(m => { const p = m.geometry.attributes.position; return Array.from({length: p.count}, (_, i) => { const v = new V().fromBufferAttribute(p, i); return v.applyMatrix4(jaw.matrix) }) }) })
 const worst = {}
 const by = {} // the clashes pose by pose, printed with SHOW=1
 function note(name, gap, where) { const w = where.split(' leg')[0].split(' feeler')[0]; if (process.env.SHOW && gap < 0 && !(by[w]?.[name]?.[0] < gap)) (by[w] ??= {})[name] = [+gap.toFixed(2), where.slice(w.length)]; if (!(name in worst) || gap < worst[name].gap) worst[name] = {gap: +gap.toFixed(3), where} }
@@ -32,8 +34,7 @@ function measure(where) {
     for (const p of palps) for (const c of p.all) note('leg to feeler', b.p.distanceTo(c.p) - b.r - c.r, `${where} ${l.owner} part ${b.k} at ${b.t.toFixed(2)}, feeler part ${c.k} at ${c.t.toFixed(2)}`)
   }
   for (let i = 0; i < legs.length; i++) for (let j = i + 1; j < legs.length; j++) for (const a of legs[i].all) if (loose(a)) for (const b of legs[j].all) if (loose(b)) note('leg to leg', a.p.distanceTo(b.p) - a.r - b.r, `${where} ${legs[i].owner} part ${a.k} at ${a.t.toFixed(2)}, ${legs[j].owner} part ${b.k} at ${b.t.toFixed(2)}`)
-  for (const jaw of s.jaws) { jaw.updateMatrix(); const m = new T.Matrix4().copy(jaw.matrix).invert(), small = Math.min(...jaw.scale.toArray())
-    for (const p of palps) for (const b of p.all) if (b.k || b.t > .3) note('feeler to jaw', (q.copy(b.p).applyMatrix4(m).length() - 1) * small - b.r, `${where} ${p.owner} part ${b.k} at ${b.t.toFixed(2)}`) }
+  for (const p of palps) for (const b of p.all) if (b.k || b.t > .3) { let far = 1e9; for (const v of jawSkin) far = Math.min(far, v.distanceToSquared(b.p)); note('feeler to jaw', Math.sqrt(far) - b.r, `${where} ${p.owner} part ${b.k} at ${b.t.toFixed(2)}`) }
 }
 function run(name, frames, pose, move = 0, turn = 0) {
   s.root.position.set(0, RIDE * .001, 0); s.root.quaternion.identity(); s.plant(flat); const v = new V()
@@ -64,3 +65,11 @@ test('the distance to the head agrees with the head that is drawn', () => {
 })
 test('no leg, feeler or jaw ever touches an eye', () => { for (const k in worst) if (k.endsWith('to eye')) assert.ok(worst[k].gap > (k === 'eye to eye' ? .02 : .3), `${k}: ${worst[k].gap} mm, ${worst[k].where}`) })
 test('limbs do not pass through each other or the head', () => { for (const k in worst) if (!k.endsWith('to eye')) assert.ok(worst[k].gap > 0, `${k}: ${worst[k].gap} mm, ${worst[k].where}`) })
+
+test('a hair left out of the shadow map leaves as a whole', () => {
+  // Deciding it at each corner once stretched single hairs into shadows across the table.
+  let cast; s.root.traverse(o => { cast ??= o.customDepthMaterial })
+  const line = cast.vertexShader.match(/kept = ([^;]*);/)[1]
+  assert.doesNotMatch(line, /\b(w|t|position)\b/, 'the choice depends on where along the hair it is made')
+  assert.doesNotMatch(cast.vertexShader, /-9\./)
+})

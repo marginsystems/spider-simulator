@@ -107,6 +107,48 @@ function bodyFur(shape, tint, count, length, random, isHead) {
   }, random)
 }
 
+// ---------- jaws ----------
+const JAW = {wide: .97, long: 2.05, deep: 1.05}
+function jawPoint(s, a, t, out) {
+  // Fullest a third of the way down, tapering to the tip, flat where the two of them touch.
+  const full = lerp(.86, .74, t) + .16 * Math.sin(Math.PI * Math.min(1, t * 1.25 + .12)), cap = Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t * 2 - 1), 9)), .4)
+  const c = Math.cos(a), x = Math.sign(c) * Math.pow(Math.abs(c), .85) * full * cap
+  return out.set(x * JAW.wide * (x * s < 0 ? .93 : 1), JAW.long * (1 - 2 * t), Math.sin(a) * full * cap * JAW.deep)
+}
+function jawShape(s) {
+  const across = 36, down = 30, p = [], uv = [], colour = [], index = [], v = new V(), c = new T.Color()
+  const green = new T.Color(0x12a06a), teal = new T.Color(0x0b7f8a), dark = new T.Color(0x120a07)
+  for (let j = 0; j <= down; j++) for (let i = 0; i <= across; i++) {
+    const t = j / down; jawPoint(s, i / across * Math.PI * 2, t, v); p.push(v.x, v.y, v.z); uv.push(i / across * 3, t)
+    c.copy(green).lerp(teal, smoothstep(t, .3, .75)).lerp(dark, Math.max(1 - smoothstep(t, .2, .42), smoothstep(t, .8, .93))); colour.push(c.r, c.g, c.b)
+  }
+  for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) { const a = j * (across + 1) + i, b = a + across + 1; index.push(a, a + 1, b, b, a + 1, b + 1) }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new T.Float32BufferAttribute(colour, 3)); g.setIndex(index); g.computeVertexNormals()
+  return g
+}
+// A hook, hinged at the outer corner of the tip and folded in towards the middle.
+function fangShape(s) {
+  const path = new T.CatmullRomCurve3([[.44, -1.7, .2], [.5, -1.96, .34], [.22, -2.12, .4], [-.2, -2.14, .36], [-.56, -2.06, .26]].map(([x, y, z]) => new V(x * s, y, z)))
+  const g = new T.TubeGeometry(path, 22, 1, 12), p = g.attributes.position, v = new V(), mid = new V()
+  for (let i = 0; i <= 22; i++) { path.getPointAt(i / 22, mid); for (let k = 0; k <= 12; k++) { const n = i * 13 + k; v.fromBufferAttribute(p, n).sub(mid).multiplyScalar(lerp(.3, .04, Math.pow(i / 22, .8))).add(mid); p.setXYZ(n, v.x, v.y, v.z) } }
+  g.computeVertexNormals(); return g
+}
+// Fine ridges across the jaw with a few pits, as relief.
+function grooves(random) {
+  const w = 64, h = 128, d = new Uint8Array(w * h * 4), row = Array.from({length: h}, () => random())
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) d.fill(clamp(120 + (row[(y + Math.round(Math.sin(x / w * 6.283 * 2) * 1.6) + h) % h] - .5) * 90 + (random() - .5) * 50, 0, 255), (y * w + x) * 4, (y * w + x) * 4 + 4)
+  const t = new T.DataTexture(d, w, h); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t
+}
+function jawFur(s, count, random) {
+  const a = new V(), b = new V()
+  return grow(count, (i, o) => {
+    // Most of it is a fringe at the top of the front. A few long bristles grow further down.
+    const bristle = random() < .16, t = bristle ? .35 + random() * .5 : .2 + random() * .14, angle = Math.PI / 2 + (random() - .5) * (bristle ? 2.6 : 2.9)
+    jawPoint(s, angle, t, o.root); jawPoint(s, angle + .05, t, a).sub(o.root); jawPoint(s, angle, t - .02, b).sub(o.root); o.normal.crossVectors(a, b).normalize(); if (o.normal.z < 0) o.normal.negate()
+    o.lean.set((random() - .5) * .5, -.85, .1); o.length = bristle ? lerp(.35, .7, random()) : lerp(.5, 1.05, random()); o.width = bristle ? .022 : lerp(.026, .04, random()); o.tint.copy(CREAM).lerp(WHITE, random() * .6)
+  }, random)
+}
+
 // ---------- limbs ----------
 // A segment runs along +Y from its joint.
 function limb(length, r0, r1, material) {
@@ -119,8 +161,9 @@ function limb(length, r0, r1, material) {
   m.castShadow = m.receiveShadow = true
   return m
 }
-function limbFur(length, r0, r1, count, hair, colour, random, fringe = 0) {
-  return grow(count, (i, o) => {
+function limbFur(length, r0, r1, count, hair, colour, random, fringe = 0, cap = 0) {
+  return grow(count + cap, (i, o) => {
+    if (i >= count) return capHair((i - count) / cap, r0 * 1.06, hair, colour, random, o)
     const t = (i + random()) / count, a = random() * Math.PI * 2, r = lerp(r0, r1, t) * (1 + .16 * Math.sin(t * Math.PI)) * .92
     o.normal.set(Math.cos(a), 0, Math.sin(a)); o.root.copy(o.normal).multiplyScalar(r).setY(t * length)
     o.lean.set((random() - .5) * .5, .9, (random() - .5) * .5)
@@ -132,12 +175,11 @@ function limbFur(length, r0, r1, count, hair, colour, random, fringe = 0) {
   }, random)
 }
 // Hair over the end of a segment, where two of them meet.
-function capFur(r, count, hair, colour, random) {
-  return grow(count, (i, o) => {
-    const y = 1 - 2 * (i + .5) / count, a = i * 2.399963, k = Math.sqrt(1 - y * y)
-    o.normal.set(Math.cos(a) * k, y, Math.sin(a) * k); o.root.copy(o.normal).multiplyScalar(r * .9)
-    o.lean.set((random() - .5) * .5, .9, (random() - .5) * .5); colour(0, o.tint, random()); o.length = hair * (.45 + random() * .6); o.width = lerp(.032, .05, random())
-  }, random)
+const capFur = (r, count, hair, colour, random) => grow(count, (i, o) => capHair(i / count, r, hair, colour, random, o), random)
+function capHair(part, r, hair, colour, random, o) {
+  const y = 1 - 2 * part, a = random() * Math.PI * 2, k = Math.sqrt(1 - y * y)
+  o.normal.set(Math.cos(a) * k, y, Math.sin(a) * k); o.root.copy(o.normal).multiplyScalar(r * .9)
+  o.lean.set((random() - .5) * .5, .9, (random() - .5) * .5); colour(0, o.tint, random()); o.length = hair * (.45 + random() * .6); o.width = lerp(.032, .05, random())
 }
 const banded = (from, to, tone = CREAM) => (t, out, r) => {
   out.copy(INK).lerp(SMOKE, r * .8).lerp(RUST, r > .72 ? .55 : 0)
@@ -192,13 +234,16 @@ export function createSpider({density = 1, seed = 7} = {}) {
     lens.scale.z = .84; lens.position.z = .15 * r; lens.castShadow = rim.castShadow = rim.receiveShadow = true; e.add(lens, rim); head.add(e)
   }
 
-  // Metallic green jaws.
-  const jawMat = lit(new T.MeshPhysicalMaterial({color: 0x0f8f78, metalness: .85, roughness: .27, iridescence: .3, iridescenceIOR: 1.5}))
+  // The jaws: two metallic green barrels side by side under the eyes, dark where they meet the face and
+  // at the tip, with a fang folded across the end of each. Pale hair hangs over them from the face.
+  const jawMat = lit(new T.MeshPhysicalMaterial({color: 0xffffff, vertexColors: true, metalness: .8, roughness: .34, iridescence: .45, iridescenceIOR: 1.5, bumpMap: grooves(random), bumpScale: 1.1}))
+  const fangMat = lit(new T.MeshPhysicalMaterial({color: 0x1c0703, roughness: .42}))
   const jaws = []
   for (const s of [-1, 1]) {
-    const jaw = new T.Mesh(new T.SphereGeometry(1, 28, 20), jawMat)
-    jaw.scale.set(.98, 2.05, 1.05); jaw.position.set(1 * s, -1.75, 7.35); jaw.rotation.set(-.22, 0, .09 * s)
-    jaw.castShadow = jaw.receiveShadow = true; head.add(jaw); jaws.push(jaw)
+    const jaw = new T.Mesh(jawShape(s), jawMat), fang = new T.Mesh(fangShape(s), fangMat)
+    jaw.position.set(.94 * s, -1.75, 7.35); jaw.rotation.set(-.2, 0, .025 * s)
+    for (const m of [jaw, fang]) m.castShadow = m.receiveShadow = true
+    jaw.add(fang, furMesh(jawFur(s, n(420), random))); head.add(jaw); jaws.push(jaw)
   }
 
   // Segment meshes share one geometry per leg pair.
@@ -211,7 +256,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
       [b, .6 * f, .36 * f, n(2100), .58, banded(-.2, .16), row === 0 ? .9 : .3],
       [c, .34 * f, .15 * f, n(1500), .36, banded(.4, .66), .2]
     ].map(([len, r0, r1, count, hair, tint, fringe]) => ({
-      len, r0, r1, fur: limbFur(len, r0, r1, count, hair, tint, random, fringe)
+      len, r0, r1, fur: limbFur(len, r0, r1, count, hair, tint, random, fringe, n(520))
     }))
     for (const side of [1, -1]) {
       const bones = parts.map(p => {
@@ -233,6 +278,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
     const parts = [{len: 2.1, r0: .52, r1: .5}, {len: 2, r0: .55, r1: .62}], bones = parts.map(({len, r0, r1}) => {
       const g = new T.Group(); g.matrixAutoUpdate = false
       g.add(limb(len, r0, r1, pale), furMesh(limbFur(len, r0, r1, n(1100), .85, soft, random, 0)), furMesh(capFur(r0, n(420), .7, soft, random)))
+      if (len === 2) { const tip = furMesh(capFur(r1 * .9, n(700), .8, soft, random)); tip.position.y = len - r1 * .55; g.add(tip) } // the brush at the end
       head.add(g)
       return g
     })
@@ -387,5 +433,8 @@ export function createSpider({density = 1, seed = 7} = {}) {
     })
   }
   function plant(surface) { root.updateMatrixWorld(true); for (const l of legs) { want.copy(l.rest).applyMatrix4(root.matrixWorld); surface(want, l.planted); l.step = 1; l.foot.copy(l.rest) } }
-  return {root, body, head, tail, jaws, palps, eyeballs: EYES.map(([x, y, z, r]) => [x, y, z, r * RIMMED]), eyes: eyeMat, legs, update, plant, hide, spinneret: new V(0, .3, -13)}
+  // The animal as a few rounded rods, coat included, for whoever needs to know which part is where.
+  const solid = [{on: head, a: new V(0, .2, 2.4), b: new V(0, .2, 5.4), r: 5.6}, {on: tail, a: new V(0, .5, -4), b: new V(0, .5, -9), r: 6.2},
+    ...[...palps, ...legs].flatMap(l => l.bones.map((on, i) => ({on, a: new V(), b: new V(0, l.parts[i].len, 0), r: Math.max(l.parts[i].r0, l.parts[i].r1) * 1.16 + .75})))]
+  return {root, body, head, tail, solid, jaws, palps, eyeballs: EYES.map(([x, y, z, r]) => [x, y, z, r * RIMMED]), eyes: eyeMat, legs, update, plant, hide, spinneret: new V(0, .3, -13)}
 }

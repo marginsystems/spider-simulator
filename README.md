@@ -44,6 +44,7 @@ Stay in one place too long and a red outline closes around you. Be somewhere els
 | Look | Mouse | Drag |
 | Pounce | Hold Space, let go | Hold Pounce, let go |
 | See through its eyes | Hold E | Hold Eyes |
+| Turn the spider around in the menu | Drag, scroll to come closer | Drag, pinch to come closer |
 | Pause | Escape | Pause button |
 | Sound | M | Speaker button |
 
@@ -113,6 +114,7 @@ Then open `http://localhost:5199`.
 | What you see | How it works |
 | --- | --- |
 | Fur that catches the light | [Instanced strands](src/hair.js) in three coats with Kajiya-Kay highlights, grown over a [procedural body](src/spider.js). |
+| Metallic green jaws | Many *Phidippus* have them. [Two ridged barrels](src/spider.js) under the eyes, with a dark fang folded across the end of each. |
 | Flies worth hunting | A [green bottle fly](src/bottle.js) built in code: faceted eyes, veined wings, bristles, and front feet it stops to clean. |
 | Feet that stay where they land | Three-segment leg IK with an alternating gait, planted on the real collision mesh. |
 | Legs that never touch an eye | Hips under the edge of the head, knees carried outward, and a solver that swings a leg away from its neighbours and the eyes. [Checked in millimetres](test/anatomy.test.js). |
@@ -121,6 +123,7 @@ Then open `http://localhost:5199`.
 | Sunlight that bounces | [Cycles](blender/bake.py) bakes indirect light and six-way probes. The sun and its shadows stay live. |
 | Detail at a spider's scale | [Shader relief](src/light.js) adds wood pores, crumb and glaze finer than the scanned textures hold. |
 | Weight | The spider's body and feet, and the nearest flies, shade the baked light under them. |
+| Fur and shadows that hold still | [Each frame is blended with the ones before it](src/steady.js). Points on the spider are followed as its legs and head move, so nothing smears. |
 | Tiny scale | [Bokeh, sunbeams and bloom](src/lens.js). The lens holds the spider and its prey sharp together. |
 | Sound | [Synthesised in the browser](src/audio.js). There are no audio files. |
 

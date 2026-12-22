@@ -39,7 +39,10 @@ void main() {
   float scale = length(modelMatrix[0].xyz); // across, so a swatted spider keeps its fur
   float w = shape.y * scale * pow(max(1. - t, 0.), .75);
   vCover = 1.;
-  ${shadow ? 'w *= 1.5;' : `
+  ${shadow ? `w *= 1.5;
+  // Never thinner than a dot of the shadow map either: fewer hairs cast, each one whole.
+  // The choice is made for the hair, never for one corner of it, or it would stretch across the table.
+  float dot1 = 2.4 / (projectionMatrix[0][0] * screen.x), kept = shape.y * scale * 1.1 / dot1; w = max(w, dot1);` : `
   // Never thinner than a pixel. A hair finer than that covers fewer samples instead, so it
   // thins out with distance and does not turn into a needle.
   float fine = w, dist = -(viewMatrix * world).z;
@@ -50,6 +53,7 @@ void main() {
   vNormalW = normalize(mat3(modelMatrix) * normalDir);
   vTint = tint;
   gl_Position = projectionMatrix * viewMatrix * world;
+  ${shadow ? 'if (fract(shape.z * 57.31) > kept) gl_Position = vec4(2., 2., 2., 1.);' : ''}
   ${shadow ? '' : `
   vec3 transformedNormal = normalize(mat3(viewMatrix) * vNormalW);
   vec4 worldPosition = world;
@@ -61,7 +65,7 @@ const fragment = `
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
 ${probeGLSL}
-uniform float gloss;
+uniform float gloss, turn;
 varying vec3 vTint, vTangent, vNormalW, vWorld;
 varying float vT, vRand, vCover;
 void main() {
@@ -78,11 +82,11 @@ void main() {
     float shadow = 1.;
     #if NUM_DIR_LIGHT_SHADOWS > 0
       DirectionalLightShadow s = directionalLightShadows[0];
-      shadow = getShadow(directionalShadowMap[0], s.shadowMapSize, s.shadowIntensity, s.shadowBias, s.shadowRadius, vDirectionalShadowCoord[0]);
+      shadow = coatShadow(directionalShadowMap[0], s.shadowMapSize.x, s.shadowBias, turn, .0002, vDirectionalShadowCoord[0]);
     #endif
     #if NUM_DIR_LIGHT_SHADOWS > 1
       s = directionalLightShadows[1];
-      shadow = min(shadow, getShadow(directionalShadowMap[1], s.shadowMapSize, s.shadowIntensity, s.shadowBias, s.shadowRadius, vDirectionalShadowCoord[1]));
+      shadow = min(shadow, coatShadow(directionalShadowMap[1], s.shadowMapSize.x, s.shadowBias, turn, .0009, vDirectionalShadowCoord[1]));
     #endif
     vec3 sun = directionalLights[0].color * shadow;
     float TL = dot(T, L), TV = dot(T, V);
@@ -97,7 +101,7 @@ void main() {
     float behind = pow(max(0., dot(-V, L)), 3.);
     col += (albedo * .9 + .008) * sun * behind * smoothstep(.25, 1., vT) * .55;
   #endif
-  gl_FragColor = vec4(col, clamp(vCover * 1.5 + .12, 0., 1.));
+  gl_FragColor = vec4(col, clamp(vCover * 1.5 + .12 + (fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * turn, vec2(.06711056, .00583715)))) - .5) * .25, 0., 1.));
 }`
 const depth = `
 #include <common>
@@ -105,17 +109,19 @@ const depth = `
 void main() { gl_FragColor = packDepthToRGBA(gl_FragCoord.z); }`
 
 export const screen = {value: new T.Vector2(1920, 1080)}
+export const castSize = {value: new T.Vector2(2048, 2048)} // of the close shadow map
 export const wind = {value: new T.Vector3()}
+export const turn = {value: 0} // counts frames, so the four steps of coverage average out to a smooth one
 export const puff = {value: 0}
 export const raise = {value: new T.Vector3()} // keeps the coat above the skin once swatted flat
 let look, cast
 function materials() {
   look ??= new T.ShaderMaterial({
     lights: true, side: T.DoubleSide, alphaToCoverage: true, vertexShader: vertex(false), fragmentShader: fragment,
-    uniforms: {...T.UniformsUtils.clone(T.UniformsLib.lights), ...field, screen, wind, raise, puff, gloss: {value: 1}}
+    uniforms: {...T.UniformsUtils.clone(T.UniformsLib.lights), ...field, screen, wind, raise, puff, turn, gloss: {value: 1}}
   })
   cast ??= new T.ShaderMaterial({
-    side: T.DoubleSide, vertexShader: vertex(true), fragmentShader: depth, uniforms: {screen, wind, raise, puff}
+    side: T.DoubleSide, vertexShader: vertex(true), fragmentShader: depth, uniforms: {screen: castSize, wind, raise, puff}
   })
   return {look, cast}
 }
