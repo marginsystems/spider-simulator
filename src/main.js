@@ -9,6 +9,7 @@ import {createSilk} from './silk.js'
 import {createFlies} from './flies.js'
 import {createSwatter} from './swatter.js'
 import {createAudio} from './audio.js'
+import {createArc, createCrumbs, createDust} from './effects.js'
 import {screen as hairScreen, castSize, turn} from './hair.js'
 import {cutaway, blockers, field, CLOSE} from './light.js'
 import {createView} from './view.js'
@@ -24,7 +25,7 @@ if (TEST) { window.errs = []; for (const k of ['error', 'warn']) { const f = con
 const ROUND = 75, scene = new T.Scene(), camera = new T.PerspectiveCamera(58, 1, .0035, 14)
 const audio = createAudio(), orbit = createOrbit()
 const sun = new T.DirectionalLight(0xffffff, 1), close = new T.DirectionalLight(0x000000, 1)
-let eyesight, lens, world, spider, player, silk, flies, swatter, view, remains, net = null // net: only at a shared table, see src/net
+let eyesight, lens, world, spider, player, silk, flies, swatter, view, remains, dust, crumbs, arc, net = null // net: only at a shared table, see src/net
 
 // ---------------------------------------------------------------- interface
 const places = new Map()
@@ -231,28 +232,6 @@ $('#leap').addEventListener('pointerdown', e => { e.preventDefault(); $('#leap')
 function sound() { const on = audio.toggle(), b = $('#sound'); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on') }
 $('#sound').onclick = sound; $('#pause').onclick = pause; $('#play').onclick = begin
 
-// ---------------------------------------------------------------- particles: dust in the beams and crumbs under the swatter
-function createDust() {
-  const n = 700, p = new Float32Array(n * 3), k = new Float32Array(n * 2)
-  for (let i = 0; i < n; i++) { p.set([(Math.random() - .5) * 2, Math.random() * .75, (Math.random() - .5) * 1.3], i * 3); k.set([Math.random() * 6.28, .4 + Math.random()], i * 2) }
-  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(p, 3)); g.setAttribute('k', new T.BufferAttribute(k, 2))
-  const m = new T.ShaderMaterial({transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: {time: {value: 0}, open: {value: 1}, screen: hairScreen, map: {value: null}, matrix: {value: new T.Matrix4()}}, vertexShader: `#include <packing>
-    attribute vec2 k;uniform float time,open;uniform vec2 screen;uniform sampler2D map;uniform mat4 matrix;varying float vL;
-    void main(){vec3 p=position+vec3(sin(time*.21*k.y+k.x),sin(time*.17+k.x*3.)*.6,cos(time*.19*k.y+k.x*2.))*.035;vec4 s=matrix*vec4(p,1.);s.xyz/=s.w;vL=mix(1.,step(s.z-.001,unpackRGBAToDepth(texture2D(map,s.xy))),open);
-    vec4 v=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;gl_PointSize=clamp(.00042*k.y*projectionMatrix[1][1]*screen.y/-v.z,1.2,26.);vL*=min(1.,.03/-v.z+.3)*smoothstep(.01,.04,-v.z);}`,
-    fragmentShader: 'varying float vL;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(vec3(2.4,1.8,1.15)*smoothstep(.5,.1,d)*vL,1.);}'})
-  const o = new T.Points(g, m); o.frustumCulled = false; scene.add(o); return m.uniforms
-}
-function createCrumbs() {
-  const n = 90, geo = new T.IcosahedronGeometry(1, 0), mat = new T.MeshStandardMaterial({color: 0x9a5f2c, roughness: .9}), mesh = new T.InstancedMesh(geo, mat, n), list = []
-  mesh.castShadow = true; mesh.frustumCulled = false; mesh.count = n; scene.add(mesh)
-  for (let i = 0; i < n; i++) list.push({p: new V(0, -9, 0), v: new V(), s: 0, r: Math.random() * 6})
-  const m = new T.Matrix4(), q = new T.Quaternion(), s = new V()
-  return {burst(at, floor, amount = 60, power = 1) { let k = 0; for (const c of list) { if (k >= amount) break; if (c.s > .0002) continue; k++; const a = Math.random() * 6.28, r = .035 + Math.random() * .03; c.p.set(at.x + Math.cos(a) * r, floor + .003, at.z + Math.sin(a) * r); c.v.set(Math.cos(a) * (.1 + Math.random() * .35), .15 + Math.random() * .5, Math.sin(a) * (.1 + Math.random() * .35)).multiplyScalar(power); c.s = .0006 + Math.random() * .0016; c.f = floor } },
-    update(dt) { for (let i = 0; i < n; i++) { const c = list[i]; if (c.s > .0001) { c.v.y -= 2.4 * dt; c.p.addScaledVector(c.v, dt); if (c.p.y < c.f + c.s) { c.p.y = c.f + c.s; c.v.y *= -.35; c.v.x *= .7; c.v.z *= .7 } c.s *= Math.exp(-dt * .55); c.r += dt * 9 * c.v.length() } else c.s = 0; mesh.setMatrixAt(i, m.compose(c.p, q.setFromAxisAngle(s.set(.5, .7, .5).normalize(), c.r), s.setScalar(Math.max(c.s, 1e-7)))) } mesh.instanceMatrix.needsUpdate = true }}
-}
-let dust, crumbs
-
 // ---------------------------------------------------------------- loop
 const events = {
   jump: () => { audio.play('jump'); game.idle = 0; game.film = FILM },
@@ -415,23 +394,12 @@ function interfaceMarks(near) {
   } else prey.style.setProperty('--o', 0)
 }
 const m4 = new T.Matrix4(), quat = new T.Quaternion()
-// The path the leap will take, dotted in the air while the spider takes aim.
-function createArc() {
-  const n = 22, mesh = new T.InstancedMesh(new T.SphereGeometry(.0006, 10, 8), new T.MeshBasicMaterial({color: new T.Color(2.2, 1.5, .55), transparent: true, opacity: .9}), n), m = new T.Matrix4(); mesh.frustumCulled = false; scene.add(mesh); let size = 0
-  return real => {
-    size = damp(size, player.charging && game.screen === 'play' ? 1 : 0, 14, real); mesh.visible = size > .02; if (!mesh.visible || !player.charging && !player.leaping) { if (!mesh.visible) return }
-    if (player.charging) for (let i = 0; i < n; i++) { const t = player.flight * (i + 1.5) / (n + 1), s = size * lerp(1, .55, i / n); tmp.copy(player.pos).add(player.lift).addScaledVector(player.leap, t); tmp.y -= G * t * t / 2; mesh.setMatrixAt(i, m.makeScale(s, s, s).setPosition(tmp)) }
-    else for (let i = 0; i < n; i++) { mesh.getMatrixAt(i, m); tmp.setFromMatrixPosition(m); mesh.setMatrixAt(i, m.makeScale(size, size, size).setPosition(tmp)) }
-    mesh.instanceMatrix.needsUpdate = true
-  }
-}
-let arc
 const spinner = new V(), idleLook = {yaw: 0, wave: 0}
 function tick(real) {
   net?.step(real)
   if (game.screen === 'pause' && !net) {
     // Time stands still. The lens only finishes its move, then rests.
-    audio.update({}); if ((game.still += real) < 2.5) { frameCamera(0, real); arc?.(real); interfaceMarks(null); expose(real, false) }
+    audio.update({}); if ((game.still += real) < 2.5) { frameCamera(0, real); arc?.(real, player, game.screen === 'play'); interfaceMarks(null); expose(real, false) }
     return
   }
   game.still = 0
@@ -468,7 +436,7 @@ function tick(real) {
     if (player.mode === 'air' && player.leaping) silk.live(1, player.launch, spinner, {sag: .0003, width: .00006, alpha: .22}); else silk.hide(1)
     silk.update(dt, clock); crumbs.update(dt)
   }
-  frameCamera(dt, real); arc?.(real); lab(real)
+  frameCamera(dt, real); arc?.(real, player, game.screen === 'play'); lab(real)
   if (cam.first > .002) {
     // The retinas wander, then settle on the nearest fly in view.
     gazeTo.set(Math.sin(clock * 1.3) * .22, Math.sin(clock * 2.1) * .07); if (hunt.near) { tmp.copy(hunt.near.pos).applyMatrix4(camera.matrixWorldInverse); if (tmp.z < 0) { const x = Math.atan(tmp.x / -tmp.z), y = Math.atan(tmp.y / -tmp.z); if (Math.abs(x) < .45 && Math.abs(y) < .35 && clock % 5 > 1.2) gazeTo.set(x, y) } }
@@ -558,7 +526,7 @@ async function start() {
   const coming = loadWorld(level, renderer, n => { wait.bytes = Math.min(1, n / total) }, late => { wait.late = late }); coming.catch(() => {})
   room = createRoom(renderer, scene, sun)
   spider = createSpider({density: Number(query.get('fur')) || (coarse ? .45 : 1)}); scene.add(spider.root); eyesight = createMirror(renderer, scene, spider, sun)
-  player = createPlayer(world.bvh, events); player.reset(); view = createView(world.bvh); dust = createDust(); dawn = createDawn(scene, sun, stage)
+  player = createPlayer(world.bvh, events); player.reset(); view = createView(world.bvh); dust = createDust(scene); dawn = createDawn(scene, sun, stage)
   spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.plant(player.surface)
   await lens.warm(scene)
   requestAnimationFrame(t => { last = t; loop(t) })
@@ -570,7 +538,7 @@ async function start() {
   for (const [i, picture] of world.pictures.entries()) { renderer.initTexture(picture); wait.built = .6 + .3 * (i + 1) / world.pictures.length; await new Promise(r => requestAnimationFrame(r)) }
   world.sky.fill()
   // Everyone else at the table waits outside until their own shaders are ready.
-  const here = new Set(scene.children), parts = {remains: createRemains(scene), silk: createSilk(scene), flies: createFlies(scene, bvh), swatter: createSwatter(scene, bvh), crumbs: createCrumbs(), arc: createArc()}
+  const here = new Set(scene.children), parts = {remains: createRemains(scene), silk: createSilk(scene), flies: createFlies(scene, bvh), swatter: createSwatter(scene, bvh), crumbs: createCrumbs(scene), arc: createArc(scene)}
   const guests = scene.children.filter(o => !here.has(o)), shown = guests.filter(o => o.visible); for (const o of guests) o.visible = false
   await lens.warm(scene); wait.built = 1
   world.scene.visible = false; scene.add(world.scene); await lens.rehearse(world.scene, lights, world.sky.texture, () => new Promise(r => requestAnimationFrame(r)))
