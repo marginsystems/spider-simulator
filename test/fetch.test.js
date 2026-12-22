@@ -39,3 +39,4 @@ test('a missing file fails at once, a dead connection after five tries', async (
 })
 test('one that ends early without saying so is asked for again', async () => { const asked = serve([{short: 600}]); await fetched(); assert.deepEqual(asked, [0, 0]) })
 test('a file that is another size every time is taken as it is', async () => { const asked = serve([]); await get('x', {whole: 1234, rest: 1}); assert.deepEqual(asked, [0, 0]) })
+test('a file whose size is not known, or longer than thought, comes whole', async () => { for (const whole of [undefined, 640]) { serve([]); assert.deepEqual(new Uint8Array(await get('x', {whole, rest: 1})), FILE) } })

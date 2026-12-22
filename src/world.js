@@ -6,7 +6,7 @@ import {MeshBVH} from 'three-mesh-bvh'
 import {get} from './fetch.js'
 import {LOOK, files} from './phone.js'
 import {createSky} from './sky.js'
-import {createPictures, later, packed, places, plain, unpack} from './pictures.js'
+import {createPictures, empty, later, owner, packed, plain, split} from './pictures.js'
 import {arrives, baked, lit, setProbes} from './light.js'
 
 const at = name => new URL(name, document.baseURI).href
@@ -27,11 +27,13 @@ export async function loadWorld(level, renderer, onProgress, onWait) {
   MeshoptDecoder.useWorkers?.(2)
   const loader = new GLTFLoader().setKTX2Loader(later).setMeshoptDecoder(MeshoptDecoder)
   const [lightFile, skyFile] = [light, sky].map(b => new Blob([b], {type: 'image/webp'}))
-  const [gltf, skyBitmap] = await Promise.all([loader.parseAsync(glb, ''), unpack(skyFile)])
+  // From here on the browser keeps the packed pictures, not this page.
+  const {rest, cuts} = split(glb), file = new Blob([glb]); empty(glb)
+  const gltf = await loader.parseAsync(rest, '')
 
   const atlas = new T.Texture()
   Object.assign(atlas, {flipY: false, colorSpace: T.SRGBColorSpace, channel: 1, anisotropy: 4})
-  const outside = createSky(renderer, skyFile, skyBitmap)
+  const outside = createSky(renderer, skyFile)
   await breathe()
 
   const anis = Math.min(16, renderer.capabilities.getMaxAnisotropy()), seen = new Set(), solids = []
@@ -71,11 +73,10 @@ export async function loadWorld(level, renderer, onProgress, onWait) {
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(flat, 3))
   await breathe()
   const bvh = new MeshBVH(g, {maxLeafTris: 8})
-  // Nothing below may hold on to `gltf`: it carries the whole file with it.
-  const kitchen = gltf.scene, used = new Set(), file = new Blob([glb]), where = places(glb, gltf.parser)
+  const kitchen = gltf.scene, used = new Set(), whose = owner(gltf.parser)
   for (const m of seen) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) if (m[k]) used.add(m[k])
   const decode = async buffer => new Promise((done, fail) => ktx.parse(buffer, done, fail))
-  const send = createPictures([plain(atlas, lightFile), ...[...used].map(t => packed(t, file.slice(...where.get(t.source)), decode))], t => renderer.initTexture(t))
+  const send = createPictures([plain(atlas, lightFile), ...[...used].map(t => packed(t, file.slice(...cuts[whose(t)]), decode))], t => renderer.initTexture(t))
   return {level, bvh, settled, sky: outside,
     // Sends every picture to the graphics card, the first time and after a reset. The decoder starts new workers when it is needed again.
     async send(pause, tell) {

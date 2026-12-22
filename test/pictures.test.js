@@ -1,7 +1,7 @@
 // Pictures leave main memory once the graphics card has them, and come back from the packed file after a reset.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createPictures, packed, places, plain} from '../src/pictures.js'
+import {createPictures, owner, packed, plain, split} from '../src/pictures.js'
 
 const tick = () => new Promise(r => setTimeout(r, 1)), slowly = () => new Promise(r => setTimeout(r, 15))
 // A card that takes what is there at that moment, and pictures whose data is their own name.
@@ -60,10 +60,17 @@ test('a texture keeps the colours the kitchen gave it, and otherwise takes those
   const put = async colorSpace => { const texture = {colorSpace, mipmaps: []}, p = packed(texture, {arrayBuffer: async () => 0}, async () => ({colorSpace: 'linear', mipmaps: []})); p.place(await p.read()); return texture.colorSpace }
   assert.equal(await put('srgb'), 'srgb'); assert.equal(await put(''), 'linear')
 })
-test('it finds each picture in the file', () => {
-  const json = {bufferViews: [{byteLength: 8}, {byteOffset: 8, byteLength: 4}, {byteOffset: 12, byteLength: 3}], images: [{bufferView: 1}, {bufferView: 2}], textures: [{extensions: {KHR_texture_basisu: {source: 1}}}, {source: 0}]}
-  let head = JSON.stringify(json); while (head.length % 4) head += ' '
-  const glb = new Uint8Array(20 + head.length + 8 + 15); new DataView(glb.buffer).setUint32(12, head.length, true); glb.set(new TextEncoder().encode(head), 20); glb.set([...'ignored!AAAABBB'].map(c => c.charCodeAt(0)), 28 + head.length)
-  const a = {isCompressedTexture: true, source: {}}, b = {isCompressedTexture: true, source: {}}, where = places(glb.buffer, {json, associations: new Map([[a, {textures: 0}], [b, {textures: 1}], [{isMesh: true}, {meshes: 0}]])}), read = t => new TextDecoder().decode(glb.slice(...where.get(t.source)))
-  assert.equal(read(a), 'BBB'); assert.equal(read(b), 'AAAA'); assert.equal(where.size, 2)
+test('a file is cut in two: the shapes stay readable without the pictures, and each picture is found in the whole', () => {
+  const meshopt = v => ({EXT_meshopt_compression: {buffer: 0, ...v}}), views = [{buffer: 0, byteLength: 4}, {buffer: 0, byteOffset: 4, byteLength: 3}, {buffer: 1, byteOffset: 40, byteLength: 99, extensions: meshopt({byteOffset: 8, byteLength: 5, count: 7})}, {buffer: 0, byteOffset: 16, byteLength: 4}, {buffer: 1, byteOffset: 0, byteLength: 40, extensions: meshopt({byteOffset: 20, byteLength: 4})}]
+  const json = {bufferViews: views, buffers: [{byteLength: 24}, {byteLength: 139}], images: [{bufferView: 1}, {bufferView: 3}], textures: [{extensions: {KHR_texture_basisu: {source: 1}}}, {source: 0}], name: 'caf\u00e9'}
+  const bytes = s => [...s].map(c => c.charCodeAt(0)), text = new TextEncoder().encode(JSON.stringify(json)), size = text.length + 3 & ~3, glb = new Uint8Array(28 + size + 24).fill(32)
+  for (const [at, n] of [[0, 0x46546c67], [4, 2], [8, glb.length], [12, size], [16, 0x4e4f534a], [20 + size, 24], [24 + size, 0x4e4942]]) new DataView(glb.buffer).setUint32(at, n, true)
+  glb.set(text, 20); glb.set(bytes('AAAA' + 'one.' + 'BBBBB...' + 'two!' + 'CCCC'), 28 + size)
+  const {rest, cuts} = split(glb.buffer), read = (b, [from, to]) => new TextDecoder().decode(b.slice(from, to)); assert.deepEqual(cuts.map(c => read(glb, c)), ['one', 'two!'])
+  const head = new DataView(rest), n = head.getUint32(12, true), small = JSON.parse(read(rest, [20, 20 + n])), at = 28 + n, piece = v => read(rest, [at + v.byteOffset, at + v.byteOffset + v.byteLength])
+  assert.equal(head.getUint32(0, true), 0x46546c67); assert.equal(head.getUint32(8, true), rest.byteLength); assert.equal(head.getUint32(20 + n, true), small.buffers[0].byteLength); assert.equal(at + small.buffers[0].byteLength, rest.byteLength); assert.equal(n % 4, 0)
+  assert.deepEqual([small.bufferViews[0], small.bufferViews[2].extensions.EXT_meshopt_compression, small.bufferViews[4].extensions.EXT_meshopt_compression].map(piece), ['AAAA', 'BBBBB', 'CCCC'])
+  assert.deepEqual([small.name, small.bufferViews[2].byteOffset, small.bufferViews[1].byteLength, small.buffers[1].byteLength], ['caf\u00e9', 40, 0, 139])
+  const a = {isCompressedTexture: true, source: {}}, b = {isCompressedTexture: true, source: {}}, whose = owner({json: small, associations: new Map([[a, {textures: 0}], [b, {textures: 1}], [{isMesh: true}, {meshes: 0}]])})
+  assert.deepEqual([whose(a), whose(b), whose({source: a.source})], [1, 0, 1])
 })

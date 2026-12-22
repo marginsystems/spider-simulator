@@ -7,18 +7,29 @@ export const unpack = file => createImageBitmap(file, {colorSpaceConversion: 'no
 // Stands in for the texture decoder while a .glb is read, and gives every texture out empty.
 export const later = {load(url, done) { done(new CompressedTexture([], 1, 1)) }}
 
-// Where each picture lies in a .glb file, by the texture it belongs to.
-export function places(glb, {json, associations}) {
-  const data = 20 + new DataView(glb).getUint32(12, true) + 8, found = new Map()
-  for (const [o, ref] of associations) if (o.isCompressedTexture && ref.textures !== undefined) {
-    const {source, extensions} = json.textures[ref.textures], {byteOffset = 0, byteLength} = json.bufferViews[json.images[extensions?.KHR_texture_basisu?.source ?? source].bufferView]
-    found.set(o.source, [data + byteOffset, data + byteOffset + byteLength])
+// Cuts a .glb file in two: `rest` is the same file without its pictures, `cuts` says where each picture lies in the whole one.
+export function split(glb) {
+  const size = new DataView(glb).getUint32(12, true), json = JSON.parse(new TextDecoder().decode(new Uint8Array(glb, 20, size))), data = 28 + size, kept = []; let length = 0
+  const cuts = json.images.map(({bufferView}) => { const v = json.bufferViews[bufferView], from = data + (v.byteOffset || 0), to = from + v.byteLength; v.byteOffset = v.byteLength = 0; return [from, to] })
+  for (const view of json.bufferViews) {
+    const v = view.extensions?.EXT_meshopt_compression || view; if (v.buffer !== 0 || !v.byteLength) continue
+    kept.push([new Uint8Array(glb, data + (v.byteOffset || 0), v.byteLength), length]); v.byteOffset = length; length += v.byteLength + 3 & ~3
   }
-  return found
+  json.buffers[0].byteLength = length
+  const text = new TextEncoder().encode(JSON.stringify(json)), pad = -text.length & 3, all = new Uint8Array(28 + text.length + pad + length).fill(32, 20, 20 + text.length + pad), head = new DataView(all.buffer)
+  for (const [i, n] of [0x46546c67, 2, all.length, text.length + pad, 0x4e4f534a].entries()) head.setUint32(i * 4, n, true)
+  all.set(text, 20); head.setUint32(20 + text.length + pad, length, true); head.setUint32(24 + text.length + pad, 0x4e4942, true); for (const [part, at] of kept) all.set(part, 28 + text.length + pad + at)
+  return {rest: all.buffer, cuts}
+}
+// Which of those pictures belongs to which texture. A copy of a texture shares its source, so that is asked for.
+export function owner({json, associations}) {
+  const found = new Map()
+  for (const [o, {textures} = {}] of associations) if (o.isCompressedTexture) { const {source, extensions} = json.textures[textures]; found.set(o.source, extensions?.KHR_texture_basisu?.source ?? source) }
+  return texture => found.get(texture.source)
 }
 // For one packed texture and for one made of a bitmap: `read` unpacks it, `place` puts that in and `drop` lets it go. What came too late to be used goes to `waste`.
 // Emptying a buffer gives its memory back at once. Otherwise the browser lets hundreds of megabytes pile up before it cleans.
-const empty = buffer => { if (buffer?.byteLength) buffer.transfer?.(0) }
+export const empty = buffer => { if (buffer?.byteLength) buffer.transfer?.(0) }
 export const packed = (texture, file, decode) => ({
   texture, async read() { return decode(await file.arrayBuffer()) }, waste({mipmaps}) { for (const m of mipmaps) empty(m.data.buffer) },
   place({image, mipmaps, format, type, colorSpace}) { Object.assign(texture, {image, mipmaps, format, type, colorSpace: texture.colorSpace || colorSpace, needsUpdate: true}) },

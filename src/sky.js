@@ -3,11 +3,11 @@
 // every side of the cube that nothing ever reads, together 139 MB.
 import * as T from 'three'
 import {unpack} from './pictures.js'
-export function createSky(renderer, file, bitmap) {
-  const cube = new T.WebGLCubeRenderTarget(bitmap.height, {depthBuffer: false}); let first = bitmap
-  // Also after a graphics reset. Then the panorama is unpacked again.
-  return {texture: cube.texture, async fill() {
-    const b = first || await unpack(file); first = null
+export function createSky(renderer, file) {
+  let cube
+  // Once at the start, and again after every graphics reset.
+  return {get texture() { return cube.texture }, async fill() {
+    const b = await unpack(file); cube ||= new T.WebGLCubeRenderTarget(b.height, {depthBuffer: false})
     // Bitmaps cannot be flipped on upload, a canvas can.
     const canvas = document.createElement('canvas'); canvas.width = b.width; canvas.height = b.height; canvas.getContext('2d').drawImage(b, 0, 0); b.close()
     const panorama = Object.assign(new T.CanvasTexture(canvas), {mapping: T.EquirectangularReflectionMapping, colorSpace: T.SRGBColorSpace})
