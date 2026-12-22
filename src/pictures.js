@@ -1,7 +1,11 @@
-// The pictures of the kitchen. Once one is on the graphics card its copy in main memory goes, which saves over
-// 400 MB on a computer. A graphics reset wipes the card, so the packed file stays, about a tenth of that size. The
-// browser may keep it on disk. After a reset the pictures are unpacked from it again, a few at a time.
+// The pictures of the kitchen. They stay packed, about a tenth of their size, and the browser may keep that on disk.
+// A few at a time they are unpacked, sent to the graphics card and dropped again. So main memory never holds more than
+// a few of them, where all of them would take over 400 MB on a computer. A graphics reset wipes the card: then all go again.
+import {CompressedTexture} from 'three'
+
 export const unpack = file => createImageBitmap(file, {colorSpaceConversion: 'none', premultiplyAlpha: 'none'})
+// Stands in for the texture decoder while a .glb is read, and gives every texture out empty.
+export const later = {load(url, done) { done(new CompressedTexture([], 1, 1)) }}
 
 // Where each picture lies in a .glb file, by the texture it belongs to.
 export function places(glb, {json, associations}) {
@@ -12,28 +16,29 @@ export function places(glb, {json, associations}) {
   }
   return found
 }
-// For one packed texture and for one made of a bitmap: `drop` lets the copy go, `read` gets it again, and `place` puts that in. What came too late to be used goes to `waste`.
+// For one packed texture and for one made of a bitmap: `read` unpacks it, `place` puts that in and `drop` lets it go. What came too late to be used goes to `waste`.
+// Emptying a buffer gives its memory back at once. Otherwise the browser lets hundreds of megabytes pile up before it cleans.
+const empty = buffer => { if (buffer?.byteLength) buffer.transfer?.(0) }
 export const packed = (texture, file, decode) => ({
-  texture, drop() { for (const m of texture.mipmaps) m.data = null },
-  async read() { return (await decode(await file.arrayBuffer())).mipmaps }, place(mipmaps) { texture.mipmaps.forEach((m, i) => { m.data = mipmaps[i].data }) }, waste() {}
+  texture, async read() { return decode(await file.arrayBuffer()) }, waste({mipmaps}) { for (const m of mipmaps) empty(m.data.buffer) },
+  place({image, mipmaps, format, type, colorSpace}) { Object.assign(texture, {image, mipmaps, format, type, colorSpace: texture.colorSpace || colorSpace, needsUpdate: true}) },
+  drop() { for (const m of texture.mipmaps) { empty(m.data.buffer); m.data = null } }
 })
 export const plain = (texture, file, decode = unpack) => ({
-  texture, drop() { texture.image.close() },
-  read() { return decode(file) }, place(bitmap) { texture.image = bitmap }, waste(bitmap) { bitmap.close() }
+  texture, read() { return decode(file) }, waste(bitmap) { bitmap.close() }, place(bitmap) { texture.image = bitmap; texture.needsUpdate = true }, drop() { texture.image.close() }
 })
 
 export function createPictures(list, send) {
-  let turn = 0
-  const put = p => { send(p.texture); p.drop() }
-  return {
-    // The first time they are all there. One goes to the card per `pause`, so the spider keeps moving.
-    // After a reset meanwhile `again` sends all of them, and what it sent is no longer here to send twice.
-    async first(pause, tell) { for (const [i, p] of list.entries()) { if (turn) break; put(p); tell((i + 1) / list.length); await pause() } },
-    // After a reset. If another one comes before it is done, that one starts anew and this one stops. True if it got to the end.
-    async again(hands = 4) {
-      const mine = ++turn, left = [...list]
-      await Promise.all(Array.from({length: hands}, async () => { while (left.length && mine === turn) { const p = left.shift(), fresh = await p.read(); if (mine === turn) { p.place(fresh); put(p) } else p.waste(fresh) } }))
-      return mine === turn
-    }
+  let turn = 0, last = Promise.resolve()
+  // One goes to the card per `pause`, so the spider keeps moving. After a reset this is called again: that one
+  // starts anew once the one before has stopped. True if it got to the end.
+  return (...how) => { const run = all(++turn, last, ...how); last = run.catch(() => {}); return run }
+  async function all(mine, before, pause = () => {}, tell = () => {}, hands = 4) {
+    await before; const left = [...list]; let line = Promise.resolve(), sent = 0
+    const put = async (p, fresh) => { if (mine !== turn) return p.waste(fresh); p.place(fresh); send(p.texture); p.drop(); tell(++sent / list.length); await pause() }
+    try {
+      await Promise.all(Array.from({length: hands}, async () => { while (left.length && mine === turn) { const p = left.shift(), fresh = await p.read(); await (line = line.then(() => put(p, fresh))) } }))
+    } catch (e) { if (mine === turn) { turn++; throw e } } // the others need not go on
+    return mine === turn
   }
 }

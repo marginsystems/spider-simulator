@@ -309,7 +309,7 @@ function survive(canvas) {
   canvas.addEventListener('webglcontextlost', () => { lost = true; turn++; clearTimeout(given); given = setTimeout(() => { if (lost) stuck('The graphics card stopped and did not come back.') }, 6000) })
   canvas.addEventListener('webglcontextrestored', async () => {
     clearTimeout(given); const mine = ++turn
-    try { await world.again?.() } catch (e) { console.error(e); if (mine === turn) stuck('The pictures of the kitchen did not come back.'); return }
+    try { await world.send?.() } catch (e) { console.error(e); if (mine === turn) stuck('The pictures of the kitchen did not come back.'); return }
     if (mine !== turn) return // it happened again meanwhile
     lost = false; cam.dawn = game.still = 0; eyesight?.forget(); lens.forget(); room?.picture() // picture last: if it fails, the round still goes on
   })
@@ -351,8 +351,8 @@ async function start() {
   world = {...world, ...await coming}
   const bvh = world.bvh, scenery = [world.scene, ...lights]
   await lens.warm(world.scene, n => { wait.built = n * .6 })
-  await world.pictures.first(frame, n => { wait.built = .6 + .3 * n })
-  await steady(); await world.sky.fill()
+  await world.send(frame, n => { wait.built = .6 + .3 * n })
+  await steady()
   // Everyone else at the table waits outside until their own shaders are ready.
   const here = new Set(scene.children), parts = {remains: createRemains(scene), silk: createSilk(scene), flies: createFlies(scene, bvh), swatter: createSwatter(scene, bvh), crumbs: createCrumbs(scene), arc: createArc(scene)}
   const guests = scene.children.filter(o => !here.has(o)), shown = guests.filter(o => o.visible); for (const o of guests) o.visible = false

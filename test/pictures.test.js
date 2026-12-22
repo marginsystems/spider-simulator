@@ -3,42 +3,62 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createPictures, packed, places, plain} from '../src/pictures.js'
 
-const tick = () => new Promise(r => setTimeout(r, 1))
+const tick = () => new Promise(r => setTimeout(r, 1)), slowly = () => new Promise(r => setTimeout(r, 15))
 // A card that takes what is there at that moment, and pictures whose data is their own name.
 function table(n, slow = tick) {
-  const card = new Map(), log = [], list = Array.from({length: n}, (_, i) => {
-    const texture = {name: 'p' + i, mipmaps: [{data: `p${i}.0`}, {data: `p${i}.1`}]}
-    return packed(texture, {arrayBuffer: async () => { log.push(i); await slow(i); return i }}, async k => ({mipmaps: [{data: `p${k}.0`}, {data: `p${k}.1`}]}))
+  const card = new Map(), live = {now: 0, most: 0}, list = Array.from({length: n}, (_, i) => {
+    const texture = {name: 'p' + i, mipmaps: []}, p = packed(texture, {arrayBuffer: async () => { live.most = Math.max(live.most, ++live.now); await slow(i); return i }}, async k => ({format: 7, mipmaps: [{data: `p${k}.0`}, {data: `p${k}.1`}]}))
+    return {...p, drop() { live.now--; p.drop() }, waste() { live.now-- }}
   })
-  const send = t => { const data = t.mipmaps.map(m => m.data); assert.ok(data.every(Boolean), t.name + ' was sent empty'); card.set(t.name, data.join()) }
-  return {card, log, list, pictures: createPictures(list, send), kept: () => list.filter(p => p.texture.mipmaps.some(m => m.data)).length}
+  const send = t => { const data = t.mipmaps.map(m => m.data); assert.ok(data.length && data.every(Boolean) && t.format === 7 && t.needsUpdate, t.name + ' was sent empty'); card.set(t.name, data.join()) }
+  return {card, live, send: createPictures(list, send), kept: () => list.filter(p => p.texture.mipmaps.some(m => m.data)).length}
 }
-const full = (card, n) => { assert.equal(card.size, n); for (const [k, v] of card) assert.equal(v, `${k}.0,${k}.1`) }
+const full = (t, n) => { assert.equal(t.card.size, n); for (const [k, v] of t.card) assert.equal(v, `${k}.0,${k}.1`); assert.equal(t.kept(), 0); assert.equal(t.live.now, 0) }
 
-test('every picture is sent once, and then nothing of it stays', async () => {
-  const t = table(9), told = []; await t.pictures.first(tick, n => told.push(n)); full(t.card, 9); assert.equal(t.kept(), 0); assert.equal(told.at(-1), 1); assert.deepEqual(told, [...told].sort((a, b) => a - b))
+test('every picture is sent, one per pause, and then nothing of it stays', async () => {
+  const t = table(9), told = []; let pauses = 0, busy = 0
+  assert.equal(await t.send(async () => { pauses++; assert.equal(++busy, 1); await tick(); busy-- }, n => told.push(n)), true)
+  full(t, 9); assert.equal(pauses, 9); assert.deepEqual(told, Array.from({length: 9}, (_, i) => (i + 1) / 9))
 })
-test('after a reset all of them come back, a few at a time', async () => {
-  let busy = 0, most = 0; const t = table(20, async () => { most = Math.max(most, ++busy); await tick(); busy-- }); await t.pictures.first(tick, () => {}); t.card.clear()
-  assert.equal(await t.pictures.again(), true); full(t.card, 20); assert.equal(t.kept(), 0); assert.ok(most <= 4, most + ' at a time')
+test('only a few are ever unpacked at once, also when the card is slow', async () => {
+  const t = table(20); await t.send(() => new Promise(r => setTimeout(r, 4))); full(t, 20); assert.ok(t.live.most <= 4, t.live.most + ' at once')
+})
+test('after a reset all of them come back', async () => {
+  const t = table(20); await t.send(); t.card.clear(); assert.equal(await t.send(), true); full(t, 20)
 })
 test('a second reset halfway starts anew, and only that one gets to the end', async () => {
-  const t = table(20); await t.pictures.first(tick, () => {}); t.card.clear(); const one = t.pictures.again(); await tick(); await tick()
-  t.card.clear(); const two = t.pictures.again(); assert.equal(await one, false); assert.equal(await two, true); full(t.card, 20); assert.equal(t.kept(), 0)
+  const t = table(20); await t.send(); t.card.clear(); const one = t.send(); await tick(); await tick()
+  t.card.clear(); const two = t.send(); assert.equal(await one, false); assert.equal(await two, true); full(t, 20)
+})
+test('also right after a reset only a few are unpacked at once, and one goes per pause', async () => {
+  const t = table(20, () => new Promise(r => setTimeout(r, 5))); let busy = 0; const pause = async () => { assert.equal(++busy, 1); await tick(); busy-- }
+  const one = t.send(pause); await new Promise(r => setTimeout(r, 8)); t.card.clear(); const two = t.send(pause), three = t.send(pause)
+  assert.deepEqual([await one, await two, await three], [false, false, true]); full(t, 20); assert.ok(t.live.most <= 4, t.live.most + ' at once')
 })
 test('a reset while they are sent for the first time leaves the rest to that reset', async () => {
-  const t = table(20); let n = 0, back; await t.pictures.first(async () => { if (++n === 5) { t.card.clear(); back = t.pictures.again() } await tick() }, () => {})
-  assert.equal(await back, true); assert.equal(n, 5); full(t.card, 20); assert.equal(t.kept(), 0)
+  const t = table(20); let n = 0, back; assert.equal(await t.send(async () => { if (++n === 5) { t.card.clear(); back = t.send() } await tick() }), false)
+  assert.equal(await back, true); assert.equal(n, 5); full(t, 20)
 })
-test('a bitmap that comes too late is closed', async () => {
-  let open = 0; const bitmap = () => { open++; return {close() { open-- }} }, texture = {image: bitmap()}, pictures = createPictures([plain(texture, 'file', async () => { await tick(); return bitmap() })], () => {})
-  await pictures.first(tick, () => {}); const one = pictures.again(), two = pictures.again(); assert.deepEqual([await one, await two], [false, true]); assert.equal(open, 0)
+test('a bitmap is closed once it is sent, and also when it comes too late', async () => {
+  let open = 0, made = 0; const texture = {}, send = createPictures([plain(texture, 'file', async from => { await slowly(); open++; made++; return {from, close() { open-- }} })], t => assert.equal(t.image.from, 'file'))
+  await send(); assert.equal(open, 0); const one = send(); await tick(); const two = send(); assert.deepEqual([await one, await two], [false, true]); assert.equal(made, 3); assert.equal(open, 0)
 })
-test('a picture that cannot be read again is reported', async () => {
-  const t = table(6, async i => { await tick(); if (i === 3) throw new Error('gone') }); await t.pictures.first(tick, () => {}); await assert.rejects(t.pictures.again(), /gone/)
+test('a picture that cannot be read is reported, but not by a turn that is over', async () => {
+  let bad = true; const t = table(6, async i => { const b = bad; await new Promise(r => setTimeout(r, i === 3 ? 20 : 1)); if (b && i === 3) throw new Error('gone') })
+  await assert.rejects(t.send(), /gone/); const one = t.send(); await tick(); bad = false; const two = t.send(); assert.equal(await one, false); assert.equal(await two, true)
 })
-test('a bitmap is closed, and a new one takes its place', async () => {
-  let closed = 0; const texture = {image: {close() { closed++ }}}, p = plain(texture, 'file', async f => ({from: f, close() { closed++ }})); p.drop(); assert.equal(closed, 1); p.place(await p.read()); assert.equal(texture.image.from, 'file')
+test('once a picture cannot be read, the rest is left alone', async () => {
+  let asked = 0; const t = table(20, async i => { asked++; await tick(); if (i === 2) throw new Error('gone') }); await assert.rejects(t.send(), /gone/)
+  const sent = t.card.size, before = asked; await new Promise(r => setTimeout(r, 40)); assert.equal(asked, before); assert.equal(t.card.size, sent); assert.equal(t.kept(), 0)
+})
+test('the memory of a picture is given back at once, sent or too late', {skip: !ArrayBuffer.prototype.transfer}, async () => {
+  const made = [], texture = {mipmaps: []}, decode = async () => { await slowly(); const mipmaps = [64, 16].map(n => ({data: new Uint8Array(n)})); made.push(...mipmaps.map(m => m.data)); return {mipmaps} }
+  const send = createPictures([packed(texture, {arrayBuffer: async () => 0}, decode)], t => assert.deepEqual(t.mipmaps.map(m => m.data.length), [64, 16]))
+  const one = send(); await tick(); const two = send(); assert.deepEqual([await one, await two], [false, true]); assert.equal(made.length, 4); assert.ok(made.every(d => d.buffer.byteLength === 0))
+})
+test('a texture keeps the colours the kitchen gave it, and otherwise takes those of its file', async () => {
+  const put = async colorSpace => { const texture = {colorSpace, mipmaps: []}, p = packed(texture, {arrayBuffer: async () => 0}, async () => ({colorSpace: 'linear', mipmaps: []})); p.place(await p.read()); return texture.colorSpace }
+  assert.equal(await put('srgb'), 'srgb'); assert.equal(await put(''), 'linear')
 })
 test('it finds each picture in the file', () => {
   const json = {bufferViews: [{byteLength: 8}, {byteOffset: 8, byteLength: 4}, {byteOffset: 12, byteLength: 3}], images: [{bufferView: 1}, {bufferView: 2}], textures: [{extensions: {KHR_texture_basisu: {source: 1}}}, {source: 0}]}

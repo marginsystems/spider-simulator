@@ -6,7 +6,7 @@ import {MeshBVH} from 'three-mesh-bvh'
 import {get} from './fetch.js'
 import {LOOK, files} from './phone.js'
 import {createSky} from './sky.js'
-import {createPictures, packed, places, plain, unpack} from './pictures.js'
+import {createPictures, later, packed, places, plain, unpack} from './pictures.js'
 import {arrives, baked, lit, setProbes} from './light.js'
 
 const at = name => new URL(name, document.baseURI).href
@@ -25,13 +25,12 @@ export async function loadWorld(level, renderer, onProgress, onWait) {
   setProbes(probes, level.probes)
 
   MeshoptDecoder.useWorkers?.(2)
-  const loader = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder)
+  const loader = new GLTFLoader().setKTX2Loader(later).setMeshoptDecoder(MeshoptDecoder)
   const [lightFile, skyFile] = [light, sky].map(b => new Blob([b], {type: 'image/webp'}))
-  const [gltf, lightBitmap, skyBitmap] = await Promise.all([loader.parseAsync(glb, ''), unpack(lightFile), unpack(skyFile)])
-  ktx.workerPool.dispose() // it starts new ones when it is needed again
+  const [gltf, skyBitmap] = await Promise.all([loader.parseAsync(glb, ''), unpack(skyFile)])
 
-  const atlas = new T.Texture(lightBitmap)
-  Object.assign(atlas, {flipY: false, colorSpace: T.SRGBColorSpace, channel: 1, anisotropy: 4, needsUpdate: true})
+  const atlas = new T.Texture()
+  Object.assign(atlas, {flipY: false, colorSpace: T.SRGBColorSpace, channel: 1, anisotropy: 4})
   const outside = createSky(renderer, skyFile, skyBitmap)
   await breathe()
 
@@ -76,7 +75,12 @@ export async function loadWorld(level, renderer, onProgress, onWait) {
   const kitchen = gltf.scene, used = new Set(), file = new Blob([glb]), where = places(glb, gltf.parser)
   for (const m of seen) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) if (m[k]) used.add(m[k])
   const decode = async buffer => new Promise((done, fail) => ktx.parse(buffer, done, fail))
-  const pictures = createPictures([plain(atlas, lightFile), ...[...used].map(t => packed(t, file.slice(...where.get(t.source)), decode))], t => renderer.initTexture(t))
-  return {level, bvh, settled, pictures, sky: outside, async again() { if (await pictures.again()) { ktx.workerPool.dispose(); await outside.fill() } },
+  const send = createPictures([plain(atlas, lightFile), ...[...used].map(t => packed(t, file.slice(...where.get(t.source)), decode))], t => renderer.initTexture(t))
+  return {level, bvh, settled, sky: outside,
+    // Sends every picture to the graphics card, the first time and after a reset. The decoder starts new workers when it is needed again.
+    async send(pause, tell) {
+      let over = true; try { over = await send(pause, tell) } finally { if (over) ktx.workerPool.dispose() }
+      if (over) await outside.fill()
+    },
     show(scene) { scene.background = outside.texture; scene.userData.sky = 6 * level.skyStrength * .55; scene.backgroundIntensity = 0; scene.backgroundRotation.y = Math.PI + level.skyYaw; scene.add(kitchen) }, scene: kitchen, bulbs, anchors: level.bulbs.map(a => new T.Vector3(...a)), sunDir: new T.Vector3(...level.sun).normalize()}
 }
