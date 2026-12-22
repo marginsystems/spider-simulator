@@ -6,7 +6,7 @@ import {createRoom} from '../src/room.js'
 
 function setup() {
   const scene = new T.Scene(), sun = new T.DirectionalLight(), table = new T.Group(), shots = []; scene.add(sun, table)
-  const shoot = (_, s) => { const shot = {texture: new T.Texture(), gone: false, dispose() { this.gone = true }, saw: s.children.filter(o => o.visible), lit: s.environment, sun: sun.shadow.needsUpdate}; shots.push(shot); return shot }
+  const shoot = (_, s) => { const shot = {texture: new T.Texture(), gone: false, dispose() { this.gone = true }, saw: s.children.filter(o => o.visible), lit: s.environmentIntensity, sun: sun.shadow.needsUpdate}; shots.push(shot); return shot }
   return {scene, sun, table, shots, shoot}
 }
 test('the room is pictured again, without the animals in it', () => {
@@ -14,7 +14,7 @@ test('the room is pictured again, without the animals in it', () => {
   assert.equal(sun.shadow.autoUpdate, false); assert.equal(scene.environment, shots[0].texture)
   const spider = new T.Group(), resting = new T.Group(); resting.visible = false; scene.add(spider, resting)
   sun.shadow.needsUpdate = false; room.picture()
-  assert.deepEqual(shots[1].saw, [sun, table]); assert.equal(shots[1].sun, true, 'sun shadows are drawn again'); assert.equal(shots[1].lit, null, 'a wiped picture must not light the new one')
+  assert.deepEqual(shots[1].saw, [sun, table]); assert.equal(shots[1].sun, true, 'sun shadows are drawn again'); assert.equal(shots[1].lit, 0, 'a wiped picture must not light the new one'); assert.equal(scene.environmentIntensity, 1)
   assert.equal(scene.environment, shots[1].texture); assert.equal(shots[0].gone, true); assert.equal(shots[1].gone, false)
   assert.equal(spider.visible, true); assert.equal(resting.visible, false, 'what was hidden stays hidden')
 })

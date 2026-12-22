@@ -42,21 +42,21 @@ try {
   await drawn(page); step('draws again after a graphics reset')
   await page.close()
   // The kitchen is missing the first time.
-  const unlucky = await open(); let missing = 1; await unlucky.route('**/data/world.1.glb', r => missing-- > 0 ? r.fulfill({status: 404}) : r.continue())
+  const unlucky = await open(); let missing = 1; await unlucky.route('**/data/kitchen.1.glb', r => missing-- > 0 ? r.fulfill({status: 404}) : r.continue())
   await unlucky.goto(url, {waitUntil: 'commit'}); await unlucky.waitForFunction(() => document.querySelector('#label').textContent === 'Try again' && !document.querySelector('#play').disabled, null, {timeout: 60000})
-  expected(/404.*\/data\/world\.1\.glb/)
+  expected(/404.*\/data\/kitchen\.1\.glb/)
   await unlucky.click('#play'); await at(unlucky, 'menu'); step('tries again when the kitchen did not arrive'); await unlucky.close()
   const pocket = await open(true), asked = []; pocket.on('request', r => asked.push(new URL(r.url()).pathname))
   // Its graphics are reset once on the way, with most of the pictures sent. None may be sent empty after that.
   await pocket.addInitScript(() => {
     const proto = WebGL2RenderingContext.prototype, send = proto.compressedTexSubImage2D; window.sent = 0; window.resets = 0
     proto.compressedTexSubImage2D = function (...a) {
-      send.apply(this, a); if (++window.sent !== 800) return
+      send.apply(this, a); if (++window.sent !== 500) return
       const x = this.getExtension('WEBGL_lose_context'); this.canvas.addEventListener('webglcontextlost', () => setTimeout(() => x.restoreContext(), 100), {once: true}); this.canvas.addEventListener('webglcontextrestored', () => { window.resets++ }); x.loseContext()
     }
   })
   await pocket.goto(url, {waitUntil: 'commit'}); await at(pocket, 'menu'); await pocket.tap('#play'); await at(pocket, 'play'); await drawn(pocket)
-  assert.ok(asked.includes('/data/phone/world.0.glb') && !asked.some(p => /^\/data\/world/.test(p))); assert.equal(await pocket.evaluate(() => window.resets), 1); step('a phone plays, with the phone files alone, after a graphics reset while loading')
+  assert.ok(asked.includes('/data/pictures-1.0.bin') && asked.includes('/data/phone/light.webp') && !asked.some(p => /pictures-3|^\/data\/(light|sky)/.test(p))); assert.equal(await pocket.evaluate(() => window.resets), 1); step('a phone plays, with the phone files alone, after a graphics reset while loading')
   // Everything a round can show at once, with the longest texts, on phones held both ways. The arcade adds its own class.
   await pocket.addStyleTag({content: '*{transition:none!important;animation:none!important}'})
   // A full table of six, as the list shows it in a shared room.

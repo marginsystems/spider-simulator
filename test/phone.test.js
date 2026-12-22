@@ -1,39 +1,43 @@
 // Phones get smaller pictures of the same kitchen, and computers never do.
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {statSync} from 'node:fs'
+import {readFileSync, statSync} from 'node:fs'
 import {NodeIO} from '@gltf-transform/core'
 import {ALL_EXTENSIONS} from '@gltf-transform/extensions'
 import {MeshoptDecoder} from 'meshoptimizer'
-import {isPhone, LOOKS, files} from '../src/phone.js'
-import {largest, smaller} from '../tools/phone.mjs'
+import {isPhone, LOOKS, files, more} from '../src/phone.js'
+import {open, pack, rest, smaller, taller, where} from '../src/ktx.js'
+import {kinds, largest} from '../tools/split.mjs'
 
 await MeshoptDecoder.ready
-const read = f => new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.decoder': MeshoptDecoder}).read('public/data/' + f)
-const [full, phone] = (await Promise.all([read('world.glb'), read('phone/world.glb')])).map(d => d.getRoot())
+const root = (await new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.decoder': MeshoptDecoder}).read('public/data/kitchen.glb')).getRoot()
+const load = f => { const b = new Uint8Array(readFileSync('public/data/' + f)).buffer; return where(b).map(([from, to]) => new Uint8Array(b, from, to - from)) }, steps = [1, 2, 3].map(n => load(`pictures-${n}.bin`))
+const picture = (n, look) => [...look.first, ...look.later].slice(1).reduce((p, s) => taller(p, steps[s - 1][n]), steps[0][n]), size = file => Math.max(...[20, 24].map(o => new DataView(file.buffer, file.byteOffset).getUint32(o, true)))
 
 test('a finger gets the phone version, a mouse the full one, and the address can ask for either', () => {
   assert.equal(isPhone('', true), true); assert.equal(isPhone('', false), false)
   assert.equal(isPhone('?phone=0', true), false); assert.equal(isPhone('?phone=1', false), true)
 })
 test('the full version is the full version', () => {
-  assert.deepEqual(LOOKS.full, {from: '', dpr: 1.75, samples: 4, sun: 4096, close: 2048, film: 512})
-  assert.deepEqual(files(LOOKS.full), ['world.glb', 'light.webp', 'sky.webp', 'probes.bin'])
+  assert.deepEqual(LOOKS.full, {from: '', first: [1, 2], later: [3], dpr: 1.75, samples: 4, sun: 4096, close: 2048, film: 512})
+  assert.deepEqual(files(LOOKS.full), ['kitchen.glb', 'pictures-1.bin', 'pictures-2.bin', 'light.webp', 'sky.webp', 'probes.bin']); assert.deepEqual(more(LOOKS.full), ['pictures-3.bin'])
 })
-test('the phone downloads less than 20 MB', () => {
-  const bytes = files(LOOKS.phone).reduce((n, f) => n + statSync('public/data/' + f).size, 0)
-  assert.ok(bytes < 20e6, `${(bytes / 1e6).toFixed(1)} MB`)
+test('a phone needs less than 12 MB before the curtains open, and less than 20 in all', () => {
+  const mb = list => list.reduce((n, f) => n + statSync('public/data/' + f).size, 0) / 1e6, look = LOOKS.phone
+  assert.ok(mb(files(look)) < 12, mb(files(look)).toFixed(1) + ' MB'); assert.ok(mb([...files(look), ...more(look)]) < 20)
 })
-test('no phone texture is larger than it may be', () => {
-  for (const m of phone.listMaterials()) for (const [t, kind] of [[m.getBaseColorTexture(), 'color'], [m.getNormalTexture(), 'normal'], [m.getMetallicRoughnessTexture(), 'data']]) if (t) assert.ok(Math.max(...t.getSize()) <= largest(m.getName(), kind), `${m.getName()} ${kind} ${t.getSize()}`)
+test('every texture has its picture, and on a phone none is larger than it may be', () => {
+  const seen = new Set()
+  for (const m of root.listMaterials()) for (const [t, kind] of kinds(m)) {
+    const n = new DataView(t.getImage().slice().buffer).getUint32(0, true), px = size(picture(n, LOOKS.phone)); seen.add(n)
+    assert.ok(px <= largest(m.getName(), kind) || kinds(m).some(([o]) => o === t && px <= 2048), `${m.getName()} ${kind} ${px}`); assert.ok(px >= size(steps[0][n]) && size(picture(n, LOOKS.full)) >= px)
+  }
+  assert.deepEqual([...seen].sort((a, b) => a - b), steps[0].map((_, i) => i)); assert.ok(steps.every(s => s.length === steps[0].length))
 })
-test('both kitchens are the same shape, so the spider walks the same in both', () => {
-  const shape = root => root.listMeshes().flatMap(m => m.listPrimitives().map(p => [p.getMaterial()?.getName(), p.getIndices()?.getCount(), p.getAttribute('POSITION').getCount()]))
-  assert.deepEqual(shape(phone), shape(full))
-})
-test('leaving out the largest size keeps every other size as it was', () => {
-  const was = Buffer.from(full.listTextures()[0].getImage()), now = smaller(was, 1), u64 = (b, o) => Number(b.readBigUInt64LE(o)), level = (b, i) => b.subarray(u64(b, 80 + i * 24), u64(b, 80 + i * 24) + u64(b, 88 + i * 24))
-  assert.equal(now.readUInt32LE(20) * 2, was.readUInt32LE(20)); assert.equal(now.readUInt32LE(40), was.readUInt32LE(40) - 1)
-  for (let i = 0; i < now.readUInt32LE(40); i++) assert.ok(level(now, i).equals(level(was, i + 1)), 'size ' + i)
-  assert.equal(smaller(was, 0), was)
+test('a picture taken apart and put together again is the same, byte for byte', () => {
+  const whole = steps[0].map((_, n) => picture(n, LOOKS.full)).sort((a, b) => b.length - a.length)[0], count = open(whole).sizes.length; assert.ok(count > 4)
+  const same = (a, b) => assert.ok(Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0)
+  same(taller(taller(smaller(whole, 3), rest(whole, 1, 3)), rest(whole, 0, 1)), whole); same(taller(smaller(whole, 1), rest(whole, 0, 1)), whole); same(taller(whole, new Uint8Array(0)), whole)
+  assert.equal(size(smaller(whole, 1)) * 2, size(whole)); assert.equal(smaller(whole, 0), whole)
+  const box = pack([whole, new Uint8Array(0), whole.slice(0, 9)]).buffer; assert.deepEqual(where(box).map(([from, to]) => to - from), [whole.length, 0, 9]); same(new Uint8Array(box, ...where(box).slice(0, 1).map(([from, to]) => [from, to - from])[0]), whole)
 })

@@ -315,12 +315,13 @@ function survive(canvas) {
   })
 }
 // One bad frame must not end the game: the next is asked for first. Half a second of nothing else is told to the player.
-let faults = 0
+let faults = 0, awake = false // the spider can be drawn
 function loop(now) {
   requestAnimationFrame(loop); const ms = now - last; last = now
   if (window.__manual || lost || faults > 30) return
   try {
-    if (game.screen === 'loading') wait.step(ms / 1000)
+    if (game.screen === 'loading') wait.step(Math.min(.1, ms / 1000))
+    if (!awake) return
     dawn?.step(Math.min(.05, ms / 1000), wait.all); tick(Math.min(.05, ms / 1000)); faults = 0
     if (ms < 200 && dawn?.done && (game.screen === 'play' || game.screen === 'menu')) lens.adapt(ms)
   } catch (e) { console.error(e); if (++faults > 30) stuck('Something went wrong in the kitchen.') }
@@ -334,36 +335,41 @@ function stuck(why) {
 
 let dawn = null
 async function start() {
+  requestAnimationFrame(t => { last = t; loop(t) })
   lens = createLens($('#world'), scene, camera, sun); survive($('#world'))
   const {renderer} = lens, level = await loadLevel(), total = files(LOOK).reduce((sum, f) => sum + __SIZES__[f], 0)
   // First the spider, alone, on a level bit of nothing.
   world = {bvh: levelGround(), sunDir: new V(...level.sun).normalize()}
   daylight.rise(world.sunDir, level.sunEnergy, LOOK); const stage = createStage(scene, START.at); scene.add(...lights)
-  const coming = loadWorld(level, renderer, n => { wait.bytes = Math.min(1, n / total) }, late => { wait.late = late }); coming.catch(() => {})
+  const coming = loadWorld(level, renderer, n => { wait.bytes = Math.min(1, n / total) }, late => { wait.late = late })
   room = createRoom(renderer, scene, sun)
   spider = createSpider({density: Number(query.get('fur')) || (coarse ? .45 : 1)}); scene.add(spider.root); eyesight = createMirror(renderer, scene, spider, sun)
   player = createPlayer(world.bvh, events); player.reset(); view = createView(world.bvh); dust = createDust(scene); dawn = createDawn(scene, sun, stage)
   spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.plant(player.surface)
-  await lens.warm(scene)
-  requestAnimationFrame(t => { last = t; loop(t) })
+  await lens.warm(scene); awake = true
 
-  // Then the kitchen, built out of sight and handed to the graphics card a piece at a time.
-  world = {...world, ...await coming}
-  const bvh = world.bvh, scenery = [world.scene, ...lights]
-  await lens.warm(world.scene, n => { wait.built = n * .6 })
-  await world.send(frame, n => { wait.built = .6 + .3 * n })
-  await steady()
-  // Everyone else at the table waits outside until their own shaders are ready.
-  const here = new Set(scene.children), parts = {remains: createRemains(scene), silk: createSilk(scene), flies: createFlies(scene, bvh), swatter: createSwatter(scene, bvh), crumbs: createCrumbs(scene), arc: createArc(scene)}
+  // Then the kitchen, built out of sight. Its shapes come first. While the pictures are on their way, all shaders are built
+  // and everything is drawn once where nobody sees it. Everyone else at the table waits outside until their own shaders are ready.
+  world = {...world, ...await coming.shape}; wait.jobs.read = 1
+  const bvh = world.bvh, scenery = [world.scene, ...lights], here = new Set(scene.children)
+  const parts = {remains: createRemains(scene), silk: createSilk(scene), flies: createFlies(scene, bvh), swatter: createSwatter(scene, bvh), crumbs: createCrumbs(scene), arc: createArc(scene)}
   const guests = scene.children.filter(o => !here.has(o)), shown = guests.filter(o => o.visible); for (const o of guests) o.visible = false
-  await lens.warm(scene); wait.built = 1; await steady()
-  world.scene.visible = false; scene.add(world.scene); await lens.rehearse(world.scene, lights, world.sky.texture, async () => { await frame(); await steady() })
+  const looks = coming.looks.then(async l => { Object.assign(world, l); await steady(); let since = performance.now(); await l.send(async () => { if (performance.now() - since > 4) { await frame(); since = performance.now() } }, n => { wait.jobs.sent = n }) }); looks.catch(() => {})
+  const sky = await coming.sky; await steady(); await sky.fill()
+  const pause = async () => { await frame(); await steady() }, drawn = roots => { const list = []; for (const r of roots) r.traverse(o => { if (o.isMesh || o.isLine || o.isPoints) list.push(o) }); return list }
+  world.scene.visible = false; scene.add(world.scene)
+  await lens.warm(scene, n => { wait.jobs.shaders = n }, pause)
+  const kitchen = drawn([world.scene]), others = drawn(guests), all = kitchen.length + others.length; let done = 0; const tell = () => { wait.jobs.tried = ++done / all }
+  await lens.rehearse(kitchen, lights, sky.texture, pause, {tell}); await lens.rehearse(others, lights, sky.texture, pause, {tell, shadows: true})
+  await looks; await steady()
   await dawn.close(); await steady()
   for (const o of shown) o.visible = true
   world.scene.visible = true; world.show(scene); const dark = room; room = createRoom(renderer, scene, sun, undefined, scenery); dark.dispose(); eyesight.forget()
   player = createPlayer(bvh, events); player.reset(); view = createView(bvh); ({remains, silk, flies, swatter, crumbs, arc} = parts); flies.reset(START.at)
   if (query.has('room')) try { net = (await import('./net/join.js')).join({room: query.get('room'), dev: import.meta.env.DEV, game, scene, camera, bvh, player, flies, swatter, caught, toast, audio, exposed: at => exposed(at), coarse}); ({flies, swatter} = net) } catch (e) { console.error(e); toast('The table could not be reached. Hunting alone', true, 5000) }
   dawn.open(); setScreen('menu'); wait.done()
+  // Sharper pictures slide in one by one, slower while somebody plays.
+  const rest = ms => new Promise(r => setTimeout(r, ms)); rest(1500).then(() => world.sharpen(async () => { await rest(game.screen === 'play' ? 120 : 30); await frame() })).catch(e => console.info('It stays a little softer:', e.message))
   if (TEST) Object.assign(window, {net, view, orbit, audio, game, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close})
   if (TEST) window.setClock = v => { clock = v; wasStep = 0 }
   if (TEST) window.shot = (p, l, fov = 60, focus = .1, ev = EXPOSURE, ap = 1) => { window.__manual = 1; camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(...l); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); lens.render({time: 1, near: focus - .005, far: focus + .005, aperture: ap, exposure: ev}) }

@@ -20,8 +20,9 @@ export function createRoom(renderer, scene, sun, shoot = film, fixed = scene.chi
   function picture() {
     const moving = scene.children.filter(o => o.visible && !room.has(o)), old = shot
     for (const o of moving) o.visible = false
-    scene.environment = null; sun.shadow.needsUpdate = true // drawn along with the first face
-    try { shot = litUp(scene, () => shoot(renderer, scene)); scene.environment = shot.texture } finally { for (const o of moving) o.visible = true }
+    // Reflections are turned down to nothing, not taken off: without them every shader of the kitchen would be built once more, just for this.
+    const glint = scene.environmentIntensity; scene.environmentIntensity = 0; sun.shadow.needsUpdate = true // drawn along with the first face
+    try { shot = litUp(scene, () => shoot(renderer, scene)); scene.environment = shot.texture } finally { scene.environmentIntensity = glint; for (const o of moving) o.visible = true }
     old?.dispose()
   }
   picture()
