@@ -14,7 +14,8 @@ class Card {
 for (const kind of ['Gain', 'DynamicsCompressor', 'Convolver', 'Oscillator', 'BiquadFilter', 'StereoPanner', 'BufferSource']) Card.prototype['create' + kind] = function () {
   const n = {kind, to: [], connect(m) { this.to.push(m); return m }, start() {}, stop() {}}; for (const k of ['gain', 'frequency', 'Q', 'pan', 'threshold', 'ratio']) n[k] = param(); made.push(n); return n
 }
-globalThis.window = {AudioContext: Card}
+const page = globalThis.document = Object.assign(new EventTarget(), {hidden: false}), leave = hidden => { page.hidden = hidden; page.dispatchEvent(new Event('visibilitychange')) }; let card
+globalThis.window = {AudioContext: class extends Card { constructor() { super(); card = this } }}
 const timers = globalThis.setInterval; globalThis.setInterval = (...a) => { const t = timers(...a); t.unref(); return t }
 
 const audio = createAudio(), fly = (x, z, spread = 1) => ({pos: new T.Vector3(x, 0, z), spread, alive: true, phase: 1})
@@ -35,4 +36,11 @@ test('one that starts up next to you is heard over a crowd far away', () => {
 test('no flies are heard in the menu, in a pause or after they are caught', () => {
   audio.update({}); const f = fly(.1, 0); assert.equal(listen([f]).length, 1); assert.equal(listen([f], 9).length, 0)
   listen([f]); audio.update({}); assert.equal(sides().length, 0); listen([f]); f.alive = false; assert.equal(listen([f]).length, 0)
+})
+test('leaving the page silences it, and coming back does not', () => {
+  assert.equal(card.state, 'running'); leave(true); assert.equal(card.state, 'suspended', 'it plays on in a hidden tab'); leave(false); assert.equal(card.state, 'running')
+  audio.toggle(); leave(true); leave(false); assert.equal(card.state, 'suspended', 'it was switched off'); audio.toggle(); assert.equal(card.state, 'running')
+})
+test('switched off, the sound card goes to sleep after the fade', async () => {
+  audio.toggle(); assert.equal(card.state, 'running', 'cut off before the fade'); await new Promise(r => setTimeout(r, 600)); assert.equal(card.state, 'suspended'); audio.toggle(); assert.equal(card.state, 'running')
 })
