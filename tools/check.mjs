@@ -22,7 +22,8 @@ const drawn = async page => { const n = await page.evaluate(() => window.draws);
 const expected = what => { for (let i = bad.length; i--;) if (what.test(bad[i])) bad.splice(i, 1) } // errors a check caused itself
 const step = name => console.log('ok  ' + name)
 try {
-  const page = await open(); let cut = 0
+  const page = await open(); let cut = 0, arrive; const held = new Promise(r => { arrive = r })
+  await page.route('**/data/pictures-3.*', async r => { await held; await r.continue() })
   // The sky is refused once on the way, as a bad connection would.
   await page.route('**/data/sky.webp', r => cut++ ? r.continue() : r.abort())
   await page.goto(url, {waitUntil: 'commit'}); await at(page, 'menu'); assert.equal(cut, 2); step('loads, and asks again for a file that failed')
@@ -34,10 +35,11 @@ try {
   await page.keyboard.up('Space'); await page.waitForFunction(() => document.querySelector('#labTitle').textContent === 'Landed', null, {timeout: 30000, polling: 30}); step('leaps and lands')
   await page.keyboard.down('Space'); await page.waitForFunction(() => document.querySelector('#leap.down'), null, {timeout: 10000})
   await page.evaluate(() => { Object.defineProperty(document, 'hidden', {value: true, configurable: true}); document.dispatchEvent(new Event('visibilitychange')) }); await at(page, 'pause'); await page.waitForFunction(() => !document.querySelector('#leap.down'), null, {timeout: 5000}); await page.keyboard.up('Space'); step('holds still out of sight, and lets go')
-  // Twice, the second one before the pictures are back from the first.
+  // Twice, the second one before the pictures are back from the first. The larger pictures arrive right in the middle of it.
+  await page.exposeFunction('arrive', () => arrive())
   await page.evaluate(async () => {
     const canvas = document.querySelector('#world'), x = canvas.getContext('webgl2').getExtension('WEBGL_lose_context'), on = name => new Promise(r => canvas.addEventListener(name, r, {once: true}))
-    for (let i = 0; i < 2; i++) { const gone = on('webglcontextlost'), back = on('webglcontextrestored'); x.loseContext(); await gone; setTimeout(() => x.restoreContext(), 100); await back; await new Promise(r => setTimeout(r, 200)) }
+    for (let i = 0; i < 2; i++) { const gone = on('webglcontextlost'), back = on('webglcontextrestored'); x.loseContext(); await gone; setTimeout(() => x.restoreContext(), 100); await back; if (i) window.arrive(); await new Promise(r => setTimeout(r, 200)) }
   })
   await drawn(page); step('draws again after a graphics reset')
   await page.close()

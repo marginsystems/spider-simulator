@@ -11,7 +11,7 @@ function table(n, slow = tick) {
     return {...p, drop() { live.now--; p.drop() }, waste() { live.now-- }}
   })
   const send = t => { const data = t.mipmaps.map(m => m.data); assert.ok(data.length && data.every(Boolean) && t.format === 7 && t.needsUpdate, t.name + ' was sent empty'); card.set(t.name, data.join()) }
-  return {card, live, send: createPictures(list, send), kept: () => list.filter(p => p.texture.mipmaps.some(m => m.data)).length}
+  return {card, live, list, send: createPictures(list, send), kept: () => list.filter(p => p.texture.mipmaps.some(m => m.data)).length}
 }
 const full = (t, n) => { assert.equal(t.card.size, n); for (const [k, v] of t.card) assert.equal(v, `${k}.0,${k}.1`); assert.equal(t.kept(), 0); assert.equal(t.live.now, 0) }
 
@@ -69,4 +69,9 @@ test('larger pictures take the place of small ones, and a reset brings back the 
   const send = createPictures(made, t => sent.push(t.name + t.image.width)); await send(); assert.deepEqual(sent.splice(0).sort(), ['a512', 'b512'])
   const told = []; made[1].file = {arrayBuffer: async () => 1024}; await send(undefined, n => told.push(n), [made[1]]); assert.deepEqual(sent.splice(0), ['b1024']); assert.deepEqual(told, [1])
   assert.deepEqual(made.map(p => p.texture.gone), [0, 1], 'only a new size needs a new place on the card'); await send(); assert.deepEqual(sent.sort(), ['a512', 'b1024'])
+})
+test('larger pictures that arrive while a reset is being repaired wait for it, and a reset stops them', async () => {
+  const t = table(20), some = t.list.slice(0, 5); await t.send(); t.card.clear()
+  const back = t.send(), more = t.send(undefined, undefined, some); assert.deepEqual([await back, await more], [true, true]); full(t, 20)
+  const late = t.send(undefined, undefined, some); await tick(); t.card.clear(); const again = t.send(); assert.deepEqual([await late, await again], [false, true]); full(t, 20)
 })

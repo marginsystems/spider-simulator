@@ -32,8 +32,9 @@ export const plain = (texture, file, decode = unpack) => ({
 export function createPictures(list, send) {
   let turn = 0, last = Promise.resolve()
   // One goes to the card per `pause`, so the spider keeps moving. After a reset this is called again: that one
-  // starts anew once the one before has stopped. `some` sends only those. True if it got to the end.
-  return (...how) => { const run = all(++turn, last, ...how); last = run.catch(() => {}); return run }
+  // starts anew once the one before has stopped. True if it got to the end.
+  // `some` sends only those, after what is under way. It never stops that: after a reset, pictures would stay empty.
+  return (...how) => { const run = all(how[2] ? turn : ++turn, last, ...how); last = run.catch(() => {}); return run }
   async function all(mine, before, pause = () => {}, tell = () => {}, some = list, hands = 4) {
     await before; const left = [...some]; let line = Promise.resolve(), sent = 0
     const put = async (p, fresh) => { if (mine !== turn) return p.waste(fresh); p.place(fresh); send(p.texture); p.drop(); tell(++sent / some.length); await pause() }
