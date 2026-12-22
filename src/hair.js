@@ -1,7 +1,8 @@
 // Real strands. Each hair is five camera-facing triangles, bent in the vertex
 // shader and lit with a Kajiya-Kay model plus light passing through from behind.
 import * as T from 'three'
-import {field, probeGLSL} from './light.js'
+import {field, probeGLSL, turn} from './light.js'
+export {turn}
 
 const SEG = 3
 function strand() {
@@ -81,7 +82,7 @@ void main() {
     float shadow = 1.;
     #if NUM_DIR_LIGHT_SHADOWS > 0
       DirectionalLightShadow s = directionalLightShadows[0];
-      shadow = coatShadow(directionalShadowMap[0], s.shadowMapSize.x, s.shadowBias, turn, .0002, vDirectionalShadowCoord[0]);
+      shadow = coatShadow(directionalShadowMap[0], s.shadowMapSize.x, s.shadowBias, turn, .0002, vDirectionalShadowCoord[0]); shadow = mix(1., shadow, s.shadowIntensity);
     #endif
     #if NUM_DIR_LIGHT_SHADOWS > 1
       s = directionalLightShadows[1];
@@ -110,7 +111,6 @@ void main() { gl_FragColor = packDepthToRGBA(gl_FragCoord.z); }`
 export const screen = {value: new T.Vector2(1920, 1080)}
 export const castSize = {value: new T.Vector2(2048, 2048)} // of the close shadow map
 export const wind = {value: new T.Vector3()}
-export const turn = {value: 0} // counts frames, so the four steps of coverage average out to a smooth one
 export const puff = {value: 0}
 let look, cast
 function materials() {

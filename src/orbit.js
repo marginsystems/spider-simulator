@@ -1,6 +1,7 @@
 // Turn the animal around in the menu: drag, let go and it keeps turning, scroll or pinch to come closer.
-// Left alone for a while the view strolls back round to its face.
-const TURN = .006, FRICTION = 3.2, FASTEST = 9, REST = 5, STROLL = Math.PI * 2 / 26
+// Left alone it goes round the animal by itself, once in 38 seconds, the way The Lost Storm shows its heroes.
+// In the notebook and the results it strolls back to where it started instead.
+const TURN = .006, FRICTION = 3.2, FASTEST = 9, REST = 4, STROLL = Math.PI * 2 / 26, ROUND = Math.PI * 2 / 38
 const spring = (s, to, freq, damping, dt) => {
   const w = 2 * Math.PI * freq, n = Math.max(1, Math.ceil(dt * 480)), h = dt / n
   for (let i = 0; i < n; i++) { s.v += (w * w * (to - s.x) - 2 * damping * w * s.v) * h; s.x += s.v * h }
@@ -30,15 +31,15 @@ export function createOrbit() {
     release() { fingers.clear() },
     home() { fingers.clear(); idle = REST; near = 0; for (const s of [yaw, pitch, zoom, walk]) s.x = s.v = 0 },
     // lowest and highest: how far the view may tip from where it rests.
-    step(dt, lowest, highest) {
+    step(dt, lowest, highest, round = false) {
       spring(zoom, near, 1.6, 1, dt)
       const edge = Math.max(lowest, Math.min(highest, pitch.x)); if (edge !== pitch.x) { pitch.x += (edge - pitch.x) * (1 - Math.exp(-dt * 18)); pitch.v = 0 } // gives a little at the ends
       if (fingers.size) { idle = 0; walk.x = walk.v = 0; return }
       idle += dt; yaw.x = wrap(yaw.x + yaw.v * dt); yaw.v *= Math.exp(-FRICTION * dt); if (Math.abs(yaw.v) < .01) yaw.v = 0
       const resting = idle >= REST; if (resting) near = 0
       // Home by the short way round at a steady pace, slowing down over the last stretch.
-      spring(walk, resting ? -Math.sign(yaw.x) * Math.min(STROLL, Math.abs(yaw.x) * 1.4) : 0, .9, 1, dt); yaw.x += walk.x * dt
-      if (resting) spring(pitch, 0, .35, 1, dt)
+      spring(walk, !resting ? 0 : round ? ROUND : -Math.sign(yaw.x) * Math.min(STROLL, Math.abs(yaw.x) * 1.4), .9, 1, dt); yaw.x = wrap(yaw.x + walk.x * dt)
+      if (resting) round ? spring(pitch, 0, 1.25, .78, dt) : spring(pitch, 0, .35, 1, dt)
     }
   }
 }

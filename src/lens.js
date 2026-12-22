@@ -4,7 +4,8 @@ import * as T from 'three'
 import {createSteady, squeeze} from './steady.js'
 
 const full = 'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}'
-const pass = (uniforms, fragmentShader) => new T.ShaderMaterial({uniforms, vertexShader: full, fragmentShader: 'varying vec2 vUv;\n' + fragmentShader, depthTest: false, depthWrite: false, toneMapped: false})
+const passes = []
+const pass = (uniforms, fragmentShader) => passes[passes.push(new T.ShaderMaterial({uniforms, vertexShader: full, fragmentShader: 'varying vec2 vUv;\n' + fragmentShader, depthTest: false, depthWrite: false, toneMapped: false})) - 1]
 const u = value => ({value})
 
 export function createLens(canvas, scene, camera, sun) {
@@ -25,9 +26,9 @@ export function createLens(canvas, scene, camera, sun) {
 
   const steady = createSteady(pass, frame, common, camera, coc, zfn), held = u(null)
 
-  const mBeam = pass({depth: common.depth, inverse: u(new T.Matrix4()), eye: u(new T.Vector3()), shadowMap: u(null), shadowMatrix: u(new T.Matrix4()), sunDir: u(new T.Vector3()), time: common.time}, `
+  const mBeam = pass({depth: common.depth, inverse: u(new T.Matrix4()), eye: u(new T.Vector3()), shadowMap: u(null), shadowMatrix: u(new T.Matrix4()), sunDir: u(new T.Vector3()), time: common.time, mist: u(1)}, `
   #include <packing>
-  uniform sampler2D depth,shadowMap;uniform mat4 inverse,shadowMatrix;uniform vec3 eye,sunDir;uniform float time;
+  uniform sampler2D depth,shadowMap;uniform mat4 inverse,shadowMatrix;uniform vec3 eye,sunDir;uniform float time,mist;
   ${zfn}
   void main(){
     float z=texture2D(depth,vUv).x;vec4 w=inverse*vec4(vUv*2.-1.,z*2.-1.,1.);vec3 end=w.xyz/w.w,ray=end-eye;
@@ -41,7 +42,7 @@ export function createLens(canvas, scene, camera, sun) {
       sum+=open*haze*2.*sqrt(t/len)*len/22.;
     }
     float g=.62,c=dot(ray,sunDir),phase=(1.-g*g)/pow(1.+g*g-2.*g*c,1.5);
-    gl_FragColor=vec4(vec3(sum*(.35+phase)*.05),1.);
+    gl_FragColor=vec4(vec3(sum*(.35+phase)*.05*mist),1.);
   }`)
   const mSoft = pass({map: u(null), step: u(new T.Vector2())}, `uniform sampler2D map;uniform vec2 step;void main(){vec4 c=vec4(0.);for(int i=-3;i<=3;i++)c+=texture2D(map,vUv+step*float(i));gl_FragColor=c/7.;}`)
   const mPre = pass({held, pixel: common.pixel, beams: u(beams.texture)}, `
@@ -126,12 +127,12 @@ export function createLens(canvas, scene, camera, sun) {
     camera.aspect = w / h; camera.updateProjectionMatrix()
   }
   resize(); addEventListener('resize', resize)
-  function render({time, near, far, aperture = 1, speed = 0, fade = 0, exposure = 1, grey = 0, eyes = 0, gaze = null, movers = null, animal = null}) {
+  function render({time, near, far, aperture = 1, speed = 0, fade = 0, exposure = 1, grey = 0, eyes = 0, gaze = null, movers = null, animal = null, mist = 1}) {
     renderer.info.reset()
     common.time.value = time; common.sharp.value.set(near, far); common.aperture.value = aperture
     steady.nudge(W, H); renderer.setRenderTarget(frame); renderer.render(scene, camera)
     const b = mBeam.uniforms
-    b.shadowMap.value = sun.shadow.map.texture; b.shadowMatrix.value.copy(sun.shadow.matrix); b.eye.value.copy(camera.position); b.sunDir.value.copy(sun.position).sub(sun.target.position).normalize()
+    b.mist.value = mist; b.shadowMap.value = sun.shadow.map.texture; b.shadowMatrix.value.copy(sun.shadow.matrix); b.eye.value.copy(camera.position); b.sunDir.value.copy(sun.position).sub(sun.target.position).normalize()
     b.inverse.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
     draw(mBeam, beams); steady.blend(draw, animal); held.value = steady.texture()
     mSoft.uniforms.map.value = beams.texture; mSoft.uniforms.step.value.set(2 / W, 0); draw(mSoft, beams2)
@@ -146,6 +147,30 @@ export function createLens(canvas, scene, camera, sun) {
     }
     draw(mEnd, null)
   }
+  // Shaders are built by the graphics card in the background, so the picture never stands still for them.
+  // Asked for one by one while drawing, they hold everything up for many seconds on a first visit.
+  async function warm(things, onPart = () => {}) {
+    const target = renderer.getRenderTarget(), had = new Set(renderer.info.programs), kinds = new T.Group(), end = new T.Group()
+    for (const m of passes) (m === mEnd ? end : kinds).add(new T.Mesh(quad.geometry, m))
+    renderer.setRenderTarget(frame); renderer.compile(things, camera, scene); renderer.compile(kinds, flat); renderer.setRenderTarget(null); renderer.compile(end, flat); renderer.setRenderTarget(target)
+    const fresh = renderer.info.programs.filter(p => !had.has(p))
+    for (;;) { const done = fresh.filter(p => p.isReady()).length; onPart(fresh.length ? done / fresh.length : 1); if (done === fresh.length) return; await new Promise(r => setTimeout(r, 60)) }
+  }
+  // The first time something is drawn it costs far more than ever after. So each thing is drawn once
+  // where nobody sees it, one per frame, before any of it is shown.
+  async function rehearse(world, lights, sky, pause) {
+    const eye = camera.clone(), all = lights, spot = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: frame.samples}), plain = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType})
+    const things = [], bare = scene.background, auto = renderer.shadowMap.autoUpdate, target = renderer.getRenderTarget(); world.traverse(o => { if (o.isMesh) things.push(o) })
+    eye.layers.set(5); for (const l of all) l.layers.enable(5)
+    let start = performance.now()
+    try {
+      for (const o of things) {
+        const culled = o.frustumCulled; o.frustumCulled = false; o.layers.enable(5); world.visible = true; renderer.shadowMap.autoUpdate = false; scene.background = sky
+        try { for (const t of [spot, plain]) { renderer.setRenderTarget(t); renderer.render(scene, eye) } } finally { renderer.setRenderTarget(target); renderer.shadowMap.autoUpdate = auto; scene.background = bare; world.visible = false; o.frustumCulled = culled; o.layers.disable(5) }
+        if (performance.now() - start > 5) { await pause(); start = performance.now() }
+      }
+    } finally { for (const l of all) l.layers.disable(5); spot.dispose(); plain.dispose() }
+  }
   // Hold the frame rate by moving resolution in small steps.
   let slow = 0, fast = 0
   function adapt(ms) {
@@ -153,5 +178,5 @@ export function createLens(canvas, scene, camera, sun) {
     if (slow > 45 && quality > .5) { quality = Math.max(.5, quality - .1); slow = 0; resize() }
     if (fast > 600 && quality < 1) { quality = Math.min(1, quality + .1); fast = 0; resize() }
   }
-  return {renderer, render, resize, adapt, forget: steady.forget, size: () => [W, H], quality: () => quality}
+  return {renderer, render, resize, adapt, warm, rehearse, forget: steady.forget, size: () => [W, H], quality: () => quality}
 }

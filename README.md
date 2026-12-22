@@ -1,8 +1,8 @@
-<p align="center"><a href="https://mergestorm.ai"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/mergestorm-dark.svg"><img src="docs/mergestorm.svg" width="96" alt="Mergestorm logo"></picture></a></p>
+<p align="center"><a href="https://mergestorm.ai/?utm_source=spider-simulator&amp;utm_medium=readme&amp;utm_campaign=built-by"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/mergestorm-dark.svg"><img src="docs/mergestorm.svg" width="96" alt="Mergestorm logo"></picture></a></p>
 
 <h1 align="center">Spider Simulator</h1>
 
-<p align="center"><b>Built by <a href="https://mergestorm.ai">Mergestorm</a></b>, the software factory for AI agents.</p>
+<p align="center"><b>Built by <a href="https://mergestorm.ai/?utm_source=spider-simulator&amp;utm_medium=readme&amp;utm_campaign=built-by">Mergestorm</a></b>, the software factory for AI agents.</p>
 
 <p align="center">
   <a href="https://openwebarcade.com/games/spider-simulator"><b>Play it on Open Web Arcade</b></a> &nbsp;·&nbsp;
@@ -18,9 +18,11 @@
 
 Be a real jumping spider on a very large breakfast table.
 
-Spider Simulator is an open-source, third-person browser game built with **Three.js** and WebGL 2. Its jumps, steps, silk and eyes follow published research. Catch flies before the alarm wakes the giants, and pick up twelve true facts along the way.
+Spider Simulator is an open-source, third-person browser game built with **Three.js** and WebGL 2. Its jumps, steps, silk and eyes follow published research. Catch flies before the alarm wakes the giants, and pick up 24 true facts along the way.
 
 [Play it free on Open Web Arcade](https://openwebarcade.com/games/spider-simulator). It runs in your browser, there is nothing to install, and touch controls are included. The site also lists other [open-source Three.js games](https://openwebarcade.com/engine/three-js).
+
+It is also on the arcade's list of [open-source Three.js games](https://openwebarcade.com/engine/three-js).
 
 <p align="center"><img src="docs/pounce.gif" alt="A furry jumping spider crouches, leaps in slow motion and catches a fly, while a panel shows its take-off speed and angle"></p>
 
@@ -107,7 +109,7 @@ npm run dev
 
 Then open `http://localhost:5199`.
 
-`npm test` checks the movement code, and runs a clash check on the spider: legs, feelers, jaws, eyes and head are measured against each other while it stands, waves, aims, walks and pounces. It also checks that legs come to rest and stay on their own side of a plate, a fruit and a basket, and that the camera never swings on its own. `npm run build` writes a static site to `dist/`. Serve it over HTTP.
+`npm test` checks the movement code, and runs a clash check on the spider: legs, feelers, jaws, eyes and head are measured against each other while it stands, waves, aims, walks and pounces. It also checks that legs come to rest and stay on their own side of a plate, a fruit and a basket, that it steps off a rim the right way up, and that the camera never swings on its own or loses sight of the spider. `npm run build` writes a static site to `dist/`. Serve it over HTTP.
 
 ## Inside the game
 
@@ -119,8 +121,9 @@ Then open `http://localhost:5199`.
 | Feet that stay where they land | Three-segment leg IK with an alternating gait, planted on the real collision mesh. A foot only goes where the leg can reach, never through a plate, and a spider that stands still [does not move its feet](test/still.test.js). |
 | Legs that never touch an eye | Hips under the edge of the head, knees carried outward, and a solver that swings a leg away from its neighbours and the eyes. [Checked in millimetres](test/anatomy.test.js). |
 | Eyes that reflect the room | [Domed lenses in sockets](src/mirror.js). The reflection is filmed from the spider's own position, and its legs and feelers are traced into it live. |
-| Crawling on any surface | [A small ball](src/player.js) held at ride height by the closest point of a bounding volume hierarchy. Where two surfaces meet, it looks for the next place with room for the whole body and climbs there in one move. |
-| A calm camera | [One spring with a speed limit](src/view.js). The mouse turns it one to one. What blocks the view for a moment turns see-through. |
+| Crawling on any surface | [A small ball](src/player.js) held at ride height by the closest point of a bounding volume hierarchy. Where two surfaces meet, it looks for the next place with room for the whole body and climbs there in one move. At a rim it steps or hops down instead of walking on underneath, unless it is stalking. |
+| A calm camera | [One spring with a speed limit](src/view.js). The mouse turns it one to one. It looks a moment ahead, slides round what comes between it and the spider, and only looks through what is thin. |
+| A spider that is there first | [The spider is built in code](src/spider.js) in a moment, so it turns on [a dark floor](src/stage.js) while the kitchen downloads around it. |
 | What a flyswatter leaves | [The soft abdomen sinks and keeps the print of the net, the hard head only tips over](src/crushed.js). The legs fold on their own: spiders push their legs out with blood pressure [5], and it is gone. |
 | Sunlight that bounces | [Cycles](blender/bake.py) bakes indirect light and six-way probes. The sun and its shadows stay live. |
 | Detail at a spider's scale | [Shader relief](src/light.js) adds wood pores, crumb and glaze finer than the scanned textures hold. |
@@ -133,9 +136,9 @@ The scene can be rebuilt from its Poly Haven sources. Each `scan.json` in `asset
 
 ## Built by Mergestorm
 
-<a href="https://mergestorm.ai"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/mergestorm-dark.svg"><img src="docs/mergestorm.svg" width="72" align="left" alt="Mergestorm logo"></picture></a>
+<a href="https://mergestorm.ai/?utm_source=spider-simulator&amp;utm_medium=readme&amp;utm_campaign=built-by"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/mergestorm-dark.svg"><img src="docs/mergestorm.svg" width="72" align="left" alt="Mergestorm logo"></picture></a>
 
-Spider Simulator is made and maintained by [Mergestorm](https://mergestorm.ai), a cloud software factory for AI agents. Every change to this game goes through it: Mergestorm reviews each pull request and lands it on `main`.
+Spider Simulator is made and maintained by [Mergestorm](https://mergestorm.ai/?utm_source=spider-simulator&utm_medium=readme&utm_campaign=built-by), a cloud software factory for AI agents. Every change to this game goes through it: Mergestorm reviews each pull request and lands it on `main`.
 
 <br clear="left">
 

@@ -51,6 +51,29 @@ test('the view never swings on its own', () => {
   }
 })
 
+test('it steps off a rim onto the table instead of walking on underneath', () => {
+  for (const name of ['saucer', 'fruit']) for (let k = 0; k < 12; k++) {
+    const p = createPlayer(PLACES[name], nothing), W = new T.Vector2(0, 1), yaw = k * .52 + .1; p.reset(); p.pos.set(0, name === 'fruit' ? .0385 + .04 + .0052 : .0102, 0); p.vel.set(0, 0, 0); let under = 0
+    for (let i = 0; i < 90; i++) { p.update(1 / 60, W, yaw); if (p.up.y < -.35) under++ }
+    assert.ok(under < 5, `${name}: hangs upside down for ${under} frames`); assert.ok(p.pos.y < .006 && p.up.y > .95, `${name}: never got down, at ${p.pos.y.toFixed(3)}`)
+  }
+})
+test('the view keeps the animal in sight and in the picture', () => {
+  const lens = new T.PerspectiveCamera(60, 16 / 9, .001, 9), seat = new V(), lost = {}
+  for (const [name, bvh] of Object.entries(PLACES)) {
+    let hidden = 0, out = 0, all = 0
+    for (let k = 0; k < 10; k++) {
+      const p = createPlayer(bvh, nothing), view = createView(bvh), W = new T.Vector2(0, 1), yaw = k * .63 + .2; p.reset(); p.pos.set(Math.sin(yaw) * .13, .0052, Math.cos(yaw) * .13); p.vel.set(0, 0, 0)
+      for (let i = 0; i < 200; i++) {
+        const ground = p.mode === 'ground'; p.update(1 / 60, W, yaw); view.step(1 / 60, {pos: p.pos, normal: ground ? p.climb?.normal || p.up : new V(0, 1, 0), vel: ground ? p.vel : null, yaw, pitch: .27, dist: .072})
+        lens.position.copy(view.pos); lens.lookAt(view.look); lens.updateMatrixWorld(); seat.copy(p.pos).project(lens); all++; if (Math.abs(seat.x) > .95 || Math.abs(seat.y) > .95 || seat.z > 1) out++; if (crosses(bvh, p.pos.clone().addScaledVector(p.up, .002), view.pos)) hidden++
+      }
+    }
+    lost[name] = [hidden / all, out / all]; if (process.env.SHOW) console.log(name, lost[name])
+  }
+  for (const [name, [hidden, out]] of Object.entries(lost)) { assert.ok(hidden < .15, `${name}: hidden ${(hidden * 100).toFixed(0)}% of the time`); assert.ok(out < .04, `${name}: out of the picture ${(out * 100).toFixed(0)}% of the time`) }
+})
+
 test('a spider struck in mid air ends up flat on the table', () => {
   const p = createPlayer(world(table()), nothing), idle = new T.Vector2(), up = new V(0, 1, 0); p.reset(); p.press(); for (let i = 0; i < 30; i++) { p.plan(new T.Vector2(0, 1), 0, null); p.update(1 / 60, idle, 0) } p.release()
   let k = 0; while (!(p.leaping && Math.abs(p.pitch) > .1) && k++ < 600) { p.plan(idle, 0, null); p.update(1 / 600, idle, 0) }

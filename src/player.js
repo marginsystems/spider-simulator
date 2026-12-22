@@ -102,12 +102,20 @@ export function createPlayer(bvh, events) {
   function climb(dir, d, normal, from = pos) {
     at.copy(from).addScaledVector(dir, d).addScaledVector(normal, R); n2.copy(normal); first.copy(normal).addScaledVector(up, -normal.dot(up)); if (first.lengthSq() < 1e-3) first.copy(dir).negate(); first.normalize()
     along.copy(up).addScaledVector(n2, -up.dot(n2)); if (along.lengthSq() < 1e-4) along.copy(dir).negate(); along.normalize(); sideways.copy(dir).addScaledVector(first, -dir.dot(first)).addScaledVector(up, -dir.dot(up)); along.addScaledVector(sideways, .8).normalize()
-    const trail = []
+    const trail = []; let spare = null, over = 0
     for (let i = 0; i < 48; i++) {
       at.addScaledVector(along, .0012); closest(at, foot); probe.subVectors(at, foot); const l = probe.length(); if (l < 1e-6) return false
       probe.divideScalar(l); if (probe.dot(n2) < .2) continue // still nearer to where it came from
+      if (spare && ++over > 20) break
       n2.copy(probe); at.copy(foot).addScaledVector(n2, R); along.addScaledVector(n2, -along.dot(n2)); if (along.lengthSq() < .01) return false; along.normalize(); trail.push(at.clone())
       if (!fits(at, n2, along)) continue
+      // Under an overhang there is room too, but the top of it is a better place to end up.
+      if (n2.y < -.15 && up.y > .5) { spare ||= {n: trail.length, at: at.clone(), n2: n2.clone(), along: along.clone()}; continue }
+      if (go()) return true; if (!spare) return false; break
+    }
+    if (!spare) return false
+    trail.length = spare.n; n2.copy(spare.n2); along.copy(spare.along); return go()
+    function go() {
       // The straightest way there that touches nothing.
       const way = [pos.clone()]; let k = -1
       while (k < trail.length - 1) {
@@ -118,6 +126,29 @@ export function createPlayer(bvh, events) {
       const poses = [s.orientation.clone()]; if (up.dot(n2) > .5) poses.push(frame(first, up)); poses.push(frame(n2, along))
       let turn = 0; for (let j = 1; j < poses.length; j++) turn += poses[j].angleTo(poses[j - 1])
       s.climb = {t: 0, time: Math.max(size.at(-1) / (WALK * .85), turn / SPIN), way, size, poses, normal: n2.clone(), along: along.clone()}
+      return true
+    }
+  }
+  // At an edge that curls under, such as the rim of a plate, it does not walk on round to the underside. It reaches
+  // down for what lies below and steps off, or hops off if that is further than its legs reach.
+  const DROP = .095, STEP = .016, below = new V(), DOWN = new V(0, -1, 0), brink = new V()
+  function descend(dir) {
+    if (dir.y > .3) return false
+    brink.set(up.x, 0, up.z); if (brink.length() < .35) brink.set(dir.x, 0, dir.z); if (brink.lengthSq() < .01) return false; brink.normalize(); if (up.y > .3 && brink.dot(dir) < -.1) return false
+    a.copy(pos).addScaledVector(brink, R + .005); if (!clear(pos, a)) return false
+    const drop = sight(a, DOWN, DROP + R, n1) - R; if (drop < .003 || drop > DROP - 1e-6 || n1.y < .7) return false
+    // Straight sides are for climbing down. Only what is hollow underneath counts.
+    foot.copy(pos).addScaledVector(up, -R).addScaledVector(brink, -.002); foot.y -= Math.min(.0045, drop * .6); probe.copy(a); probe.y = foot.y; if (!clear(a, probe) || !clear(probe, foot)) return false
+    const hop = drop > STEP, fall = Math.sqrt(2 * drop / G)
+    for (let i = 0; i < 9; i++) {
+      const push = .16 + i * .04, far = hop ? push * fall : R + .005 + i * .0025, out = pos.clone().addScaledVector(brink, hop ? Math.max(far * .6, R + .003) : far); if (!clear(pos, out)) return false
+      const land = pos.clone().addScaledVector(brink, far); land.y = out.y; if (!clear(out, land)) return false
+      const d = sight(land, DOWN, DROP + R * 2, n1); if (d >= DROP + R * 2 || n1.y < .7) continue
+      below.copy(land).addScaledVector(DOWN, d).addScaledVector(n1, R); along.copy(brink).addScaledVector(n1, -brink.dot(n1)).normalize(); n2.copy(n1); if (!clear(out, below) || !fits(below, n2, along)) continue
+      if (hop) { vel.copy(brink).multiplyScalar(push); s.mode = 'air'; s.airTime = 0; s.flight = fall; s.pitchRate = 0; s.leaping = s.prey = false; return true }
+      const way = [pos.clone(), out, below.clone()], size = [0]; for (let j = 1; j < 3; j++) size.push(size[j - 1] + way[j].distanceTo(way[j - 1]))
+      const dip = Math.min(1.1, (pos.y - below.y) * 55), nose = brink.clone().multiplyScalar(Math.cos(dip)).addScaledVector(UP, -Math.sin(dip)), poses = [s.orientation.clone(), frame(brink.clone().multiplyScalar(Math.sin(dip)).addScaledVector(UP, Math.cos(dip)), nose), frame(n2, along)]
+      s.climb = {t: 0, time: Math.max(size[2] / (WALK * .85), (poses[1].angleTo(poses[0]) + poses[2].angleTo(poses[1])) / SPIN), way, size, poses, normal: n2.clone(), along: along.clone()}
       return true
     }
     return false
@@ -224,6 +255,7 @@ export function createPlayer(bvh, events) {
           if (high > .006) continue
           n1.addScaledVector(up, -n1.dot(up)); const into = n1.lengthSq() > 1e-4 ? -wish.dot(n1.normalize()) : 0; if (into > 0) wish.addScaledVector(n1, into * clamp((far - d) / .002, 0, 1))
         }
+        if (!s.charging && k >= .6 && up.y > -.6 && descend(c.clone())) return s.climb ? climbing(dt) : undefined
         probe.copy(pos).addScaledVector(up, .0042).addScaledVector(c, .0055); a.copy(probe); closest(a, foot); n1.subVectors(a, foot); const room = n1.length()
         if (room < .0052 && n1.dot(up) < 0) { n1.addScaledVector(up, -n1.dot(up)); const into = n1.lengthSq() > 1e-9 ? -wish.dot(n1.normalize()) : 0; if (into > 0) wish.addScaledVector(n1, into) }
       }

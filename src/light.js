@@ -60,7 +60,25 @@ export const field = {
   probeStep: {value: new T.Vector3(1, 1, 1)},
   probeCount: {value: new T.Vector3(1, 1, 1)},
   probeRange: {value: 1},
-  sunView: {value: new T.Vector3(0, 1, 0)}
+  sunView: {value: new T.Vector3(0, 1, 0)},
+  settled: {value: 1}, // 0: the spider alone in the dark, 1: at home in the kitchen
+  glint: {value: 1} // how much of what it reflects can be seen
+}
+// The kitchen comes up out of the dark, all of it at the same pace.
+export function arrives(material) {
+  const before = material.onBeforeCompile, key = material.customProgramCacheKey?.() ?? ''
+  material.onBeforeCompile = function (shader, renderer) {
+    before.call(this, shader, renderer); shader.uniforms.settled = field.settled
+    if (!/uniform float [^;]*settled/.test(shader.fragmentShader)) shader.fragmentShader = 'uniform float settled;\n' + shader.fragmentShader
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n      gl_FragColor.rgb *= settled;')
+  }
+  material.customProgramCacheKey = () => 'arrives' + key
+}
+// Pictures of the room are taken with its lights fully up, however dark it still is on screen.
+export function litUp(scene, shoot) {
+  const was = field.settled.value, sky = scene.backgroundIntensity
+  field.settled.value = 1; scene.backgroundIntensity = scene.userData.sky ?? sky
+  try { return shoot() } finally { field.settled.value = was; scene.backgroundIntensity = sky }
 }
 export function setProbes(buffer, grid) {
   const [x, y, z] = grid.counts, size = x * y * z * 4
@@ -81,8 +99,11 @@ export function setProbes(buffer, grid) {
 export const probeGLSL = `
 uniform highp sampler3D probeA, probeB;
 uniform vec3 probeOrigin, probeStep, probeCount;
-uniform float probeRange;
+uniform float probeRange, settled;
 vec3 bounce(vec3 at, vec3 n) {
+  // Alone in the dark: a cool glow from above and a little warmth off the wood.
+  vec3 alone = mix(vec3(.075, .046, .028), vec3(.2, .215, .25), n.y * .5 + .5) + vec3(.3, .24, .17) * max(0., dot(n, vec3(-.36, .3, .88)));
+  if (settled <= 0.) return alone;
   vec3 uvw = (clamp((at - probeOrigin) / probeStep, vec3(0.), probeCount - 1.) + .5) / probeCount;
   vec4 a = texture(probeA, uvw), b = texture(probeB, uvw);
   vec3 toward = a.rgb * 2. - 1.;
@@ -90,7 +111,7 @@ vec3 bounce(vec3 at, vec3 n) {
   vec3 energy = b.rgb * 2.;
   vec3 tint = energy / max(dot(energy, vec3(.2126, .7152, .0722)), .015);
   float facing = dot(n, toward) * .5 + .5;
-  return probeRange * (b.a * mix(vec3(1.), tint, .55) + facing * facing * strength * tint);
+  return mix(alone, probeRange * (b.a * mix(vec3(1.), tint, .55) + facing * facing * strength * tint), settled);
 }`
 
 // Feed the probes to a standard material on a moving object.
@@ -114,6 +135,7 @@ export function lit(material, {bounceScale = 1} = {}) {
 // In a tight corner the lens backs into the cake, so whatever stands between it and
 // the spider is cut away. xyz: the spider in view space, w: radius of the opening.
 export const cutaway = {value: new T.Vector4(0, 0, -1, 0)}
+export const turn = {value: 0} // counts frames: whatever is thinned out with dots averages out to a smooth fade
 
 // The bake knows nothing about what moves, so moving bodies darken the ambient light
 // near them here. xyz: centre in metres, w: radius. Without this they seem to hover.
@@ -122,7 +144,7 @@ export const blockers = {value: Array.from({length: BLOCKERS}, () => new T.Vecto
 
 // Scanned textures run out at about an eighth of a millimetre, which is a leg's width
 // to a spider. These add the next step down, each octave fading before it can shimmer.
-const noise = `
+export const noise = `
 float speck(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
 float speck(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float grain(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(speck(i),speck(i+vec2(1,0)),f.x),mix(speck(i+vec2(0,1)),speck(i+vec2(1,1)),f.x),f.y);}
@@ -159,10 +181,11 @@ export function baked(material, atlas, range) {
   material.lightMap = atlas
   material.lightMapIntensity = range * Math.PI
   material.onBeforeCompile = shader => {
-    shader.uniforms.cutaway = cutaway; shader.uniforms.blockers = blockers
-    shader.fragmentShader = `uniform vec4 cutaway,blockers[${BLOCKERS}];float relief=0.,shade=1.,rub=0.;\n` + noise + '\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    shader.uniforms.cutaway = cutaway; shader.uniforms.turn = turn; shader.uniforms.blockers = blockers
+    shader.fragmentShader = `uniform float turn;uniform vec4 cutaway,blockers[${BLOCKERS}];float relief=0.,shade=1.,rub=0.;\n` + noise + '\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       if (cutaway.w > 0.) { vec3 p = -vViewPosition; float t = dot(p, cutaway.xyz) / dot(cutaway.xyz, cutaway.xyz);
-        if (t < .94 && length(p - cutaway.xyz * t) < cutaway.w * min(1., (1. - t) * 4.) * (.75 + .25 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))))) discard; }`)
+        float open = length(p - cutaway.xyz * t) / (cutaway.w * min(1., (1. - t) * 4.));
+        if (t < .94 && smoothstep(1.2, .5, open) > fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * turn, vec2(.06711056, .00583715))))) discard; }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
       ${close ? `{ vec3 mm = (cameraPosition - vViewPosition * mat3(viewMatrix)) * 1000.; ${surfaces[surface]} diffuseColor.rgb *= shade; }` : ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>

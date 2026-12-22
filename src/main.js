@@ -1,7 +1,8 @@
 import './style.css'
 import * as T from 'three'
 import {createLens} from './lens.js'
-import {loadWorld} from './world.js'
+import {loadLevel, loadWorld} from './world.js'
+import {createStage, createDawn, levelGround} from './stage.js'
 import {createSpider, RIDE} from './spider.js'
 import {createPlayer, ballistics, START, G} from './player.js'
 import {createSilk} from './silk.js'
@@ -9,12 +10,12 @@ import {createFlies} from './flies.js'
 import {createSwatter} from './swatter.js'
 import {createAudio} from './audio.js'
 import {screen as hairScreen, castSize, turn} from './hair.js'
-import {cutaway, blockers, CLOSE} from './light.js'
+import {cutaway, blockers, field, CLOSE} from './light.js'
 import {createView} from './view.js'
 import {createRemains} from './crushed.js'
 import {createRoom} from './room.js'
 import {createMirror, mirror} from './mirror.js'
-import {NOTES, found, find} from './notes.js'
+import {NOTES, JUMPS, found, find} from './notes.js'
 import {createOrbit} from './orbit.js'
 
 const $ = s => document.querySelector(s), V = T.Vector3, {clamp, lerp, smoothstep, damp} = T.MathUtils
@@ -52,29 +53,50 @@ function flow(box, change) {
 }
 function bump(el) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump') }
 let toastTimer, hintTimer
-function toast(text, bad = false, ms = 1100) { const t = $('#toast'); t.textContent = text; t.classList.toggle('bad', bad); t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), ms) }
-function hint(text, ms = 5200) { const h = $('#hint'); clearTimeout(hintTimer); if (!text) return h.classList.remove('on'); h.textContent = text; h.classList.add('on'); hintTimer = setTimeout(() => h.classList.remove('on'), ms) }
+function toast(text, bad = false, ms = 1100) { const t = $('#toast'); t.textContent = text; t.classList.toggle('low', $('#card').classList.contains('on')); t.classList.toggle('bad', bad); t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), ms) }
+// One line at a time: the old one leaves before the next comes in. `ms` = 0 keeps it until something else is said.
+let said = ''
+function hint(text, ms = 5200) {
+  const h = $('#hint'), was = h.classList.contains('on'); if (text === said && was) return
+  said = text; clearTimeout(hintTimer); h.classList.remove('on'); if (!text) return
+  hintTimer = setTimeout(() => { h.textContent = text; h.classList.add('on'); if (ms) hintTimer = setTimeout(() => { said = ''; h.classList.remove('on') }, ms) }, was ? 220 : 0)
+}
 function floater(p, text) { const v = p.clone().project(camera), b = document.createElement('b'); b.textContent = text; b.style.left = clamp(v.x * 50 + 50, 6, 92) + '%'; b.style.top = clamp(50 - v.y * 50, 12, 84) + '%'; $('#floaters').append(b); b.onanimationend = () => b.remove() }
 const store = {get() { try { return Number(localStorage.getItem('spider-best')) || 0 } catch { return this.v || 0 } }, set(v) { this.v = v; try { localStorage.setItem('spider-best', v) } catch {} }}
 
 // ---------------------------------------------------------------- state
 const game = {screen: 'loading', time: ROUND, score: 0, combo: 0, comboTime: 0, best: 0, caught: 0, topCombo: 0, idle: 0, onTable: 0, attack: 0, over: 0, reason: '', shake: 0, slow: 1, grey: 0, elapsed: 0, spooked: 0, tick: 0, film: 1}
 const cam = {yaw: 0, pitch: .24, dist: .1, pos: new V(), look: new V(), fov: 58, free: 0, near: .05, far: .06, open: 1, blend: 0, hold: 0, held: new T.Vector2()}
-game.nest = new V(); Object.assign(game, {look: 0, seen: 0, walked: 0, longest: 0, fresh: 0, note: 0, labTime: 0})
+game.nest = new V(); Object.assign(game, {jumps: 0, calm: 0, told: 0, falls: 0, look: 0, seen: 0, walked: 0, longest: 0, fresh: 0, note: 0, labTime: 0})
 const watch = new T.Vector2(), watchTo = new T.Vector2(), gaze = new T.Vector2(), gazeTo = new T.Vector2(), movers = Array.from({length: 8}, () => new T.Vector3())
 const keys = new Set(), stick = new T.Vector2(), input = new T.Vector2()
 let clock = 0, last = 0, wasStep = 0
 const tmp = new V(), tmp2 = new V(), spin = new V(), at = new V()
 
-function setScreen(name) { if (name !== game.screen) { orbit.home(); cam.settle = 0 } game.screen = name; document.body.dataset.screen = name; $('#hud').inert = name !== 'play'; $('#menu').inert = name === 'play' || name === 'notes'; $('#notes').inert = name !== 'notes' }
+function setScreen(name) { if (name !== game.screen && game.screen !== 'loading') { orbit.home(); cam.settle = 0 } game.screen = name; document.body.dataset.screen = name; $('#hud').inert = name !== 'play'; $('#menu').inert = name === 'play' || name === 'notes'; $('#notes').inert = name !== 'notes' }
 function begin() {
-  if (!world || game.screen === 'play') return
+  if (wait.failed) { location.reload(); return }
+  if (!flies || game.screen === 'play') return
   if (game.screen === 'pause') { setScreen('play'); lock(); return }
   player.reset(); flies.reset(); swatter.reset(); silk.clear(); silk.hide(0); silk.hide(1); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.plant(player.surface)
-  Object.assign(game, {time: ROUND, score: 0, combo: 0, comboTime: 0, caught: 0, topCombo: 0, idle: 0, onTable: 0, attack: 0, over: 0, slow: 1, grey: 0, shake: 0, elapsed: 0, spooked: 0, tick: 0, film: 1, look: 0, seen: 0, walked: 0, longest: 0, fresh: 0, sent: false, reason: ''}); view.reset(); cam.hold = cam.drift = 0; game.nest.copy(player.pos)
+  Object.assign(game, {time: ROUND, score: 0, combo: 0, comboTime: 0, caught: 0, topCombo: 0, idle: 0, onTable: 0, attack: 0, over: 0, slow: 1, grey: 0, shake: 0, elapsed: 0, spooked: 0, tick: 0, film: 1, calm: 0, told: 0, falls: 0, had: found().size, look: 0, seen: 0, walked: 0, longest: 0, fresh: 0, sent: false, reason: ''}); view.reset(); cam.hold = cam.drift = 0; game.nest.copy(player.pos)
   cam.yaw = Math.atan2(-START.look.x, -START.look.z); cam.pitch = .2; $('#points').textContent = '0'; $('#combo').classList.remove('on'); $('#clock').classList.remove('late')
   setScreen('play'); lock(); audio.play('go')
-  hint(coarse ? 'Get close to a fly. Hold Pounce to crouch, let go to leap' : 'Get within 10 cm of a fly. Hold Space to crouch, let go to pounce', 7500)
+  hint(''); game.lesson = lessons.done() ? 0 : 1e-6; game.stage = 0
+}
+function restart() { if (game.screen !== 'pause') return; setScreen('menu'); begin() }
+// The first round teaches. One thing at a time, said when it is needed. The clock waits for the first catch, for 40 seconds at most.
+const lessons = {done() { try { return this.v || localStorage.getItem('spider-taught') === '1' } catch { return this.v } }, pass() { this.v = true; try { localStorage.setItem('spider-taught', '1') } catch {} }}
+function coach(real, nearest) {
+  if (!game.lesson || game.over) return
+  game.lesson += real
+  if (game.caught) { game.lesson = 0; lessons.pass(); hint('Got it! More, before the alarm rings', 4200); return }
+  if (player.charging) game.stage = 3
+  else if (player.mode === 'ground') game.stage = game.walked < .05 ? 0 : nearest < (game.stage === 2 ? .15 : .11) ? 2 : 1
+  else return
+  game.scared = Math.max(0, (game.scared || 0) - real)
+  if (game.scared && game.stage < 3 && game.stage) hint(coarse ? 'It heard you. Push gently' : 'It heard you run. Hold Shift to creep', 0)
+  else hint([coarse ? 'Left thumb crawls, right thumb looks' : 'WASD to crawl, mouse to look', 'Follow the small arrow to a fly', coarse ? 'Close enough. Hold Pounce to crouch' : 'Close enough. Hold Space to crouch', player.prey ? 'Locked on. Let go!' : 'Turn until it locks on a fly'][game.stage], 0)
 }
 function pause() { if (game.screen !== 'play' || game.over) return; menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going') }
 function menu(kind, a, b, text, label, results) {
@@ -82,6 +104,7 @@ function menu(kind, a, b, text, label, results) {
   $('#menu').classList.add('round')
   flow($('#menu'), () => {
     swap($('#titleA'), a); swap($('#titleB'), b); swap($('#story'), text); swap($('#label'), label)
+    $('#again').hidden = kind !== 'pause'
     const r = $('#results'); r.classList.toggle('show', !!results)
     if (results) r.innerHTML = results.map(([k, v], i) => `<div style="--i:${i}"><dt>${k}</dt><dd>${v}</dd></div>`).join('')
   })
@@ -96,8 +119,8 @@ function results() {
   report()
   const top = game.score > store.get(); if (top) store.set(game.score)
   const swat = game.reason === 'swat'
-  menu('over', swat ? 'Swatted' : 'Good', swat ? 'flat' : 'morning', swat ? 'Jump clear when the red mark appears.' : 'The alarm rang and the giants are awake.', 'Go again',
-    [[top ? 'New best' : 'Score', game.score.toLocaleString('en')], ...(top || !store.get() ? [] : [['Best', store.get().toLocaleString('en')]]), ['Flies', game.caught], ['Longest', (game.longest * 100).toFixed(1) + ' cm']])
+  menu('over', swat ? 'Swatted' : 'Good', swat ? 'flat' : 'morning', swat ? 'Jump clear when the red mark appears, or get under something.' : 'The alarm rang and the giants are awake.', 'Go again',
+    [[top ? 'New best' : 'Score', game.score.toLocaleString('en')], ...(top || !store.get() ? [] : [['Best', store.get().toLocaleString('en')]]), ['Flies', game.caught], ...(found().size > game.had ? [['New facts', found().size - game.had]] : []), ['Longest', (game.longest * 100).toFixed(1) + ' cm']])
   if (game.fresh) { game.note = NOTES.indexOf(game.fresh); bump($('#have')) }
 }
 function caught(p) {
@@ -108,6 +131,7 @@ function caught(p) {
   const far = Math.hypot(p.x - player.launch.x, p.z - player.launch.z)
   const record = air && far > Math.max(.05, game.longest + .001); if (air) game.longest = Math.max(game.longest, far)
   if (record) toast(`Longest yet: ${(far * 100).toFixed(1)} cm`); else if (game.combo === 5) toast('Feast')
+  if (game.caught === 8) learn('many')
 }
 
 // ---------------------------------------------------------------- learning
@@ -122,26 +146,41 @@ function nextCard() {
   const c = $('#card'), was = c.classList.contains('on'); c.classList.remove('on'); cardTimer = 0
   if (was) { cardTimer = setTimeout(nextCard, 450); return }
   if (game.screen !== 'play') cards.length = 0 // it is in the notebook anyway
+  if (cards.length && innerWidth < innerHeight && ($('#toast').classList.contains('on') || $('#hint').classList.contains('on'))) { cardTimer = setTimeout(nextCard, 300); return } // on a tall screen they share one spot
   const n = cards.shift(); if (!n) return
   $('#cardFigure').textContent = n.figure; $('#cardTitle').textContent = n.title; $('#cardText').textContent = n.text
-  c.classList.add('on'); audio.play('note'); cardTimer = setTimeout(nextCard, 8000)
+  game.calm = 0; c.classList.add('on'); audio.play('note'); cardTimer = setTimeout(nextCard, 8000)
+}
+// Now and then, when nothing is going on, one turns up by itself. Who has them all sees an old one again, once a round.
+const again = new Set()
+function chat(dt, nearest) {
+  if (game.lesson || cardTimer || swatter.phase !== 'away' || player.mode !== 'ground' || player.charging || nearest < .07 || game.time < 12) return
+  if ((game.calm += dt) < (game.told ? 22 : 9)) return
+  const fresh = NOTES.filter(n => n.quiet && !found().has(n.id)); game.calm = 0
+  if (fresh.length) { game.told++; learn(fresh[Math.floor(Math.random() * fresh.length)].id); return }
+  if (game.told) return
+  const old = NOTES.filter(n => found().has(n.id) && !again.has(n.id)); if (!old.length) { again.clear(); return }
+  const n = old[Math.floor(Math.random() * old.length)]; game.told++; again.add(n.id); cards.push(n); nextCard()
 }
 function openNotes() { if (game.screen === 'play' || game.screen === 'loading') return; game.from = game.screen; setScreen('notes'); page(game.note) }
 function closeNotes() { setScreen(game.from === 'pause' ? 'pause' : game.from || 'menu') }
 function page(i) {
-  orbit.home(); cam.settle = 0; game.note = i = (i + NOTES.length) % NOTES.length; const n = NOTES[i], open = found().has(n.id)
+  orbit.home(); cam.settle = cam.side = 0; game.note = i = (i + NOTES.length) % NOTES.length; const n = NOTES[i], open = found().has(n.id)
   flow($('#notes'), () => { swap($('#page'), `Field note ${i + 1} of ${NOTES.length}`); swap($('#figure'), open ? n.figure : ''); swap($('#fact'), open ? n.title : 'Still to find'); swap($('#words'), open ? n.text : n.how); swap($('#source'), open ? n.source : ''); $('#notes').classList.toggle('locked', !open) })
   ;[...$('#marks').children].forEach((b, k) => { b.classList.toggle('now', k === i); b.classList.toggle('have', found().has(NOTES[k].id)); b.setAttribute('aria-selected', k === i) })
 }
 NOTES.forEach((n, i) => { const b = document.createElement('button'); b.setAttribute('role', 'tab'); b.setAttribute('aria-label', 'Note ' + (i + 1)); b.append(document.createElement('i')); b.onclick = () => page(i); $('#marks').append(b) })
-$('#open').onclick = openNotes; $('#back').onclick = closeNotes; $('#prev').onclick = () => page(game.note - 1); $('#next').onclick = () => page(game.note + 1)
-count(); document.body.classList.toggle('arcade', !!window.OWA); if (window.OWA) $('#maker').removeAttribute('href') // the arcade frame opens no new windows
+$('#open').onclick = openNotes; $('#again').onclick = restart; $('#back').onclick = closeNotes; $('#prev').onclick = () => page(game.note - 1); $('#next').onclick = () => page(game.note + 1)
+count(); document.body.classList.toggle('arcade', !!window.OWA)
+// The arcade's frame opens no new windows by itself: the page around it does it for the game.
+if (window.OWA?.open) $('#maker').onclick = e => { e.preventDefault(); OWA.open($('#maker').href) }; else if (window.OWA) $('#maker').removeAttribute('href')
 // The launch, live: the same numbers the physics is about to use.
 function lab(real) {
   const el = $('#lab'), playing = game.screen === 'play' && !game.over, live = playing && (player.charging || player.leaping)
   game.labTime = live ? 1.8 : Math.max(0, game.labTime - real); const on = playing && game.labTime > 0
   if (on !== game.labOn) { game.labOn = on; el.classList.toggle('on', on) }
-  if (!live) { if (on) swap($('#labTitle'), 'Landed'); return }
+  if (!live) { game.aimed = false; if (on) swap($('#labTitle'), 'Landed'); return }
+  if (!game.aimed) { game.aimed = true; swap($('#why'), JUMPS[game.jumps++ % JUMPS.length]) }
   const v = player.leap.length(), a = player.leaping ? player.angle : Math.asin(clamp(player.leap.y / Math.max(v, 1e-4), -1, 1)), from = player.leaping ? player.launch : player.pos, gap = Math.hypot(player.aim.x - from.x, player.aim.z - from.z)
   swap($('#labTitle'), player.leaping ? `Slowed ${Math.round(1 / FILM)} times` : player.prey ? 'Locked on' : 'Aiming')
   $('#gap').textContent = `${(gap * 100).toFixed(1)} cm`; $('#speed').textContent = `${v.toFixed(2)} m/s`; $('#angle').textContent = `${Math.round(a * 180 / Math.PI)}°`
@@ -154,7 +193,7 @@ const lock = () => { if (!coarse && !TEST) try { $('#world').requestPointerLock?
 function leap(down) {
   $('#leap').classList.toggle('down', down)
   if (game.screen !== 'play' || game.over) return
-  if (down) { player.press(); hint('') } else player.release()
+  if (down) { player.press(); if (!game.lesson) hint('') } else player.release()
 }
 addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && (game.screen === 'play' || !document.activeElement?.matches('button'))) e.preventDefault()
@@ -163,8 +202,9 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyM') sound()
   else if (game.screen === 'notes') { if (e.code === 'ArrowLeft') page(game.note - 1); else if (e.code === 'ArrowRight') page(game.note + 1); else if (e.code === 'Escape') closeNotes() }
   else if (game.screen === 'play') { if (e.code === 'Space') leap(true); else if (e.code === 'KeyE') game.look = 1; else if (e.code === 'Escape' || e.code === 'KeyP') pause() }
-  else if (game.screen === 'menu' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) orbit.push(e.code === 'ArrowLeft' ? -2.4 : 2.4)
-  else if ((e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyR' && game.screen === 'over') && !$('#play').disabled && document.activeElement !== $('#play') && !document.activeElement?.matches('#sound,#open')) begin()
+  else if (game.screen === 'pause' && e.code === 'KeyR') restart()
+  else if ((game.screen === 'menu' || game.screen === 'loading') && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) orbit.push(e.code === 'ArrowLeft' ? -2.4 : 2.4)
+  else if ((e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyR' && game.screen === 'over') && !$('#play').disabled && document.activeElement !== $('#play') && !document.activeElement?.matches('#sound,#open,#again')) begin()
 })
 addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space') leap(false); if (e.code === 'KeyE') game.look = 0 })
 { const b = $('#eyes'), hold = on => { b.classList.toggle('down', on); game.look = on ? 1 : 0 }; b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); hold(true) }); b.addEventListener('lostpointercapture', () => hold(false)) }
@@ -175,7 +215,7 @@ function look(dx, dy, k) { cam.yaw -= dx * k; cam.pitch = clamp(cam.pitch + dy *
 let dragging = null
 addEventListener('pointermove', e => { watchTo.set(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); game.watched = clock; if (game.screen !== 'play') return; if (document.pointerLockElement) look(e.movementX, e.movementY, .0023); else if (dragging && dragging.id === e.pointerId) { look(e.clientX - dragging.x, e.clientY - dragging.y, coarse ? .006 : .004); dragging.x = e.clientX; dragging.y = e.clientY } })
 // In the menu and the notebook a drag anywhere but on a button turns the animal.
-const lobby = () => game.screen === 'menu' || game.screen === 'notes' || game.screen === 'over'
+const lobby = () => game.screen === 'menu' || game.screen === 'loading' || game.screen === 'notes' || game.screen === 'over'
 addEventListener('pointerdown', e => { if (!lobby() || e.button || e.target.closest?.('button,a')) return; orbit.grab(e); document.body.classList.add('turning') })
 addEventListener('pointermove', e => orbit.move(e))
 for (const k of ['pointerup', 'pointercancel']) addEventListener(k, e => { orbit.drop(e); if (!orbit.held()) document.body.classList.remove('turning') })
@@ -195,9 +235,9 @@ function createDust() {
   const n = 700, p = new Float32Array(n * 3), k = new Float32Array(n * 2)
   for (let i = 0; i < n; i++) { p.set([(Math.random() - .5) * 2, Math.random() * .75, (Math.random() - .5) * 1.3], i * 3); k.set([Math.random() * 6.28, .4 + Math.random()], i * 2) }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(p, 3)); g.setAttribute('k', new T.BufferAttribute(k, 2))
-  const m = new T.ShaderMaterial({transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: {time: {value: 0}, screen: hairScreen, map: {value: null}, matrix: {value: new T.Matrix4()}}, vertexShader: `#include <packing>
-    attribute vec2 k;uniform float time;uniform vec2 screen;uniform sampler2D map;uniform mat4 matrix;varying float vL;
-    void main(){vec3 p=position+vec3(sin(time*.21*k.y+k.x),sin(time*.17+k.x*3.)*.6,cos(time*.19*k.y+k.x*2.))*.035;vec4 s=matrix*vec4(p,1.);s.xyz/=s.w;vL=step(s.z-.001,unpackRGBAToDepth(texture2D(map,s.xy)));
+  const m = new T.ShaderMaterial({transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: {time: {value: 0}, open: {value: 1}, screen: hairScreen, map: {value: null}, matrix: {value: new T.Matrix4()}}, vertexShader: `#include <packing>
+    attribute vec2 k;uniform float time,open;uniform vec2 screen;uniform sampler2D map;uniform mat4 matrix;varying float vL;
+    void main(){vec3 p=position+vec3(sin(time*.21*k.y+k.x),sin(time*.17+k.x*3.)*.6,cos(time*.19*k.y+k.x*2.))*.035;vec4 s=matrix*vec4(p,1.);s.xyz/=s.w;vL=mix(1.,step(s.z-.001,unpackRGBAToDepth(texture2D(map,s.xy))),open);
     vec4 v=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;gl_PointSize=clamp(.00042*k.y*projectionMatrix[1][1]*screen.y/-v.z,1.2,26.);vL*=min(1.,.03/-v.z+.3)*smoothstep(.01,.04,-v.z);}`,
     fragmentShader: 'varying float vL;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(vec3(2.4,1.8,1.15)*smoothstep(.5,.1,d)*vL,1.);}'})
   const o = new T.Points(g, m); o.frustumCulled = false; scene.add(o); return m.uniforms
@@ -220,17 +260,18 @@ const events = {
     if (!leapt) return
     if (game.screen === 'play' && !game.over && player.launch.distanceTo(player.pos) > .008) { game.longest = Math.max(game.longest, d); learn('pump'); if (player.launch.y - player.pos.y > .035) learn('brake'); if (d > .078) learn('arc'); if (d > .05) learn('push') }
     silk.leave(player.launch, tmp.copy(player.pos).addScaledVector(player.up, -RIDE * .0008), .004, 2.5) },
-  rescue: () => { toast('Saved by the dragline'); learn('line'); audio.play('thwip'); game.combo = 0; $('#combo').classList.remove('on') }
+  rescue: () => { toast('Saved by the dragline'); if (found().has('line') && ++game.falls) learn('hang'); learn('line'); audio.play('thwip'); game.combo = 0; $('#combo').classList.remove('on') }
 }
 // A real pounce is over in about a tenth of a second, so it is shown the way it is
 // studied: through a high-speed camera.
 const FILM = 1 / 5
 const swat = {
   lock: () => audio.play('lock'), swing: () => audio.play('swing'),
-  hit(inside, near, p, floor) {
+  hit({hit, saved, close}, p, floor) {
     audio.play('slam'); crumbs.burst(p, floor); const d = p.distanceTo(player.pos); game.shake = Math.max(game.shake, clamp(1.15 - d * 1.6, .25, 1))
-    if (inside && !game.over && exposed()) { finish('swat'); player.squash = 1; player.pin(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.root.updateMatrixWorld(true); remains.leave(spider.root.matrixWorld, player.closest, -RIDE); audio.play('squash') }
-    else if (near && !game.over) { game.score += 250; $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); toast('Close one +250'); learn('hear') }
+    if (hit && !game.over) { finish('swat'); learn('blue'); player.squash = 1; player.pin(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.root.updateMatrixWorld(true); remains.leave(spider.root.matrixWorld, player.closest, -RIDE); audio.play('squash') }
+    else if (saved && !game.over) { toast('Under cover'); learn('nest') }
+    else if (close && !game.over) { game.score += 250; $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); toast('Close one +250'); learn('hear') }
   }
 }
 function control(dt) {
@@ -243,12 +284,14 @@ function control(dt) {
 }
 function rules(dt, real) {
   if (game.over) { game.over += real; game.slow = damp(game.slow, game.reason === 'swat' ? game.over < .35 ? .4 : 1 : .25, 6, real); game.grey = damp(game.grey, .75, 2.4, dt); player.squash = game.reason === 'swat' ? 1 : 0; if (game.over > (game.reason === 'swat' ? 3.2 : 2.4) && game.screen === 'play') results(); return }
-  game.elapsed += dt; game.time -= dt; game.slow = damp(game.slow, 1, 5, dt)
+  if (!game.lesson || game.lesson > 40) { game.elapsed += dt; game.time -= dt }
+  game.slow = damp(game.slow, 1, 5, dt)
   if (game.combo && (game.comboTime -= dt) <= 0) { game.combo = 0; $('#combo').classList.remove('on') }
   const shown = Math.max(0, Math.ceil(game.time)); if (shown !== game.tick) { game.tick = shown; $('#time').textContent = shown; if (shown <= 10) { audio.play('tick'); $('#clock').classList.add('late') } else $('#clock').classList.remove('late') }
   $('#ring').style.strokeDashoffset = 1 - Math.max(0, game.time / ROUND)
   if (game.time <= 0) { learn('sleep'); finish('time'); audio.play('alarm'); toast('Alarm!', true, 1700); return }
   if (player.mode === 'ground') { game.walked += player.vel.length() * dt; if (game.walked > 4) learn('gait'); if (player.up.y < -.6 && player.vel.length() > .03) learn('grip') }
+  if (player.mode === 'ground' && player.up.y > .6 && player.pos.y > .1) learn('high')
   if (game.elapsed > 40 && !game.sent) { game.sent = true; report(true) }
   if (game.look && (game.seen += real) > 1.2) learn('window')
   // The swatter goes for spiders that hang around in one spot.
@@ -274,17 +317,23 @@ function target() {
 const exposed = () => { ray.origin.copy(player.pos); ray.direction.set(0, 1, 0); const h = world.bvh.raycastFirst(ray, T.DoubleSide); return !h || h.distance > .3 }
 const ray = new T.Ray(), UP = new V(0, 1, 0), wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
 const heading = () => cam.yaw + cam.hold
+const SIDES = [[0, 0], [0, .4], [.5, .1], [-.5, .1], [0, .8], [1, .2], [-1, .2], [1.6, .3], [-1.6, .3], [2.3, .4], [-2.3, .4], [3.1, .4], [0, 1.3]] // turns away from the wanted view of a page, nearest first
 function frameCamera(step, real) {
   const dt = Math.max(step, real * .6)
   if (game.screen !== 'play' && game.screen !== 'over') cam.first = damp(cam.first || 0, 0, 9, real)
   const portrait = camera.aspect < 1, fly = player.mode !== 'ground'
   // A new screen glides into place. After that the view follows the hand exactly.
   cam.settle = Math.min(1, (cam.settle || 0) + real * .7); const glide = rate => lerp(1 - Math.exp(-real * rate), 1, smoothstep(cam.settle, .45, 1))
-  if (game.screen !== 'play') orbit.step(real, -.2, 1.15)
+  if (game.screen !== 'play') orbit.step(real, -.2, 1.15, game.screen === 'menu' || game.screen === 'loading')
   if (game.screen === 'notes') {
     // The notebook: the camera walks around the animal to whatever the page is about.
-    const [turn, height, away, z, y] = NOTES[game.note].shot, a = Math.atan2(player.forward.x, player.forward.z) + turn + Math.sin(clock * .3) * .07 + orbit.yaw.x, d = away * .001 * (portrait ? 1.35 : 1.1) * (1 - orbit.zoom.x * .3), rise = Math.asin(clamp(height / Math.hypot(height, away), -1, 1)) + orbit.pitch.x, flat = Math.cos(rise) * d
-    at.copy(player.pos).addScaledVector(player.forward, z * .001); at.y += y * .001; tmp.set(at.x + Math.sin(a) * flat, Math.max(player.pos.y - RIDE * .001 + .003, at.y + Math.sin(rise) * d), at.z + Math.cos(a) * flat)
+    const [turn, height, away, z, y] = NOTES[game.note].shot, turned = Math.atan2(player.forward.x, player.forward.z) + turn + Math.sin(clock * .3) * .07 + orbit.yaw.x, d = away * .001 * (portrait ? 1.35 : 1.1) * (1 - orbit.zoom.x * .3), rise = Math.asin(clamp(height / Math.hypot(height, away), -1, 1)) + orbit.pitch.x
+    at.copy(player.pos).addScaledVector(player.forward, z * .001); at.y += y * .001
+    // Paused beside a plate, that place may be inside the plate. Then it looks from the nearest open side.
+    const seat = (n, out) => { const a = turned + SIDES[n][0], b = Math.min(1.3, rise + SIDES[n][1]); return out.set(at.x + Math.sin(a) * Math.cos(b) * d, Math.max(player.pos.y - RIDE * .001 + .003, at.y + Math.sin(b) * d), at.z + Math.cos(a) * Math.cos(b) * d) }
+    const clear = n => { ray.origin.copy(player.pos).addScaledVector(player.up, .002); ray.direction.subVectors(seat(n, tmp), ray.origin); const l = ray.direction.length(); ray.direction.divideScalar(l); const h = world.bvh.raycastFirst(ray, T.DoubleSide); return h ? Math.min(1, h.distance / (l + .004)) : 1 }
+    if (clear(cam.side || 0) < 1) { let best = 0; for (let n = 0; n < SIDES.length && best < 1; n++) { const v = clear(n); if (v > best) { best = v; cam.side = n } } }
+    const open = clear(cam.side || 0); seat(cam.side || 0, tmp); if (open < 1) tmp.sub(at).multiplyScalar(Math.max(.4, open * .92)).add(at)
     const k = glide(4.2)
     // Swing round on an arc so the lens never cuts through the spider.
     tmp2.subVectors(cam.pos, player.pos); const far = tmp2.length(); cam.pos.lerp(tmp, k); const near = tmp2.subVectors(cam.pos, player.pos).length(), keep = lerp(far, tmp.distanceTo(player.pos), k); if (near < keep && near > 1e-5) cam.pos.copy(player.pos).addScaledVector(tmp2, keep / near)
@@ -317,7 +366,7 @@ function frameCamera(step, real) {
     // Once the swatter is gone the view rises to look at what is left.
     if (struck) cam.pitch = damp(cam.pitch, .72, 1.5, real)
     cam.dist = damp(cam.dist, want, 1.6, real)
-    view.step(real, {pos: player.pos, normal: player.mode === 'ground' ? player.up : UP, yaw: cam.yaw + orbit.yaw.x, pitch: clamp(cam.pitch + orbit.pitch.x, -.75, 1.35), dist: cam.dist, low: struck ? .9 : 0})
+    view.step(real, {pos: player.pos, normal: player.mode === 'ground' ? player.climb?.normal || player.up : UP, vel: player.mode === 'ground' ? player.vel : null, yaw: cam.yaw + orbit.yaw.x, pitch: clamp(cam.pitch + orbit.pitch.x, -.75, 1.35), dist: cam.dist, low: struck ? .9 : 0})
     cam.pos.copy(view.pos); cam.look.copy(view.look); cam.cut = cam.first ? 0 : view.cut
     cam.sink = damp(cam.sink || 0, portrait && game.screen !== 'play' ? game.screen === 'pause' ? .06 : .046 : 0, 3, real); cam.look.y -= cam.sink // clear of the results
     const k = ease; camera.position.lerpVectors(camera.position, cam.pos, k < 1 ? k * .14 + (k > .97 ? .86 : 0) : 1)
@@ -348,7 +397,7 @@ function shadeGround() {
   const b = blockers.value, set = (i, p, r) => b[i].set(p.x, p.y, p.z, r)
   set(0, tmp.set(0, .2, 3.6).applyMatrix4(spider.root.matrixWorld), .0043); set(1, tmp.set(0, .2, -7.4).applyMatrix4(spider.root.matrixWorld), .0046)
   spider.legs.forEach((l, i) => set(2 + i, tmp.copy(l.foot).setY(l.foot.y + .9).applyMatrix4(spider.root.matrixWorld), .00095))
-  const close = flies.flies.filter(f => f.g.visible && f.held <= 0).sort((p, q) => p.pos.distanceToSquared(player.pos) - q.pos.distanceToSquared(player.pos))
+  const close = !flies ? [] : flies.flies.filter(f => f.g.visible && f.held <= 0).sort((p, q) => p.pos.distanceToSquared(player.pos) - q.pos.distanceToSquared(player.pos))
   for (let i = 0; i < 4; i++) close[i] ? set(10 + i, close[i].pos, .0024) : b[10 + i].set(0, -9, 0, 0)
 }
 function interfaceMarks(near) {
@@ -380,7 +429,7 @@ const spinner = new V(), idleLook = {yaw: 0, wave: 0}
 function tick(real) {
   if (game.screen === 'pause') {
     // Time stands still. The lens only finishes its move, then rests.
-    audio.update({}); if ((game.still += real) < 2.5) { frameCamera(0, real); interfaceMarks(null); expose(real, false) }
+    audio.update({}); if ((game.still += real) < 2.5) { frameCamera(0, real); arc?.(real); interfaceMarks(null); expose(real, false) }
     return
   }
   game.still = 0
@@ -403,17 +452,21 @@ function tick(real) {
   watch.lerp(watchTo, 1 - Math.exp(-real * 5)); mirror.gaze.value.set(watch.x * .1 + Math.sin(clock * 1.9) * .05, -watch.y * .07)
   game.pose = damp(game.pose || 0, pose ? 1 : 0, 6, real)
   spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation)
-  const flat = player.squash && (playing || game.screen === 'over' || game.screen === 'pause') ? 1 : 0; remains.show(!!flat); if (flat) remains.update(dt)
-  spider.update(dt, {grounded: player.mode === 'ground' || player.mode === 'push', push: player.mode === 'push', flight: player.airTime / Math.max(.02, player.flight), velocity: player.vel, surface: player.foothold, open: player.open, wave, near: player.near, ready: Math.max(game.pose, player.charging ? smoothstep(player.ready, 0, .16) : 0), squash: flat, hold: flies.holding(), crouch: clamp(Math.max(player.landing, player.charging ? smoothstep(player.ready, 0, .12) : 0, game.pose), 0, 1), lookYaw: intro ? clamp(watch.x * .22 * Math.cos(orbit.yaw.x) + Math.sin(orbit.yaw.x) * .3, -.24, .24) : Math.sin(clock * 1.3) * .05 * (moving ? 0 : 1), lookPitch: intro ? clamp(-.05 + watch.y * .09, -.14, .06) : 0})
+  const flat = player.squash && (playing || game.screen === 'over' || game.screen === 'pause') ? 1 : 0; remains?.show(!!flat); if (flat) remains.update(dt)
+  spider.update(dt, {grounded: player.mode === 'ground' || player.mode === 'push', push: player.mode === 'push', flight: player.airTime / Math.max(.02, player.flight), velocity: player.vel, surface: player.foothold, open: player.open, wave, near: player.near, ready: Math.max(game.pose, player.charging ? smoothstep(player.ready, 0, .16) : 0), squash: flat, hold: flies ? flies.holding() : 0, crouch: clamp(Math.max(player.landing, player.charging ? smoothstep(player.ready, 0, .12) : 0, game.pose), 0, 1), lookYaw: intro ? clamp(watch.x * .22 * Math.cos(orbit.yaw.x) + Math.sin(orbit.yaw.x) * .3, -.24, .24) : Math.sin(clock * 1.3) * .05 * (moving ? 0 : 1), lookPitch: intro ? clamp(-.05 + watch.y * .09, -.14, .06) : 0})
   if (player.mode === 'ground' && moving && playing && clock - wasStep > .055) { wasStep = clock; audio.play('step', clamp(player.vel.length() / .19, 0, 1)) }
   spider.root.updateMatrixWorld(true)
-  const hunt = flies.update(dt, clock, playing && !game.over ? player.pos : spinner.set(0, -9, 0), {airborne: player.mode === 'air', speed: player.vel.length(), mouth: tmp.set(0, -3.3, 9.9).applyMatrix4(spider.head.matrixWorld), quat: spider.head.getWorldQuaternion(quat)}, caught, () => { if (!game.spooked++) hint('Running scares flies. Pounce from further away') })
-  swatter.update(dt, player.pos, player.vel, player.mode === 'ground', swat)
-  spinner.copy(spider.spinneret).applyMatrix4(spider.body.matrixWorld)
-  if (player.anchor) silk.live(0, player.anchor, spinner, {width: .00007, alpha: .4}); else silk.hide(0)
-  if (player.mode === 'air' && player.leaping) silk.live(1, player.launch, spinner, {sag: .0003, width: .00006, alpha: .22}); else silk.hide(1)
-  silk.update(dt, clock); crumbs.update(dt)
-  frameCamera(dt, real); arc(real); lab(real)
+  let hunt = {near: null, nearest: 9}
+  if (flies) { // the rest of the kitchen has arrived
+    hunt = flies.update(dt, clock, playing && !game.over ? player.pos : spinner.set(0, -9, 0), {airborne: player.mode === 'air', speed: player.vel.length(), mouth: tmp.set(0, -3.3, 9.9).applyMatrix4(spider.head.matrixWorld), quat: spider.head.getWorldQuaternion(quat)}, caught, () => { game.scared = 2.6; if (!game.lesson) learn('fly'); if (!game.spooked++ && !game.lesson) hint(coarse ? 'Running scares flies. Push gently' : 'Running scares flies. Hold Shift to creep closer') })
+    if (playing) { coach(real, hunt.nearest); if (!game.over) chat(real, hunt.nearest) }
+    swatter.update(dt, player.pos, player.vel, player.mode === 'ground', swat)
+    spinner.copy(spider.spinneret).applyMatrix4(spider.body.matrixWorld)
+    if (player.anchor) silk.live(0, player.anchor, spinner, {width: .00007, alpha: .4}); else silk.hide(0)
+    if (player.mode === 'air' && player.leaping) silk.live(1, player.launch, spinner, {sag: .0003, width: .00006, alpha: .22}); else silk.hide(1)
+    silk.update(dt, clock); crumbs.update(dt)
+  }
+  frameCamera(dt, real); arc?.(real); lab(real)
   if (cam.first > .002) {
     // The retinas wander, then settle on the nearest fly in view.
     gazeTo.set(Math.sin(clock * 1.3) * .22, Math.sin(clock * 2.1) * .07); if (hunt.near) { tmp.copy(hunt.near.pos).applyMatrix4(camera.matrixWorldInverse); if (tmp.z < 0) { const x = Math.atan(tmp.x / -tmp.z), y = Math.atan(tmp.y / -tmp.z); if (Math.abs(x) < .45 && Math.abs(y) < .35 && clock % 5 > 1.2) gazeTo.set(x, y) } }
@@ -423,13 +476,13 @@ function tick(real) {
     if (swatter.phase !== 'away') { tmp.copy(swatter.at).project(camera); if (tmp.z < 1) movers[7].set(tmp.x / 2 + .5, tmp.y / 2 + .5, 3) }
   }
   // The close shadow map follows the action.
-  tmp.copy(player.pos); if (swatter.phase !== 'away') tmp.lerp(swatter.at, .3)
+  tmp.copy(player.pos); if (swatter && swatter.phase !== 'away') tmp.lerp(swatter.at, .3)
   // It moves by whole texels, so the edges of shadows stand still while it does.
   shadowReach(playing || game.screen === 'over' ? .13 : .055)
   if (!snap.side) { snap.side = new V().crossVectors(UP, world.sunDir).normalize(); snap.top = new V().crossVectors(world.sunDir, snap.side) }
   for (const axis of [snap.side, snap.top]) { const d = tmp.dot(axis); tmp.addScaledVector(axis, Math.round(d / snap.texel) * snap.texel - d) }
   close.target.position.copy(tmp); close.position.copy(tmp).addScaledVector(world.sunDir, .5); close.target.updateMatrixWorld(); close.updateMatrixWorld()
-  dust.time.value = clock; dust.map.value = sun.shadow.map?.texture; dust.matrix.value.copy(sun.shadow.matrix)
+  dust.time.value = clock; dust.open.value = field.settled.value; dust.map.value = sun.shadow.map?.texture; dust.matrix.value.copy(sun.shadow.matrix)
   hairScreen.value.set(...lens.size())
   // From straight behind only the two rear eyes show, and they are small.
   tmp.subVectors(camera.position, player.pos).normalize(); eyesight.update(tmp.dot(player.forward) > -.35)
@@ -439,7 +492,7 @@ function tick(real) {
 function expose(real, playing) {
   const speed = player.leaping ? 0 : clamp((player.vel.length() - .7) * .9, 0, 1)
   close.shadow.radius = turn.value = (turn.value + 1) % 32
-  lens.render({time: clock, near: cam.near, far: cam.far, aperture: cam.open, fade: 1 - smoothstep(cam.dawn = Math.min(1, (cam.dawn || 0) + real / 1.1), 0, 1), speed: playing ? speed : 0, exposure: adapt(real), grey: game.screen === 'play' || game.screen === 'over' ? game.grey : 0, eyes: smoothstep(cam.first || 0, .35, .95), gaze, movers, animal: spider})
+  lens.render({time: clock, near: cam.near, far: cam.far, aperture: cam.open, fade: 1 - smoothstep(cam.dawn = Math.min(1, (cam.dawn || 0) + real / 1.1), 0, 1), speed: playing ? speed : 0, exposure: adapt(real), grey: game.screen === 'play' || game.screen === 'over' ? game.grey : 0, eyes: smoothstep(cam.first || 0, .35, .95), gaze, movers, animal: spider, mist: field.settled.value})
 }
 const snap = {}, TEXELS = 2048
 // In a portrait the close shadow map covers only the animal, so every hair of it shows. In play it covers its surroundings.
@@ -462,27 +515,60 @@ function survive(canvas) {
   canvas.addEventListener('webglcontextlost', () => { lost = true })
   canvas.addEventListener('webglcontextrestored', () => { lost = false; cam.dawn = 0; eyesight?.forget(); lens.forget(); room?.picture() }) // picture last: if it fails, the round still goes on
 }
-function loop(now) { const ms = now - last; last = now; if (!window.__manual && !lost) { tick(Math.min(.05, ms / 1000)); if (ms < 200) lens.adapt(ms) } requestAnimationFrame(loop) }
+function loop(now) { const ms = now - last; last = now; if (!window.__manual && !lost) { waiting(ms / 1000); dawn?.step(Math.min(.05, ms / 1000), wait.all); tick(Math.min(.05, ms / 1000)); if (ms < 200) lens.adapt(ms) } requestAnimationFrame(loop) }
 
+let dawn = null
+// What is on the wait line: how much has come down, then how much of it the graphics card has ready.
+const wait = {failed: false, bytes: 0, built: 0, shown: 0, words: '', get all() { return .82 * this.bytes + .18 * this.built }}
+function waiting(real) {
+  if (game.screen !== 'loading') return
+  wait.shown = Math.max(wait.shown, damp(wait.shown, wait.all, 5, real)); const n = Math.min(99, Math.round(wait.shown * 100))
+  $('#thread').style.transform = `scaleX(${wait.shown.toFixed(4)})`; $('#bead').style.transform = `translateX(${(wait.shown * $('#wait').offsetWidth).toFixed(1)}px)`
+  if (wait.n !== n) { wait.n = n; $('#percent').textContent = n + '%'; $('#wait').setAttribute('aria-valuenow', n) }
+  const words = wait.bytes < .999 ? 'Laying the table' : 'Opening the curtains'; if (words !== wait.words) swap($('#stage'), wait.words = words)
+}
 async function start() {
   lens = createLens($('#world'), scene, camera, sun); survive($('#world'))
-  const total = __BYTES__
-  world = await loadWorld(scene, lens.renderer, n => { $('#bar').style.transform = `scaleX(${Math.min(1, n / total)})` })
-  sun.color.setRGB(1, .8, .56); sun.intensity = world.level.sunEnergy; sun.castShadow = close.castShadow = true
+  const {renderer} = lens, level = await loadLevel(), total = __BYTES__
+  // First the spider, alone, on a level bit of nothing.
+  world = {bvh: levelGround(), sunDir: new V(...level.sun).normalize()}
+  sun.color.setRGB(1, .8, .56); sun.intensity = level.sunEnergy; sun.castShadow = close.castShadow = true
   sun.position.copy(world.sunDir).multiplyScalar(2.2).add(tmp.set(0, .1, 0)); sun.target.position.set(0, .1, 0)
   sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, {left: -1.3, right: 1.3, top: 1, bottom: -1, near: .3, far: 4.4}); sun.shadow.bias = -.00012; sun.shadow.normalBias = .0012; sun.shadow.radius = 1.4
   close.shadow.mapSize.set(TEXELS, TEXELS); castSize.value.setScalar(TEXELS); Object.assign(close.shadow.camera, {near: CLOSE.near, far: CLOSE.far}); close.shadow.bias = -.0004; shadowReach(.055)
-  scene.add(sun, sun.target, close, close.target)
-  room = createRoom(lens.renderer, scene, sun)
-  spider = createSpider({density: Number(query.get('fur')) || (coarse ? .45 : 1)}); scene.add(spider.root); eyesight = createMirror(lens.renderer, scene, spider, sun)
-  player = createPlayer(world.bvh, events); player.reset(); view = createView(world.bvh); remains = createRemains(scene); silk = createSilk(scene); flies = createFlies(scene, world.bvh); flies.reset(); swatter = createSwatter(scene, world.bvh)
-  dust = createDust(); crumbs = createCrumbs(); arc = createArc()
+  const lights = [sun, sun.target, close, close.target], stage = createStage(scene, START.at); scene.add(...lights)
+  const coming = loadWorld(level, renderer, n => { wait.bytes = Math.min(1, n / total) }); coming.catch(() => {})
+  room = createRoom(renderer, scene, sun)
+  spider = createSpider({density: Number(query.get('fur')) || (coarse ? .45 : 1)}); scene.add(spider.root); eyesight = createMirror(renderer, scene, spider, sun)
+  player = createPlayer(world.bvh, events); player.reset(); view = createView(world.bvh); dust = createDust(); dawn = createDawn(scene, sun, stage)
   spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.plant(player.surface)
-  setScreen('menu'); tick(.016)
-  $('#play').disabled = $('#open').disabled = false; swap($('#label'), 'Start hunting')
+  await lens.warm(scene)
+  requestAnimationFrame(t => { last = t; loop(t) })
+
+  // Then the kitchen, built out of sight and handed to the graphics card a piece at a time.
+  world = {...world, ...await coming}
+  const bvh = world.bvh, scenery = [world.scene, ...lights]
+  await lens.warm(world.scene, n => { wait.built = n * .6 })
+  for (const [i, picture] of world.pictures.entries()) { renderer.initTexture(picture); wait.built = .6 + .3 * (i + 1) / world.pictures.length; await new Promise(r => requestAnimationFrame(r)) }
+  // Everyone else at the table waits outside until their own shaders are ready.
+  const here = new Set(scene.children), parts = {remains: createRemains(scene), silk: createSilk(scene), flies: createFlies(scene, bvh), swatter: createSwatter(scene, bvh), crumbs: createCrumbs(), arc: createArc()}
+  const guests = scene.children.filter(o => !here.has(o)), shown = guests.filter(o => o.visible); for (const o of guests) o.visible = false
+  await lens.warm(scene); wait.built = 1
+  world.scene.visible = false; scene.add(world.scene); await lens.rehearse(world.scene, lights, world.sky, () => new Promise(r => requestAnimationFrame(r)))
+  await dawn.close()
+  for (const o of shown) o.visible = true
+  world.scene.visible = true; world.show(scene); const dark = room; room = createRoom(renderer, scene, sun, undefined, scenery); dark.dispose(); eyesight.forget()
+  player = createPlayer(bvh, events); player.reset(); view = createView(bvh); ({remains, silk, flies, swatter, crumbs, arc} = parts); flies.reset(START.at)
+  dawn.open(); ready()
   if (TEST) Object.assign(window, {view, orbit, audio, game, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close})
   if (TEST) window.setClock = v => { clock = v; wasStep = 0 }
   if (TEST) window.shot = (p, l, fov = 60, focus = .1, ev = EXPOSURE, ap = 1) => { window.__manual = 1; camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(...l); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); lens.render({time: 1, near: focus - .005, far: focus + .005, aperture: ap, exposure: ev}) }
-  requestAnimationFrame(t => { last = t; loop(t) })
 }
-start().catch(e => { console.error(e); $('#play').disabled = true; swap($('#label'), 'Could not load'); swap($('#story'), 'This game needs WebGL 2 and a working connection. Reload to try again.') })
+// The wait line runs out, and the buttons spring up where it was.
+function ready() {
+  wait.shown = 1; setScreen('menu'); $('#play').disabled = $('#open').disabled = false; $('#go').classList.add('ready'); setTimeout(() => $('#go').classList.add('up'), 700)
+}
+start().catch(e => {
+  console.error(e); wait.failed = true; $('#go').classList.add('ready'); $('#play').disabled = false; $('#play').onclick = () => location.reload()
+  flow($('#menu'), () => { swap($('#label'), 'Try again'); swap($('#story'), 'The kitchen did not arrive. This game needs WebGL 2 and a working connection.') })
+})

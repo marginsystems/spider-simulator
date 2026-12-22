@@ -12,12 +12,13 @@ export function createFlies(scene, bvh, count = 18) {
     flies.push({g, wings, arms, spread: 0, wash: 0, tilt: new T.Quaternion(), grabbed: new V(), grip: new T.Quaternion(), up: new V(0, 1, 0), home: new V(), from: new V(), pos: new V(), prev: new V(), trip: 1, stay: 0, alarm: 0, held: 0, dart: 0, yaw: 0, phase: i * 2.17, alive: true, wait: 0, pop: 0, size: 1, index: i})
   }
   // Somewhere level to sit: the table, a croissant, the top of a book.
+  let clear = null // where the menu films the spider
   function seat(f, away) {
     a.copy(f.home)
     for (let t = 0; t < 40; t++) {
       ray.origin.set((Math.random() - .5) * 1.6, .32, (Math.random() - .5) * .86); ray.direction.copy(DOWN); const h = bvh.raycastFirst(ray, T.DoubleSide)
       if (!h || h.distance < .03 || h.point.y < -.01 || Math.abs(h.face.normal.y) < .55) continue
-      f.up.copy(h.face.normal); if (f.up.y < 0) f.up.negate(); a.copy(h.point).addScaledVector(f.up, SEAT); if (away && a.distanceTo(away) < .3 && t < 30) continue
+      f.up.copy(h.face.normal); if (f.up.y < 0) f.up.negate(); a.copy(h.point).addScaledVector(f.up, SEAT); if (away && a.distanceTo(away) < .3 && t < 30 || clear && a.distanceTo(clear) < .13) continue
       if (flies.some(o => o !== f && o.alive && o.home.distanceTo(a) < .1)) continue
       break
     }
@@ -65,5 +66,5 @@ export function createFlies(scene, bvh, count = 18) {
     }
     return {near, nearest}
   }
-  return {flies, update, holding: () => held, reset() { flies.forEach(f => { f.alive = false; f.held = 0 }); held = 0; flies.forEach(f => place(f)) }}
+  return {flies, update, holding: () => held, reset(spot = null) { clear = spot; flies.forEach(f => { f.alive = false; f.held = 0 }); held = 0; flies.forEach(f => place(f)) }}
 }
