@@ -1,4 +1,4 @@
-<p align="center"><a href="https://mergestorm.ai"><img src="docs/mergestorm.png" width="112" alt="Mergestorm logo"></a></p>
+<p align="center"><a href="https://mergestorm.ai"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/mergestorm-dark.svg"><img src="docs/mergestorm.svg" width="96" alt="Mergestorm logo"></picture></a></p>
 
 <h1 align="center">Spider Simulator</h1>
 
@@ -106,7 +106,7 @@ npm run dev
 
 Then open `http://localhost:5199`.
 
-`npm test` checks the movement code. `npm run build` writes a static site to `dist/`. Serve it over HTTP.
+`npm test` checks the movement code, and runs a clash check on the spider: legs, feelers, jaws, eyes and head are measured against each other while it stands, waves, aims, walks and pounces. `npm run build` writes a static site to `dist/`. Serve it over HTTP.
 
 ## Inside the game
 
@@ -115,6 +115,8 @@ Then open `http://localhost:5199`.
 | Fur that catches the light | [Instanced strands](src/hair.js) in three coats with Kajiya-Kay highlights, grown over a [procedural body](src/spider.js). |
 | Flies worth hunting | A [green bottle fly](src/bottle.js) built in code: faceted eyes, veined wings, bristles, and front feet it stops to clean. |
 | Feet that stay where they land | Three-segment leg IK with an alternating gait, planted on the real collision mesh. |
+| Legs that never touch an eye | Hips under the edge of the head, knees carried outward, and a solver that swings a leg away from its neighbours and the eyes. [Checked in millimetres](test/anatomy.test.js). |
+| Eyes that reflect the room | [Domed lenses in sockets](src/mirror.js). The reflection is filmed from the spider's own position, and its legs and feelers are traced into it live. |
 | Crawling on any surface | [A small ball](src/player.js) held at ride height by the closest point of a bounding volume hierarchy. |
 | Sunlight that bounces | [Cycles](blender/bake.py) bakes indirect light and six-way probes. The sun and its shadows stay live. |
 | Detail at a spider's scale | [Shader relief](src/light.js) adds wood pores, crumb and glaze finer than the scanned textures hold. |
@@ -126,7 +128,7 @@ The scene can be rebuilt from its Poly Haven sources. Each `scan.json` in `asset
 
 ## Built by Mergestorm
 
-<a href="https://mergestorm.ai"><img src="docs/mergestorm.png" width="72" align="left" alt="Mergestorm logo"></a>
+<a href="https://mergestorm.ai"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/mergestorm-dark.svg"><img src="docs/mergestorm.svg" width="72" align="left" alt="Mergestorm logo"></picture></a>
 
 Spider Simulator is made and maintained by [Mergestorm](https://mergestorm.ai), a cloud software factory for AI agents. Every change to this game goes through it: Mergestorm reviews each pull request and lands it on `main`.
 

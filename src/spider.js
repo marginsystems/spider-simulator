@@ -3,25 +3,36 @@
 import * as T from 'three'
 import {grow, furMesh, wind, puff, raise} from './hair.js'
 import {lit} from './light.js'
+import {mirror, mirrorGLSL} from './mirror.js'
 
 const V = T.Vector3, {clamp, lerp, smoothstep} = T.MathUtils
 export const RIDE = 5.2 // body centre above the surface, mm
 const seeded = seed => () => ((seed = Math.imul(seed ^ seed >>> 15, 1 | seed)), (seed ^= seed + Math.imul(seed ^ seed >>> 7, 61 | seed)), ((seed ^ seed >>> 14) >>> 0) / 4294967296)
 
 // Foot positions in the air for each leg pair, front to back, mm.
-const PUSH = [[4.8, 2.6, 13], [7.8, 1.4, 9], [10, -4.4, -6.5], [8.8, -4.8, -12]], REACH = [[5.4, .8, 17.5], [9, -.6, 12.5], [10.4, -2.6, -6.4], [8.6, -2.4, -12.8]], TOUCH = [[5.6, -5.4, 14.5], [9.4, -6, 9.5], [10.6, -6, -1], [8.6, -5.6, -8.5]]
+const PUSH = [[7.4, 1.6, 13], [10.6, .4, 7.4], [10, -4.4, -6.5], [8.8, -4.8, -12]], REACH = [[6.6, -.4, 17.2], [11.2, -1.6, 10.2], [10.4, -2.6, -6.4], [8.6, -2.4, -12.8]], TOUCH = [[7, -5.4, 14.2], [11.4, -6, 7.4], [10.6, -6, -1], [8.6, -5.6, -8.5]]
 const INK = new T.Color(.018, .014, .013), SMOKE = new T.Color(.075, .058, .05)
 const RUST = new T.Color(.42, .125, .03), CREAM = new T.Color(.82, .71, .56), WHITE = new T.Color(.92, .88, .82)
 
 // ---------- shapes ----------
 // Body volumes are deformed spheres, so skin, fur roots and colour agree.
-function headShape(d, out) {
+export function headShape(d, out) {
   // Jumping spiders have a tall, square face and a rounded back.
   const e = 2.7, k = Math.pow(Math.abs(d.x) ** e + Math.abs(d.y) ** e + Math.abs(d.z) ** e, -1 / e)
   out.copy(d).multiplyScalar(k)
   const back = smoothstep(-out.z, -.1, 1)
   out.set(out.x * 4.15 * (1 - .24 * back), out.y * 3.25 * (1 - .32 * back) + .35 * (1 - back), out.z * 4.9 + 3.6)
   return out
+}
+// 1 on the skin of the head, less inside, more outside: headShape turned around.
+function headLevel(x, y, z) {
+  const w = (z - 3.6) / 4.9, back = smoothstep(-w, -.1, 1), e = 2.7
+  return (Math.abs(x / (4.15 * (1 - .24 * back))) ** e + Math.abs((y - .35 * (1 - back)) / (3.25 * (1 - .32 * back))) ** e + Math.abs(w) ** e) ** (1 / e)
+}
+// Distance from the skin of the head, mm, negative inside. Good near the skin, which is where it matters.
+export function headDistance({x, y, z}) {
+  const f = headLevel(x, y, z), h = .01
+  return (f - 1) / Math.hypot((headLevel(x + h, y, z) - headLevel(x - h, y, z)) / (2 * h), (headLevel(x, y + h, z) - headLevel(x, y - h, z)) / (2 * h), (headLevel(x, y, z + h) - headLevel(x, y, z - h)) / (2 * h))
 }
 function tailShape(d, out) {
   const back = smoothstep(-d.z, -.3, 1), front = smoothstep(d.z, .2, 1)
@@ -64,11 +75,12 @@ function headTint(p, n, out, r) {
   return out.lerp(WHITE, .9 * near(p.x, p.z, 0, .8, .55, 1.5) * smoothstep(n.y, .3, .7))
 }
 
-const EYES = [ // x, y, z, radius
-  [1.68, 1.05, 7.5, 1.66], [3.55, 1.65, 6.35, .95], [3.5, 2.75, 3, .74], [3.55, 2.45, 4.75, .3]
+const RIMMED = 1.05 // the socket stands out this far past the lens
+const EYES = [ // x, y, z, radius, the way it faces
+  [1.7, 1.05, 7.5, 1.6, .05, .03, 1], [3.7, 1.74, 5.9, .84, .5, .12, 1], [3.5, 2.75, 3, .7, 1, .5, -.25], [3.6, 2.5, 4.5, .28, 1, .5, .3]
 ]
 function eyeClear(p) {
-  for (const [x, y, z, r] of EYES) if (Math.hypot(Math.abs(p.x) - x, p.y - y, p.z - z) < r * 1.17) return false
+  for (const [x, y, z, r] of EYES) if (Math.hypot(Math.abs(p.x) - x, p.y - y, p.z - z) < r * 1.07) return false
   return true
 }
 function bodyFur(shape, tint, count, length, random, isHead) {
@@ -119,16 +131,26 @@ function limbFur(length, r0, r1, count, hair, colour, random, fringe = 0) {
     o.width = guard ? .022 : lerp(.032, .05, random())
   }, random)
 }
+// Hair over the end of a segment, where two of them meet.
+function capFur(r, count, hair, colour, random) {
+  return grow(count, (i, o) => {
+    const y = 1 - 2 * (i + .5) / count, a = i * 2.399963, k = Math.sqrt(1 - y * y)
+    o.normal.set(Math.cos(a) * k, y, Math.sin(a) * k); o.root.copy(o.normal).multiplyScalar(r * .9)
+    o.lean.set((random() - .5) * .5, .9, (random() - .5) * .5); colour(0, o.tint, random()); o.length = hair * (.45 + random() * .6); o.width = lerp(.032, .05, random())
+  }, random)
+}
 const banded = (from, to, tone = CREAM) => (t, out, r) => {
   out.copy(INK).lerp(SMOKE, r * .8).lerp(RUST, r > .72 ? .55 : 0)
   return out.lerp(tone, smoothstep(t, from - .06, from + .03) * (1 - smoothstep(t, to - .03, to + .06)))
 }
 
-const LEGS = [ // hip x, z; resting foot x, z; femur, tibia, foot; thickness
-  {hip: [2.7, 6.1], foot: [6.4, 14.2], bone: [5.2, 5.3, 4.1], fat: 1.42},
-  {hip: [3.2, 4.4], foot: [10.4, 8.3], bone: [4.5, 4.5, 3.7], fat: 1.02},
-  {hip: [3.2, 2.6], foot: [10.6, -.6], bone: [4.5, 4.4, 3.8], fat: .96},
-  {hip: [2.7, .9], foot: [8.4, -8.6], bone: [5, 5.1, 4.4], fat: 1}
+// The legs hang from the lower edge of the head, below the eyes, and every knee is carried out to the
+// side. `out` is how far a knee leans outward from straight up, in radians.
+const LEGS = [ // hip x, y, z; resting foot x, z; femur, tibia, foot; thickness
+  {hip: [3.4, -2.55, 6.6], foot: [8, 14.2], bone: [5.2, 5.3, 4.1], fat: 1.2, out: .75},
+  {hip: [4.15, -2.65, 4], foot: [11.7, 4], bone: [4.5, 4.5, 3.7], fat: 1.02, out: .5},
+  {hip: [3.9, -2.65, 1.8], foot: [11.3, -3], bone: [4.5, 4.4, 3.8], fat: .96, out: .4},
+  {hip: [3.2, -2.5, -.2], foot: [8.8, -9.8], bone: [5, 5.1, 4.4], fat: 1, out: .5}
 ]
 
 export function createSpider({density = 1, seed = 7} = {}) {
@@ -143,27 +165,40 @@ export function createSpider({density = 1, seed = 7} = {}) {
   // Turn the abdomen about the waist.
   tail.position.set(0, 0, -1); tail.children.forEach(m => m.position.z = 1)
 
-  const eyeMat = lit(new T.MeshPhysicalMaterial({color: 0x050304, roughness: .05, ior: 1.4, envMapIntensity: 2.2}), {bounceScale: .4})
+  // Each eye is a lens in a socket, not a ball. The lens is flatter than a sphere and turns with the
+  // head, so a highlight slides across it as the head turns, and the retina behind it slides the other way.
+  const eyeMat = lit(new T.MeshPhysicalMaterial({color: 0x040303, roughness: .05, ior: 1.42}), {bounceScale: .4})
   eyeMat.onBeforeCompile = (prev => function (s, r) {
-    prev.call(this, s, r)
-    // A faint amber retina that slides with the view, as in the real animal. The window in
-    // each eye is a true reflection of the kitchen.
-    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `
+    prev.call(this, s, r); Object.assign(s.uniforms, mirror)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLens, vInto;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      vLens = normalize(position); vInto = normalize(position - (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz);`)
+    s.fragmentShader = 'varying vec3 vLens, vInto; uniform vec2 gaze;\n' + s.fragmentShader.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + mirrorGLSL).replace('#include <color_fragment>', `
       #include <color_fragment>
-      float into = max(0., dot(normalize(vNormal), normalize(vViewPosition)));
-      diffuseColor.rgb += vec3(.014, .0045, .0012) * smoothstep(.72, .97, into) * (1. - .75 * smoothstep(.955, .985, into));`)
+      {
+        vec3 into = refract(normalize(vInto), normalize(vLens), .7); float t = (-.45 - vLens.z) / min(into.z, -.05);
+        float off = length(vLens.xy + into.xy * t - gaze);
+        diffuseColor.rgb += vec3(.05, .016, .004) * smoothstep(.62, .12, off) * smoothstep(.1, .24, off);
+      }`).replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+      {
+        vec3 spot = cameraPosition - vViewPosition * mat3(viewMatrix), dir = reflect(-geometryViewDir, geometryNormal) * mat3(viewMatrix), wn = geometryNormal * mat3(viewMatrix);
+        radiance = reflected(spot + wn * .00002, dir, 1.6, normalize(directionalLights[0].direction * mat3(viewMatrix)), directionalLights[0].color) * 1.7;
+      }`)
   })(eyeMat.onBeforeCompile)
-  for (const [x, y, z, r] of EYES) for (const s of [-1, 1]) {
-    const e = new T.Mesh(new T.SphereGeometry(r, 36, 26), eyeMat)
-    e.position.set(x * s, y, z); e.castShadow = true; head.add(e)
+  const rimMat = lit(new T.MeshStandardMaterial({color: 0x0a0706, roughness: .5}), {bounceScale: 1})
+  const RIM = [[.9, .5], [.955, .5], [1.01, .42], [RIMMED, .26], [RIMMED, 0], [.98, -.35]].map(p => new T.Vector2(...p))
+  for (const [x, y, z, r, ...axis] of EYES) for (const s of [-1, 1]) {
+    const e = new T.Group(), lens = new T.Mesh(new T.SphereGeometry(r, 40, 28), eyeMat), rim = new T.Mesh(new T.LatheGeometry(RIM.map(p => p.clone().multiplyScalar(r)), 40).rotateX(Math.PI / 2), rimMat)
+    e.position.set(x * s, y, z); e.quaternion.setFromUnitVectors(new V(0, 0, 1), new V(axis[0] * s, axis[1], axis[2]).normalize())
+    lens.scale.z = .84; lens.position.z = .15 * r; lens.castShadow = rim.castShadow = rim.receiveShadow = true; e.add(lens, rim); head.add(e)
   }
 
   // Metallic green jaws.
   const jawMat = lit(new T.MeshPhysicalMaterial({color: 0x0f8f78, metalness: .85, roughness: .27, iridescence: .3, iridescenceIOR: 1.5}))
+  const jaws = []
   for (const s of [-1, 1]) {
     const jaw = new T.Mesh(new T.SphereGeometry(1, 28, 20), jawMat)
-    jaw.scale.set(1.12, 2.05, 1.05); jaw.position.set(1.08 * s, -1.75, 7.35); jaw.rotation.set(-.22, 0, .09 * s)
-    jaw.castShadow = jaw.receiveShadow = true; head.add(jaw)
+    jaw.scale.set(.98, 2.05, 1.05); jaw.position.set(1 * s, -1.75, 7.35); jaw.rotation.set(-.22, 0, .09 * s)
+    jaw.castShadow = jaw.receiveShadow = true; head.add(jaw); jaws.push(jaw)
   }
 
   // Segment meshes share one geometry per leg pair.
@@ -185,46 +220,90 @@ export function createSpider({density = 1, seed = 7} = {}) {
         return g
       })
       legs.push({
-        side, row, bones, bone: spec.bone, hip: new V(spec.hip[0] * side, -1.1, spec.hip[1]),
+        side, row, bones, parts, bone: spec.bone, hip: new V(spec.hip[0] * side, spec.hip[1], spec.hip[2]), root: new V(), knee: new V(), ankle: new V(), pole: new V(Math.sin(spec.out) * side, Math.cos(spec.out), 0),
         rest: new V(spec.foot[0] * side, -RIDE, spec.foot[1]), foot: new V(), planted: new V(),
-        from: new V(), to: new V(), step: 1, straight: 0, time: .06, group: (row + (side > 0 ? 0 : 1)) % 2
+        from: new V(), to: new V(), want: new V(), far: 0, step: 1, straight: 0, time: .06, group: (row + (side > 0 ? 0 : 1)) % 2
       })
     }
   })
 
+  const pale = lit(new T.MeshStandardMaterial({color: 0x8a7458, roughness: .8}), {bounceScale: 1})
+  const soft = (t, o, r) => o.copy(CREAM).lerp(RUST, r * .35)
   const palps = [1, -1].map(side => {
-    const bones = [[2.1, .52, .5], [2, .55, .62]].map(([len, r0, r1]) => {
+    const parts = [{len: 2.1, r0: .52, r1: .5}, {len: 2, r0: .55, r1: .62}], bones = parts.map(({len, r0, r1}) => {
       const g = new T.Group(); g.matrixAutoUpdate = false
-      g.add(limb(len, r0, r1, hide), furMesh(limbFur(len, r0, r1, n(1100), .85, (t, o, r) => o.copy(CREAM).lerp(RUST, r * .35), random, 0)))
+      g.add(limb(len, r0, r1, pale), furMesh(limbFur(len, r0, r1, n(1100), .85, soft, random, 0)), furMesh(capFur(r0, n(420), .7, soft, random)))
       head.add(g)
       return g
     })
-    return {side, bones}
+    return {side, bones, parts}
   })
 
   function aim(group, from, to, across) {
     Y.subVectors(to, from).normalize(); X.copy(across).addScaledVector(Y, -across.dot(Y)).normalize(); Z.crossVectors(X, Y)
     group.matrix.copy(basis.makeBasis(X, Y, Z).setPosition(from)); group.matrixWorldNeedsUpdate = true
   }
-  const out = new V(), ankle = new V(), knee = new V(), across = new V(), mid = new V(), q = new V()
-  function solve(leg, foot, straight = 0) {
-    const [a, b, c] = leg.bone
-    out.set(foot.x - leg.hip.x, 0, foot.z - leg.hip.z)
+  const out = new V(), ankle = new V(), knee = new V(), across = new V(), mid = new V(), bend = new V(), q = new V(), q2 = new T.Quaternion()
+  const eyeSpots = EYES.map(() => new V()), middle = new V(), line = new V(), spot = new V(), shove = new V()
+  // A coat needs room too: this is how close the skin of a leg may come to an eye, mm.
+  const ROOM = .55
+  function clearEyes(leg, from, to, r0, r1) {
+    line.subVectors(to, from); const size = line.lengthSq()
+    for (let i = 0; i < EYES.length; i++) {
+      const c = eyeSpots[i]; q.set(c.x * leg.side, c.y, c.z).applyQuaternion(head.quaternion)
+      const t = clamp(spot.subVectors(q, from).dot(line) / size, 0, 1), lack = lerp(r0, r1, t) * (1 + .16 * Math.sin(t * Math.PI)) + EYES[i][3] * RIMMED + ROOM - spot.copy(from).addScaledVector(line, t).distanceTo(q)
+      if (lack > 0) shove.addScaledVector(spot.sub(q).normalize(), lack / Math.max(.35, t))
+    }
+  }
+  function clearHead(from, to, r0, r1) {
+    for (const t of [.42, .7, 1]) {
+      spot.lerpVectors(from, to, t).applyQuaternion(q2.copy(head.quaternion).invert())
+      const lack = lerp(r0, r1, t) * 1.1 + ROOM - headDistance(spot)
+      if (lack > 0) shove.addScaledVector(q.copy(spot).setZ(0).normalize().applyQuaternion(head.quaternion), lack / t)
+    }
+  }
+  // Each knee also keeps clear of the leg in front of it.
+  const near1 = new V(), other = new V()
+  function clearNeighbour(leg, hip, knee, ankle, front) {
+    for (let k = 0; k < 6; k++) {
+      const thigh = k < 3, t = thigh ? .5 + k * .25 : (k - 2) * .22, part = leg.parts[thigh ? 0 : 1]
+      near1.lerpVectors(thigh ? hip : knee, thigh ? knee : ankle, t)
+      for (let i = 0; i < 2; i++) {
+        const from = i ? front.knee : front.root, to = i ? front.ankle : front.knee, p = front.parts[i]
+        line.subVectors(to, from); const u = clamp(spot.subVectors(near1, from).dot(line) / line.lengthSq(), 0, 1); other.copy(from).addScaledVector(line, u)
+        const lack = lerp(part.r0, part.r1, t) * 1.16 + lerp(p.r0, p.r1, u) * 1.16 + .3 - near1.distanceTo(other)
+        if (lack > 0) shove.addScaledVector(spot.subVectors(near1, other).normalize(), lack * .9 / (thigh ? t : 1 - t))
+      }
+    }
+  }
+  function solve(leg, foot, straight = 0, lift = 0) {
+    const [a, b, c] = leg.bone, hip = leg.root.copy(leg.hip).applyQuaternion(head.quaternion) // the legs belong to the head
+    out.set(foot.x - hip.x, 0, foot.z - hip.z)
     if (out.lengthSq() < .5) out.set(leg.side, 0, 0)
-    out.normalize()
-    ankle.copy(foot).addScaledVector(up, c * .9).addScaledVector(out, -c * .43)
-    if (straight > 0) ankle.lerp(mid.subVectors(leg.hip, foot).setLength(c).add(foot).addScaledVector(up, c * .12), straight)
-    mid.subVectors(ankle, leg.hip)
+    // A foot close to the body is set down with the shin leaning outward, so the leg never folds into the head.
+    const away = out.length(), lean = Math.max(-.43 * c, Math.min(6.6 - away, .75 * c)); out.normalize()
+    ankle.copy(foot).addScaledVector(up, Math.sqrt(c * c - lean * lean)).addScaledVector(out, lean)
+    if (straight > 0) ankle.lerp(mid.subVectors(hip, foot).setLength(c).add(foot).addScaledVector(up, c * .12), straight)
+    mid.subVectors(ankle, hip)
     const reach = clamp(mid.length(), .8, a + b - .02)
-    mid.normalize(); ankle.copy(leg.hip).addScaledVector(mid, reach)
+    mid.normalize(); ankle.copy(hip).addScaledVector(mid, reach)
     const along = (a * a - b * b + reach * reach) / (2 * reach), high = Math.sqrt(Math.max(0, a * a - along * along))
-    q.copy(up).addScaledVector(mid, -mid.y).normalize()
-    knee.copy(leg.hip).addScaledVector(mid, along).addScaledVector(q, high)
-    across.crossVectors(q, mid).normalize()
-    aim(leg.bones[0], leg.hip, knee, across)
+    middle.copy(hip).addScaledVector(mid, along); bend.copy(leg.pole).lerp(up, lift).normalize(); bend.addScaledVector(mid, -bend.dot(mid)).normalize()
+    knee.copy(middle).addScaledVector(bend, high)
+    // The knee can swing around the line from hip to ankle. If the leg would crowd an eye, it swings away.
+    // The last rounds are for the eyes alone: brushing a neighbour is allowed on a sharp edge, an eye never is.
+    for (let i = 0; i < 12; i++) {
+      shove.set(0, 0, 0); clearEyes(leg, hip, knee, leg.parts[0].r0, leg.parts[0].r1); clearEyes(leg, ankle, knee, leg.parts[1].r1, leg.parts[1].r0); if (i < 8) clearHead(hip, knee, leg.parts[0].r0, leg.parts[0].r1)
+      if (leg.row && i < 8) clearNeighbour(leg, hip, knee, ankle, legs[legs.indexOf(leg) - 2])
+      if (shove.lengthSq() < 1e-6) break
+      knee.add(shove); bend.subVectors(knee, middle); bend.addScaledVector(mid, -bend.dot(mid)).normalize(); knee.copy(middle).addScaledVector(bend, high)
+    }
+    leg.knee.copy(knee); leg.ankle.copy(ankle); across.crossVectors(bend, mid).normalize()
+    aim(leg.bones[0], hip, knee, across)
     aim(leg.bones[1], knee, ankle, across)
     aim(leg.bones[2], ankle, foot, across)
   }
+  EYES.forEach(([x, y, z], i) => eyeSpots[i].set(x, y, z))
 
   const inverse = new T.Matrix4(), pace = new V(), want = new V(), hit = new V(), sway = new V(), swayV = new V(), pose = new V()
   const state = {squash: 0, air: 0, clock: 0, wave: 0, tailLift: 0}
@@ -253,21 +332,26 @@ export function createSpider({density = 1, seed = 7} = {}) {
 
     const lead = clamp(speed / 170, 0, 1)
     if (grounded) {
-      const busy = [false, false]
-      for (const l of legs) if (l.step < 1) busy[l.group] = true
+      // Four feet at a time. Once all are down, the set that has fallen further behind steps next, together.
+      const span = lerp(1.7, 3.9, lead), swing = lerp(.085, .036, lead), stride = Math.min(5.4, Math.max(span, speed * swing) / 2), behind = [0, 0]; let busy = false
       for (const l of legs) {
-        // Where this foot would like to be, a little ahead of the motion.
-        want.copy(l.rest); if (l.row > 1) want.z *= 1 - ready * .25; want.add(q.set(v.x, 0, v.z).multiplyScalar(.027).clampLength(0, 5.4)).applyMatrix4(root.matrixWorld)
+        // Where this foot would like to land: ahead of its resting place by half of what the body covers while it stands.
+        want.copy(l.rest); if (l.row > 1) want.z *= 1 - ready * .25; want.add(q.set(v.x, 0, v.z).setLength(speed > 1 ? stride * Math.min(1, speed / 20) : 0)).applyMatrix4(root.matrixWorld)
         if (state.air > .5) { surface(want, l.planted); l.step = 1 }
-        const far = want.distanceTo(l.planted) * 1000
-        if (!push && l.step >= 1 && far > lerp(1.7, 3.9, lead) && (!busy[1 - l.group] || far > 8.5)) {
-          surface(want, hit)
-          l.from.copy(l.planted); l.to.copy(hit); l.step = 0; busy[l.group] = true
-          l.time = lerp(.1, .036, lead)
+        l.want.copy(want); l.far = want.distanceTo(l.planted) * 1000
+        if (l.step < 1) busy = true; behind[l.group] = Math.max(behind[l.group], l.far)
+      }
+      const next = busy || push ? -1 : behind[0] >= behind[1] ? 0 : 1
+      for (const l of legs) {
+        if (!push && l.step >= 1 && (l.group === next && behind[next] > span && l.far > span * .4 || l.far > 8.5)) {
+          surface(l.want, hit)
+          l.from.copy(l.planted); l.to.copy(hit); l.step = 0
+          l.time = swing
         }
         if (l.step < 1) {
           l.step = Math.min(1, l.step + dt / l.time)
           const t = l.step * l.step * (3 - 2 * l.step)
+          surface(l.want, l.to) // the body moves on while the foot is up
           l.planted.lerpVectors(l.from, l.to, t)
           l.lift = Math.sin(l.step * Math.PI) * lerp(1.5, 2.6, lead)
         } else l.lift = 0
@@ -284,21 +368,24 @@ export function createSpider({density = 1, seed = 7} = {}) {
     }
     state.wave += (wave - state.wave) * (1 - Math.exp(-dt * 7))
     for (const l of legs) {
-      hit.copy(l.foot)
+      // When the body flips over an edge the old foothold can end up anywhere. A leg reaches only so far from its rest.
+      hit.copy(l.foot); if (grounded) hit.sub(l.rest).clampLength(0, 7.5).add(l.rest)
       if (l.row === 0 && state.wave > .01) {
         // Hello.
-        q.set(l.side * (7.4 + Math.sin(time * 7 + l.side) * 1.9), 7.6 + Math.sin(time * 7 + l.side * .6) * 1.5, 11.5)
+        q.set(l.side * (12.4 + Math.sin(time * 7 + l.side) * 1.3), 7.2 + Math.sin(time * 7 + l.side * .6) * 1.7, 9.4)
         hit.lerp(q, state.wave)
       }
-      if (l.row === 0 && ready > .01) hit.lerp(q.set(l.side * 5.4, -1.2, 14.5), ready * .75) // front legs up, measuring the gap
-      hit.sub(body.position); solve(l, hit, l.straight)
+      if (l.row === 0 && ready > .01) hit.lerp(q.set(l.side * 7.6, -1.6, 14), ready * .75) // front legs up, measuring the gap
+      // Over a sharp edge the nearest foothold can lie under the face. No foot is ever put there.
+      hit.x = l.side * Math.max(l.side * hit.x, l.row ? 6.2 : 5.2); if (l.row < 3) hit.y = Math.min(hit.y, lerp(1.5, 12, l.row ? 0 : state.wave) + Math.max(0, l.side * hit.x - 8))
+      hit.sub(body.position); solve(l, hit, l.row === 0 ? Math.max(l.straight, state.wave * .8) : l.straight, l.row === 0 ? state.wave * .7 : 0)
     }
     palps.forEach(({side, bones}) => {
       const tap = Math.sin(time * (wave > .5 ? 11 : 5.4) + side * 1.3) * (wave > .5 ? .75 : .32 + lead * .2)
-      ankle.set(1.95 * side, -1.9, 6.6); knee.set(2.35 * side, -1.6 + tap * .5, 8.7); mid.set((1.75 - hold * .5) * side, -3.1 + tap * (1 - hold * .7), 9.7 + hold * .9)
+      ankle.set(2.55 * side, -2.3, 6.7); knee.set(2.72 * side, -2 + tap * .5, 8.75); mid.set((2 - hold * .7) * side, -3.1 + tap * (1 - hold * .7), 9.7 + hold * .9)
       across.set(side, 0, 0); aim(bones[0], ankle, knee, across); aim(bones[1], knee, mid, across)
     })
   }
   function plant(surface) { root.updateMatrixWorld(true); for (const l of legs) { want.copy(l.rest).applyMatrix4(root.matrixWorld); surface(want, l.planted); l.step = 1; l.foot.copy(l.rest) } }
-  return {root, body, head, eyes: eyeMat, legs, update, plant, hide, spinneret: new V(0, .3, -13)}
+  return {root, body, head, tail, jaws, palps, eyeballs: EYES.map(([x, y, z, r]) => [x, y, z, r * RIMMED]), eyes: eyeMat, legs, update, plant, hide, spinneret: new V(0, .3, -13)}
 }
