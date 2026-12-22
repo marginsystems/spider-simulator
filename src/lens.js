@@ -1,6 +1,7 @@
 // The camera: 4x MSAA HDR frame, sun beams marched through the live shadow map,
 // a golden-angle bokeh gather, bloom and a filmic finish.
 import {createPace} from './pace.js'
+import {LOOK} from './phone.js'
 import * as T from 'three'
 import {createSteady, squeeze} from './steady.js'
 
@@ -14,7 +15,7 @@ export function createLens(canvas, scene, camera, sun) {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.toneMapping = T.NoToneMapping
   renderer.info.autoReset = false
   const half = {type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false, stencilBuffer: false}
-  const frame = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: Number(new URLSearchParams(location.search).get('aa')) || 4, depthTexture: new T.DepthTexture(4, 4, T.UnsignedIntType)})
+  const frame = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: Number(new URLSearchParams(location.search).get('aa')) || LOOK.samples, depthTexture: new T.DepthTexture(4, 4, T.UnsignedIntType)})
   const beams = new T.WebGLRenderTarget(4, 4, half), beams2 = beams.clone(), pre = new T.WebGLRenderTarget(4, 4, half), rough = pre.clone(), bokeh = pre.clone()
   const mips = Array.from({length: 5}, () => new T.WebGLRenderTarget(4, 4, half)), ups = Array.from({length: 4}, () => new T.WebGLRenderTarget(4, 4, half))
   const near = camera.near, far = camera.far
@@ -118,7 +119,7 @@ export function createLens(canvas, scene, camera, sun) {
   const draw = (material, target) => { quad.material = material; renderer.setRenderTarget(target); renderer.render(post, flat) }
   let W = 0, H = 0, quality = 1
   function resize() {
-    const dpr = Math.min(devicePixelRatio || 1, 1.75) * quality, w = Math.max(2, Math.round(innerWidth * dpr)), h = Math.max(2, Math.round(innerHeight * dpr))
+    const dpr = Math.min(devicePixelRatio || 1, LOOK.dpr) * quality, w = Math.max(2, Math.round(innerWidth * dpr)), h = Math.max(2, Math.round(innerHeight * dpr))
     if (w === W && h === H) return
     W = w; H = h; renderer.setSize(w, h, false); frame.setSize(w, h); steady.resize(w, h)
     const hw = w >> 1, hh = h >> 1

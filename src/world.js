@@ -4,6 +4,7 @@ import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {MeshBVH} from 'three-mesh-bvh'
 import {get} from './fetch.js'
+import {LOOK, files} from './phone.js'
 import {createSky} from './sky.js'
 import {arrives, baked, lit, setProbes} from './light.js'
 
@@ -20,7 +21,7 @@ export async function loadWorld(level, renderer, onProgress, onWait) {
   // The texture decoder is asked for now, not when it is needed. If that fails, reading the textures says so.
   const ktx = new KTX2Loader().setTranscoderPath(at('basis/')).detectSupport(renderer); ktx.init().catch(() => {})
   const load = n => get(at('data/' + n), {whole: __SIZES__[n], onBytes: b => onProgress(bytes += b), onWait: w => { late[w ? 'add' : 'delete'](n); onWait(late.size > 0) }})
-  const [glb, light, sky, probes] = await Promise.all(['world.glb', 'light.webp', 'sky.webp', 'probes.bin'].map(load)).catch(e => { ktx.dispose(); throw e })
+  const [glb, light, sky, probes] = await Promise.all(files(LOOK).map(load)).catch(e => { ktx.dispose(); throw e })
   setProbes(probes, level.probes)
 
   MeshoptDecoder.useWorkers?.(2)

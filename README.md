@@ -131,8 +131,9 @@ Then open `http://localhost:5199`.
 | Fur and shadows that hold still | [Each frame is blended with the ones before it](src/steady.js). Points on the spider are followed as its legs and head move, so nothing smears. |
 | Tiny scale | [Bokeh, sunbeams and bloom](src/lens.js). The lens holds the spider and its prey sharp together. |
 | Sound | [Synthesised in the browser](src/audio.js). There are no audio files. |
+| Phones | [The same kitchen with smaller pictures](src/phone.js), 18 MB instead of 58. They are [cut from the full textures](tools/phone.mjs), not compressed again. A computer always gets the full version; `?phone=1` shows the other one there. |
 
-The scene can be rebuilt from its Poly Haven sources. Each `scan.json` in `assets-src/` lists the original file URLs. Download them beside it, run `tools/sky.py`, then `blender -b --factory-startup -P blender/bake.py -- 4096 224` and `node tools/pack.mjs`.
+The scene can be rebuilt from its Poly Haven sources. Each `scan.json` in `assets-src/` lists the original file URLs. Download them beside it, run `tools/sky.py`, then `blender -b --factory-startup -P blender/bake.py -- 4096 224`, `node tools/pack.mjs` and `node tools/phone.mjs`.
 
 ## Built by Mergestorm
 

@@ -8,8 +8,8 @@ import assert from 'node:assert/strict'
 const server = await preview({preview: {port: 5197}, logLevel: 'warn'}), url = server.resolvedUrls.local[0]
 const browser = await chromium.launch({...(process.env.CHROME ? {executablePath: process.env.CHROME} : {channel: 'chrome'}), args: ['--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']})
 const bad = []
-async function open() {
-  const page = await (await browser.newContext({viewport: {width: 844, height: 390}})).newPage()
+async function open(phone) {
+  const page = await (await browser.newContext({viewport: {width: 844, height: 390}, isMobile: phone, hasTouch: phone})).newPage()
   page.on('pageerror', e => bad.push(e.message)); page.on('console', m => { if (m.type() === 'error') bad.push(m.text()) })
   await page.addInitScript(() => {
     window.draws = 0; for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[k] = () => { window.draws++ }
@@ -31,5 +31,9 @@ try {
   await page.evaluate(() => { Object.defineProperty(document, 'hidden', {value: true, configurable: true}); document.dispatchEvent(new Event('visibilitychange')) }); await at(page, 'pause'); step('holds still out of sight')
   await page.evaluate(() => { const gl = document.querySelector('#world').getContext('webgl2'), x = gl.getExtension('WEBGL_lose_context'); x.loseContext(); setTimeout(() => x.restoreContext(), 300) })
   await page.waitForTimeout(1000); await drawn(page); step('draws again after a graphics reset')
+  await page.close()
+  const pocket = await open(true), asked = []; pocket.on('request', r => asked.push(new URL(r.url()).pathname))
+  await pocket.goto(url, {waitUntil: 'commit'}); await at(pocket, 'menu'); await pocket.tap('#play'); await at(pocket, 'play'); await drawn(pocket)
+  assert.ok(asked.includes('/data/phone/world.glb') && !asked.includes('/data/world.glb')); step('a phone plays, with the phone files alone')
   assert.deepEqual(bad, []); step('no errors')
 } catch (e) { console.error(e, '\nErrors on the page:', bad); process.exitCode = 1 } finally { await browser.close(); await new Promise(r => server.httpServer.close(r)) }

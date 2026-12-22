@@ -18,6 +18,7 @@ import {createRoom} from './room.js'
 import {createMirror, mirror} from './mirror.js'
 import {NOTES, JUMPS, found, find} from './notes.js'
 import {createOrbit} from './orbit.js'
+import {LOOK, files} from './phone.js'
 
 const $ = s => document.querySelector(s), V = T.Vector3, {clamp, lerp, smoothstep, damp} = T.MathUtils
 const query = new URLSearchParams(location.search), TEST = import.meta.env.DEV && query.has('test'), coarse = matchMedia('(pointer:coarse)').matches
@@ -464,7 +465,7 @@ function expose(real, playing) {
   close.shadow.radius = turn.value = (turn.value + 1) % 32
   lens.render({time: clock, near: cam.near, far: cam.far, aperture: cam.open, fade: 1 - smoothstep(cam.dawn = Math.min(1, (cam.dawn || 0) + real / 1.1), 0, 1), speed: playing ? speed : 0, exposure: adapt(real), grey: game.screen === 'play' || game.screen === 'over' ? game.grey : 0, eyes: smoothstep(cam.first || 0, .35, .95), gaze, movers, animal: spider, mist: field.settled.value})
 }
-const snap = {}, TEXELS = 2048
+const snap = {}, TEXELS = LOOK.close
 // In a portrait the close shadow map covers only the animal, so every hair of it shows. In play it covers its surroundings.
 function shadowReach(half) {
   if (snap.half === half) return
@@ -515,12 +516,12 @@ function waiting(real) {
 }
 async function start() {
   lens = createLens($('#world'), scene, camera, sun); survive($('#world'))
-  const {renderer} = lens, level = await loadLevel(), total = Object.values(__SIZES__).reduce((a, b) => a + b)
+  const {renderer} = lens, level = await loadLevel(), total = files(LOOK).reduce((sum, f) => sum + __SIZES__[f], 0)
   // First the spider, alone, on a level bit of nothing.
   world = {bvh: levelGround(), sunDir: new V(...level.sun).normalize()}
   sun.color.setRGB(1, .8, .56); sun.intensity = level.sunEnergy; sun.castShadow = close.castShadow = true
   sun.position.copy(world.sunDir).multiplyScalar(2.2).add(tmp.set(0, .1, 0)); sun.target.position.set(0, .1, 0)
-  sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, {left: -1.3, right: 1.3, top: 1, bottom: -1, near: .3, far: 4.4}); sun.shadow.bias = -.00012; sun.shadow.normalBias = .0012; sun.shadow.radius = 1.4
+  sun.shadow.mapSize.set(LOOK.sun, LOOK.sun); Object.assign(sun.shadow.camera, {left: -1.3, right: 1.3, top: 1, bottom: -1, near: .3, far: 4.4}); sun.shadow.bias = -.00012; sun.shadow.normalBias = .0012; sun.shadow.radius = 1.4
   close.shadow.mapSize.set(TEXELS, TEXELS); castSize.value.setScalar(TEXELS); Object.assign(close.shadow.camera, {near: CLOSE.near, far: CLOSE.far}); close.shadow.bias = -.0004; shadowReach(.055)
   const lights = [sun, sun.target, close, close.target], stage = createStage(scene, START.at); scene.add(...lights)
   const coming = loadWorld(level, renderer, n => { wait.bytes = Math.min(1, n / total) }, late => { wait.late = late }); coming.catch(() => {})

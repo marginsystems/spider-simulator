@@ -4,10 +4,11 @@
 import * as T from 'three'
 import {litUp} from './light.js'
 import {GLOW} from './stage.js'
+import {LOOK} from './phone.js'
 
 // Seen from the middle of the table, for every reflection.
 function film(renderer, scene) {
-  const probe = new T.WebGLCubeRenderTarget(512, {type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter}), eye = new T.CubeCamera(.01, 12, probe), pm = new T.PMREMGenerator(renderer)
+  const probe = new T.WebGLCubeRenderTarget(LOOK.film, {type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter}), eye = new T.CubeCamera(.01, 12, probe), pm = new T.PMREMGenerator(renderer)
   eye.position.set(.08, .16, -.02); eye.layers.enable(GLOW); scene.add(eye); eye.update(renderer, scene); scene.remove(eye)
   const shot = pm.fromCubemap(probe.texture); probe.dispose(); pm.dispose(); return shot
 }
