@@ -22,7 +22,7 @@ Spider Simulator is an open-source, third-person browser game built with **Three
 
 [Play it free on Open Web Arcade](https://openwebarcade.com/games/spider-simulator). It runs in your browser, there is nothing to install, and touch controls are included. The site also lists other [open-source Three.js games](https://openwebarcade.com/engine/three-js).
 
-It is also on the arcade's list of [open-source Three.js games](https://openwebarcade.com/engine/three-js).
+An AI agent built it with three of our free [Three.js skills](https://github.com/marginsystems/threejs-game-rendering): game rendering, Poly Haven sky and photogrammetry. Read the [guide](https://mergestorm.ai/threejs-skills) or [how the game was built](https://mergestorm.ai/blog/threejs-game-built-with-agent-skills).
 
 <p align="center"><img src="docs/pounce.gif" alt="A furry jumping spider crouches, leaps in slow motion and catches a fly, while a panel shows its take-off speed and angle"></p>
 
@@ -37,7 +37,7 @@ There is nothing to install or build. Without Node.js, `python3 -m http.server 5
 
 Get within about 10 cm of a fly. Walk the last stretch slowly, because running scares it. Hold Space to crouch: dots show the path of the leap. Let go to pounce. Catches in quick succession build a combo, and each one wins back three seconds.
 
-Stay in one place too long and a red outline closes around you. Be somewhere else when the swatter lands. It cannot reach under a plate.
+Stay in one place too long and a red mark appears. Jump clear before the swatter lands, or get under something: it stops at the highest thing below it.
 
 | Action | Keyboard and mouse | Touch |
 | --- | --- | --- |
