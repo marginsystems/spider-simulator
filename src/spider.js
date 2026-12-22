@@ -1,7 +1,8 @@
 // The whole animal is made here: no model file, no animation clips.
 // Units inside this file are millimetres. +Z is forward, +Y is up.
 import * as T from 'three'
-import {grow, furMesh, wind, puff, raise} from './hair.js'
+import {grow, furMesh, wind, puff} from './hair.js'
+import {crushable, lie, LOST} from './crushed.js'
 import {lit} from './light.js'
 import {mirror, mirrorGLSL} from './mirror.js'
 
@@ -267,7 +268,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
       legs.push({
         side, row, bones, parts, bone: spec.bone, hip: new V(spec.hip[0] * side, spec.hip[1], spec.hip[2]), root: new V(), knee: new V(), ankle: new V(), pole: new V(Math.sin(spec.out) * side, Math.cos(spec.out), 0),
         rest: new V(spec.foot[0] * side, -RIDE, spec.foot[1]), foot: new V(), planted: new V(),
-        from: new V(), to: new V(), want: new V(), far: 0, step: 1, straight: 0, time: .06, group: (row + (side > 0 ? 0 : 1)) % 2
+        from: new V(), to: new V(), want: new V(), ideal: new V(), far: 0, tuck: 0, stuck: false, bare: false, step: 1, straight: 0, time: .06, group: (row + (side > 0 ? 0 : 1)) % 2
       })
     }
   })
@@ -352,14 +353,20 @@ export function createSpider({density = 1, seed = 7} = {}) {
   EYES.forEach(([x, y, z], i) => eyeSpots[i].set(x, y, z))
 
   const inverse = new T.Matrix4(), pace = new V(), want = new V(), hit = new V(), sway = new V(), swayV = new V(), pose = new V()
-  const state = {squash: 0, air: 0, clock: 0, wave: 0, tailLift: 0}
+  const state = {dead: 0, air: 0, clock: 0, wave: 0, tailLift: 0}
+  // Is this leg, bent the way it is now, free of whatever is around? `open` tests a straight line in world space.
+  const limbs = [new V(), new V(), new V(), new V()], heart = new V()
+  function passes(leg, open) {
+    ;[leg.root, leg.knee, leg.ankle].forEach((p, i) => limbs[i].copy(p).add(body.position).applyMatrix4(root.matrixWorld))
+    limbs[3].copy(hit).add(body.position).applyMatrix4(root.matrixWorld).lerp(limbs[2], .12); heart.setFromMatrixPosition(root.matrixWorld)
+    return open(heart, limbs[1]) && open(limbs[1], limbs[2]) && open(limbs[2], limbs[3])
+  }
   // surface(point, out) returns the closest walkable point in world space.
-  function update(dt, {grounded, velocity, surface, wave = 0, near = 0, flight = 0, push = 0, squash = 0, crouch = 0, ready = 0, hold = 0, lookYaw = 0, lookPitch = 0}) {
+  function update(dt, {grounded, velocity, surface, open, wave = 0, near = 0, flight = 0, push = 0, squash = 0, crouch = 0, ready = 0, hold = 0, lookYaw = 0, lookPitch = 0}) {
     state.clock += dt
     const time = state.clock
-    // Flattening keeps the feet where they are and presses everything else onto the table.
-    if (squash > .001) root.translateY(-RIDE * .001 * .87 * squash); root.scale.set(1 + squash * .3, 1 - squash * .87, 1 + squash * .3).multiplyScalar(.001)
-    raise.value.set(0, 1, 0).applyQuaternion(root.quaternion).multiplyScalar(squash * .0003)
+    crush.forEach(f => f(squash > 0)); if (squash > 0) return collapse(dt)
+    if (state.dead) { state.dead = 0; head.position.set(0, 0, 0); head.scale.setScalar(1); tail.position.set(0, 0, -1) }
     root.updateMatrixWorld(true)
     inverse.copy(root.matrixWorld).invert()
     const v = pace.copy(velocity).transformDirection(inverse).multiplyScalar(velocity.length() * 1000) // mm/s, local
@@ -379,25 +386,27 @@ export function createSpider({density = 1, seed = 7} = {}) {
     const lead = clamp(speed / 170, 0, 1)
     if (grounded) {
       // Four feet at a time. Once all are down, the set that has fallen further behind steps next, together.
-      const span = lerp(1.7, 3.9, lead), swing = lerp(.085, .036, lead), stride = Math.min(5.4, Math.max(span, speed * swing) / 2), behind = [0, 0]; let busy = false
+      // `surface` says where a foot can stand near a point. A foot that stands there already has no reason to move,
+      // so once the body rests every foot takes at most one last step and then stays put.
+      const span = lerp(2.4, 3.9, lead), swing = lerp(.11, .036, lead), stride = Math.min(5.4, Math.max(span, speed * swing) / 2), behind = [0, 0]; let busy = false
       for (const l of legs) {
         // Where this foot would like to land: ahead of its resting place by half of what the body covers while it stands.
         want.copy(l.rest); if (l.row > 1) want.z *= 1 - ready * .25; want.add(q.set(v.x, 0, v.z).setLength(speed > 1 ? stride * Math.min(1, speed / 20) : 0)).applyMatrix4(root.matrixWorld)
-        if (state.air > .5) { surface(want, l.planted); l.step = 1 }
-        l.want.copy(want); l.far = want.distanceTo(l.planted) * 1000
+        l.want.copy(want); l.bare = surface(want, l.ideal) === false // nothing there to stand on
+        if (state.air > .5) { l.planted.copy(l.ideal); l.step = 1 }
+        l.far = l.ideal.distanceTo(l.planted) * 1000
         if (l.step < 1) busy = true; behind[l.group] = Math.max(behind[l.group], l.far)
       }
       const next = busy || push ? -1 : behind[0] >= behind[1] ? 0 : 1
       for (const l of legs) {
-        if (!push && l.step >= 1 && (l.group === next && behind[next] > span && l.far > span * .4 || l.far > 8.5)) {
-          surface(l.want, hit)
-          l.from.copy(l.planted); l.to.copy(hit); l.step = 0
+        if (!push && l.step >= 1 && (l.group === next && behind[next] > span && l.far > span * .4 || l.far > 8.5 || l.stuck && l.far > .6)) {
+          l.from.copy(l.planted); l.to.copy(l.ideal); l.step = 0
           l.time = swing
         }
         if (l.step < 1) {
           l.step = Math.min(1, l.step + dt / l.time)
           const t = l.step * l.step * (3 - 2 * l.step)
-          surface(l.want, l.to) // the body moves on while the foot is up
+          if (l.ideal.distanceTo(l.to) < Math.max(4, speed * dt * 1.6) * .001) l.to.copy(l.ideal) // the body moves on while the foot is up; a jump to another surface waits for the next step
           l.planted.lerpVectors(l.from, l.to, t)
           l.lift = Math.sin(l.step * Math.PI) * lerp(1.5, 2.6, lead)
         } else l.lift = 0
@@ -424,13 +433,32 @@ export function createSpider({density = 1, seed = 7} = {}) {
       if (l.row === 0 && ready > .01) hit.lerp(q.set(l.side * 7.6, -1.6, 14), ready * .75) // front legs up, measuring the gap
       // Over a sharp edge the nearest foothold can lie under the face. No foot is ever put there.
       hit.x = l.side * Math.max(l.side * hit.x, l.row ? 6.2 : 5.2); if (l.row < 3) hit.y = Math.min(hit.y, lerp(1.5, 12, l.row ? 0 : state.wave) + Math.max(0, l.side * hit.x - 8))
-      hit.sub(body.position); solve(l, hit, l.row === 0 ? Math.max(l.straight, state.wave * .8) : l.straight, l.row === 0 ? state.wave * .7 : 0)
+      hit.sub(body.position); const straight = l.row === 0 ? Math.max(l.straight, state.wave * .8) : l.straight, lift = l.row === 0 ? state.wave * .7 : 0
+      solve(l, hit, straight, lift)
+      // A leg that would go through a plate, or has nothing under it, is drawn in and set down again where there is room.
+      l.stuck = !!(grounded && open && !passes(l, open)); l.tuck += ((l.stuck ? 1 : grounded && l.bare ? .7 : 0) - l.tuck) * (1 - Math.exp(-dt * (l.stuck ? 34 : 12)))
+      if (l.tuck > .01) { q.set(l.rest.x * .72, -RIDE + 1.5, l.rest.z * .72).sub(body.position); hit.lerp(q, l.tuck); solve(l, hit, straight, lift) }
     }
     palps.forEach(({side, bones}) => {
       const tap = Math.sin(time * (wave > .5 ? 11 : 5.4) + side * 1.3) * (wave > .5 ? .75 : .32 + lead * .2)
       ankle.set(2.55 * side, -2.3, 6.7); knee.set(2.72 * side, -2 + tap * .5, 8.75); mid.set((2 - hold * .7) * side, -3.1 + tap * (1 - hold * .7), 9.7 + hold * .9)
       across.set(side, 0, 0); aim(bones[0], ankle, knee, across); aim(bones[1], knee, mid, across)
     })
+  }
+  // Swatted. The blow itself takes no time; what comes after is the pressure leaving the body.
+  const crush = tail.children.map(crushable)
+  function collapse(dt) {
+    const time = state.dead += dt, sag = 1 - Math.exp(-time * 2.2), floor = -RIDE, shiver = Math.exp(-time * 3) * Math.sin(time * 38) * .03
+    body.position.set(0, 0, 0); wind.value.set(0, 0, 0); puff.value = -.42
+    head.position.set(.35, floor + 3.25 - sag * .3, -.2); head.rotation.set(.1 + sag * .05, .17, -.2 - sag * .04 + shiver); head.scale.set(1.07, .77, 1.03)
+    tail.position.set(-.25, floor + .74 - sag * .12, -1.15); tail.rotation.set(-.02, .3, .035); tail.scale.set(1 + sag * .05, 1 - sag * .13, 1 + sag * .03)
+    head.updateMatrix()
+    for (const l of legs) {
+      l.root.copy(l.hip).applyMatrix4(head.matrix); if (l.row === LOST.row && l.side === LOST.side) { l.root.fromArray(LOST.at); l.root.y += floor }
+      lie(l, l.root, time, floor, l.knee, l.ankle, l.foot); const p = [l.root, l.knee, l.ankle, l.foot]
+      l.bones.forEach((b, i) => { across.subVectors(p[i + 1], p[i]); across.set(across.z, 0, -across.x); if (across.lengthSq() < .01) across.set(0, 0, l.side); aim(b, p[i], p[i + 1], across.normalize()) })
+    }
+    palps.forEach(({side, bones}) => { ankle.set(2.55 * side, -2.3, 6.7); knee.set(3.1 * side, -2.6, 8.6); mid.set((side > 0 ? 3.6 : 2.1) * side, -3.2, 10.3); across.set(side, 0, 0); aim(bones[0], ankle, knee, across); aim(bones[1], knee, mid, across) })
   }
   function plant(surface) { root.updateMatrixWorld(true); for (const l of legs) { want.copy(l.rest).applyMatrix4(root.matrixWorld); surface(want, l.planted); l.step = 1; l.foot.copy(l.rest) } }
   // The animal as a few rounded rods, coat included, for whoever needs to know which part is where.

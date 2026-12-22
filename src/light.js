@@ -162,7 +162,7 @@ export function baked(material, atlas, range) {
     shader.uniforms.cutaway = cutaway; shader.uniforms.blockers = blockers
     shader.fragmentShader = `uniform vec4 cutaway,blockers[${BLOCKERS}];float relief=0.,shade=1.,rub=0.;\n` + noise + '\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       if (cutaway.w > 0.) { vec3 p = -vViewPosition; float t = dot(p, cutaway.xyz) / dot(cutaway.xyz, cutaway.xyz);
-        if (t < .8 && length(p - cutaway.xyz * t) < cutaway.w * (.75 + .25 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))))) discard; }`)
+        if (t < .94 && length(p - cutaway.xyz * t) < cutaway.w * min(1., (1. - t) * 4.) * (.75 + .25 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))))) discard; }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
       ${close ? `{ vec3 mm = (cameraPosition - vViewPosition * mat3(viewMatrix)) * 1000.; ${surfaces[surface]} diffuseColor.rgb *= shade; }` : ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>

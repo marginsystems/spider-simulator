@@ -18,7 +18,7 @@ const vertex = shadow => `
 attribute vec3 root, normalDir, lean, tint;
 attribute vec3 shape; // length, width, random
 uniform vec2 screen;
-uniform vec3 wind, raise;
+uniform vec3 wind;
 uniform float puff;
 varying vec3 vTint, vTangent, vNormalW, vWorld;
 varying float vT, vRand, vCover;
@@ -32,11 +32,10 @@ void main() {
   vec3 c = root + len * (dir * t + (tip - dir) * t * t * .5);
   vec3 tangent = normalize(dir + (tip - dir) * t);
   vec4 world = modelMatrix * vec4(c, 1.);
-  world.xyz += raise;
   vec3 tw = normalize(mat3(modelMatrix) * tangent);
   vec3 eye = ${shadow ? 'vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])' : 'normalize(cameraPosition - world.xyz)'};
   vec3 side = normalize(cross(tw, eye) + 1e-6);
-  float scale = length(modelMatrix[0].xyz); // across, so a swatted spider keeps its fur
+  float scale = length(modelMatrix[0].xyz);
   float w = shape.y * scale * pow(max(1. - t, 0.), .75);
   vCover = 1.;
   ${shadow ? `w *= 1.5;
@@ -113,15 +112,14 @@ export const castSize = {value: new T.Vector2(2048, 2048)} // of the close shado
 export const wind = {value: new T.Vector3()}
 export const turn = {value: 0} // counts frames, so the four steps of coverage average out to a smooth one
 export const puff = {value: 0}
-export const raise = {value: new T.Vector3()} // keeps the coat above the skin once swatted flat
 let look, cast
 function materials() {
   look ??= new T.ShaderMaterial({
     lights: true, side: T.DoubleSide, alphaToCoverage: true, vertexShader: vertex(false), fragmentShader: fragment,
-    uniforms: {...T.UniformsUtils.clone(T.UniformsLib.lights), ...field, screen, wind, raise, puff, turn, gloss: {value: 1}}
+    uniforms: {...T.UniformsUtils.clone(T.UniformsLib.lights), ...field, screen, wind, puff, turn, gloss: {value: 1}}
   })
   cast ??= new T.ShaderMaterial({
-    side: T.DoubleSide, vertexShader: vertex(true), fragmentShader: depth, uniforms: {screen: castSize, wind, raise, puff}
+    side: T.DoubleSide, vertexShader: vertex(true), fragmentShader: depth, uniforms: {screen: castSize, wind, puff}
   })
   return {look, cast}
 }

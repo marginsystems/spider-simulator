@@ -10,6 +10,8 @@ import {createSwatter} from './swatter.js'
 import {createAudio} from './audio.js'
 import {screen as hairScreen, castSize, turn} from './hair.js'
 import {cutaway, blockers, CLOSE} from './light.js'
+import {createView} from './view.js'
+import {createRemains} from './crushed.js'
 import {createMirror, mirror} from './mirror.js'
 import {NOTES, found, find} from './notes.js'
 import {createOrbit} from './orbit.js'
@@ -20,7 +22,7 @@ if (TEST) { window.errs = []; for (const k of ['error', 'warn']) { const f = con
 const ROUND = 75, scene = new T.Scene(), camera = new T.PerspectiveCamera(58, 1, .0035, 14)
 const audio = createAudio(), orbit = createOrbit()
 const sun = new T.DirectionalLight(0xffffff, 1), close = new T.DirectionalLight(0x000000, 1)
-let eyesight, lens, world, spider, player, silk, flies, swatter
+let eyesight, lens, world, spider, player, silk, flies, swatter, view, remains
 
 // ---------------------------------------------------------------- interface
 const places = new Map()
@@ -56,7 +58,7 @@ const store = {get() { try { return Number(localStorage.getItem('spider-best')) 
 
 // ---------------------------------------------------------------- state
 const game = {screen: 'loading', time: ROUND, score: 0, combo: 0, comboTime: 0, best: 0, caught: 0, topCombo: 0, idle: 0, onTable: 0, attack: 0, over: 0, reason: '', shake: 0, slow: 1, grey: 0, elapsed: 0, spooked: 0, tick: 0, film: 1}
-const cam = {yaw: 0, pitch: .24, dist: .1, pos: new V(), look: new V(), fov: 58, free: 0, roll: 0, near: .05, far: .06, open: 1, blend: 0, arm: .1, lean: new V(), dodge: new V(), side: new V(), dir: new V(), gap: 0, swing: 0, swingTo: 0}
+const cam = {yaw: 0, pitch: .24, dist: .1, pos: new V(), look: new V(), fov: 58, free: 0, near: .05, far: .06, open: 1, blend: 0, hold: 0, held: new T.Vector2()}
 game.nest = new V(); Object.assign(game, {look: 0, seen: 0, walked: 0, longest: 0, fresh: 0, note: 0, labTime: 0})
 const watch = new T.Vector2(), watchTo = new T.Vector2(), gaze = new T.Vector2(), gazeTo = new T.Vector2(), movers = Array.from({length: 8}, () => new T.Vector3())
 const keys = new Set(), stick = new T.Vector2(), input = new T.Vector2()
@@ -68,7 +70,7 @@ function begin() {
   if (!world || game.screen === 'play') return
   if (game.screen === 'pause') { setScreen('play'); lock(); return }
   player.reset(); flies.reset(); swatter.reset(); silk.clear(); silk.hide(0); silk.hide(1); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.plant(player.surface)
-  Object.assign(game, {time: ROUND, score: 0, combo: 0, comboTime: 0, caught: 0, topCombo: 0, idle: 0, onTable: 0, attack: 0, over: 0, slow: 1, grey: 0, shake: 0, elapsed: 0, spooked: 0, tick: 0, film: 1, look: 0, seen: 0, walked: 0, longest: 0, fresh: 0, sent: false, reason: ''}); cam.swing = 0; game.nest.copy(player.pos)
+  Object.assign(game, {time: ROUND, score: 0, combo: 0, comboTime: 0, caught: 0, topCombo: 0, idle: 0, onTable: 0, attack: 0, over: 0, slow: 1, grey: 0, shake: 0, elapsed: 0, spooked: 0, tick: 0, film: 1, look: 0, seen: 0, walked: 0, longest: 0, fresh: 0, sent: false, reason: ''}); view.reset(); cam.hold = cam.drift = 0; game.nest.copy(player.pos)
   cam.yaw = Math.atan2(-START.look.x, -START.look.z); cam.pitch = .2; $('#points').textContent = '0'; $('#combo').classList.remove('on'); $('#clock').classList.remove('late')
   setScreen('play'); lock(); audio.play('go')
   hint(coarse ? 'Get close to a fly. Hold Pounce to crouch, let go to leap' : 'Get within 10 cm of a fly. Hold Space to crouch, let go to pounce', 7500)
@@ -211,7 +213,7 @@ let dust, crumbs
 
 // ---------------------------------------------------------------- loop
 const events = {
-  jump: () => { audio.play('jump'); game.idle = 0; game.film = FILM; cam.swingTo = openSide() },
+  jump: () => { audio.play('jump'); game.idle = 0; game.film = FILM },
   land: (fell, leapt) => {
     audio.play('land', clamp(fell, .2, 1)); const d = Math.hypot(player.pos.x - player.launch.x, player.pos.z - player.launch.z)
     if (!leapt) return
@@ -220,18 +222,13 @@ const events = {
   rescue: () => { toast('Saved by the dragline'); learn('line'); audio.play('thwip'); game.combo = 0; $('#combo').classList.remove('on') }
 }
 // A real pounce is over in about a tenth of a second, so it is shown the way it is
-// studied: through a high-speed camera, from the side.
-const FILM = 1 / 8
-function openSide() {
-  let best = 0, side = 1
-  for (const s of [1, -1]) { ray.origin.copy(player.pos).addScaledVector(player.up, .008); ray.direction.set(Math.sin(cam.yaw + s * .95), .25, Math.cos(cam.yaw + s * .95)).normalize(); const h = world.bvh.raycastFirst(ray, T.DoubleSide), d = Math.min(.12, h ? h.distance : 9) + (Math.sign(cam.swing) === s ? .01 : 0); if (d > best) { best = d; side = s } }
-  return best > .06 ? side * .95 : 0
-}
+// studied: through a high-speed camera.
+const FILM = 1 / 5
 const swat = {
   lock: () => audio.play('lock'), swing: () => audio.play('swing'),
   hit(inside, near, p, floor) {
     audio.play('slam'); crumbs.burst(p, floor); const d = p.distanceTo(player.pos); game.shake = Math.max(game.shake, clamp(1.15 - d * 1.6, .25, 1))
-    if (inside && !game.over && exposed()) { finish('swat'); audio.play('squash') }
+    if (inside && !game.over && exposed()) { finish('swat'); player.squash = 1; player.pin(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.root.updateMatrixWorld(true); remains.leave(spider.root.matrixWorld, player.closest, -RIDE); audio.play('squash') }
     else if (near && !game.over) { game.score += 250; $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); toast('Close one +250'); learn('hear') }
   }
 }
@@ -239,10 +236,12 @@ function control(dt) {
   const down = (a, b) => keys.has(a) || keys.has(b) ? 1 : 0
   input.set(down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft'), down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown')).add(stick).clampLength(0, 1); if (keys.has('ShiftLeft') || keys.has('ShiftRight')) input.multiplyScalar(.28) // stalking
   if (game.over || game.screen !== 'play') input.set(0, 0)
-  if (player.mode === 'ground') player.plan(input, cam.yaw, player.charging ? target() : null)
+  // Forward is away from the lens. While a direction is held it stays what it was, even if the view walks around something.
+  if (input.length() < .1) { cam.hold = view.turn.x; cam.held.set(0, 0) } else if (cam.held.lengthSq() < .01 || Math.abs(cam.held.angleTo(input)) > .5) { cam.hold = view.turn.x; cam.held.copy(input) } else cam.hold += clamp(wrap(view.turn.x - cam.hold), -.35 * dt, .35 * dt)
+  if (player.mode === 'ground') player.plan(input, heading(), player.charging ? target() : null)
 }
 function rules(dt, real) {
-  if (game.over) { game.over += real; game.slow = damp(game.slow, game.reason === 'swat' ? .55 : .25, 6, dt); game.grey = damp(game.grey, .75, 2.4, dt); player.squash = game.reason === 'swat' ? 1 : 0; if (game.over > (game.reason === 'swat' ? 2.3 : 2.4) && game.screen === 'play') results(); return }
+  if (game.over) { game.over += real; game.slow = damp(game.slow, game.reason === 'swat' ? game.over < .35 ? .4 : 1 : .25, 6, real); game.grey = damp(game.grey, .75, 2.4, dt); player.squash = game.reason === 'swat' ? 1 : 0; if (game.over > (game.reason === 'swat' ? 3.2 : 2.4) && game.screen === 'play') results(); return }
   game.elapsed += dt; game.time -= dt; game.slow = damp(game.slow, 1, 5, dt)
   if (game.combo && (game.comboTime -= dt) <= 0) { game.combo = 0; $('#combo').classList.remove('on') }
   const shown = Math.max(0, Math.ceil(game.time)); if (shown !== game.tick) { game.tick = shown; $('#time').textContent = shown; if (shown <= 10) { audio.play('tick'); $('#clock').classList.add('late') } else $('#clock').classList.remove('late') }
@@ -272,8 +271,8 @@ function target() {
 }
 // Under a plate or between two books the swatter cannot reach.
 const exposed = () => { ray.origin.copy(player.pos); ray.direction.set(0, 1, 0); const h = world.bvh.raycastFirst(ray, T.DoubleSide); return !h || h.distance > .3 }
-const ray = new T.Ray(), fan = new V(), UP = new V(0, 1, 0), FAN = [[0, .5], [.6, .15], [-.6, .15], [1.2, .2], [-1.2, .2], [0, 1.1], [2, .2], [-2, .2], [Math.PI, .2]]
-const TIGHT = .036 // never closer than this
+const ray = new T.Ray(), UP = new V(0, 1, 0), wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
+const heading = () => cam.yaw + cam.hold
 function frameCamera(step, real) {
   const dt = Math.max(step, real * .6)
   if (game.screen !== 'play' && game.screen !== 'over') cam.first = damp(cam.first || 0, 0, 9, real)
@@ -289,7 +288,7 @@ function frameCamera(step, real) {
     // Swing round on an arc so the lens never cuts through the spider.
     tmp2.subVectors(cam.pos, player.pos); const far = tmp2.length(); cam.pos.lerp(tmp, k); const near = tmp2.subVectors(cam.pos, player.pos).length(), keep = lerp(far, tmp.distanceTo(player.pos), k); if (near < keep && near > 1e-5) cam.pos.copy(player.pos).addScaledVector(tmp2, keep / near)
     tmp.subVectors(at, cam.pos).normalize(); tmp2.set(-tmp.z, 0, tmp.x); tmp.copy(at).addScaledVector(tmp2, portrait ? 0 : -d * .26); if (portrait) tmp.y -= d * .22
-    cam.look.lerp(tmp, k); camera.position.copy(cam.pos); camera.lookAt(cam.look); cam.fov = damp(cam.fov, portrait ? 52 : 40, 5, real); focus(real, depth(at) - .005, depth(at) + .003, 1); cam.blend = 0; cam.roll = 0
+    cam.look.lerp(tmp, k); camera.position.copy(cam.pos); camera.lookAt(cam.look); cam.fov = damp(cam.fov, portrait ? 52 : 40, 5, real); focus(real, depth(at) - .005, depth(at) + .003, 1); cam.blend = 0
   } else if (game.screen === 'menu' || game.screen === 'loading') {
     // Portrait shot: the spider looks at whoever is holding the screen, who can turn it around.
     const t = clock * .16, calm = 1 - smoothstep(Math.abs(orbit.yaw.x) + Math.abs(orbit.pitch.x), .1, .7), a = Math.atan2(player.forward.x, player.forward.z) + .1 + Math.sin(t) * .1 * calm + orbit.yaw.x
@@ -304,59 +303,32 @@ function frameCamera(step, real) {
     const aside = portrait ? 0 : d * .21; tmp.set(at.x - Math.cos(a) * aside, at.y - (portrait ? d * .2 : 0), at.z + Math.sin(a) * aside)
     cam.look.lerp(tmp, k); camera.position.copy(cam.pos); camera.lookAt(cam.look); cam.fov = k < 1 ? damp(cam.fov, portrait ? 52 : 38, 5, real) : portrait ? 52 : 38
     // From the front the eyes are sharp. From anywhere else, all of it.
-    eyesAt(tmp); const eyes = depth(tmp), whole = depth(player.pos); focus(real, lerp(whole - .014, eyes - .004, calm), lerp(whole + .013, eyes + .005, calm), lerp(.8, 1.35, calm)); cam.blend = 0; cam.roll = 0
+    eyesAt(tmp); const eyes = depth(tmp), whole = depth(player.pos); focus(real, lerp(whole - .014, eyes - .004, calm), lerp(whole + .013, eyes + .005, calm), lerp(.8, 1.35, calm)); cam.blend = 0
   } else {
     cam.blend = Math.min(1, cam.blend + real * .85); const ease = 1 - Math.pow(1 - cam.blend, 4)
     cam.free = Math.max(0, cam.free - real); if (game.screen === 'over') cam.yaw += real * .1
-    if (cam.free === 0 && !game.over && !player.charging) { // ease in behind the direction of travel
-      const h = Math.hypot(player.vel.x, player.vel.z)
-      if (h > .05) { const want = Math.atan2(-player.vel.x, -player.vel.z), diff = Math.atan2(Math.sin(want - cam.yaw), Math.cos(want - cam.yaw)); if (Math.abs(diff) < 2.3) cam.yaw += diff * (1 - Math.exp(-dt * (fly ? 1.5 : .8))) }
-      cam.pitch = damp(cam.pitch, fly ? .1 : .27, .7, dt)
-    }
-    const speed = player.leaping ? 0 : player.vel.length(), want = (player.leaping ? .06 : fly ? .082 : player.charging ? .078 : .07) * (portrait ? 1.35 : 1) * (game.over ? .75 : 1)
-    cam.dist = damp(cam.dist, want, 3.2, dt)
-    // Rise to the framing point only as far as there is room above the spider.
-    const lift = .011 + cam.dist * .07; ray.origin.copy(player.pos); ray.direction.copy(player.up).multiplyScalar(.6).add(tmp.set(0, .4, 0)).normalize(); const roof = world.bvh.raycastFirst(ray, T.DoubleSide)
-    at.copy(player.pos).addScaledVector(ray.direction, Math.min(lift, roof ? Math.max(0, roof.distance - .006) : lift))
-    if (cam.smooth) cam.smooth.lerp(at, 1 - Math.exp(-(fly ? step * 90 : dt * 14))); else cam.smooth = at.clone(); if (cam.smooth.distanceTo(at) > .25) cam.smooth.copy(at)
-    cam.swing = damp(cam.swing, player.leaping ? cam.swingTo : 0, player.leaping ? 5 : 2.6, real); const yaw = cam.yaw + cam.swing + orbit.yaw.x, pitch = clamp(lerp(cam.pitch, .16, Math.min(1, Math.abs(cam.swing))) + orbit.pitch.x, -.75, 1.4)
-    tmp.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
-    // On a wall or an underside, swing out to the open side of the surface so the spider is never behind it.
-    cam.lean.lerp(tmp2.copy(player.up).multiplyScalar(player.mode === 'ground' ? clamp(1.15 - player.up.y * 1.25, 0, 1.5) : 0), 1 - Math.exp(-dt * 3.2)); tmp.add(cam.lean).normalize()
-    // Stay outside the cake.
-    tmp2.subVectors(cam.smooth, player.pos); const gap = tmp2.length(); if (gap > 1e-5) { ray.origin.copy(player.pos); ray.direction.copy(tmp2).multiplyScalar(1 / gap); const block = world.bvh.raycastFirst(ray, T.DoubleSide); if (block && block.distance < gap + .003) cam.smooth.copy(player.pos).addScaledVector(ray.direction, Math.max(0, block.distance - .004)) }
-    // Look for open air: try the wanted angle, then a fan around it, and ease toward the roomiest.
-    const reach = cam.dist + .012, open = d => { ray.origin.copy(cam.smooth); ray.direction.copy(d); const h = world.bvh.raycastFirst(ray, T.DoubleSide); return h ? Math.min(h.distance, reach) : reach }
-    let best = open(tmp), pick = null
-    if (best < reach * .8) for (const [yaw, lift] of FAN) {
-      const d = fan.copy(tmp).applyAxisAngle(UP, yaw); d.y += lift; d.normalize(); const free = open(d) * (.72 + .28 * d.dot(tmp)); if (free > best * 1.12) { best = free; pick = (cam.pick ??= new V()).copy(d) }
-    }
-    cam.dodge.lerp(pick ? fan.copy(pick).sub(tmp) : fan.set(0, 0, 0), 1 - Math.exp(-dt * (pick ? 7 : 2.2))); tmp.add(cam.dodge).normalize()
-    const free = open(tmp), room = free < reach ? Math.max(.001, Math.min(free * .9, free - .008)) : cam.dist
-    cam.arm = room < cam.arm ? Math.min(room * 1.02, damp(cam.arm, room, 30, dt)) : damp(cam.arm, room, 4, dt)
-    cam.pos.copy(cam.smooth).addScaledVector(tmp, cam.arm)
-    // Whatever happened above, the spider stays in sight. If that would push the lens into its fur, find another side.
-    tmp2.subVectors(cam.pos, player.pos); let far = Math.max(1e-4, tmp2.length()); tmp2.divideScalar(far); const sight = (d, max) => { ray.origin.copy(player.pos); ray.direction.copy(d); const h = world.bvh.raycastFirst(ray, T.DoubleSide); return h && h.distance < max + .004 ? Math.max(h.distance * .5, h.distance - .004) : max }
-    let clear = sight(tmp2, far)
-    if (clear < .042) { let top = clear; const side = cam.side.copy(tmp2); for (const [yaw, lift] of FAN) { const d = fan.copy(side).applyAxisAngle(UP, yaw); d.y += lift; d.normalize(); const free = sight(d, cam.dist), k = Math.min(free, .06) * (.7 + .3 * d.dot(side)); if (k > top * 1.05) { top = k; clear = free; tmp2.copy(d) } } }
-    // Ease the angle and the distance separately so the view swings round and never cuts.
-    if (!cam.gap) { cam.gap = clear; cam.dir.copy(tmp2) }
-    cam.dir.lerp(tmp2, 1 - Math.exp(-dt * 13)); if (cam.dir.lengthSq() < .05) cam.dir.y += .3; cam.dir.normalize(); cam.gap = damp(cam.gap, clear, clear < cam.gap ? 16 : 5, dt)
-    cam.pos.copy(player.pos).addScaledVector(cam.dir, Math.max(TIGHT, Math.min(cam.gap, sight(cam.dir, cam.gap))))
-    cam.cut = damp(cam.cut || 0, sight(cam.dir, TIGHT) < TIGHT - .0005 && !cam.first ? 1 : 0, 11, real)
-    cam.look.copy(cam.smooth).addScaledVector(cam.dir, -.05); cam.look.y += .004
+    // Left alone, the view drifts in behind the direction of travel. It waits until that is clearly somewhere else.
+    const h = Math.hypot(player.vel.x, player.vel.z), off = wrap(Math.atan2(-player.vel.x, -player.vel.z) - cam.yaw), lost = cam.free === 0 && !game.over && !player.charging && !fly && h > .05 && player.up.y > .75
+    cam.lost = lost && Math.abs(off) < 2.3 && Math.abs(off) > (cam.lost ? .12 : .6)
+    cam.drift = damp(cam.drift || 0, cam.lost ? clamp(off * .9, -.6, .6) : 0, 2.5, real); cam.yaw += cam.drift * real
+    if (lost) cam.pitch = damp(cam.pitch, .27, .35, real)
+    const speed = player.leaping ? 0 : player.vel.length(), struck = game.over > .9 && game.reason === 'swat', want = .072 * (portrait ? 1.35 : 1) * (struck ? .68 : game.over && game.reason !== 'swat' ? .75 : 1)
+    // Once the swatter is gone the view rises to look at what is left.
+    if (struck) cam.pitch = damp(cam.pitch, .72, 1.5, real)
+    cam.dist = damp(cam.dist, want, 1.6, real)
+    view.step(real, {pos: player.pos, normal: player.mode === 'ground' ? player.up : UP, yaw: cam.yaw + orbit.yaw.x, pitch: clamp(cam.pitch + orbit.pitch.x, -.75, 1.35), dist: cam.dist, low: struck ? .9 : 0})
+    cam.pos.copy(view.pos); cam.look.copy(view.look); cam.cut = cam.first ? 0 : view.cut
     cam.sink = damp(cam.sink || 0, portrait && game.screen !== 'play' ? game.screen === 'pause' ? .06 : .046 : 0, 3, real); cam.look.y -= cam.sink // clear of the results
     const k = ease; camera.position.lerpVectors(camera.position, cam.pos, k < 1 ? k * .14 + (k > .97 ? .86 : 0) : 1)
     tmp2.copy(cam.look); if (k < 1) tmp2.lerp(player.pos, 1 - k); camera.lookAt(tmp2)
-    right: { const side = tmp2.set(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw)).dot(player.vel); cam.roll = damp(cam.roll, fly ? -side * .13 : 0, 4, dt); camera.rotateZ(cam.roll) }
     // Through its eyes.
     cam.first = damp(cam.first || 0, game.look && (game.facing || cam.first > .5) && !game.over && game.screen === 'play' ? 1 : 0, 9, real)
     if (cam.first > .002) {
       const e = smoothstep(cam.first, 0, 1); tmp.set(0, 2.2, 9.6).applyMatrix4(spider.root.matrixWorld); camera.position.lerp(tmp, e)
       tmp2.set(-Math.sin(cam.yaw), -Math.sin(Math.max(-.6, cam.pitch - .2)), -Math.cos(cam.yaw)).addScaledVector(player.up, -Math.max(0, 1 - Math.abs(player.up.y)) * .2); m4.lookAt(tmp, tmp.clone().add(tmp2), UP); camera.quaternion.slerp(quat.setFromRotationMatrix(m4), e)
     }
-    if (game.shake > .001) { const s = game.shake * game.shake * .02; camera.rotateX(Math.sin(clock * 91) * s); camera.rotateY(Math.sin(clock * 77 + 2) * s); camera.rotateZ(Math.sin(clock * 63 + 1) * s * 1.6); game.shake *= Math.exp(-real * 6) }
-    cam.fov = damp(cam.fov, (portrait ? 74 : 60) + clamp(speed - .25, 0, 1.4) * 15 - (cam.first || 0) * 14, 5, dt);
+    if (game.shake > .001) { const s = game.shake * game.shake * .007; camera.rotateX(Math.sin(clock * 47) * s); camera.rotateY(Math.sin(clock * 39 + 2) * s * .6); game.shake *= Math.exp(-real * 6) }
+    cam.fov = damp(cam.fov, (portrait ? 74 : 60) + clamp(speed - .25, 0, 1.4) * 4 - (cam.first || 0) * 14, 5, dt);
     // Hold the hunter sharp, and the hunted with it.
     const own = depth(player.pos), prey = game.prey?.alive ? depth(game.prey.pos) : 0, first = (cam.first || 0) > .5
     if (first) focus(real, .04, .5, .8); else focus(real, own - .008, Math.max(own, prey < .3 ? prey : 0) + .006, lerp(.95, .7, clamp(cam.dist * 8 - .5, 0, 1)))
@@ -415,7 +387,7 @@ function tick(real) {
   const dt = real * Math.min(game.slow, game.film); clock += dt
   const playing = game.screen === 'play'
   control(dt)
-  if (playing) { if (game.over && game.reason === 'swat') player.vel.set(0, 0, 0); else player.update(dt, input, cam.yaw); rules(dt, real) }
+  if (playing) { if (game.over && game.reason === 'swat') player.vel.set(0, 0, 0); else player.update(dt, input, heading()); rules(dt, real) }
   const moving = player.vel.length() > .02 || player.mode !== 'ground'; game.idle = moving ? 0 : game.idle + dt
   // Left alone, it turns around to see who is playing.
   const curious = playing && !game.over && !game.look && game.idle > 3.2
@@ -430,8 +402,8 @@ function tick(real) {
   watch.lerp(watchTo, 1 - Math.exp(-real * 5)); mirror.gaze.value.set(watch.x * .1 + Math.sin(clock * 1.9) * .05, -watch.y * .07)
   game.pose = damp(game.pose || 0, pose ? 1 : 0, 6, real)
   spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation)
-  player.squashNow = damp(player.squashNow || 0, playing && player.squash ? 1 : 0, 34, real); if (game.screen === 'over') player.squashNow = player.squash ? 1 : 0
-  spider.update(dt, {grounded: player.mode === 'ground' || player.mode === 'push', push: player.mode === 'push', flight: player.airTime / Math.max(.02, player.flight), velocity: player.vel, surface: player.surface, wave, near: player.near, ready: Math.max(game.pose, player.charging ? smoothstep(player.ready, 0, .16) : 0), squash: player.squashNow, hold: flies.holding(), crouch: clamp(Math.max(player.landing, player.charging ? smoothstep(player.ready, 0, .12) : 0, game.pose), 0, 1), lookYaw: intro ? clamp(watch.x * .22 * Math.cos(orbit.yaw.x) + Math.sin(orbit.yaw.x) * .3, -.24, .24) : Math.sin(clock * 1.3) * .05 * (moving ? 0 : 1), lookPitch: intro ? clamp(-.05 + watch.y * .09, -.14, .06) : 0})
+  const flat = player.squash && (playing || game.screen === 'over' || game.screen === 'pause') ? 1 : 0; remains.show(!!flat); if (flat) remains.update(dt)
+  spider.update(dt, {grounded: player.mode === 'ground' || player.mode === 'push', push: player.mode === 'push', flight: player.airTime / Math.max(.02, player.flight), velocity: player.vel, surface: player.foothold, open: player.open, wave, near: player.near, ready: Math.max(game.pose, player.charging ? smoothstep(player.ready, 0, .16) : 0), squash: flat, hold: flies.holding(), crouch: clamp(Math.max(player.landing, player.charging ? smoothstep(player.ready, 0, .12) : 0, game.pose), 0, 1), lookYaw: intro ? clamp(watch.x * .22 * Math.cos(orbit.yaw.x) + Math.sin(orbit.yaw.x) * .3, -.24, .24) : Math.sin(clock * 1.3) * .05 * (moving ? 0 : 1), lookPitch: intro ? clamp(-.05 + watch.y * .09, -.14, .06) : 0})
   if (player.mode === 'ground' && moving && playing && clock - wasStep > .055) { wasStep = clock; audio.play('step', clamp(player.vel.length() / .19, 0, 1)) }
   spider.root.updateMatrixWorld(true)
   const hunt = flies.update(dt, clock, playing && !game.over ? player.pos : spinner.set(0, -9, 0), {airborne: player.mode === 'air', speed: player.vel.length(), mouth: tmp.set(0, -3.3, 9.9).applyMatrix4(spider.head.matrixWorld), quat: spider.head.getWorldQuaternion(quat)}, caught, () => { if (!game.spooked++) hint('Running scares flies. Pounce from further away') })
@@ -500,12 +472,12 @@ async function start() {
   const pm = new T.PMREMGenerator(lens.renderer); scene.environment = pm.fromCubemap(probe.texture).texture
   probe.dispose(); pm.dispose()
   spider = createSpider({density: Number(query.get('fur')) || (coarse ? .45 : 1)}); scene.add(spider.root); eyesight = createMirror(lens.renderer, scene, spider, sun)
-  player = createPlayer(world.bvh, events); player.reset(); silk = createSilk(scene); flies = createFlies(scene, world.bvh); flies.reset(); swatter = createSwatter(scene, world.bvh)
+  player = createPlayer(world.bvh, events); player.reset(); view = createView(world.bvh); remains = createRemains(scene); silk = createSilk(scene); flies = createFlies(scene, world.bvh); flies.reset(); swatter = createSwatter(scene, world.bvh)
   dust = createDust(); crumbs = createCrumbs(); arc = createArc()
   spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.plant(player.surface)
   setScreen('menu'); tick(.016)
   $('#play').disabled = $('#open').disabled = false; swap($('#label'), 'Start hunting')
-  if (TEST) Object.assign(window, {orbit, audio, game, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close})
+  if (TEST) Object.assign(window, {view, orbit, audio, game, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close})
   if (TEST) window.setClock = v => { clock = v; wasStep = 0 }
   if (TEST) window.shot = (p, l, fov = 60, focus = .1, ev = EXPOSURE, ap = 1) => { window.__manual = 1; camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(...l); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); lens.render({time: 1, near: focus - .005, far: focus + .005, aperture: ap, exposure: ev}) }
   requestAnimationFrame(t => { last = t; loop(t) })

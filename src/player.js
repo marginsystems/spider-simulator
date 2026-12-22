@@ -1,6 +1,8 @@
 // Movement. On a surface the spider is a small ball held at ride height by the
 // closest point of the collision mesh, so walls, undersides, cables and the rim
-// of a teacup are all just "ground". Metres, seconds and real gravity.
+// of a teacup are all just "ground". Where two surfaces meet, a ball would rattle
+// between them. There it finds the nearest place on the next surface with room for
+// its whole body and climbs over in one move, or it stops. Metres, seconds, real gravity.
 //
 // The jump follows published measurements of this genus:
 //   [N] Nabawy et al. 2018, Sci. Rep. 8:7142 (Phidippus regius). Take-off at up to
@@ -12,7 +14,8 @@
 import * as T from 'three'
 import {RIDE} from './spider.js'
 const V = T.Vector3, {clamp, lerp} = T.MathUtils, UP = new V(0, 1, 0), X = new V(1, 0, 0)
-const R = RIDE * .001, WALK = .2, AHEAD = new T.Vector2(0, 1)
+const R = RIDE * .001, WALK = .2, SPIN = 9, // m, m/s, how fast it can turn over an edge, rad/s
+   AHEAD = new T.Vector2(0, 1), AHEAD_OF = [[0, .0115], [.005, .0125], [.0095, .013]] // height above the middle, how far to look, m
 export const G = 9.81, TOP_SPEED = 1, STROKE = .0098 // m/s2, m/s [N], push-off length m [N]
 export const START = {at: new V(-.245, R, .335), facing: new V(-.42, 0, 1).normalize(), look: new V(.1, 0, -1).normalize()}  // it greets the camera, then turns to the window
 
@@ -38,12 +41,12 @@ export function takeoff(x, y) {
 export function createPlayer(bvh, events) {
   const pos = START.at.clone(), vel = new V(), up = new V(0, 1, 0), forward = START.facing.clone(), smoothUp = up.clone()
   const target = {point: new V(), distance: 0}, a = new V(), b = new V(), c = new V(), wish = new V(), right = new V(), q = new T.Quaternion(), m = new T.Matrix4(), before = new V(), ray = new T.Ray()
-  const s = {mode: 'ground', pos, vel, up: smoothUp, forward, anchor: null, airTime: 0, squash: 0, charging: false, held: false, fire: false, charge: 0, ready: 0, near: 0, prey: false, pushed: 0, speed: 0, angle: 0, flight: 0, pitch: 0, pitchRate: 0, leap: new V(), lift: new V(), aim: new V(), launch: START.at.clone(), safe: START.at.clone(), landing: 0, leaping: false, from: new V(), reel: 0, side: new T.Vector2(), orientation: new T.Quaternion()}
+  const s = {mode: 'ground', pos, vel, up: smoothUp, forward, anchor: null, airTime: 0, squash: 0, charging: false, held: false, fire: false, charge: 0, ready: 0, near: 0, prey: false, pushed: 0, speed: 0, angle: 0, flight: 0, pitch: 0, pitchRate: 0, leap: new V(), lift: new V(), aim: new V(), launch: START.at.clone(), safe: START.at.clone(), landing: 0, leaping: false, from: new V(), reel: 0, side: new T.Vector2(), orientation: new T.Quaternion(), climb: null, loose: 9, rest: 0, push: 0}
   const closest = (p, out) => { bvh.closestPointToPoint(p, target); return out.copy(target.point) }
   const surface = (p, out) => closest(p, out)
 
   function reset() {
-    pos.copy(START.at); vel.set(0, 0, 0); up.copy(UP); smoothUp.copy(UP); forward.copy(START.facing); s.mode = 'ground'; s.anchor = null; s.squash = s.landing = s.charge = s.ready = s.near = s.pitch = 0; s.charging = s.held = s.fire = s.leaping = false; s.safe.copy(pos); s.launch.copy(pos); s.airTime = 0; settle(1)
+    pos.copy(START.at); vel.set(0, 0, 0); up.copy(UP); smoothUp.copy(UP); forward.copy(START.facing); s.mode = 'ground'; s.anchor = null; s.squash = s.landing = s.charge = s.ready = s.near = s.pitch = 0; s.charging = s.held = s.fire = s.leaping = false; s.safe.copy(pos); s.launch.copy(pos); s.airTime = 0; s.climb = null; s.loose = 9; settle(1)
   }
   // Which way is "away from the camera" on a surface with this normal?
   function steer(input, yaw, normal, out) {
@@ -60,12 +63,95 @@ export function createPlayer(bvh, events) {
     ray.origin.copy(from); ray.direction.copy(b).multiplyScalar(1 / d); const hit = bvh.raycastFirst(ray, T.DoubleSide)
     if (hit && hit.distance < d + .0004) pos.copy(from).addScaledVector(ray.direction, Math.max(0, hit.distance - .0012))
   }
-  function settle(rate) {
-    smoothUp.lerp(up, rate).normalize()
+  function settle(rate, to = up) {
+    smoothUp.lerp(to, rate).normalize(); face()
+  }
+  function face() {
     forward.addScaledVector(smoothUp, -forward.dot(smoothUp))
     if (forward.lengthSq() < 1e-6) forward.crossVectors(right.lengthSq() ? right : UP, smoothUp)
     forward.normalize(); c.crossVectors(smoothUp, forward)
     s.orientation.setFromRotationMatrix(m.makeBasis(c, smoothUp, forward)); if (s.pitch) s.orientation.multiply(q.setFromAxisAngle(X, -s.pitch))
+  }
+  // How far is it to the first surface in this direction? The surface's normal, turned to face us, goes into `n`.
+  const probe = new V(), n1 = new V()
+  function sight(from, dir, far, n) {
+    ray.origin.copy(from); ray.direction.copy(dir); const hit = bvh.raycastFirst(ray, T.DoubleSide)
+    if (!hit || hit.distance > far) return far
+    if (n) { n.copy(hit.face.normal); if (n.dot(dir) > 0) n.negate() }
+    return hit.distance
+  }
+  // The lie of the land under the whole body, not just under its middle: this is what the body lines up with.
+  const land1 = new V(), spoke = new V(), broad = new V()
+  function lie(out) {
+    c.crossVectors(smoothUp, forward); out.copy(up).multiplyScalar(1.2)
+    for (const [f, r] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      spoke.copy(forward).multiplyScalar(f).addScaledVector(c, r); const d = sight(pos, spoke, .007); probe.copy(pos).addScaledVector(spoke, d < .007 ? Math.max(0, d - .0015) : .006)
+      closest(probe, land1); probe.sub(land1); const l = probe.length(); if (l > 1e-5 && l < .014) out.addScaledVector(probe, 1 / l)
+    }
+    return out.lengthSq() > .2 ? out.normalize() : out.copy(up)
+  }
+  // Is there room for the head, the abdomen and the back at this spot?
+  const free = (p, dir, d, r) => sight(p, dir, d + r) > d + r - 1e-6 && closest(probe.copy(p).addScaledVector(dir, d), land1).distanceTo(probe) > r
+  const back = new V()
+  const fits = (p, n, f) => free(p, f, .0055, .0034) && free(p, back.copy(f).negate(), .0085, .0034) && free(p, n, .004, .0042)
+  // Something stands in the way. Follow its surface, over a rim if need be, until the whole animal fits,
+  // then climb there in one move. A leap over the edge of a plate goes up its side: nose up, then level again.
+  const at = new V(), n2 = new V(), along = new V(), sideways = new V(), foot = new V(), first = new V()
+  const clear = (p, q) => { b.subVectors(q, p); const l = b.length(); return l < 1e-6 || sight(p, b.divideScalar(l), l + .001) > l }
+  const frame = (up, along) => { const f = along.clone().addScaledVector(up, -along.dot(up)).normalize(); return new T.Quaternion().setFromRotationMatrix(m.makeBasis(new V().crossVectors(up, f), up, f)) }
+  function climb(dir, d, normal, from = pos) {
+    at.copy(from).addScaledVector(dir, d).addScaledVector(normal, R); n2.copy(normal); first.copy(normal).addScaledVector(up, -normal.dot(up)); if (first.lengthSq() < 1e-3) first.copy(dir).negate(); first.normalize()
+    along.copy(up).addScaledVector(n2, -up.dot(n2)); if (along.lengthSq() < 1e-4) along.copy(dir).negate(); along.normalize(); sideways.copy(dir).addScaledVector(first, -dir.dot(first)).addScaledVector(up, -dir.dot(up)); along.addScaledVector(sideways, .8).normalize()
+    const trail = []
+    for (let i = 0; i < 48; i++) {
+      at.addScaledVector(along, .0012); closest(at, foot); probe.subVectors(at, foot); const l = probe.length(); if (l < 1e-6) return false
+      probe.divideScalar(l); if (probe.dot(n2) < .2) continue // still nearer to where it came from
+      n2.copy(probe); at.copy(foot).addScaledVector(n2, R); along.addScaledVector(n2, -along.dot(n2)); if (along.lengthSq() < .01) return false; along.normalize(); trail.push(at.clone())
+      if (!fits(at, n2, along)) continue
+      // The straightest way there that touches nothing.
+      const way = [pos.clone()]; let k = -1
+      while (k < trail.length - 1) {
+        let j = trail.length - 1; while (j > k && !clear(way.at(-1), trail[j])) j--
+        if (j > k) { way.push(trail[j]); k = j } else if (way.length === 1) { const out = pos.clone().addScaledVector(first, .007); if (!clear(pos, out)) return false; way.push(out) } else return false
+      }
+      const size = [0]; for (let j = 1; j < way.length; j++) size.push(size[j - 1] + way[j].distanceTo(way[j - 1]))
+      const poses = [s.orientation.clone()]; if (up.dot(n2) > .5) poses.push(frame(first, up)); poses.push(frame(n2, along))
+      let turn = 0; for (let j = 1; j < poses.length; j++) turn += poses[j].angleTo(poses[j - 1])
+      s.climb = {t: 0, time: Math.max(size.at(-1) / (WALK * .85), turn / SPIN), way, size, poses, normal: n2.clone(), along: along.clone()}
+      return true
+    }
+    return false
+  }
+  const onWay = (k, x, out) => { x = clamp(x, 0, k.size.at(-1)); let j = 1; while (j < k.way.length - 1 && k.size[j] < x) j++; return out.lerpVectors(k.way[j - 1], k.way[j], (x - k.size[j - 1]) / Math.max(1e-6, k.size[j] - k.size[j - 1])) }
+  function climbing(dt) {
+    const k = s.climb; k.t = Math.min(1, k.t + dt / k.time); const t = k.t * k.t * (3 - 2 * k.t) * .4 + k.t * .6, x = t * k.size.at(-1), soft = Math.min(.004, x, k.size.at(-1) - x)
+    // Corners in the way are rounded off by averaging a little stretch of it.
+    before.copy(pos); pos.set(0, 0, 0); for (const o of [-1, -.5, 0, .5, 1]) pos.addScaledVector(onWay(k, x + o * soft, a), .2)
+    vel.subVectors(pos, before).divideScalar(Math.max(dt, 1e-4)).clampLength(0, WALK)
+    const p = t * (k.poses.length - 1), i = Math.min(k.poses.length - 2, Math.floor(p)), f = p - i; q.slerpQuaternions(k.poses[i], k.poses[i + 1], k.poses.length > 2 ? f : f * f * (3 - 2 * f))
+    smoothUp.set(0, 1, 0).applyQuaternion(q); forward.set(0, 0, 1).applyQuaternion(q); face(); up.copy(smoothUp)
+    if (k.t >= 1) { up.copy(k.normal); vel.copy(k.along).multiplyScalar(WALK * .8); s.climb = null; s.loose = 3 }
+  }
+  // Where can a foot stand near `want`? Only where the leg can get to from the body: never on the far side of a plate.
+  // Returns false if there is nothing to stand on, and leaves the foot hanging there.
+  const hip = new V(), way = new V()
+  function foothold(want, out) {
+    hip.copy(want).addScaledVector(smoothUp, R); way.subVectors(hip, pos); const far = way.length(); way.divideScalar(far)
+    let d = sight(pos, way, far); if (d < far) { out.copy(pos).addScaledVector(way, d); return true }
+    way.copy(smoothUp).negate(); d = sight(hip, way, R + .0062); if (d < R + .0062) { out.copy(hip).addScaledVector(way, d); return true }
+    // Over an edge or a gap: feel back under the body.
+    for (const deep of [.002, .0045]) {
+      out.copy(want).addScaledVector(smoothUp, -deep); way.copy(pos).addScaledVector(smoothUp, -R - deep).sub(out); const l = way.length(); way.divideScalar(l)
+      d = sight(out, way, l); if (d < l) { out.addScaledVector(way, d); probe.subVectors(out, hip); const reach = probe.length(); if (sight(hip, probe.divideScalar(reach), reach) > reach - .0003) return true }
+    }
+    probe.lerpVectors(hip, pos, .4); closest(probe, out); way.subVectors(out, probe); const l = way.length(); if (l < .009 && l > 1e-6 && sight(probe, way.divideScalar(l), l) > l - .0003) return true
+    out.copy(want); return false
+  }
+  const free_line = (p, q) => { b.subVectors(q, p); const l = b.length(); return l < 1e-5 || sight(p, b.divideScalar(l), l) > l - .0004 }
+  // Struck: whatever it was doing, it is now lying on the nearest surface.
+  function pin() {
+    closest(pos, a); b.subVectors(pos, a); if (b.lengthSq() > 1e-12) up.copy(b.normalize()); pos.copy(a).addScaledVector(up, R); smoothUp.copy(up); s.pitch = 0; face()
+    vel.set(0, 0, 0); s.mode = 'ground'; s.anchor = null; s.leaping = false; s.climb = null
   }
   // Where would this launch come down?
   function follow(v, out) {
@@ -98,7 +184,7 @@ export function createPlayer(bvh, events) {
     if (s.prey) { s.aim.copy(prey); s.flight = shot.time }
     return v
   }
-  function press() { s.held = true; if (s.mode === 'ground' && !s.fire) { s.charging = true; s.charge = s.ready = 0 } }
+  function press() { s.held = true; if (s.mode === 'ground' && !s.fire && !s.climb) { s.charging = true; s.charge = s.ready = 0 } }
   function let_go() { s.held = false; if (s.charging) s.fire = true }
   function calm() { s.held = s.charging = s.fire = false } // stand down without leaping
   // The dragline is always tied somewhere upright, on top of the table.
@@ -111,7 +197,7 @@ export function createPlayer(bvh, events) {
   }
   function land() {
     const fell = -vel.dot(up), leapt = s.leaping
-    s.mode = 'ground'; s.anchor = null; s.leaping = false; s.landing = clamp(fell * 1.1, .15, 1); keep()
+    s.mode = 'ground'; s.anchor = null; s.leaping = false; s.climb = null; s.loose = 4; s.landing = clamp(fell * 1.1, .15, 1); keep()
     c.copy(vel).addScaledVector(up, -vel.dot(up)); if (c.lengthSq() > .003) forward.copy(c).normalize()
     vel.copy(c).clampLength(0, WALK * .5); events.land(fell, leapt); if (s.held) press()
   }
@@ -122,27 +208,57 @@ export function createPlayer(bvh, events) {
   function step(dt, input, yaw) {
     if (s.mode !== 'air') s.pitch *= Math.exp(-dt * 26)
     if (s.mode === 'ground') {
+      if (s.climb) { climbing(dt); if (!s.climb && s.held) press(); return }
       if (s.charging) { s.ready += dt; s.charge = Math.min(1, s.ready / .6); if (s.fire && s.ready > .1) return spring() }
       steer(s.charging ? AHEAD : input, yaw, smoothUp, wish); if (s.charging) wish.copy(s.leap); wish.addScaledVector(up, -wish.dot(up))
-      const k = wish.length(); a.copy(wish).multiplyScalar(s.charging ? 0 : WALK)
+      const k = wish.length()
+      if (k > .05) {
+        c.copy(wish).divideScalar(k)
+        // What is ahead of the face, and of the top of the head? Walking slowly it slips under a rim that it would otherwise climb.
+        const slow = k < .6 && s.push < .35 // pushing on without getting anywhere means up
+        for (const [high, far] of AHEAD_OF) {
+          if (s.charging) break
+          a.copy(pos).addScaledVector(up, high); if (high && sight(pos, up, high + .001) <= high) break
+          const d = sight(a, c, far, n1); if (d >= far || up.dot(n1) > .8) continue
+          if (-c.dot(n1) > .3 && k > .2 && !(slow && up.dot(n1) < -.5) || !slow && up.dot(n1) < -.5) { foot.copy(c); if (climb(foot.clone(), d, n1.clone(), a.clone())) return climbing(dt); c.copy(wish).divideScalar(k); sight(a, c, far, n1) }
+          if (high > .006) continue
+          n1.addScaledVector(up, -n1.dot(up)); const into = n1.lengthSq() > 1e-4 ? -wish.dot(n1.normalize()) : 0; if (into > 0) wish.addScaledVector(n1, into * clamp((far - d) / .002, 0, 1))
+        }
+        probe.copy(pos).addScaledVector(up, .0042).addScaledVector(c, .0055); a.copy(probe); closest(a, foot); n1.subVectors(a, foot); const room = n1.length()
+        if (room < .0052 && n1.dot(up) < 0) { n1.addScaledVector(up, -n1.dot(up)); const into = n1.lengthSq() > 1e-9 ? -wish.dot(n1.normalize()) : 0; if (into > 0) wish.addScaledVector(n1, into) }
+      }
+      // It slows down where the ground turns faster than it can.
+      lie(broad); const lag = smoothUp.angleTo(broad)
+      a.copy(wish).multiplyScalar(s.charging ? 0 : WALK * clamp(1.5 - lag * 1.5, .16, 1))
       vel.lerp(a, 1 - Math.exp(-dt * (k > .05 ? 13 : 18)))
       if (k > .05) { c.copy(wish).normalize(); const turn = forward.angleTo(c); if (turn > 3) forward.addScaledVector(right.crossVectors(smoothUp, forward), .1); forward.lerp(c, 1 - Math.exp(-dt * 13)) }
-      const travel = vel.length() * dt, n = Math.max(1, Math.ceil(travel / .0014))
-      for (let i = 0; i < n; i++) {
-        before.copy(pos); pos.addScaledVector(vel, dt / n)
-        // Each step is far shorter than the ride height, so the centre never
-        // crosses a surface and the closest point always lies underfoot.
-        for (let k = 0; k < 3; k++) {
-          closest(pos, a); b.subVectors(pos, a); const d = b.length()
-          if (d < 1e-6) { pos.copy(before); break }
-          b.multiplyScalar(1 / d); if (k === 0) up.copy(b)
-          const off = R - d; if (off < 0 && k) break
-          pos.addScaledVector(b, Math.max(off, -.0026)); if (Math.abs(off) < 2e-5) break
+      // Standing still means standing still.
+      if (k <= .05 && vel.length() < .006) vel.set(0, 0, 0)
+      const travel = vel.length() * dt
+      if (travel > 0 || s.loose > 0) {
+        const n = Math.max(1, Math.ceil(travel / .0007)); s.loose = Math.max(0, s.loose - 1)
+        for (let i = 0; i < n; i++) {
+          before.copy(pos); pos.addScaledVector(vel, dt / n)
+          // Each step is far shorter than the ride height, so the centre never
+          // crosses a surface and the closest point always lies underfoot.
+          for (let k = 0; k < 3; k++) {
+            closest(pos, a); b.subVectors(pos, a); const d = b.length()
+            if (d < 1e-6) { pos.copy(before); break }
+            b.multiplyScalar(1 / d)
+            // Caught between two surfaces: keep hold of this one and go no further.
+            if (up.dot(b) < -.2 && s.loose === 0) { pos.copy(before); vel.set(0, 0, 0); break }
+            if (k === 0) up.copy(b)
+            const off = R - d; if (off < 0 && k) break
+            pos.addScaledVector(b, Math.max(off, -.0026)); if (Math.abs(off) < 2e-5) break
+          }
+          guard(before)
         }
-        guard(before)
       }
-      vel.addScaledVector(up, -vel.dot(up))
-      settle(1 - Math.exp(-dt * 15)); s.airTime = 0
+      s.rest = travel > 0 || s.loose > 0 ? 0 : s.rest + dt
+      s.push = k > .15 && vel.length() < WALK * k * .3 ? s.push + dt : 0
+      vel.addScaledVector(up, -vel.dot(up)); lie(broad); const gap = smoothUp.angleTo(broad)
+      if (s.rest > .3) face(); else if (gap > .002) settle(Math.min(1 - Math.exp(-travel / .005 - dt * 7), SPIN * dt / gap), broad); else face()
+      s.airTime = 0
       keep()
       if (pos.y < -.17) dragline()
       return
@@ -190,5 +306,5 @@ export function createPlayer(bvh, events) {
     const n = Math.max(1, Math.ceil(dt / (s.mode === 'ground' || s.mode === 'reel' ? .0085 : .003))); for (let i = 0; i < n; i++) step(dt / n, input, yaw)
     s.landing *= Math.exp(-dt * 11); if (!s.charging) s.charge *= Math.exp(-dt * 30)
   }
-  return Object.assign(s, {update, plan, press, release: let_go, calm, reset, surface, closest})
+  return Object.assign(s, {update, plan, press, release: let_go, calm, reset, pin, surface, closest, foothold, open: free_line})
 }

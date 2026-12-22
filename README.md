@@ -52,7 +52,7 @@ The game starts muted.
 
 ## The real spider
 
-The animal is modelled on *Phidippus*, the regal jumping spider and its relatives. A pounce is over in about a tenth of a second, so the game shows it 8 times slower, like the high-speed cameras used to study it.
+The animal is modelled on *Phidippus*, the regal jumping spider and its relatives. A pounce is over in about a tenth of a second, so the game shows it 5 times slower, like the high-speed cameras used to study it.
 
 **The launch.** To reach a fly at distance *x* and height *y*, there is a cheapest possible take-off speed:
 
@@ -92,7 +92,7 @@ The 18% is our one fitted number. This is how it compares with filmed spiders:
 
 Each field note in the game names its own source. They are all in [`src/notes.js`](src/notes.js).
 
-<p align="center"><img src="docs/splat.gif" alt="The spider waves at the camera, a red outline closes in, and a flyswatter flattens it"></p>
+<p align="center"><img src="docs/swatted.jpg" alt="A swatted spider on the table: the abdomen has sunk in, the legs have folded up, and one has come off"></p>
 
 ## Build from source
 
@@ -107,7 +107,7 @@ npm run dev
 
 Then open `http://localhost:5199`.
 
-`npm test` checks the movement code, and runs a clash check on the spider: legs, feelers, jaws, eyes and head are measured against each other while it stands, waves, aims, walks and pounces. `npm run build` writes a static site to `dist/`. Serve it over HTTP.
+`npm test` checks the movement code, and runs a clash check on the spider: legs, feelers, jaws, eyes and head are measured against each other while it stands, waves, aims, walks and pounces. It also checks that legs come to rest and stay on their own side of a plate, a fruit and a basket, and that the camera never swings on its own. `npm run build` writes a static site to `dist/`. Serve it over HTTP.
 
 ## Inside the game
 
@@ -116,10 +116,12 @@ Then open `http://localhost:5199`.
 | Fur that catches the light | [Instanced strands](src/hair.js) in three coats with Kajiya-Kay highlights, grown over a [procedural body](src/spider.js). |
 | Metallic green jaws | Many *Phidippus* have them. [Two ridged barrels](src/spider.js) under the eyes, with a dark fang folded across the end of each. |
 | Flies worth hunting | A [green bottle fly](src/bottle.js) built in code: faceted eyes, veined wings, bristles, and front feet it stops to clean. |
-| Feet that stay where they land | Three-segment leg IK with an alternating gait, planted on the real collision mesh. |
+| Feet that stay where they land | Three-segment leg IK with an alternating gait, planted on the real collision mesh. A foot only goes where the leg can reach, never through a plate, and a spider that stands still [does not move its feet](test/still.test.js). |
 | Legs that never touch an eye | Hips under the edge of the head, knees carried outward, and a solver that swings a leg away from its neighbours and the eyes. [Checked in millimetres](test/anatomy.test.js). |
 | Eyes that reflect the room | [Domed lenses in sockets](src/mirror.js). The reflection is filmed from the spider's own position, and its legs and feelers are traced into it live. |
-| Crawling on any surface | [A small ball](src/player.js) held at ride height by the closest point of a bounding volume hierarchy. |
+| Crawling on any surface | [A small ball](src/player.js) held at ride height by the closest point of a bounding volume hierarchy. Where two surfaces meet, it looks for the next place with room for the whole body and climbs there in one move. |
+| A calm camera | [One spring with a speed limit](src/view.js). The mouse turns it one to one. What blocks the view for a moment turns see-through. |
+| What a flyswatter leaves | [The soft abdomen sinks and keeps the print of the net, the hard head only tips over](src/crushed.js). The legs fold on their own: spiders push their legs out with blood pressure [5], and it is gone. |
 | Sunlight that bounces | [Cycles](blender/bake.py) bakes indirect light and six-way probes. The sun and its shadows stay live. |
 | Detail at a spider's scale | [Shader relief](src/light.js) adds wood pores, crumb and glaze finer than the scanned textures hold. |
 | Weight | The spider's body and feet, and the nearest flies, shade the baked light under them. |
