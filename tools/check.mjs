@@ -4,7 +4,7 @@
 import {chromium} from 'playwright-core'
 import {preview} from 'vite'
 import assert from 'node:assert/strict'
-import {NOTES} from '../src/notes.js'
+import {NOTES, told} from '../src/notes.js'
 
 const server = await preview({preview: {port: 5197}, logLevel: 'warn'}), url = server.resolvedUrls.local[0]
 const browser = await chromium.launch({...(process.env.CHROME ? {executablePath: process.env.CHROME} : {channel: 'chrome'}), args: ['--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']})
@@ -105,16 +105,16 @@ try {
       }
       const round = [['Score', '12,840'], ['Best', '13,260'], ['Flies', 24], ['New facts', 12], ['Longest', '31.4 cm']]
       menu('menu', 'Spider', 'Simulator', 'Eight legs. One breakfast.\nCatch flies before the alarm rings.', 'Start hunting')
-      menu('over', 'Swatted', 'flat', 'Jump clear when the red mark appears, or get under something.', 'Go again', round)
+      menu('over', 'Swatted', 'flat', 'Its blood pressure is gone, so its legs curl in. Jump clear when the red mark appears.', 'Go again', round)
       menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going')
       document.body.dataset.screen = 'notes'
       for (const n of notes) for (const open of [true, false]) {
-        $('#notes').classList.toggle('locked', !open); put({'#page': 'Field note 24 of 24', '#figure': open ? n.figure : '', '#fact': open ? n.title : 'Still to find', '#words': open ? n.text : n.how, '#source': open ? n.source : ''})
+        $('#notes').classList.toggle('locked', !open); put({'#page': 'Field note 24 of 24', '#figure': open ? n.figure : '', '#fact': open ? n.title : 'Still to find', '#words': open ? n.page : n.how, '#source': open ? n.source : ''})
         look('note ' + n.id, ['#page', '#figure', '#fact', '#words', '#source', '#prev', '#marks', '#next', '#back', '#corner'])
       }
       document.body.dataset.screen = 'play'; $('#rivals').className = 'playing'
       return [...hits]
-    }, NOTES), [], width + ' by ' + height)
+    }, NOTES.map(n => ({...n, page: told(n)}))), [], width + ' by ' + height)
   }
   // Alone in a room there is no list, not even an empty box.
   assert.deepEqual(await pocket.evaluate(() => {

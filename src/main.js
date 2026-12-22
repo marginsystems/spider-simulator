@@ -20,7 +20,7 @@ import {createCamera} from './camera.js'
 import {createRemains} from './crushed.js'
 import {createRoom} from './room.js'
 import {createMirror, mirror} from './mirror.js'
-import {NOTES, found, find} from './notes.js'
+import {NOTES, found, find, told} from './notes.js'
 import {createTubes, glance, story} from './show.js'
 import {createOrbit} from './orbit.js'
 import {blank, take, run, fade, hunted, ROUND, DODGE} from './round.js'
@@ -91,7 +91,7 @@ function results() {
   report()
   const top = !net && game.score > store.get(); if (top) store.set(game.score)
   const swat = game.reason === 'swat'
-  menu('over', swat ? 'Swatted' : 'Good', swat ? 'flat' : 'morning', swat ? 'Its legs curl in because the blood pressure that held them out is gone. Jump clear when the red mark appears.' : 'The alarm rang and the giants are awake.', 'Go again',
+  menu('over', swat ? 'Swatted' : 'Good', swat ? 'flat' : 'morning', swat ? 'Its blood pressure is gone, so its legs curl in. Jump clear when the red mark appears.' : 'The alarm rang and the giants are awake.', 'Go again',
     [[top ? 'New best' : 'Score', game.score.toLocaleString('en')], ...(top || !store.get() ? [] : [['Best', store.get().toLocaleString('en')]]), ['Flies', game.caught], ...(found().size > game.had ? [['New facts', found().size - game.had]] : []), ['Longest', (game.longest * 100).toFixed(1) + ' cm']])
   if (game.fresh) { game.note = NOTES.indexOf(game.fresh); bump($('#have')) }
 }
@@ -135,7 +135,7 @@ function openNotes() { if (game.screen === 'play' || game.screen === 'loading') 
 function closeNotes() { setScreen(game.from === 'pause' ? 'pause' : game.from || 'menu') }
 function page(i) {
   orbit.home(); cam.settle = cam.side = 0; game.note = i = (i + NOTES.length) % NOTES.length; const n = NOTES[i], open = found().has(n.id)
-  flow($('#notes'), () => { swap($('#page'), `Field note ${i + 1} of ${NOTES.length}`); swap($('#figure'), open ? n.figure : ''); swap($('#fact'), open ? n.title : 'Still to find'); swap($('#words'), open ? n.text : n.how); swap($('#source'), open ? n.source : ''); $('#notes').classList.toggle('locked', !open) })
+  flow($('#notes'), () => { swap($('#page'), `Field note ${i + 1} of ${NOTES.length}`); swap($('#figure'), open ? n.figure : ''); swap($('#fact'), open ? n.title : 'Still to find'); swap($('#words'), open ? told(n) : n.how); swap($('#source'), open ? n.source : ''); $('#notes').classList.toggle('locked', !open) })
   ;[...$('#marks').children].forEach((b, k) => { b.classList.toggle('now', k === i); b.classList.toggle('have', found().has(NOTES[k].id)); b.setAttribute('aria-selected', k === i) })
 }
 NOTES.forEach((n, i) => { const b = document.createElement('button'); b.setAttribute('role', 'tab'); b.setAttribute('aria-label', 'Note ' + (i + 1)); b.append(document.createElement('i')); b.onclick = () => page(i); $('#marks').append(b) })

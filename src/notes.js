@@ -3,7 +3,7 @@
 //
 // `shot` is where the camera goes in the notebook, in body millimetres from the
 // spider: [angle from its face in radians, height, distance, look at z, look at y]. Some pages show their fact
-// happening: see STORIES in show.js.
+// happening: see STORIES in show.js. `now` is only said there, not on the card during a round.
 export const NOTES = [
   {id: 'eight', figure: '8 eyes', title: 'Looking everywhere', how: 'Stand still and let it look at you.', shot: [.12, 3, 27, 7, 1],
     text: 'The two big eyes see sharp detail. The other six watch for anything that moves. Together they see nearly all the way around, so it is very hard to sneak up on one from behind.',
@@ -15,10 +15,10 @@ export const NOTES = [
     text: 'Each big eye has four layers of light cells. Green light is sharp on one and blurry on the next. How blurry it is tells the spider how far to jump.',
     source: 'Nagata et al. 2012, Science'},
   {id: 'pump', figure: 'No muscle', title: 'Legs that blow up', how: 'Make your first pounce.', shot: [.95, 11, 38, 2, -1],
-    text: 'Two joints in every leg have no muscle to straighten them. The spider pumps fluid in instead, and the leg unrolls like a party blower. Let the pressure out and it folds. Watch.',
+    text: 'Two joints in every leg have no muscle to straighten them. The spider pumps fluid in instead, and the leg unrolls like a party blower. Let the pressure out and it folds.', now: 'Watch.',
     source: 'Parry and Brown 1959, J. Exp. Biology'},
   {id: 'push', figure: '21 ms', title: 'Faster than a blink', how: 'Pounce 5 centimetres or more.', shot: [1.75, 5, 42, -3, -1],
-    text: 'That is how long the back legs need to snap straight for a 6 centimetre jump. The push is almost 5 times as strong as gravity. Here it is again, much slower.',
+    text: 'That is how long the back legs need to snap straight for a 6 centimetre jump. The push is almost 5 times as strong as gravity.', now: 'Here it is again, much slower.',
     source: 'Nabawy et al. 2018, Scientific Reports'},
   {id: 'wave', figure: 'Stop!', title: 'Front legs in the air', how: 'Stand still until it waves.', shot: [.3, 4, 38, 6, 2],
     text: 'When two of these spiders meet, they lift their front legs and wave them. It works like a stop sign: that is close enough. This one is waving at you.',
@@ -92,6 +92,8 @@ export const JUMPS = [
 ]
 const KEY = 'spider-notes'
 let have = null
+// What a page of the notebook says. The card during a round has only `text`.
+export const told = n => n.now ? n.text + ' ' + n.now : n.text
 export const found = () => { if (!have) try { have = new Set((JSON.parse(localStorage.getItem(KEY)) || []).filter(id => NOTES.some(n => n.id === id))) } catch { have = new Set() } return have }
 export function find(id) {
   if (found().has(id)) return null
