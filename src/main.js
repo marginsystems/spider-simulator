@@ -12,8 +12,9 @@ import {createAudio} from './audio.js'
 import {createInput} from './input.js'
 import {$, swap, flow, bump, toast, hint, floater, createLab, createMarks} from './hud.js'
 import {createArc, createCrumbs, createDust} from './effects.js'
-import {screen as hairScreen, castSize, turn} from './hair.js'
-import {cutaway, blockers, field, CLOSE} from './light.js'
+import {screen as hairScreen, turn} from './hair.js'
+import {cutaway, blockers, field} from './light.js'
+import {createSun} from './sun.js'
 import {createView} from './view.js'
 import {createRemains} from './crushed.js'
 import {createRoom} from './room.js'
@@ -21,6 +22,7 @@ import {createMirror, mirror} from './mirror.js'
 import {NOTES, found, find} from './notes.js'
 import {createOrbit} from './orbit.js'
 import {blank, take, run, fade, hunted, ROUND, DODGE} from './round.js'
+import {createWait} from './wait.js'
 import {LOOK, files} from './phone.js'
 
 const V = T.Vector3, {clamp, lerp, smoothstep, damp} = T.MathUtils
@@ -28,7 +30,7 @@ const query = new URLSearchParams(location.search), TEST = import.meta.env.DEV &
 if (TEST) { window.errs = []; for (const k of ['error', 'warn']) { const f = console[k]; console[k] = (...a) => { errs.push(a.map(String).join(' ').slice(0, 1500)); f(...a) } } }
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(58, 1, .0035, 14)
 const audio = createAudio(), orbit = createOrbit()
-const sun = new T.DirectionalLight(0xffffff, 1), close = new T.DirectionalLight(0x000000, 1)
+const daylight = createSun(), {sun, close, lights} = daylight, wait = createWait()
 let eyesight, lens, world, spider, player, silk, flies, swatter, view, remains, dust, crumbs, arc, net = null // net: only at a shared table, see src/net
 
 // ---------------------------------------------------------------- interface
@@ -354,11 +356,7 @@ function tick(real) {
   }
   // The close shadow map follows the action.
   tmp.copy(player.pos); if (swatter && swatter.phase !== 'away') tmp.lerp(swatter.at, .3)
-  // It moves by whole texels, so the edges of shadows stand still while it does.
-  shadowReach(playing || game.screen === 'over' ? .13 : .055)
-  if (!snap.side) { snap.side = new V().crossVectors(UP, world.sunDir).normalize(); snap.top = new V().crossVectors(world.sunDir, snap.side) }
-  for (const axis of [snap.side, snap.top]) { const d = tmp.dot(axis); tmp.addScaledVector(axis, Math.round(d / snap.texel) * snap.texel - d) }
-  close.target.position.copy(tmp); close.position.copy(tmp).addScaledVector(world.sunDir, .5); close.target.updateMatrixWorld(); close.updateMatrixWorld()
+  daylight.follow(tmp, playing || game.screen === 'over' ? .13 : .055)
   dust.time.value = clock; dust.open.value = field.settled.value; dust.map.value = sun.shadow.map?.texture; dust.matrix.value.copy(sun.shadow.matrix)
   hairScreen.value.set(...lens.size())
   // From straight behind only the two rear eyes show, and they are small.
@@ -370,13 +368,6 @@ function expose(real, playing) {
   const speed = player.leaping ? 0 : clamp((player.vel.length() - .7) * .9, 0, 1)
   close.shadow.radius = turn.value = (turn.value + 1) % 32
   lens.render({time: clock, near: cam.near, far: cam.far, aperture: cam.open, fade: 1 - smoothstep(cam.dawn = Math.min(1, (cam.dawn || 0) + real / 1.1), 0, 1), speed: playing ? speed : 0, exposure: adapt(real), grey: game.screen === 'play' || game.screen === 'over' ? game.grey : 0, eyes: smoothstep(cam.first || 0, .35, .95), gaze, movers, animal: spider, mist: field.settled.value})
-}
-const snap = {}, TEXELS = LOOK.close
-// In a portrait the close shadow map covers only the animal, so every hair of it shows. In play it covers its surroundings.
-function shadowReach(half) {
-  if (snap.half === half) return
-  snap.half = half; snap.texel = half * 2 / TEXELS; Object.assign(close.shadow.camera, {left: -half, right: half, top: half, bottom: -half}); close.shadow.camera.updateProjectionMatrix()
-  close.shadow.intensity = CLOSE.soft(half); close.shadow.normalBias = half * .0009
 }
 const EXPOSURE = Number(query.get('ev')) || .8
 // Eyes open up in the shade.
@@ -399,37 +390,25 @@ function loop(now) {
   requestAnimationFrame(loop); const ms = now - last; last = now
   if (window.__manual || lost || faults > 30) return
   try {
-    waiting(ms / 1000); dawn?.step(Math.min(.05, ms / 1000), wait.all); tick(Math.min(.05, ms / 1000)); faults = 0
+    if (game.screen === 'loading') wait.step(ms / 1000)
+    dawn?.step(Math.min(.05, ms / 1000), wait.all); tick(Math.min(.05, ms / 1000)); faults = 0
     if (ms < 200 && dawn?.done && (game.screen === 'play' || game.screen === 'menu')) lens.adapt(ms)
   } catch (e) { console.error(e); if (++faults > 30) stuck('Something went wrong in the kitchen.') }
 }
 function stuck(why) {
   if (wait.failed) return
   if (game.screen !== 'over') { report(); if (!net && game.score > store.get()) store.set(game.score) }
-  wait.failed = true; $('#go').classList.add('ready', 'up'); $('#play').disabled = false
+  wait.fail(); $('#go').classList.add('up')
   menu('over', 'Stuck', 'still', why + ' Your best score is safe.', 'Load again')
 }
 
 let dawn = null
-// What is on the wait line: how much has come down, then how much of it the graphics card has ready.
-const wait = {failed: false, late: false, bytes: 0, built: 0, shown: 0, words: '', get all() { return .82 * this.bytes + .18 * this.built }}
-function waiting(real) {
-  if (game.screen !== 'loading') return
-  wait.shown = Math.max(wait.shown, damp(wait.shown, wait.all, 5, real)); const n = Math.min(99, Math.round(wait.shown * 100))
-  $('#thread').style.transform = `scaleX(${wait.shown.toFixed(4)})`; $('#bead').style.transform = `translateX(${(wait.shown * $('#wait').offsetWidth).toFixed(1)}px)`
-  if (wait.n !== n) { wait.n = n; $('#percent').textContent = n + '%'; $('#wait').setAttribute('aria-valuenow', n) }
-  const words = wait.late ? 'Slow connection, still trying' : wait.bytes < .999 ? 'Laying the table' : 'Opening the curtains'; if (words !== wait.words) swap($('#stage'), wait.words = words)
-}
 async function start() {
   lens = createLens($('#world'), scene, camera, sun); survive($('#world'))
   const {renderer} = lens, level = await loadLevel(), total = files(LOOK).reduce((sum, f) => sum + __SIZES__[f], 0)
   // First the spider, alone, on a level bit of nothing.
   world = {bvh: levelGround(), sunDir: new V(...level.sun).normalize()}
-  sun.color.setRGB(1, .8, .56); sun.intensity = level.sunEnergy; sun.castShadow = close.castShadow = true
-  sun.position.copy(world.sunDir).multiplyScalar(2.2).add(tmp.set(0, .1, 0)); sun.target.position.set(0, .1, 0)
-  sun.shadow.mapSize.set(LOOK.sun, LOOK.sun); Object.assign(sun.shadow.camera, {left: -1.3, right: 1.3, top: 1, bottom: -1, near: .3, far: 4.4}); sun.shadow.bias = -.00012; sun.shadow.normalBias = .0012; sun.shadow.radius = 1.4
-  close.shadow.mapSize.set(TEXELS, TEXELS); castSize.value.setScalar(TEXELS); Object.assign(close.shadow.camera, {near: CLOSE.near, far: CLOSE.far}); close.shadow.bias = -.0004; shadowReach(.055)
-  const lights = [sun, sun.target, close, close.target], stage = createStage(scene, START.at); scene.add(...lights)
+  daylight.rise(world.sunDir, level.sunEnergy, LOOK); const stage = createStage(scene, START.at); scene.add(...lights)
   const coming = loadWorld(level, renderer, n => { wait.bytes = Math.min(1, n / total) }, late => { wait.late = late }); coming.catch(() => {})
   room = createRoom(renderer, scene, sun)
   spider = createSpider({density: Number(query.get('fur')) || (coarse ? .45 : 1)}); scene.add(spider.root); eyesight = createMirror(renderer, scene, spider, sun)
@@ -454,16 +433,12 @@ async function start() {
   world.scene.visible = true; world.show(scene); const dark = room; room = createRoom(renderer, scene, sun, undefined, scenery); dark.dispose(); eyesight.forget()
   player = createPlayer(bvh, events); player.reset(); view = createView(bvh); ({remains, silk, flies, swatter, crumbs, arc} = parts); flies.reset(START.at)
   if (query.has('room')) try { net = (await import('./net/join.js')).join({room: query.get('room'), dev: import.meta.env.DEV, game, scene, camera, bvh, player, flies, swatter, caught, toast, audio, exposed: at => exposed(at), coarse}); ({flies, swatter} = net) } catch (e) { console.error(e); toast('The table could not be reached. Hunting alone', true, 5000) }
-  dawn.open(); ready()
+  dawn.open(); setScreen('menu'); wait.done()
   if (TEST) Object.assign(window, {net, view, orbit, audio, game, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close})
   if (TEST) window.setClock = v => { clock = v; wasStep = 0 }
   if (TEST) window.shot = (p, l, fov = 60, focus = .1, ev = EXPOSURE, ap = 1) => { window.__manual = 1; camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(...l); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); lens.render({time: 1, near: focus - .005, far: focus + .005, aperture: ap, exposure: ev}) }
 }
-// The wait line runs out, and the buttons spring up where it was.
-function ready() {
-  wait.shown = 1; setScreen('menu'); $('#play').disabled = $('#open').disabled = false; $('#go').classList.add('ready'); setTimeout(() => $('#go').classList.add('up'), 700)
-}
 start().catch(e => {
-  console.error(e); wait.failed = true; $('#go').classList.add('ready'); $('#play').disabled = false; $('#play').onclick = () => location.reload()
+  console.error(e); wait.fail(); $('#play').onclick = () => location.reload()
   flow($('#menu'), () => { swap($('#label'), 'Try again'); swap($('#story'), 'The kitchen did not arrive. This game needs WebGL 2 and a working connection.') })
 })
