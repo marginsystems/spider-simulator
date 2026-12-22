@@ -19,12 +19,13 @@ import {createRoom} from './room.js'
 import {createMirror, mirror} from './mirror.js'
 import {NOTES, found, find} from './notes.js'
 import {createOrbit} from './orbit.js'
+import {blank, take, run, fade, hunted, ROUND, DODGE} from './round.js'
 import {LOOK, files} from './phone.js'
 
 const V = T.Vector3, {clamp, lerp, smoothstep, damp} = T.MathUtils
 const query = new URLSearchParams(location.search), TEST = import.meta.env.DEV && query.has('test'), coarse = matchMedia('(pointer:coarse)').matches
 if (TEST) { window.errs = []; for (const k of ['error', 'warn']) { const f = console[k]; console[k] = (...a) => { errs.push(a.map(String).join(' ').slice(0, 1500)); f(...a) } } }
-const ROUND = 75, scene = new T.Scene(), camera = new T.PerspectiveCamera(58, 1, .0035, 14)
+const scene = new T.Scene(), camera = new T.PerspectiveCamera(58, 1, .0035, 14)
 const audio = createAudio(), orbit = createOrbit()
 const sun = new T.DirectionalLight(0xffffff, 1), close = new T.DirectionalLight(0x000000, 1)
 let eyesight, lens, world, spider, player, silk, flies, swatter, view, remains, dust, crumbs, arc, net = null // net: only at a shared table, see src/net
@@ -33,9 +34,8 @@ let eyesight, lens, world, spider, player, silk, flies, swatter, view, remains, 
 const store = {get() { try { return Number(localStorage.getItem('spider-best')) || 0 } catch { return this.v || 0 } }, set(v) { this.v = v; try { localStorage.setItem('spider-best', v) } catch {} }}
 
 // ---------------------------------------------------------------- state
-const game = {screen: 'loading', time: ROUND, score: 0, combo: 0, comboTime: 0, best: 0, caught: 0, topCombo: 0, idle: 0, onTable: 0, attack: 0, over: 0, reason: '', shake: 0, slow: 1, grey: 0, elapsed: 0, spooked: 0, tick: 0, film: 1}
+const game = {screen: 'loading', note: 0, nest: new V(), ...blank()}
 const cam = {yaw: 0, pitch: .24, dist: .1, pos: new V(), look: new V(), fov: 58, free: 0, near: .05, far: .06, open: 1, blend: 0, hold: 0, held: new T.Vector2()}
-game.nest = new V(); Object.assign(game, {calm: 0, told: 0, falls: 0, look: 0, seen: 0, walked: 0, longest: 0, fresh: 0, note: 0})
 const watch = new T.Vector2(), watchTo = new T.Vector2(), gaze = new T.Vector2(), gazeTo = new T.Vector2(), movers = Array.from({length: 8}, () => new T.Vector3())
 const keys = new Set(), stick = new T.Vector2(), input = new T.Vector2()
 let clock = 0, last = 0, wasStep = 0
@@ -47,7 +47,7 @@ function begin() {
   if (!flies || game.screen === 'play') return
   if (game.screen === 'pause') { setScreen('play'); lock(); return }
   player.reset(); flies.reset(); swatter.reset(); silk.clear(); silk.hide(0); silk.hide(1); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.plant(player.surface)
-  Object.assign(game, {time: ROUND, score: 0, combo: 0, comboTime: 0, caught: 0, topCombo: 0, idle: 0, onTable: 0, attack: 0, over: 0, slow: 1, grey: 0, shake: 0, elapsed: 0, spooked: 0, tick: 0, film: 1, calm: 0, told: 0, falls: 0, had: found().size, look: 0, seen: 0, walked: 0, longest: 0, fresh: 0, sent: false, reason: ''}); view.reset(); cam.hold = cam.drift = 0; game.nest.copy(player.pos)
+  Object.assign(game, blank(), {had: found().size}); view.reset(); cam.hold = cam.drift = 0; game.nest.copy(player.pos)
   cam.yaw = Math.atan2(-START.look.x, -START.look.z); cam.pitch = .2; $('#points').textContent = '0'; $('#combo').classList.remove('on'); $('#clock').classList.remove('late')
   setScreen('play'); lock(); audio.play('go')
   hint(''); game.lesson = lessons.done() ? 0 : 1e-6; game.stage = 0
@@ -92,12 +92,9 @@ function results() {
   if (game.fresh) { game.note = NOTES.indexOf(game.fresh); bump($('#have')) }
 }
 function caught(p, air = player.mode === 'air' && player.leaping) {
-  game.combo = Math.min(8, game.combo + 1); game.comboTime = 8; game.topCombo = Math.max(game.topCombo, game.combo); game.caught++
-  const points = 100 * game.combo * (air ? 2 : 1); game.score += points; game.time = Math.min(ROUND, game.time + 3)
+  const far = Math.hypot(p.x - player.launch.x, p.z - player.launch.z), {points, record} = take(game, air, far)
   $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); $('#combo').textContent = '×' + game.combo; $('#combo').classList.toggle('on', game.combo > 1); if (game.combo > 1) bump($('#combo'))
-  floater(p, '+' + points, camera); audio.play('snap', game.combo); if (air) learn('ruler'); game.slow = air ? .2 : .7
-  const far = Math.hypot(p.x - player.launch.x, p.z - player.launch.z)
-  const record = air && far > Math.max(.05, game.longest + .001); if (air) game.longest = Math.max(game.longest, far)
+  floater(p, '+' + points, camera); audio.play('snap', game.combo); if (air) learn('ruler')
   if (record) toast(`Longest yet: ${(far * 100).toFixed(1)} cm`); else if (game.combo === 5) toast('Feast')
   if (game.caught === 8) learn('many')
 }
@@ -205,7 +202,7 @@ const swat = {
     audio.play('slam'); crumbs.burst(p, floor); const d = p.distanceTo(player.pos); game.shake = Math.max(game.shake, clamp(1.15 - d * 1.6, .25, 1))
     if (hit && !game.over) { finish('swat'); learn('blue'); player.squash = 1; player.pin(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.root.updateMatrixWorld(true); remains.leave(spider.root.matrixWorld, player.closest, -RIDE); audio.play('squash') }
     else if (saved && !game.over) { toast('Under cover'); learn('nest') }
-    else if (close && !game.over) { game.score += 250; $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); toast('Close one +250'); learn('hear') }
+    else if (close && !game.over) { game.score += DODGE; $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); toast('Close one +' + DODGE); learn('hear') }
   }
 }
 function control(dt) {
@@ -217,22 +214,18 @@ function control(dt) {
   if (player.mode === 'ground') player.plan(input, heading(), player.charging ? target() : null)
 }
 function rules(dt, real) {
-  if (game.over) { game.over += real; game.slow = damp(game.slow, game.reason === 'swat' ? game.over < .35 ? .4 : 1 : .25, 6, real); game.grey = damp(game.grey, .75, 2.4, dt); player.squash = game.reason === 'swat' ? 1 : 0; if (game.over > (game.reason === 'swat' ? 3.2 : 2.4) && game.screen === 'play') results(); return }
-  if (!game.lesson || game.lesson > 40) { game.elapsed += dt; game.time -= dt }
-  game.slow = damp(game.slow, 1, 5, dt)
-  if (game.combo && (game.comboTime -= dt) <= 0) { game.combo = 0; $('#combo').classList.remove('on') }
-  const shown = Math.max(0, Math.ceil(game.time)); if (shown !== game.tick) { game.tick = shown; $('#time').textContent = shown; if (shown <= 10) { audio.play('tick'); $('#clock').classList.add('late') } else $('#clock').classList.remove('late') }
+  if (game.over) { const done = fade(game, real, dt); player.squash = game.reason === 'swat' ? 1 : 0; if (done && game.screen === 'play') results(); return }
+  const {lapsed, ticked, shown, late, out} = run(game, dt)
+  if (lapsed) $('#combo').classList.remove('on')
+  if (ticked) { $('#time').textContent = shown; if (late) audio.play('tick'); $('#clock').classList.toggle('late', late) }
   $('#ring').style.strokeDashoffset = 1 - Math.max(0, game.time / ROUND)
-  if (game.time <= 0) { learn('sleep'); finish('time'); audio.play('alarm'); toast('Alarm!', true, 1700); return }
+  if (out) { learn('sleep'); finish('time'); audio.play('alarm'); toast('Alarm!', true, 1700); return }
   if (player.mode === 'ground') { game.walked += player.vel.length() * dt; if (game.walked > 4) learn('gait'); if (player.up.y < -.6 && player.vel.length() > .03) learn('grip') }
   if (player.mode === 'ground' && player.up.y > .6 && player.pos.y > .1) learn('high')
   if (game.elapsed > 40 && !game.sent) { game.sent = true; report(true) }
   if (game.look && (game.seen += real) > 1.2) learn('window')
-  // The swatter goes for spiders that hang around in one spot.
-  if (player.pos.distanceTo(game.nest) > .16) { game.nest.copy(player.pos); game.onTable = 0 } else game.onTable += dt;
-  game.attack -= dt
-  const patience = lerp(7, 3.4, clamp(game.elapsed / 90, 0, 1))
-  if (game.elapsed > 13 && game.attack <= 0 && game.onTable > patience && swatter.phase === 'away' && player.mode === 'ground' && player.up.y > .5 && Math.abs(player.pos.x) < .86 && Math.abs(player.pos.z) < .48 && exposed()) { swatter.start(player.pos, lerp(.72, 1.6, clamp(game.elapsed / 110, 0, 1))); game.attack = lerp(6, 3, clamp(game.elapsed / 90, 0, 1)); audio.play('warn'); toast('Move!', true, 900) }
+  const pace = hunted(game, dt, player.pos, () => swatter.phase === 'away' && player.mode === 'ground' && player.up.y > .5 && Math.abs(player.pos.x) < .86 && Math.abs(player.pos.z) < .48 && exposed())
+  if (pace) { swatter.start(player.pos, pace); audio.play('warn'); toast('Move!', true, 900) }
 }
 // The fly it is looking at: in range, near the middle of the view, nothing in the way.
 function target() {
