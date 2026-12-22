@@ -2,11 +2,15 @@
 // on the graphics card: left to itself three.js keeps the panorama there too, and a depth buffer for
 // every side of the cube that nothing ever reads, together 139 MB.
 import * as T from 'three'
-export function createSky(renderer, bitmap) {
-  // Bitmaps cannot be flipped on upload, a canvas can. It stays in memory for after a graphics reset.
-  const canvas = document.createElement('canvas'); canvas.width = bitmap.width; canvas.height = bitmap.height
-  canvas.getContext('2d').drawImage(bitmap, 0, 0); bitmap.close()
-  const panorama = Object.assign(new T.CanvasTexture(canvas), {mapping: T.EquirectangularReflectionMapping, colorSpace: T.SRGBColorSpace})
-  const cube = new T.WebGLCubeRenderTarget(canvas.height, {depthBuffer: false})
-  return {texture: cube.texture, fill() { cube.fromEquirectangularTexture(renderer, panorama); panorama.dispose() }}
+import {unpack} from './pictures.js'
+export function createSky(renderer, file, bitmap) {
+  const cube = new T.WebGLCubeRenderTarget(bitmap.height, {depthBuffer: false}); let first = bitmap
+  // Also after a graphics reset. Then the panorama is unpacked again.
+  return {texture: cube.texture, async fill() {
+    const b = first || await unpack(file); first = null
+    // Bitmaps cannot be flipped on upload, a canvas can.
+    const canvas = document.createElement('canvas'); canvas.width = b.width; canvas.height = b.height; canvas.getContext('2d').drawImage(b, 0, 0); b.close()
+    const panorama = Object.assign(new T.CanvasTexture(canvas), {mapping: T.EquirectangularReflectionMapping, colorSpace: T.SRGBColorSpace})
+    cube.fromEquirectangularTexture(renderer, panorama); panorama.dispose(); canvas.width = canvas.height = 0
+  }}
 }

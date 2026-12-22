@@ -303,10 +303,16 @@ function adapt(real) {
 }
 // A graphics reset wipes every picture on the card. The game waits, then takes them again and fades back in.
 let room = null, lost = false
+const frame = () => new Promise(r => requestAnimationFrame(r)), steady = async () => { while (lost) await frame() } // nothing may be drawn before the pictures are back
 function survive(canvas) {
-  let given = 0
-  canvas.addEventListener('webglcontextlost', () => { lost = true; clearTimeout(given); given = setTimeout(() => { if (lost) stuck('The graphics card stopped and did not come back.') }, 6000) })
-  canvas.addEventListener('webglcontextrestored', () => { lost = false; clearTimeout(given); cam.dawn = game.still = 0; eyesight?.forget(); lens.forget(); world.sky?.fill(); room?.picture() }) // picture last: if it fails, the round still goes on
+  let given = 0, turn = 0
+  canvas.addEventListener('webglcontextlost', () => { lost = true; turn++; clearTimeout(given); given = setTimeout(() => { if (lost) stuck('The graphics card stopped and did not come back.') }, 6000) })
+  canvas.addEventListener('webglcontextrestored', async () => {
+    clearTimeout(given); const mine = ++turn
+    try { await world.again?.() } catch (e) { console.error(e); if (mine === turn) stuck('The pictures of the kitchen did not come back.'); return }
+    if (mine !== turn) return // it happened again meanwhile
+    lost = false; cam.dawn = game.still = 0; eyesight?.forget(); lens.forget(); room?.picture() // picture last: if it fails, the round still goes on
+  })
 }
 // One bad frame must not end the game: the next is asked for first. Half a second of nothing else is told to the player.
 let faults = 0
@@ -345,14 +351,14 @@ async function start() {
   world = {...world, ...await coming}
   const bvh = world.bvh, scenery = [world.scene, ...lights]
   await lens.warm(world.scene, n => { wait.built = n * .6 })
-  for (const [i, picture] of world.pictures.entries()) { renderer.initTexture(picture); wait.built = .6 + .3 * (i + 1) / world.pictures.length; await new Promise(r => requestAnimationFrame(r)) }
-  world.sky.fill()
+  await world.pictures.first(frame, n => { wait.built = .6 + .3 * n })
+  await steady(); await world.sky.fill()
   // Everyone else at the table waits outside until their own shaders are ready.
   const here = new Set(scene.children), parts = {remains: createRemains(scene), silk: createSilk(scene), flies: createFlies(scene, bvh), swatter: createSwatter(scene, bvh), crumbs: createCrumbs(scene), arc: createArc(scene)}
   const guests = scene.children.filter(o => !here.has(o)), shown = guests.filter(o => o.visible); for (const o of guests) o.visible = false
-  await lens.warm(scene); wait.built = 1
-  world.scene.visible = false; scene.add(world.scene); await lens.rehearse(world.scene, lights, world.sky.texture, () => new Promise(r => requestAnimationFrame(r)))
-  await dawn.close()
+  await lens.warm(scene); wait.built = 1; await steady()
+  world.scene.visible = false; scene.add(world.scene); await lens.rehearse(world.scene, lights, world.sky.texture, async () => { await frame(); await steady() })
+  await dawn.close(); await steady()
   for (const o of shown) o.visible = true
   world.scene.visible = true; world.show(scene); const dark = room; room = createRoom(renderer, scene, sun, undefined, scenery); dark.dispose(); eyesight.forget()
   player = createPlayer(bvh, events); player.reset(); view = createView(bvh); ({remains, silk, flies, swatter, crumbs, arc} = parts); flies.reset(START.at)

@@ -34,8 +34,12 @@ try {
   await page.keyboard.up('Space'); await page.waitForFunction(() => document.querySelector('#labTitle').textContent === 'Landed', null, {timeout: 30000, polling: 30}); step('leaps and lands')
   await page.keyboard.down('Space'); await page.waitForFunction(() => document.querySelector('#leap.down'), null, {timeout: 10000})
   await page.evaluate(() => { Object.defineProperty(document, 'hidden', {value: true, configurable: true}); document.dispatchEvent(new Event('visibilitychange')) }); await at(page, 'pause'); await page.waitForFunction(() => !document.querySelector('#leap.down'), null, {timeout: 5000}); await page.keyboard.up('Space'); step('holds still out of sight, and lets go')
-  await page.evaluate(() => { const gl = document.querySelector('#world').getContext('webgl2'), x = gl.getExtension('WEBGL_lose_context'); x.loseContext(); setTimeout(() => x.restoreContext(), 300) })
-  await page.waitForTimeout(1000); await drawn(page); step('draws again after a graphics reset')
+  // Twice, the second one before the pictures are back from the first.
+  await page.evaluate(async () => {
+    const canvas = document.querySelector('#world'), x = canvas.getContext('webgl2').getExtension('WEBGL_lose_context'), on = name => new Promise(r => canvas.addEventListener(name, r, {once: true}))
+    for (let i = 0; i < 2; i++) { const gone = on('webglcontextlost'), back = on('webglcontextrestored'); x.loseContext(); await gone; setTimeout(() => x.restoreContext(), 100); await back; await new Promise(r => setTimeout(r, 200)) }
+  })
+  await drawn(page); step('draws again after a graphics reset')
   await page.close()
   // The kitchen is missing the first time.
   const unlucky = await open(); let missing = 1; await unlucky.route('**/data/world.glb', r => missing-- > 0 ? r.fulfill({status: 404}) : r.continue())
@@ -43,8 +47,16 @@ try {
   expected(/404.*\/data\/world\.glb/)
   await unlucky.click('#play'); await at(unlucky, 'menu'); step('tries again when the kitchen did not arrive'); await unlucky.close()
   const pocket = await open(true), asked = []; pocket.on('request', r => asked.push(new URL(r.url()).pathname))
+  // Its graphics are reset once on the way, with most of the pictures sent. None may be sent empty after that.
+  await pocket.addInitScript(() => {
+    const proto = WebGL2RenderingContext.prototype, send = proto.compressedTexSubImage2D; window.sent = 0; window.resets = 0
+    proto.compressedTexSubImage2D = function (...a) {
+      send.apply(this, a); if (++window.sent !== 800) return
+      const x = this.getExtension('WEBGL_lose_context'); this.canvas.addEventListener('webglcontextlost', () => setTimeout(() => x.restoreContext(), 100), {once: true}); this.canvas.addEventListener('webglcontextrestored', () => { window.resets++ }); x.loseContext()
+    }
+  })
   await pocket.goto(url, {waitUntil: 'commit'}); await at(pocket, 'menu'); await pocket.tap('#play'); await at(pocket, 'play'); await drawn(pocket)
-  assert.ok(asked.includes('/data/phone/world.glb') && !asked.includes('/data/world.glb')); step('a phone plays, with the phone files alone')
+  assert.ok(asked.includes('/data/phone/world.glb') && !asked.includes('/data/world.glb')); assert.equal(await pocket.evaluate(() => window.resets), 1); step('a phone plays, with the phone files alone, after a graphics reset while loading')
   // Everything a round can show at once, with the longest texts, on phones held both ways. The arcade adds its own class.
   await pocket.addStyleTag({content: '*{transition:none!important;animation:none!important}'})
   for (const [width, height] of [[390, 800], [375, 553], [320, 568], [844, 390], [820, 280], [734, 283], [667, 331], [568, 320], [366, 229]]) {

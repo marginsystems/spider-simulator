@@ -6,10 +6,10 @@ import {MeshBVH} from 'three-mesh-bvh'
 import {get} from './fetch.js'
 import {LOOK, files} from './phone.js'
 import {createSky} from './sky.js'
+import {createPictures, packed, places, plain, unpack} from './pictures.js'
 import {arrives, baked, lit, setProbes} from './light.js'
 
 const at = name => new URL(name, document.baseURI).href
-const picture = async (buffer, type) => createImageBitmap(new Blob([buffer], {type}), {colorSpaceConversion: 'none', premultiplyAlpha: 'none'})
 
 export const loadLevel = async () => JSON.parse(new TextDecoder().decode(await get(at('data/level.json'))))
 // Long jobs are cut into pieces, so the spider keeps moving while they are done.
@@ -26,12 +26,13 @@ export async function loadWorld(level, renderer, onProgress, onWait) {
 
   MeshoptDecoder.useWorkers?.(2)
   const loader = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder)
-  const [gltf, lightBitmap, skyBitmap] = await Promise.all([loader.parseAsync(glb, ''), picture(light, 'image/webp'), picture(sky, 'image/webp')])
-  ktx.dispose()
+  const [lightFile, skyFile] = [light, sky].map(b => new Blob([b], {type: 'image/webp'}))
+  const [gltf, lightBitmap, skyBitmap] = await Promise.all([loader.parseAsync(glb, ''), unpack(lightFile), unpack(skyFile)])
+  ktx.workerPool.dispose() // it starts new ones when it is needed again
 
   const atlas = new T.Texture(lightBitmap)
   Object.assign(atlas, {flipY: false, colorSpace: T.SRGBColorSpace, channel: 1, anisotropy: 4, needsUpdate: true})
-  const outside = createSky(renderer, skyBitmap)
+  const outside = createSky(renderer, skyFile, skyBitmap)
   await breathe()
 
   const anis = Math.min(16, renderer.capabilities.getMaxAnisotropy()), seen = new Set(), solids = []
@@ -71,7 +72,11 @@ export async function loadWorld(level, renderer, onProgress, onWait) {
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(flat, 3))
   await breathe()
   const bvh = new MeshBVH(g, {maxLeafTris: 8})
-  const pictures = new Set([atlas]); for (const m of seen) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) if (m[k]) pictures.add(m[k])
-  return {level, bvh, settled, pictures: [...pictures], sky: outside,
-    show(scene) { scene.background = outside.texture; scene.userData.sky = 6 * level.skyStrength * .55; scene.backgroundIntensity = 0; scene.backgroundRotation.y = Math.PI + level.skyYaw; scene.add(gltf.scene) }, scene: gltf.scene, bulbs, anchors: level.bulbs.map(a => new T.Vector3(...a)), sunDir: new T.Vector3(...level.sun).normalize()}
+  // Nothing below may hold on to `gltf`: it carries the whole file with it.
+  const kitchen = gltf.scene, used = new Set(), file = new Blob([glb]), where = places(glb, gltf.parser)
+  for (const m of seen) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) if (m[k]) used.add(m[k])
+  const decode = async buffer => new Promise((done, fail) => ktx.parse(buffer, done, fail))
+  const pictures = createPictures([plain(atlas, lightFile), ...[...used].map(t => packed(t, file.slice(...where.get(t.source)), decode))], t => renderer.initTexture(t))
+  return {level, bvh, settled, pictures, sky: outside, async again() { if (await pictures.again()) { ktx.workerPool.dispose(); await outside.fill() } },
+    show(scene) { scene.background = outside.texture; scene.userData.sky = 6 * level.skyStrength * .55; scene.backgroundIntensity = 0; scene.backgroundRotation.y = Math.PI + level.skyYaw; scene.add(kitchen) }, scene: kitchen, bulbs, anchors: level.bulbs.map(a => new T.Vector3(...a)), sunDir: new T.Vector3(...level.sun).normalize()}
 }
