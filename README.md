@@ -131,9 +131,10 @@ Then open `http://localhost:5199`.
 | Fur and shadows that hold still | [Each frame is blended with the ones before it](src/steady.js). Points on the spider are followed as its legs and head move, so nothing smears. |
 | Tiny scale | [Bokeh, sunbeams and bloom](src/lens.js). The lens holds the spider and its prey sharp together. |
 | Sound | [Synthesised in the browser](src/audio.js). There are no audio files. |
-| Phones | [The same kitchen with smaller pictures](src/phone.js), 18 MB instead of 58. They are [cut from the full textures](tools/phone.mjs), not compressed again. A computer always gets the full version; `?phone=1` shows the other one there. |
+| Phones | [The same kitchen with smaller pictures](src/phone.js), 19 MB instead of 58. They are [cut from the full textures](tools/split.mjs), not compressed again. A computer always gets the full version; `?phone=1` shows the other one there. |
+| Loading | The [shapes come first](src/world.js), so everything can be made ready while the small pictures are on their way. A phone opens after 11 MB, a computer after 23. The [larger sizes](src/ktx.js) are added while the game runs. |
 
-The scene can be rebuilt from its Poly Haven sources. Each `scan.json` in `assets-src/` lists the original file URLs. Download them beside it, run `tools/sky.py`, then `blender -b --factory-startup -P blender/bake.py -- 4096 224`, `node tools/pack.mjs` and `node tools/phone.mjs`.
+The scene can be rebuilt from its Poly Haven sources. Each `scan.json` in `assets-src/` lists the original file URLs. Download them beside it, run `tools/sky.py`, then `blender -b --factory-startup -P blender/bake.py -- 4096 224`, `node tools/pack.mjs` and `node tools/split.mjs`.
 
 ## Built by Mergestorm
 

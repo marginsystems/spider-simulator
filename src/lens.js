@@ -151,25 +151,30 @@ export function createLens(canvas, scene, camera, sun) {
   }
   // Shaders are built by the graphics card in the background, so the picture never stands still for them.
   // Asked for one by one while drawing, they hold everything up for many seconds on a first visit.
-  async function warm(things, onPart = () => {}) {
-    const target = renderer.getRenderTarget(), had = new Set(renderer.info.programs), kinds = new T.Group(), end = new T.Group()
-    for (const m of passes) (m === mEnd ? end : kinds).add(new T.Mesh(quad.geometry, m))
-    renderer.setRenderTarget(frame); renderer.compile(things, camera, scene); renderer.compile(kinds, flat); renderer.setRenderTarget(null); renderer.compile(end, flat); renderer.setRenderTarget(target)
-    const fresh = renderer.info.programs.filter(p => !had.has(p))
-    for (;;) { const done = fresh.filter(p => p.isReady()).length; onPart(fresh.length ? done / fresh.length : 1); if (done === fresh.length) return; await new Promise(r => setTimeout(r, 60)) }
+  // With `pause` they are handed over a few per frame, so what is already on screen keeps moving.
+  async function warm(things, onPart = () => {}, pause = null) {
+    const had = new Set(renderer.info.programs), into = (t, job) => { const was = renderer.getRenderTarget(); renderer.setRenderTarget(t); job(); renderer.setRenderTarget(was) }
+    if (pause) {
+      const seen = new Set(), list = []; let start = performance.now(); things.traverse(o => { if (o.material && !seen.has(o.material)) { seen.add(o.material); list.push(o) } })
+      for (const o of list) { into(frame, () => renderer.compile(o, camera, scene)); if (performance.now() - start > 8) { await pause(); start = performance.now() } }
+    }
+    const kinds = new T.Group(), end = new T.Group(); for (const m of passes) (m === mEnd ? end : kinds).add(new T.Mesh(quad.geometry, m))
+    into(frame, () => { renderer.compile(things, camera, scene); renderer.compile(kinds, flat) }); into(null, () => renderer.compile(end, flat))
+    for (;;) { const list = renderer.info.programs.filter(p => !had.has(p)), done = list.filter(p => p.isReady()).length; onPart(list.length ? done / list.length : 1); if (done === list.length) return; await new Promise(r => setTimeout(r, 30)) }
   }
   // The first time something is drawn it costs far more than ever after. So each thing is drawn once
-  // where nobody sees it, one per frame, before any of it is shown.
-  async function rehearse(world, lights, sky, pause) {
+  // where nobody sees it, one per frame, before any of it is shown. `shadows` draws the shadow it throws on the way, too.
+  async function rehearse(things, lights, sky, pause, {tell = () => {}, shadows = false} = {}) {
     const eye = camera.clone(), all = lights, spot = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: frame.samples}), plain = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType})
-    const things = [], bare = scene.background, auto = renderer.shadowMap.autoUpdate, target = renderer.getRenderTarget(); world.traverse(o => { if (o.isMesh) things.push(o) })
+    const bare = scene.background, auto = renderer.shadowMap.autoUpdate, target = renderer.getRenderTarget()
     eye.layers.set(5); for (const l of all) l.layers.enable(5)
     let start = performance.now()
     try {
-      for (const o of things) {
-        const culled = o.frustumCulled; o.frustumCulled = false; o.layers.enable(5); world.visible = true; renderer.shadowMap.autoUpdate = false; scene.background = sky
-        try { for (const t of [spot, plain]) { renderer.setRenderTarget(t); renderer.render(scene, eye) } } finally { renderer.setRenderTarget(target); renderer.shadowMap.autoUpdate = auto; scene.background = bare; world.visible = false; o.frustumCulled = culled; o.layers.disable(5) }
-        if (performance.now() - start > 5) { await pause(); start = performance.now() }
+      for (const o of things) for (const t of [spot, plain]) {
+        const culled = o.frustumCulled, count = o.count, up = []; for (let p = o; p && p !== scene; p = p.parent) if (!p.visible) { p.visible = true; up.push(p) }
+        o.frustumCulled = false; if (count === 0) o.count = 1; o.layers.enable(5); renderer.shadowMap.autoUpdate = shadows; scene.background = sky
+        try { renderer.setRenderTarget(t); renderer.render(scene, eye) } finally { renderer.setRenderTarget(target); renderer.shadowMap.autoUpdate = auto; scene.background = bare; for (const p of up) p.visible = false; o.frustumCulled = culled; if (count === 0) o.count = 0; o.layers.disable(5) }
+        if (t === plain) tell(); if (performance.now() - start > 8) { await pause(); start = performance.now() }
       }
     } finally { for (const l of all) l.layers.disable(5); spot.dispose(); plain.dispose() }
   }

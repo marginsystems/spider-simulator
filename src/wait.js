@@ -8,11 +8,14 @@ export function createWait() {
   return {
     failed: false,
     late: false, // the connection has gone quiet
-    bytes: 0, built: 0, // how much has come down, then how much of it the graphics card has ready. Both end at 1
-    get all() { return .82 * this.bytes + .18 * this.built },
-    // The line runs after the real number and never goes back.
+    bytes: 0, // how much has come down, up to 1
+    jobs: {read: 0, shaders: 0, tried: 0, sent: 0}, // what is done with it meanwhile, each up to 1
+    get built() { const {read, shaders, tried, sent} = this.jobs; return .1 * read + .25 * shaders + .4 * tried + .25 * sent },
+    get all() { return .6 * this.bytes + .4 * this.built },
+    // The line runs after the real number and never goes back. Between two steps it creeps on a little, so it never looks stuck.
     step(real) {
-      shown = Math.max(shown, MathUtils.damp(shown, this.all, 5, real)); const n = Math.min(99, Math.round(shown * 100))
+      const goal = this.late ? this.all : Math.min(1, Math.max(this.all, Math.min(this.all + .05, shown + .012 * real)))
+      shown = Math.max(shown, MathUtils.damp(shown, goal, goal > this.all ? 60 : 5, real)); const n = Math.min(99, Math.round(shown * 100))
       $('#thread').style.transform = `scaleX(${shown.toFixed(4)})`; $('#bead').style.transform = `translateX(${(shown * $('#wait').offsetWidth).toFixed(1)}px)`
       if (number !== n) { number = n; $('#percent').textContent = n + '%'; $('#wait').setAttribute('aria-valuenow', n) }
       const say = this.late ? 'Slow connection, still trying' : this.bytes < .999 ? 'Laying the table' : 'Opening the curtains'; if (say !== words) swap($('#stage'), words = say)
