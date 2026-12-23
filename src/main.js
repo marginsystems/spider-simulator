@@ -25,6 +25,7 @@ import {createTubes, glance, story} from './show.js'
 import {createOrbit} from './orbit.js'
 import {blank, take, run, fade, hunted, ROUND, DODGE} from './round.js'
 import {createWait} from './wait.js'
+import {createTogether} from './together.js'
 import {LOOK, files} from './phone.js'
 
 const V = T.Vector3, {clamp, lerp, smoothstep, damp} = T.MathUtils
@@ -76,7 +77,7 @@ function menu(kind, a, b, text, label, results) {
   $('#menu').classList.add('round')
   flow($('#menu'), () => {
     swap($('#titleA'), a); swap($('#titleB'), b); swap($('#story'), text); swap($('#label'), label)
-    $('#again').hidden = kind !== 'pause'
+    $('#again').hidden = kind !== 'pause'; together.place(kind)
     const r = $('#results'); r.classList.toggle('show', !!results)
     if (results) r.innerHTML = results.map(([k, v], i) => `<div style="--i:${i}"><dt>${k}</dt><dd>${v}</dd></div>`).join('')
   })
@@ -146,6 +147,17 @@ function page(i) {
 NOTES.forEach((n, i) => { const b = document.createElement('button'); b.setAttribute('role', 'tab'); b.setAttribute('aria-label', 'Note ' + (i + 1)); b.append(document.createElement('i')); b.onclick = () => page(i); $('#marks').append(b) })
 $('#open').onclick = openNotes; $('#again').onclick = restart; $('#back').onclick = closeNotes; $('#prev').onclick = () => page(game.note - 1); $('#next').onclick = () => page(game.note + 1)
 count(); document.body.classList.toggle('arcade', !!window.OWA)
+// A shared table takes the places of the flies and the swatter, and gives them back.
+let own = null, asked = 0
+async function table(room) {
+  const mine = ++asked; if (net) { net.leave(); net = null; ({flies, swatter} = own) }
+  if (room !== null) {
+    const {join} = await import('./net/join.js'); if (mine !== asked || game.screen === 'play' || game.screen === 'pause') return // off hunting already
+    own = {flies, swatter}; net = join({room, dev: import.meta.env.DEV, game, scene, camera, bvh: world.bvh, player, flies, swatter, caught, toast, audio, exposed: at => exposed(at), coarse}); ({flies, swatter} = net)
+  }
+  if (TEST) Object.assign(window, {net, flies, swatter})
+}
+const together = createTogether({room: query.get('room'), able: !!window.OWA || parent !== window || query.has('room') || TEST, screen: () => game.screen, net: () => net, change: table})
 // The arcade's frame opens no new windows by itself: the page around it does it for the game.
 if (window.OWA?.open) $('#maker').onclick = e => { e.preventDefault(); OWA.open($('#maker').href) }; else if (window.OWA) $('#maker').removeAttribute('href')
 
@@ -243,7 +255,7 @@ let tubes = null // the eyes seen through the head, made when that page is first
 const spinner = new V(), idleLook = new T.Vector2(), idle = new T.Vector2(), idle0 = new T.Vector2()
 const seen = () => ({game, player, spider, view, bvh: world.bvh, clock})
 function tick(real) {
-  net?.step(real)
+  net?.step(real); together.step(real)
   if (game.screen === 'pause' && !net) {
     // Time stands still. The lens only finishes its move, then rests.
     audio.update({}); if ((game.still += real) < 2.5) { cam.frame(0, real, seen()); arc?.(real, player, game.screen === 'play'); interfaceMarks(null); expose(real, false) }
@@ -380,7 +392,7 @@ async function start() {
   for (const o of shown) o.visible = true
   world.scene.visible = true; world.show(scene); const dark = room; room = createRoom(renderer, scene, sun, undefined, scenery); dark.dispose(); eyesight.forget()
   player = createPlayer(bvh, events); player.reset(); view = createView(bvh); ({remains, silk, flies, swatter, crumbs, arc} = parts); flies.reset(START.at)
-  if (query.has('room')) try { net = (await import('./net/join.js')).join({room: query.get('room'), dev: import.meta.env.DEV, game, scene, camera, bvh, player, flies, swatter, caught, toast, audio, exposed: at => exposed(at), coarse}); ({flies, swatter} = net) } catch (e) { console.error(e); toast('The table could not be reached. Hunting alone', true, 5000) }
+  if (query.has('room')) await table(query.get('room')).then(together.draw, e => { console.error(e); toast('The table could not be reached. Hunting alone', true, 5000) })
   dawn.open(); setScreen('menu'); wait.done()
   // Sharper pictures slide in one by one, slower while somebody plays.
   const rest = ms => new Promise(r => setTimeout(r, ms)); rest(1500).then(() => world.sharpen(async () => { await rest(game.screen === 'play' ? 120 : 30); await frame() })).catch(e => console.info('It stays a little softer:', e.message))

@@ -17,6 +17,7 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
   // The run this player is on belongs to a round; `best` is its best run in it.
   const run = {round: 0, waiting: false, entered: false, best: 0, counted: 0}
   const seat = new V(9, 9, 9)
+  const ends = new AbortController()
   let me = 1, colour = 1, last = 0, sent = 0, counting = 0, status = 'connecting', board = '', seated = false, moving = 0, shown = 0, now = 0
   const clock = createClock(Date.now() - performance.now()), here = () => clock.at(performance.now())
 
@@ -140,7 +141,7 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
     standings()
   }
   // A page in the background draws nothing, so it cannot host. It says so before it goes quiet.
-  document.addEventListener('visibilitychange', () => { const t = here(); table.step(t, crowd(t)); share(t) })
+  document.addEventListener('visibilitychange', () => { const t = here(); table.step(t, crowd(t)); share(t) }, {signal: ends.signal})
 
   // ---------- flies and swatter, as the game knows them ----------
   const seen = [], frames = {t: 0}
@@ -197,9 +198,14 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
   const NONE = new V(), MISS = {hit: false, saved: false, close: false}
   // The swatter lays its mark on the table only while it hovers, so it hovers for no time at all.
   function drape(at) { const {phase, t} = tool; tool.phase = 'hover'; tool.t = 0; tool.update(0, at, NONE, true, {}); tool.phase = phase; tool.t = t }
-  for (const f of own.flies) { f.alive = false; f.g.visible = false }
+  tool.reset(); for (const f of own.flies) { f.alive = false; f.g.visible = false }
   // The browser may keep a page somebody has left, connection and all. Without this their spider would sit there, frozen.
-  addEventListener('pagehide', () => wire.leave())
+  addEventListener('pagehide', () => wire.leave(), {signal: ends.signal})
   wire.connect()
-  return {step, flies, swatter, table, wire, rivals, run, get me() { return me }, get status() { return status }}
+  // Gets up from the table: everything of it goes, and the flies and the swatter are the player's own again.
+  function leave() {
+    wire.close(); ends.abort(); clearTimeout(moving); for (const id of [...rivals.keys()]) part(id); list.classList.add('off'); setTimeout(() => list.remove(), 350)
+    tool.reset(); for (const f of own.flies) f.wait = 0; own.reset(START.at)
+  }
+  return {step, leave, flies, swatter, table, wire, rivals, run, get me() { return me }, get status() { return status }}
 }

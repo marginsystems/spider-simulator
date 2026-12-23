@@ -29,6 +29,15 @@ export function flow(box, change) {
   for (const e of box.querySelectorAll('.gone')) e.style.top = parseFloat(e.style.top) + shift + 'px' // the box itself moved
   kids.forEach((e, i) => { if (was[i] === null || !e.offsetParent) return; const d = was[i] - top(e) + shift; if (Math.abs(d) > 1) e.animate([{translate: `0 ${d}px`}, {translate: '0 0'}], {duration: 620, easing: SPRING}) })
 }
+// A button comes in by growing out of the row and leaves by closing up, so its neighbours never jump.
+export function show(el, on) {
+  if (on === (el.dataset.on === '1')) return
+  el.dataset.on = on ? '1' : ''; const seen = !el.hidden && el.offsetWidth, from = seen ? {width: seen + 'px', opacity: getComputedStyle(el).opacity} : {width: 0, opacity: 0}; el.grow?.cancel(); el.hidden = false
+  const full = {width: el.offsetWidth + 'px', opacity: 1}, none = {width: 0, paddingInline: 0, opacity: 0, marginInlineStart: -parseFloat(getComputedStyle(el.parentElement).columnGap) + 'px'}
+  el.style.overflow = 'hidden'; el.inert = !on
+  el.grow = el.animate(on ? [{...none, ...from}, full] : [from, none], {duration: on ? 520 : 260, easing: on ? SPRING : 'cubic-bezier(.3,0,.2,1)', fill: 'backwards'})
+  el.grow.onfinish = () => { el.style.overflow = ''; if (!on) el.hidden = true }
+}
 export function bump(el) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump') }
 let toastTimer, hintTimer
 export function toast(text, bad = false, ms = 1100) { const t = $('#toast'); t.textContent = text; t.classList.toggle('low', $('#card').classList.contains('on')); t.classList.toggle('bad', bad); t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), ms) }

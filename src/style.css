@@ -17,7 +17,7 @@ h1 em{font-weight:600;font-size:.74em;color:var(--butter);letter-spacing:-.045em
 .round h1{font-size:clamp(52px,5.6vw,90px)}
 #story{font-size:clamp(17px,1.35vw,21px);max-width:24em;margin:1em 0 1.15em;white-space:pre-line;text-shadow:0 1px 10px #000a}
 /* Buttons are as big as their words: 9px at each side, the capitals centred by their own height. */
-#play,#open,#back,#again{display:inline-flex;align-items:center;justify-content:center;height:28px;padding:0 9px;border:0;border-radius:5px;font:700 15px/1 Barlow,sans-serif;white-space:nowrap;cursor:pointer}#play span,#open span,#back span,#again span{text-box:trim-both cap alphabetic}
+#play,#open,#back,#again,#together,#invite{display:inline-flex;align-items:center;justify-content:center;height:28px;padding:0 9px;border:0;border-radius:5px;font:700 15px/1 Barlow,sans-serif;white-space:nowrap;cursor:pointer}#play span,#open span,#back span,#again span,#together span,#invite span{text-box:trim-both cap alphabetic}
 #play{position:relative;background:var(--butter);color:var(--ink)}
 #play:hover:enabled{transform:scale(1.035)}#play:active:enabled{transform:scale(.97)}
 #play span{position:relative;z-index:1;display:inline-block}
@@ -28,9 +28,11 @@ h1 em{font-weight:600;font-size:.74em;color:var(--butter);letter-spacing:-.045em
 #wait p{position:relative;display:flex;justify-content:space-between;font-size:15px;line-height:18px}#stage{display:inline-block}#percent{color:var(--butter);font-variant-numeric:tabular-nums}
 #line{position:relative;height:6px}#line:before,#thread{content:"";position:absolute;left:0;right:0;top:2px;height:2px;border-radius:1px;background:#fff6e61f}#thread{background:linear-gradient(90deg,#ffd98a80,var(--butter));transform:scaleX(0);transform-origin:left}
 #bead{position:absolute;left:-3px;top:0;width:6px;height:6px;border-radius:50%;background:#fff3d6;box-shadow:0 0 12px 2px #ffd98a90}
-#again[hidden]{display:none}#open,#back,#prev,#next,#again{border:0;border-radius:5px;background:#fff6e617;color:var(--paper);cursor:pointer;backdrop-filter:blur(10px);transition:transform .5s var(--spring),background .25s,opacity .3s;white-space:nowrap}
+#again[hidden],#invite[hidden],#table[hidden]{display:none}#open,#back,#prev,#next,#again,#together,#invite{border:0;border-radius:5px;background:#fff6e617;color:var(--paper);cursor:pointer;backdrop-filter:blur(10px);transition:transform .5s var(--spring),background .25s,opacity .3s;white-space:nowrap}
+/* The shared table has a row of its own, always as high, so nothing moves when it is joined or left. */
+#table{position:relative;display:flex;gap:6px;align-items:center;margin-top:6px;transition:transform .6s var(--spring) .1s,opacity .3s .1s}#go:not(.ready)+#table{opacity:0;transform:translateY(12px);pointer-events:none}#together,#invite{position:relative}#invite{flex:none}#company{font-size:15px;margin-left:6px;white-space:nowrap;text-shadow:0 1px 10px #000a}
 #open b{color:var(--butter);margin-left:6px;font-variant-numeric:tabular-nums;display:inline-block;text-box:trim-both cap alphabetic}
-:is(#open,#back,#prev,#next,#again):hover:enabled{background:#fff6e62b}:is(#open,#back,#prev,#next,#again):active:enabled{transform:scale(.95)}
+:is(#open,#back,#prev,#next,#again,#together,#invite):hover:enabled{background:#fff6e62b}:is(#open,#back,#prev,#next,#again,#together,#invite):active:enabled{transform:scale(.95)}
 #notes{position:fixed;left:var(--pad);top:50%;width:min(26rem,calc(100vw - 2*var(--pad)));transform:translate(-40px,-50%);opacity:0;pointer-events:none;transition:transform .8s var(--spring),opacity .3s}
 [data-screen=notes] #notes{transform:translateY(-50%);opacity:1;pointer-events:auto}[data-screen=notes] #menu{transform:translate(-40px,-50%);opacity:0;pointer-events:none}
 #page{font-size:15px;color:#fff6e6b8}#figure{font:800 clamp(44px,5.4vw,84px)/.95 Fraunces,serif;letter-spacing:-.045em;color:var(--butter);margin:.12em 0 .3em -.03em;text-shadow:0 .03em .4em #0007}
@@ -73,7 +75,7 @@ kbd{font:700 13px Barlow,sans-serif;color:var(--butter);margin-right:4px}.touch{
 #floaters{position:fixed;inset:0;pointer-events:none}#floaters b{position:absolute;margin:-.7em 0 0 -1em;font:800 26px Fraunces,serif;color:var(--butter);text-shadow:0 2px 12px #000b;animation:float .95s cubic-bezier(.2,.8,.3,1) forwards}@keyframes float{0%{transform:scale(.3);opacity:0}18%{transform:scale(1.2);opacity:1}30%{transform:scale(1)}70%{opacity:1}100%{transform:translateY(-58px);opacity:0}}
 #stick,#leap{display:none}
 /* The finger target reaches past the button, the button itself stays small. */
-@media(pointer:coarse){#play,#open,#back,#prev,#next,#again{height:32px}#prev,#next{width:32px}#marks button{height:32px}#wait{height:32px}:is(#open,#back,#prev,#next,#play,#again,#corner button){position:relative}:is(#open,#back,#prev,#next,#play,#again,#corner button):after{content:"";position:absolute;inset:-7px -3px}#keys .desk{display:none}#keys .touch{display:block}
+@media(pointer:coarse){#play,#open,#back,#prev,#next,#again,#together,#invite{height:32px}#prev,#next{width:32px}#marks button{height:32px}#wait{height:32px}:is(#open,#back,#prev,#next,#play,#again,#together,#corner button){position:relative}:is(#open,#back,#prev,#next,#play,#again,#together,#corner button):after{content:"";position:absolute;inset:-7px -3px}#keys .desk{display:none}#keys .touch{display:block}
 #stick{display:block;position:absolute;left:max(26px,env(safe-area-inset-left));bottom:max(30px,env(safe-area-inset-bottom));width:112px;height:112px;border-radius:50%;background:#1a0f0855;backdrop-filter:blur(6px);pointer-events:auto}#stick i{position:absolute;left:34px;top:34px;width:44px;height:44px;border-radius:50%;background:#fff6e6d0}
 #leap{display:block;position:absolute;right:max(26px,env(safe-area-inset-right));bottom:max(36px,env(safe-area-inset-bottom));width:96px;height:96px;border:0;border-radius:18px;background:#ffd98ae0;color:var(--ink);font:700 18px Barlow;pointer-events:auto;transition:transform .4s var(--spring)}#leap.down{transform:scale(.9)}#eyes{display:block;position:absolute;right:max(26px,env(safe-area-inset-right));bottom:calc(max(36px,env(safe-area-inset-bottom)) + 108px);width:96px;height:40px;border:0;border-radius:10px;background:#1a0f0880;backdrop-filter:blur(8px);color:var(--paper);font:700 16px Barlow;pointer-events:auto;transition:transform .4s var(--spring)}#eyes.down{transform:scale(.9)}
 #lab{bottom:auto;top:112px;width:176px;padding:8px 11px}#path{display:none}#card{bottom:auto;top:112px;padding:10px 12px;width:min(300px,calc(100vw - 48px))}#card p{font-size:14px}[data-screen=menu] #eyes{pointer-events:none}
@@ -89,9 +91,12 @@ kbd{font:700 13px Barlow,sans-serif;color:var(--butter);margin-right:4px}.touch{
 /* After a round on a phone or in a low window: the help makes way for the results, and upright the score takes a line of its own. */
 @media(pointer:coarse),(max-height:480px){#results.show~#keys{display:none}}
 @media(max-aspect-ratio:1/1){#results.show{display:flex;flex-wrap:wrap;gap:10px 18px}#results div:first-child{flex-basis:100%}#results dd{font-size:26px}}
-@media(max-width:350px){#go{gap:4px}#go>button{padding:0 6px;font-size:14px}}
+@media(max-width:350px){#go,#table{gap:4px}#go>button,#table>button{padding:0 6px;font-size:14px}#company{font-size:13px;margin-left:3px}}
+/* The smallest phones, upright: the end of a round has the most to say, so its title and numbers move closer together. */
+@media(max-aspect-ratio:1/1) and (min-height:331px) and (max-height:600px){.round h1{font-size:12vw}.round #story{margin:.6em 0}#results.show{gap:4px 14px;margin-bottom:10px}}
+@media(max-aspect-ratio:1/1) and (max-width:350px){#results dd{font-size:23px}#results.show{column-gap:10px}}
 @media(max-height:560px){#maker{left:auto;right:16px;bottom:14px}}
-@media(max-height:480px){h1,.round h1{font-size:46px}#story{margin:.6em 0;font-size:15px}#keys{margin-top:10px}}
+@media(max-height:480px){h1,.round h1{font-size:46px}#story{margin:.6em 0;font-size:15px}#keys{margin-top:10px;max-width:26rem}}
 /* A game page on a phone gives the game a box about 230px high. The title takes one line there and everything still fits. */
 @media(max-height:330px){#menu,#notes{top:12px;bottom:auto;transform:none}[data-screen=play] #menu,[data-screen=notes] #menu,#notes{transform:translateX(-40px)}[data-screen=notes] #notes{transform:none}
 h1,.round h1{font-size:34px;display:flex;align-items:baseline;gap:.22em}#story{margin:.35em 0 .6em;font-size:14px;line-height:1.3}#keys{margin-top:8px;font-size:13px;line-height:1.3;max-width:23rem}#results{margin-bottom:8px}#results div:first-child dd{font-size:32px}#results dd{font-size:22px}
@@ -100,7 +105,7 @@ h1,.round h1{font-size:34px;display:flex;align-items:baseline;gap:.22em}#story{m
 @media(max-height:330px) and (pointer:coarse) and (min-aspect-ratio:1/1){#eyes{right:100px;bottom:14px}#card{top:50px;right:14px}#lab,body.arcade #lab{left:150px;top:58px;width:150px}#toast,#toast.low{top:71%}#hint{top:auto;bottom:14px;font-size:14px;max-width:calc(100vw - 372px)}}
 /* The game page's own small box: a note is its headline only, the rest waits in the notebook. */
 @media(max-height:330px) and (max-width:480px) and (pointer:coarse){#eyes{right:14px;bottom:98px}#lab{display:none}#hint{max-width:calc(100vw - 224px)}#card{top:56px;width:220px;padding:4px 9px}#card p{display:none}#cardFigure{font-size:17px}#card strong{font-size:13px;line-height:1.1;margin:0}#toast,#toast.low{top:103px;font-size:17px}}
-@media(max-height:330px) and (max-width:480px){#results.show{display:flex;flex-wrap:wrap;gap:2px 9px;margin-right:-12px}#results dt{font-size:12px}#results dd{font-size:16px}#results div:first-child dd{font-size:23px}}
+@media(max-height:330px) and (max-width:480px){#table{display:none}#results.show{display:flex;flex-wrap:wrap;gap:2px 9px;margin-right:-12px}#results dt{font-size:12px}#results dd{font-size:16px}#results div:first-child dd{font-size:23px}}
 @media(max-height:225px){#menu,#notes{top:8px}#figure{font-size:26px}#fact{font-size:16px;margin-bottom:.15em}#words{font-size:13px;line-height:1.25}#source{margin:2px 0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important}#menu,#notes,#lab,#card,#toast,#hint{transition:opacity .3s!important}}
 /* The players at a shared table, and a name over each spider. The note takes the same place while it is up. */

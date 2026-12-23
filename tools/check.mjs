@@ -1,6 +1,7 @@
 // Opens the built game in a real browser, plays a little and fails on any error. Run `npm run build` first.
 // Drawing is swapped for a counter: without a graphics card it would take minutes. Shaders are still built.
 // CHROME=/path/to/chrome picks the browser, otherwise it is the installed Chrome.
+import {STORY} from '../src/together.js'
 import {chromium} from 'playwright-core'
 import {preview} from 'vite'
 import assert from 'node:assert/strict'
@@ -90,7 +91,7 @@ try {
   // The menu, a round's end, the pause and the notebook, the same way. Text counts as wide as its words.
   for (const [width, height] of [[390, 800], [375, 553], [320, 568], [844, 390], [734, 283], [667, 331], [568, 320], [366, 229], [340, 213]]) {
     await pocket.setViewportSize({width, height})
-    assert.deepEqual(await pocket.evaluate(notes => {
+    assert.deepEqual(await pocket.evaluate(([notes, STORY]) => {
       const $ = s => document.querySelector(s), hits = new Set(), put = o => { for (const k in o) $(k).textContent = o[k] }
       const box = e => { const r = e.getBoundingClientRect(), words = document.createRange(); words.selectNodeContents(e); const w = e.matches('button,a,#marks,#corner,#rivals') ? r : words.getBoundingClientRect(); return {left: w.left, right: w.right, top: r.top, bottom: r.bottom} }
       const look = (name, parts) => {
@@ -98,13 +99,14 @@ try {
         seen.forEach(([k, a], i) => { if (a.left < -1 || a.right > innerWidth + 1 || a.top < -1 || a.bottom > innerHeight + 1) hits.add(name + ': ' + k + ' leaves the screen'); for (const [l, b] of seen.slice(i + 1)) if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) hits.add(name + ': ' + k + ' on ' + l) })
       }
       const menu = (screen, a, b, story, label, results = []) => {
-        document.body.dataset.screen = screen; $('#rivals').className = ''; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = screen !== 'pause'
-        put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '24/24'}); $('#results').classList.toggle('show', results.length > 0)
+        document.body.dataset.screen = screen; $('#rivals').className = ''; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = screen !== 'pause'; $('#table').hidden = screen === 'pause'; $('#invite').hidden = false
+        put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '24/24', '#togetherLabel': 'Hunt alone', '#inviteLabel': 'Link copied', '#company': '5 other players here'}); $('#results').classList.toggle('show', results.length > 0)
         $('#results').innerHTML = results.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
-        look(screen, ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#keys', '#maker', '#corner', '#rivals'])
+        look(screen, ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#together', '#invite', '#company', '#keys', '#maker', '#corner', '#rivals'])
       }
       const round = [['Score', '12,840'], ['Best', '13,260'], ['Flies', 24], ['New facts', 12], ['Longest', '31.4 cm']]
       menu('menu', 'Spider', 'Simulator', 'Eight legs. One breakfast.\nCatch flies before the alarm rings.', 'Start hunting')
+      menu('menu', 'Spider', 'Simulator', STORY, 'Start hunting')
       menu('over', 'Swatted', 'flat', 'Its blood pressure is gone, so its legs curl in. Jump clear when the red mark appears.', 'Go again', round)
       menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going')
       document.body.dataset.screen = 'notes'
@@ -114,7 +116,7 @@ try {
       }
       document.body.dataset.screen = 'play'; $('#rivals').className = 'playing'
       return [...hits]
-    }, NOTES.map(n => ({...n, page: told(n)}))), [], width + ' by ' + height)
+    }, [NOTES.map(n => ({...n, page: told(n)})), STORY]), [], width + ' by ' + height)
   }
   // Alone in a room there is no list, not even an empty box.
   assert.deepEqual(await pocket.evaluate(() => {
