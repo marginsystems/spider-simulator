@@ -33,7 +33,7 @@ export function createSwatter(scene, bvh) {
   mark.frustumCulled = false; mark.visible = false; scene.add(mark)
   const st = {phase: 'away', body: false, bump: 0, t: 0, at: new V(), ground: 0, top: 0, yaw: 0, g, danger: 0}, ray = new T.Ray(), down = new V(0, -1, 0), aim = new V()
   // Lays the mark over whatever is down there, and finds the highest point under the net on the way.
-  const cloth = mark.geometry.attributes.position, from = .6
+  const cloth = mark.geometry.attributes.position, from = .41 // over the tallest candle and under the strings of lights, or the net would stop on those, half a metre up
   function drape() {
     const c = Math.cos(st.yaw), s = Math.sin(st.yaw); st.top = -1; ray.direction.copy(down)
     for (let i = 0; i < cloth.count; i++) {

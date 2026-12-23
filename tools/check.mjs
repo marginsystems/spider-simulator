@@ -68,7 +68,7 @@ try {
   // Nobody else there: two recorded rounds hunt along and really catch flies. Under the swatter a life ends and the next one begins, without a menu.
   const bvh = await kitchen(), rounds = [1, 2, 3, 4, 5].map(n => play(bvh, n)).filter(Boolean).slice(0, 2).map(encode); assert.equal(rounds.length, 2)
   const lonely = await open(); await lonely.addInitScript(arcade, rounds); await lonely.goto(url, {waitUntil: 'commit'}); await at(lonely, 'menu')
-  await lonely.waitForFunction(() => document.querySelector('#company').textContent === '2 recorded rivals', null, {timeout: 30000}); await lonely.waitForTimeout(3000); await lonely.click('#play'); await at(lonely, 'play'); await lonely.keyboard.down('KeyW'); await lonely.waitForTimeout(150); await lonely.keyboard.up('KeyW') // no further, or it gets under something
+  await lonely.waitForFunction(() => document.querySelector('#company').textContent === '2 recorded rivals', null, {timeout: 30000}); await lonely.waitForTimeout(3000); await lonely.click('#play'); await at(lonely, 'play'); await lonely.keyboard.down('KeyS'); await lonely.waitForTimeout(150); await lonely.keyboard.up('KeyS') // back, into the open: ahead is the apple, and beside that it is safe
   // Written down as it happens. In its next life it leaps, so that one counts as well.
   await lonely.evaluate(() => {
     const story = window.story = [], $ = s => document.querySelector(s), key = type => dispatchEvent(new KeyboardEvent(type, {code: 'Space', bubbles: true})); let next = 0
