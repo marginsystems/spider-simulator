@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
+import {shape} from '../tools/table.mjs'
 globalThis.document ??= {createElement: () => ({getContext: () => new Proxy({}, {get: (_, k) => k === 'createLinearGradient' ? () => ({addColorStop() {}}) : () => {}, set: () => true})})}
 const {createFlies} = await import('../src/flies.js')
 
@@ -30,6 +31,18 @@ test('flies fly round things, not through them', () => seeded(5, () => {
   }
   assert.ok(trips > 150, 'only ' + trips + ' trips'); assert.ok(through / trips < .04, `${through} of ${trips} trips go through something`); assert.ok(fastest < 3, 'a fly does ' + fastest.toFixed(1) + ' m/s')
 }))
+
+test('in the real kitchen they do not cut through a rim either', async () => {
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(await shape(), 3)); const kitchen = new MeshBVH(g)
+  seeded(9, () => {
+    const F = createFlies(new T.Scene(), kitchen, 18), last = F.flies.map(() => new V()), was = F.flies.map(() => 1), bad = F.flies.map(() => false); F.reset(); let trips = 0, through = 0
+    for (let i = 0; i < 60 * 60 * 25; i++) { // a new fly appears in the room all at once: no flight covers 10 cm in a frame
+      F.flies.forEach((f, k) => last[k].copy(f.pos)); step(F)
+      F.flies.forEach((f, k) => { const d = ray.direction.subVectors(f.pos, last[k]).length(); if (d > 1e-7 && d < .1) { ray.origin.copy(last[k]); ray.direction.divideScalar(d); const h = kitchen.raycastFirst(ray, T.DoubleSide); if (h && h.distance < d) bad[k] = true } if (f.trip >= 1 && was[k] < 1) { trips++; if (bad[k]) through++; bad[k] = false } was[k] = f.trip })
+    }
+    assert.ok(trips > 1500, 'only ' + trips + ' trips'); assert.ok(through / trips < .005, `${through} of ${trips} trips go through a rim`)
+  })
+})
 
 test('a new fly comes in from the room and does not grow out of the table', () => seeded(7, () => {
   const F = createFlies(new T.Scene(), bvh, 4); F.reset(); assert.ok(F.flies.every(f => f.pop === 1), 'they grow at the start of a round')

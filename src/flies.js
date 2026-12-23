@@ -35,7 +35,7 @@ export function createFlies(scene, bvh, count = 18) {
     out.lerpVectors(f.from, f.home, k); out.y += w * f.arch; out.x += Math.sin(t) * w * .02; out.z += Math.cos(t * 1.3) * w * .02; return out
   }
   // Flies go over things and round them: the lowest arch with nothing in the way, if there is one.
-  const ARCHES = [.07, .12, .19, .28, .4], PIECES = 14
+  const ARCHES = [.07, .12, .19, .28, .4], PIECES = 28 // with half as many, one flight in 130 cut through the rim of something
   function open(f) {
     for (f.arch of ARCHES) {
       f.time = .7 + (f.from.distanceTo(f.home) + f.arch - ARCHES[0]) * 1.1; a.copy(f.from); let free = true
