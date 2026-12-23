@@ -108,15 +108,17 @@ try {
   const thumb = kind => pocket.evaluate(kind => { const l = document.querySelector('#leap'); l.setPointerCapture = () => {}; l.dispatchEvent(new PointerEvent(kind, {pointerId: 6, bubbles: true})) }, kind)
   await thumb('pointerdown'); await pocket.waitForTimeout(500); await thumb('lostpointercapture'); await pocket.waitForFunction(() => document.querySelector('#card.on') && getComputedStyle(document.querySelector('#card')).opacity === '1', null, {timeout: 30000}); await pocket.tap('#shut'); assert.equal((await fact(pocket))[1], false); step('a tap on the cross closes a fact')
   // Everything a round can show at once, with the longest texts, on phones held both ways. The arcade adds its own class.
-  await pocket.addStyleTag({content: '*{transition:none!important;animation:none!important}'})
+  // And the same in a narrow window on a computer, which has a mouse and no buttons for thumbs.
+  const desk = await open(false); await desk.goto(url, {waitUntil: 'commit'}); await at(desk, 'menu'); await desk.click('#play'); await at(desk, 'play')
+  for (const p of [pocket, desk]) await p.addStyleTag({content: '*{transition:none!important;animation:none!important}'})
   // The list at its longest, in a full kitchen.
-  await pocket.evaluate(() => {
+  for (const p of [pocket, desk]) await p.evaluate(() => {
     const list = document.createElement('ul'); list.id = 'rivals'; list.className = 'playing'; document.body.append(list)
     list.innerHTML = ['You', 'Maximiliana the Great', 'Guest-17D1', 'Guest-B48A', 'Guest-6DE1', 'Guest-A0C2'].map((name, i) => `<li style="--c:#7ab8ff" class="${i === 1 ? 'recorded' : ''}"><i></i><span>${name}</span>${i === 1 ? '<small>recorded</small>' : ''}<b>${(12840 - i * 610).toLocaleString('en')}</b></li>`).join('')
   })
-  for (const [width, height] of [[390, 800], [375, 553], [320, 568], [844, 390], [820, 280], [734, 283], [667, 331], [568, 320], [366, 229]]) {
-    await pocket.setViewportSize({width, height})
-    assert.deepEqual(await pocket.evaluate(([notes, why]) => {
+  for (const [width, height, who = pocket] of [[390, 800], [375, 553], [320, 568], [844, 390], [820, 280], [734, 283], [667, 331], [568, 320], [366, 229], [390, 844, desk], [540, 960, desk], [760, 900, desk]]) {
+    await who.setViewportSize({width, height})
+    assert.deepEqual(await who.evaluate(([notes, why]) => {
       const $ = s => document.querySelector(s), hits = new Set()
       const put = o => { for (const k in o) { $(k).textContent = o[k] } }
       put({'#points': '1840', '#combo': 'x4', '#labTitle': 'Slowed 10 times', '#gap': '12.3 cm', '#speed': '0.88 m/s', '#angle': '42°', '#air': '120 ms', '#why': why, '#toast': 'Saved by the dragline'})
@@ -127,22 +129,22 @@ try {
         const seen = ['#card', '#hint', '#lab', '#toast', '#eyes', '#leap', '#stick', '#clock', '#score', '#corner', '#rivals'].filter(k => getComputedStyle($(k)).display !== 'none' && getComputedStyle($(k)).opacity !== '0').map(k => [k, $(k).getBoundingClientRect()])
         if (!card && !seen.some(([k]) => k === '#rivals')) hits.add('#rivals is missing')
         seen.forEach(([k, a], i) => { if (a.left < -1 || a.right > innerWidth + 1 || a.top < -1 || a.bottom > innerHeight + 1) hits.add(k + ' leaves the screen'); for (const [l, b] of seen.slice(i + 1)) if (meet(a, b)) hits.add(k + ' on ' + l) })
-        if (card) { const {offsetWidth: w, offsetHeight: h} = $('#shut'), {top, left} = getComputedStyle($('#shut'), ':after'), size = [w - 2 * parseFloat(left), h - 2 * parseFloat(top)]; if (!(Math.min(...size) >= 44)) hits.add('#shut is too small for a finger: ' + size) } // as laid out: pressed, it is drawn a little smaller
+        if (card && matchMedia('(pointer:coarse)').matches) { const {offsetWidth: w, offsetHeight: h} = $('#shut'), {top, left} = getComputedStyle($('#shut'), ':after'), size = [w - 2 * parseFloat(left), h - 2 * parseFloat(top)]; if (!(Math.min(...size) >= 44)) hits.add('#shut is too small for a finger: ' + size) } // as laid out: pressed, it is drawn a little smaller
         if (card) { $('#leap').classList.add('down'); const {opacity, visibility} = getComputedStyle($('#shut').parentElement); if (opacity === '0' && visibility !== 'hidden') hits.add('#shut can be tapped unseen'); $('#leap').classList.remove('down') }
         if (card) for (const k of ['#cardFigure', '#cardTitle', '#cardText']) if (meet($('#shut').getBoundingClientRect(), words($(k)))) hits.add('#shut on ' + k)
       }
       for (const arcade of [false, true]) {
         document.body.classList.toggle('arcade', arcade)
         for (const n of notes) { put({'#cardFigure': n.figure, '#cardTitle': n.title, '#cardText': n.text, '#hint': 'Left thumb crawls, right thumb looks'}); look(true, true) }
-        for (const text of ['Close enough. Hold Pounce to crouch', 'Got it! More, before the alarm rings', 'Got it! Now mind the swatter']) { put({'#hint': text}); look(false, true) }
+        for (const text of ['Close enough. Hold Pounce to crouch', 'Got it! More, before the alarm rings', 'Got it! Now mind the swatter', 'WASD to crawl, mouse to look', 'It heard you run. Hold Shift to creep']) { put({'#hint': text}); look(false, true) }
       }
       return [...hits]
-    }, [NOTES.map(({figure, title, text}) => ({figure, title, text})), JUMPS.reduce((a, b) => b.length > a.length ? b : a)]), [], width + ' by ' + height)
+    }, [NOTES.map(({figure, title, text}) => ({figure, title, text})), JUMPS.reduce((a, b) => b.length > a.length ? b : a)]), [], width + ' by ' + height + (who === desk ? ' with a mouse' : ''))
   }
   // The menu, a round's end, the pause and the notebook, the same way. Text counts as wide as its words.
-  for (const [width, height] of [[390, 800], [375, 553], [320, 568], [844, 390], [734, 283], [667, 331], [568, 320], [366, 229], [340, 213]]) {
-    await pocket.setViewportSize({width, height})
-    assert.deepEqual(await pocket.evaluate(([notes, STORY]) => {
+  for (const [width, height, who = pocket] of [[390, 800], [375, 553], [320, 568], [844, 390], [734, 283], [667, 331], [568, 320], [366, 229], [340, 213], [390, 844, desk], [540, 960, desk], [760, 900, desk]]) {
+    await who.setViewportSize({width, height})
+    assert.deepEqual(await who.evaluate(([notes, STORY]) => {
       const $ = s => document.querySelector(s), hits = new Set(), put = o => { for (const k in o) $(k).textContent = o[k] }
       const box = e => { const r = e.getBoundingClientRect(), words = document.createRange(); words.selectNodeContents(e); const w = e.matches('button,a,#marks,#corner,#rivals,#card') ? r : words.getBoundingClientRect(); return {left: w.left, right: w.right, top: r.top, bottom: r.bottom} }
       const look = (name, parts) => {
@@ -169,13 +171,14 @@ try {
       }
       document.body.dataset.screen = 'play'; $('#rivals').className = 'playing'
       return [...hits]
-    }, [NOTES.map(n => ({...n, page: told(n)})), STORY]), [], width + ' by ' + height)
+    }, [NOTES.map(n => ({...n, page: told(n)})), STORY]), [], width + ' by ' + height + (who === desk ? ' with a mouse' : ''))
   }
+  await desk.close()
   // Alone in the kitchen there is no list, not even an empty box.
   assert.deepEqual(await pocket.evaluate(() => {
     const list = document.querySelector('#rivals'); list.replaceChildren()
     return [['play', 'playing'], ['menu', ''], ['over', '']].map(([screen, name]) => { document.body.dataset.screen = screen; list.className = name; return getComputedStyle(list).display })
   }), ['none', 'none', 'none'])
-  step('nothing covers anything on a phone, upright or on its side')
+  step('nothing covers anything on a phone, upright or on its side, or in a narrow window')
   assert.deepEqual(bad, []); step('no errors')
 } catch (e) { console.error(e, '\nErrors on the page:', bad); process.exitCode = 1 } finally { await browser.close(); await new Promise(r => server.httpServer.close(r)) }
