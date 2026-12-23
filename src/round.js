@@ -2,7 +2,7 @@
 // or the camera. It works on a plain object, `g`, and says what happened, so it can be tested and run anywhere.
 import {MathUtils} from 'three'
 const {clamp, lerp, damp} = MathUtils
-export const ROUND = 75, DODGE = 250 // seconds; points for a swat that just missed
+export const ROUND = 75, DODGE = 250, LESSON = 40 // seconds; points for a swat that just missed; seconds a first round teaches at most
 
 // How every round starts.
 export const blank = () => ({time: ROUND, score: 0, combo: 0, comboTime: 0, caught: 0, topCombo: 0, idle: 0, onTable: 0, attack: 0, over: 0, slow: 1, grey: 0, shake: 0, elapsed: 0, spooked: 0, tick: 0, film: 1, calm: 0, told: 0, falls: 0, look: 0, seen: 0, walked: 0, longest: 0, fresh: 0, sent: false, reason: ''})
@@ -14,9 +14,9 @@ export function take(g, air, far) {
   const record = air && far > Math.max(.05, g.longest + .001); if (air) g.longest = Math.max(g.longest, far)
   return {points, record}
 }
-// The clock waits while the first round teaches, for 40 seconds at most.
+// The clock waits while the first round teaches.
 export function run(g, dt) {
-  if (!g.lesson || g.lesson > 40) { g.elapsed += dt; g.time -= dt }
+  if (!g.lesson || g.lesson > LESSON) { g.elapsed += dt; g.time -= dt }
   g.slow = damp(g.slow, 1, 5, dt)
   const lapsed = g.combo > 0 && (g.comboTime -= dt) <= 0; if (lapsed) g.combo = 0
   const shown = Math.max(0, Math.ceil(g.time)), ticked = shown !== g.tick; g.tick = shown

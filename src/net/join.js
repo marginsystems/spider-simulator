@@ -3,12 +3,13 @@
 import * as T from 'three'
 import {START} from '../player.js'
 import {blow} from '../swatter.js'
-import {ROUND} from '../round.js'
+import {ROUND, LESSON} from '../round.js'
 import {createTable, spot, swatTimes, CAUGHT, FLY} from './table.js'
 import {createWire, createClock, ticket, worldOf} from './wire.js'
 import {createRival, shade, COLOURS, LAYER} from './rivals.js'
 import {pack, unpack, posture} from './track.js'
 import {borrow, bots, aside, createReel} from './tape.js'
+import {seats} from './seats.js'
 
 const V = T.Vector3, UP = new V(0, 1, 0), NOWHERE = new V(0, -9, 0), {smoothstep} = T.MathUtils
 const SEND = 66, IDLE = 500 // ms between states while hunting, and while only watching
@@ -29,13 +30,7 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
   const clock = createClock(Date.now() - performance.now()), here = () => clock.at(performance.now())
 
   const table = createTable({
-    // The host's own flies find the way, and everyone flies it.
-    seat(i, how, away, was, goal) {
-      const f = own.flies[i]; if (how === 'place') own.place(f, goal)
-      else if (how === 'arrive') { own.arrive(f, goal); if (!f.alive) return null }
-      else { f.pos.fromArray(was.home); own.leave(f, away && v.fromArray(away), how === 'flee', goal); if (f.trip) return null }
-      return {home: f.home.toArray(), up: f.up.toArray(), from: f.from.toArray(), time: f.time, arch: f.arch}
-    },
+    ...seats(own),
     cast: at => invite(at), send: e => wire.event(e), exposed: at => exposed(v.fromArray(at)),
     won(i, b) { caught(b.extra.at, b.extra.air, b.extra.bite) },
     lost(i, by) { const f = own.flies[i]; f.held = 0; f.g.visible = false; if (by) toast(`${names.get(by) || 'Someone'} was faster`, true) }
@@ -94,18 +89,21 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
   // ---------- recorded rivals ----------
   // Nobody else here: rounds of others hunt along, one on a phone and two elsewhere, until somebody comes in. The
   // recordings take turns: when one is over, or the swatter had it, another follows. Bots fill in while there are too few.
-  const guests = [], tapes = [], most = coarse ? 1 : 2; let rest = 0
+  const guests = [], tapes = [], most = coarse ? 1 : 2; let rest = 0, waited = false
   const add = (found, used) => { if (!ends.signal.aborted) tapes.push(...found.map((t, i) => ({...t, used: used(i)}))) }
   borrow(shelf).then(found => { add(found, Math.random); return found.length > most ? [] : bots() }).then(found => add(found, i => 1 + i / 100)).catch(() => {}) // players go first
-  // Bodies are made in the menu or under the swatter, one at a time: for the recordings, and one for whoever comes next.
+  // Bodies are made where nobody notices the pause: in the menu, under the swatter, or while this player sits still. One at a
+  // time: for the recordings, and one for whoever comes next.
+  const quiet = () => game.screen !== 'play' || game.over || player.mode === 'ground' && player.vel.length() < .01 && !player.charging
   function prepare(real) {
-    if (made > most || game.screen === 'play' && !game.over || (rest += real) < .4) return; rest = 0
+    if (made > most || !quiet() || (rest += real) < .4) return; rest = 0
     const b = build(); b.rest(); pool.push(b)
   }
   // The table asks for them, and gets what they are going to catch and where the swatter ends it.
   const note = r => r.bot ? 'bot' : 'recorded'
   function invite(from) {
     if (guests.length || others().length || !tapes.length) return null
+    if (pool.length < most && made <= most && !waited) { waited = true; return null } // Play was pressed at once: a moment later they come together
     const cast = {catches: [], blows: []}, at = [[player.pos.x, player.pos.z]], taken = [], used = []
     while (guests.length < most && pool.length) {
       const round = tapes.filter(r => !used.includes(r) && !(r.swatted && cast.blows.some(b => Math.abs(b.t - r.steps.at(-1).t) < 6000))).sort((a, b) => taken.includes(a.name) - taken.includes(b.name) || a.used - b.used)[0]; if (!round) break
@@ -140,20 +138,20 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
   }}})
 
   // ---------- this player ----------
-  const playing = () => game.screen === 'play' && !game.over
+  const playing = () => game.screen === 'play' && !game.over, learning = () => playing() && game.lesson > 0 && game.lesson < LESSON
   function share(t) {
     const p = player
     wire.state(pack({t: clock.set ? t : 0, at: p.pos.toArray(), q: p.orientation.toArray(), ...posture(p),
-      here: clock.set && run.entered, flat: !!p.squash && !!game.over, away: document.hidden, over: !playing(), score: game.score, run: run.life, caught: game.caught, colour}))
+      here: clock.set && run.entered, flat: !!p.squash && !!game.over, away: document.hidden, over: !playing(), learning: learning(), score: game.score, run: run.life, caught: game.caught, colour}))
     sent = t
   }
   // Whoever is only in the menu is not here, and whoever has not been heard from yet is not either.
   function crowd() {
-    people.length = 0; if (run.entered) people.push({id: me, life: run.life, away: document.hidden, hunting: playing(), at: player.pos.toArray(), speed: player.vel.length(), air: player.mode !== 'ground', level: player.up.y})
+    people.length = 0; if (run.entered) people.push({id: me, life: run.life, away: document.hidden, hunting: playing(), learning: learning(), at: player.pos.toArray(), way: player.vel.length() > .06 ? player.vel.toArray() : null, speed: player.vel.length(), air: player.mode !== 'ground', level: player.up.y})
     for (const g of guests) people.push({id: g.id, recorded: true, hunting: !g.state.over, at: g.state.at, speed: g.state.speed || 0, air: g.state.mode !== 'ground', level: 1})
     for (const r of others()) {
       const p = r.state, a = r.body?.track.list.at(-2), speed = a ? Math.hypot(p.at[0] - a.at[0], p.at[1] - a.at[1], p.at[2] - a.at[2]) / Math.max(.02, (p.t - a.t) / 1000) : 0
-      people.push({id: r.id, life: p.run, away: p.away, hunting: !p.over, at: p.at, speed, air: p.mode !== 'ground', level: 1 - 2 * (p.q[0] ** 2 + p.q[2] ** 2)})
+      people.push({id: r.id, life: p.run, away: p.away, hunting: !p.over, learning: p.learning, at: p.at, way: a && speed > .06 ? p.at.map((v, n) => v - a.at[n]) : null, speed, air: p.mode !== 'ground', level: 1 - 2 * (p.q[0] ** 2 + p.q[2] ** 2)})
     }
     return people
   }
@@ -277,6 +275,8 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
   }
   const along = () => others().length ? [] : guests.length ? guests : [...tapes].sort((a, b) => a.used - b.used).slice(0, most)
   return {step, leave, flies, swatter, table, wire, rivals, run, get me() { return me }, get status() { return status },
+    // The fly that sits there for somebody new.
+    get guide() { return own.flies[table.guiding(me)] },
     // This player goes back to where it only looks.
     out() { run.entered = false; sent = 0 },
     // How many hunt right now, how many recordings would come along, and how many of those are bots, for the menu.

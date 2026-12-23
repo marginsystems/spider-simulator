@@ -13,7 +13,7 @@ function kitchen({late = 60, lose = () => false, seed = 7} = {}) {
   const place = dice(seed + 1), k = {all, sent: [], get t() { return t },
     join(more = {}, menu = false) {
       const id = next++, won = [], lost = []; const me = {id, won, lost, menu, person: {id, life: 1, away: false, hunting: true, at: [9, 0, 9], speed: 0, air: false, level: 1, ...more}}
-      me.table = createTable({random: dice(seed + id), seat: () => ({home: [place() * 1.6 - .8, .004, place() * .86 - .43], up: [0, 1, 0]}), won: i => won.push(i), lost: (i, by) => lost.push([i, by]),
+      me.table = createTable({random: dice(seed + id), ahead: at => ({home: [at[0] + .15, .004, at[2]], up: [0, 1, 0]}), seat: (i, how, away, was, goal) => ({home: goal?.home || [place() * 1.6 - .8, .004, place() * .86 - .43], up: [0, 1, 0]}), won: i => won.push(i), lost: (i, by) => lost.push([i, by]),
         send: e => { const text = JSON.stringify(e); assert.ok(text.length <= BYTES, 'an event of ' + text.length); k.sent.push([t, id, e]); for (const o of all.values()) if (o !== me && !lose(id, o.id, e)) post.push({at: t + late, to: o, from: id, text}) }})
       me.table.arrive(id, k.here.map(o => o.person.id), t); for (const o of all.values()) o.table.greet(); all.set(id, me); return me
     },
@@ -132,6 +132,32 @@ test('the swatter gets impatient with each of them by the time that one has been
   b.person.life = 2; const n = a.table.strike.n, again = k.t; first = 0; k.run(CALM - 100, roam); assert.equal(a.table.strike.n, n); k.run(3000, () => { roam(); if (a.table.strike.n > n && !first) first = k.t }); assert.ok(first > again + CALM - 50)
   // Back from a pause it does not count the time that was spent there.
   a.person.hunting = false; k.run(20_000); a.person.at = [0, .005, 0]; const m = a.table.strike.n; a.person.hunting = true; b.person.hunting = false; k.run(3000); assert.equal(a.table.strike.n, m)
+})
+test('the swatter waits for whoever is still learning, whoever hosts', () => {
+  const k = kitchen(), a = k.join(), b = k.join({at: [.2, .005, .1], learning: true}); let t = 0, first = 0; const roam = () => { a.person.at = [Math.sin(t += .01) * .5, .005, 0]; if (a.table.strike && !first) first = k.t }
+  start(k); assert.deepEqual(k.hosts, [a]); k.run(5000, roam); const i = b.table.guiding(b.id); assert.ok(i >= 0, 'it knows which fly sits there for it'); assert.equal(a.table.guiding(b.id), i); assert.deepEqual(b.table.flies[i].home, [.35, .004, .1]); assert.equal(b.table.guiding(a.id), -1)
+  k.run(35_000, roam); assert.equal(a.table.strike, null); b.person.learning = false; const now = k.t; k.run(CALM + 3000, roam); assert.equal(a.table.strike.who, b.id); assert.ok(first - now >= CALM - 50, `after ${first - now} ms`); assert.ok(a.table.strike.speed < .9, 'and it is slow at first'); assert.equal(b.table.guiding(b.id), -1)
+  const s = {t: 5, at: [0, 0, 0], q: [0, 0, 0, 1], mode: 'ground', flight: 0, crouch: 0, ready: 0, here: true, flat: false, away: false, over: false, score: 0, run: 1, caught: 0, colour: 1}
+  for (const learning of [true, false]) assert.equal(unpackState(packState({...s, learning}), 5).learning, learning); assert.equal(unpackState(packState(s), 5).learning, false)
+})
+test('a kitchen full of new players: whoever has a fly of its own knows it, and the messages stay short enough', () => {
+  const k = kitchen(), all = Array.from({length: 12}, (_, i) => k.join({at: [i * .15 - .8, .005, i % 2 * .3], learning: true})); k.run(12_000) // kitchen() checks the length of every message
+  const of = all.map(p => k.hosts[0].table.guiding(p.id)), own = of.filter(i => i >= 0); assert.ok(own.length > 4, own.length + ' have one'); assert.equal(new Set(own).size, own.length, 'nobody shares'); assert.deepEqual(all.map(p => p.table.guiding(p.id)), of)
+})
+test('no recording ends under the swatter right next to somebody who is still learning', () => {
+  for (const [learning, at, falls] of [[true, [.15, .005, .2], 0], [true, [.6, .005, .2], 1], [false, [.15, .005, .2], 1]]) {
+    const k = createTable({random: dice(3), send() {}, seat: i => ({home: [i * .05 - .8, .004, -.4], up: [0, 1, 0]}), cast: () => ({catches: [], blows: [{by: 9e8, t: 9000, at: [.1, .004, .2]}]})}), all = [{id: 1, life: 1, away: false, hunting: true, learning, at, speed: 0, air: false, level: 1}, {id: 9e8, recorded: true, hunting: true, at: [.1, .004, .2], speed: 0, air: false, level: 1}]
+    let t = 1e6, n = 0; k.arrive(1, [], t); k.step(t += 16, all.slice(0, 1)); for (const end = t + 10_000; t < end;) { k.step(t += 16, all); if (k.strike?.who === 9e8) n = 1 } assert.equal(n, falls, JSON.stringify([learning, at]))
+  }
+})
+test('somebody new always has a fly in plain sight, which puts up with more', () => {
+  const spots = [[.2, .004, .1], [.25, .004, .05]]; let asked = 0; const k = createTable({random: dice(3), send() {}, ahead: () => ({home: spots[asked++ % 2], up: [0, 1, 0]}), seat: (i, how, away, was, goal) => ({home: goal?.home || [i * .05 - .8, .004, -.4], up: [0, 1, 0]})}); let t = 1e6
+  const me = {id: 1, life: 1, away: false, hunting: true, learning: true, at: [.1, .005, .2], speed: 0, air: false, level: 1}, run = ms => { for (const end = t + ms; t < end;) k.step(t += 16, [me]) }, there = at => k.flies.filter(r => r.kind !== CAUGHT && String(r.home) === String(at)).length
+  k.arrive(1, [], t); run(16); assert.equal(there(spots[0]), 1, 'it sits there from the start'); run(30_000); assert.equal(there(spots[0]), 1); assert.equal(asked, 1, 'and stays')
+  const bot = {id: 9e8, life: 1, recorded: true, hunting: true, at: [.2, .005, .12], speed: .3, air: false, level: 1}; for (let n = 0; n < 60; n++) k.step(t += 16, [me, bot]); assert.equal(there(spots[0]), 1, 'also when a recorded rival runs past'); assert.equal(asked, 1)
+  // Running at it: somebody who knows how to hunt would have scared it by now.
+  Object.assign(me, {at: [.2, .005, .16], speed: .2}); run(420); assert.equal(there(spots[0]), 1); me.learning = false; run(300); assert.equal(there(spots[0]), 0)
+  Object.assign(me, {life: 2, learning: true, at: [.1, .005, .2], speed: 0}); run(4000); assert.equal(there(spots[1]), 1, 'the next life has one as well'); me.learning = false; run(60_000); assert.equal(asked, 2, 'nobody else gets one')
 })
 test('recorded rivals come while one is alone, one after the other, and not while somebody else is here', () => {
   const asked = [], k = createTable({send() {}, seat: () => ({home: [.4, .004, .3], up: [0, 1, 0]}), cast: at => { asked.push(Math.round(at)); return {catches: [], blows: []} }}); let t = 1e6

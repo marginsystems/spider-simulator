@@ -31,7 +31,7 @@ export function createFlies(scene, bvh, count = 18) {
   // A round begins with one in plain sight: a short walk ahead, down on the table, with room for a leap all the way,
   // which is beside the apple. The round begins looking at it, so it is there on a narrow screen too. It stays a while.
   let shy = 1 // how easily they startle: less so until the first catch of someone's first round
-  function greet(f, {from, look}) {
+  function ahead({from, look}) {
     const straight = Math.atan2(look.x, look.z)
     for (let n = 0; n < 60; n++) {
       const way = straight + (Math.random() - .5) * 1.7, far = .14 + Math.random() * .05
@@ -39,11 +39,11 @@ export function createFlies(scene, bvh, count = 18) {
       a.copy(h.point).y += SEAT; let free = true
       for (const y of [.004, .03]) { ray.origin.copy(from); ray.origin.y += y; const d = ray.direction.subVectors(a, ray.origin).length(); ray.direction.divideScalar(d); const s = bvh.raycastFirst(ray, T.DoubleSide); if (s && s.distance < d - .004) free = false } // for the spider, and for the lens above it
       for (let k = .1; k < 1.15 && free; k += .05) { here.lerpVectors(from, a, k).setY(.02); const near = bvh.closestPointToPoint(here); if (near && near.distance < .019) free = false } // the table itself is 2 cm below
-      if (!free) continue
-      f.home.copy(a); f.pos.copy(a); f.prev.copy(a); f.up.copy(UP); f.tilt.identity(); f.stay = 45; return true
+      if (free) return a
     }
-    return false
+    return null
   }
+  function greet(f, first) { if (!ahead(first)) return false; f.home.copy(a); f.pos.copy(a); f.prev.copy(a); f.up.copy(UP); f.tilt.identity(); f.stay = 45; return true }
   const face = new T.Quaternion(), UP = new V(0, 1, 0), ACROSS = new T.Quaternion().setFromEuler(new T.Euler(.15, 1.45, 0, 'YXZ'))
   // With a `goal`, {home, up}, it goes there and nowhere else.
   function place(f, goal) { seat(f, null, goal); f.pos.copy(f.home); f.prev.copy(f.home); f.alive = true; f.trip = f.pop = 1; f.held = 0; f.yaw = Math.random() * 6.28; f.turn = f.yaw; f.pitch = 0; f.tilt.setFromUnitVectors(UP, f.up); f.g.visible = true }
@@ -116,5 +116,5 @@ export function createFlies(scene, bvh, count = 18) {
     }
     return {near, nearest}
   }
-  return {flies, update, place, leave, arrive, holding: () => held, reset(spot = null, first = null) { clear = first ? first.from : spot; room = first ? .22 : .13; shy = first?.shy ?? 1; flies.forEach(f => { f.alive = false; f.held = 0 }); held = 0; let greeted = false; flies.forEach((f, i) => { place(f); if (!i && first) greeted = greet(f, first) }); clear = spot; room = .13; return first && greeted ? flies[0] : null }}
+  return {flies, update, place, leave, arrive, ahead, holding: () => held, reset(spot = null, first = null) { clear = first ? first.from : spot; room = first ? .22 : .13; shy = first?.shy ?? 1; flies.forEach(f => { f.alive = false; f.held = 0 }); held = 0; let greeted = false; flies.forEach((f, i) => { place(f); if (!i && first) greeted = greet(f, first) }); clear = spot; room = .13; return first && greeted ? flies[0] : null }}
 }

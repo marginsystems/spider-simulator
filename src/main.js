@@ -63,7 +63,7 @@ function fresh() {
   leaving()
   player.reset(); const first = flies.reset(null, {from: START.at, look: START.look, shy: lessons.done() ? 1 : .4}), ahead = first ? first.pos.clone().sub(START.at) : START.look
   swatter.reset(); silk.clear(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.whole(); spider.plant(player.surface)
-  Object.assign(game, blank(), {had: found().size, kept: false, beat: life.get()}); view.reset(); cam.hold = cam.drift = 0; game.nest.copy(player.pos)
+  Object.assign(game, blank(), {had: found().size, kept: false, beat: life.get()}); view.reset(); cam.hold = cam.drift = cam.swing = 0; game.led = false; game.nest.copy(player.pos)
   cam.yaw = Math.atan2(-ahead.x, -ahead.z); cam.pitch = .2; swap($('#points'), '0'); $('#combo').classList.remove('on'); $('#clock').classList.remove('late'); document.body.classList.toggle('world', !!net)
   tape.start(); hint(''); game.lesson = lessons.done() ? 0 : 1e-6; game.stage = readAt = 0
 }
@@ -81,6 +81,12 @@ function coach(real, nearest) {
   game.scared = Math.max(0, (game.scared || 0) - real)
   if (game.scared && game.stage < 3 && game.stage) hint(coarse ? 'It heard you. Push gently' : 'It heard you run. Hold Shift to creep', 0)
   else hint([coarse ? 'Left thumb crawls, right thumb looks' : 'WASD to crawl, mouse to look', 'Follow the small arrow to a fly', coarse ? 'Close enough. Hold Pounce to crouch' : 'Close enough. Hold Space to crouch', player.prey ? 'Locked on. Let go!' : 'Turn until it locks on a fly'][game.stage], 0)
+}
+// In the open kitchen the first fly may sit off to the side. The view finds it by itself, until somebody takes over.
+function lead(real, {near, nearest}) {
+  if (cam.free || game.walked > .02) game.led = true
+  const off = net && game.lesson && !game.led && near?.trip >= 1 && nearest < .25 ? wrap(Math.atan2(player.pos.x - near.pos.x, player.pos.z - near.pos.z) - cam.yaw) : 0
+  cam.swing = damp(cam.swing || 0, clamp(off * 1.6, -.9, .9), 3, real); cam.yaw += cam.swing * real
 }
 function pause() { if (game.screen !== 'play' || game.over) return; menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going') }
 function menu(kind, a, b, text, label, results) {
@@ -125,8 +131,10 @@ const cards = []; let up = null, cardTimer = 0, readAt = 0 // the one on screen
 // until the player closes it, also in the pause and after the round. What does not get its turn is in the notebook all the same.
 const PAUSE = 12000
 const quiet = () => performance.now() > readAt && !player.charging && player.mode === 'ground' && swatter.phase === 'away' && !game.over
+// Somebody new who has neither walked nor leapt yet is reading the controls. No fact gets in the way of those: it comes the next time.
+const reading = () => game.lesson && game.walked < .05 && !game.longest && !game.over
 function learn(id) {
-  const n = find(id); if (!n) return
+  const n = !reading() && find(id); if (!n) return
   game.fresh = n; count(); cards.push(n); if (!cardTimer) nextCard()
 }
 function nextCard() {
@@ -306,7 +314,8 @@ function tick(real) {
   let hunt = {near: null, nearest: 9}
   if (flies) { // the rest of the kitchen has arrived
     hunt = flies.update(dt, clock, playing && !game.over ? player.pos : spinner.set(0, -9, 0), {airborne: player.mode === 'air', speed: player.vel.length(), mouth: tmp.set(0, -3.3, 9.9).applyMatrix4(spider.head.matrixWorld), quat: spider.head.getWorldQuaternion(quat)}, (p, f) => caught(p, player.mode === 'air' && player.leaping, tape.bite(f)), () => { game.scared = 2.6; if (!game.lesson) learn('fly'); if (!game.spooked++ && !game.lesson) hint(coarse ? 'Running scares flies. Push gently' : 'Running scares flies. Hold Shift to creep closer') })
-    if (playing) { coach(real, hunt.nearest); if (!game.over) chat(real, hunt.nearest) }
+    const guide = playing && game.lesson && net?.guide; if (guide?.alive && guide.trip >= 1 && hunt.nearest > .1) hunt = {near: guide, nearest: guide.pos.distanceTo(player.pos)} // the arrow, the hint and the view all mean this one
+    if (playing) { coach(real, hunt.nearest); lead(real, hunt); if (!game.over) chat(real, hunt.nearest) }
     swatter.update(dt, player.pos, player.vel, player.mode === 'ground', swat)
     silk.follow(player, spinner.copy(spider.spinneret).applyMatrix4(spider.tail.matrixWorld), tmp.set(0, -2.6, 11).applyMatrix4(spider.root.matrixWorld))
     silk.update(dt, clock); crumbs.update(dt)

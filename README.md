@@ -35,7 +35,7 @@ There is nothing to install or build. Without Node.js, `python3 -m http.server 5
 
 ## One open kitchen
 
-On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator) everybody who presses **Play** is in the same kitchen. There is no clock and nobody to invite first: you crawl in, hunt the same flies as everyone else, and the list shows how each life is going. The swatter ends a life, and the next one begins a moment later. The longer you live, the less patience it has with you. **Invite a friend** copies the link, and a link with `?room=any-name` opens a kitchen of your own.
+On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator) everybody who presses **Play** is in the same kitchen. There is no clock and nobody to invite first: you crawl in, hunt the same flies as everyone else, and the list shows how each life is going. The swatter ends a life, and the next one begins a moment later. The longer you live, the less patience it has with you. If this is your first time, it waits until you have caught a fly, for 40 seconds at most, and one sits right in front of you. **Invite a friend** copies the link, and a link with `?room=any-name` opens a kitchen of your own.
 
 **Timed hunt** is 75 seconds alone against the alarm clock, for the leaderboard. The download has only this one.
 

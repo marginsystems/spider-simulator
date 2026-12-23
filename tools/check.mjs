@@ -67,7 +67,7 @@ try {
   await guest.click('#together'); await at(guest, 'play'); assert.equal(await clock(guest), false, 'no clock in the open kitchen'); await guest.keyboard.press('KeyP'); await at(guest, 'pause'); assert.equal(await guest.evaluate(() => document.querySelector('#again').hidden), true); await guest.keyboard.press('KeyR'); await guest.waitForTimeout(300); assert.equal(await guest.evaluate(() => document.body.dataset.screen), 'pause', 'R starts over in the open kitchen'); step('Play is the open kitchen, and the timed hunt is one press away'); await guest.close()
   // Nobody else there: two recorded rounds hunt along and really catch flies. Under the swatter a life ends and the next one begins, without a menu.
   const bvh = await kitchen(), rounds = [1, 2, 3, 4, 5].map(n => play(bvh, n)).filter(Boolean).slice(0, 2).map(encode); assert.equal(rounds.length, 2)
-  const lonely = await open(); await lonely.addInitScript(arcade, rounds); await lonely.goto(url, {waitUntil: 'commit'}); await at(lonely, 'menu')
+  const lonely = await open(); await lonely.addInitScript(arcade, rounds); await lonely.addInitScript(() => localStorage.setItem('spider-taught', '1')); await lonely.goto(url, {waitUntil: 'commit'}); await at(lonely, 'menu')
   await lonely.waitForFunction(() => document.querySelector('#company').textContent === '2 recorded rivals', null, {timeout: 30000}); await lonely.waitForTimeout(3000); await lonely.click('#play'); await at(lonely, 'play'); await lonely.keyboard.down('KeyS'); await lonely.waitForTimeout(150); await lonely.keyboard.up('KeyS') // back, into the open: ahead is the apple, and beside that it is safe
   // Written down as it happens. In its next life it leaps, so that one counts as well.
   await lonely.evaluate(() => {
@@ -80,11 +80,14 @@ try {
   await lonely.waitForFunction(() => window.story.includes('leap'), null, {timeout: 120000, polling: 100}); assert.deepEqual(await lonely.evaluate(() => window.story), ['swatted', 'leap']); step('the swatter ends a life, and the next one begins by itself')
   await lonely.evaluate(() => { const sit = () => window.friend([Date.now() % 1e7, -20000, 400, 20000, 0, 0, 0, 1000, 4, 0, 0, 0, 0, 1, 0, 3]); sit(); setInterval(sit, 66) })
   await lonely.waitForFunction(() => !document.querySelector('.recorded') && document.querySelectorAll('#rivals li').length === 2, null, {timeout: 20000}); step('recorded rivals make room for a friend'); await lonely.close()
-  // And nobody recorded either: two bots hunt along, and say what they are.
-  const first = await open(); await first.addInitScript(arcade, []); await first.goto(url, {waitUntil: 'commit'}); await at(first, 'menu')
-  await first.waitForFunction(() => document.querySelector('#company').textContent === 'You and 2 bots', null, {timeout: 30000}); await first.waitForTimeout(1500); await first.click('#play'); await at(first, 'play')
+  // And nobody recorded either: two bots hunt along, and say what they are. Also when Play is pressed at once.
+  const first = await open(); await first.addInitScript(arcade, []); await first.addInitScript(() => { window.warned = false; setInterval(() => { if (document.querySelector('#toast')?.textContent === 'Move!') window.warned = true }, 50) }); await first.goto(url, {waitUntil: 'commit'}); await at(first, 'menu')
+  await first.click('#play'); await at(first, 'play'); const began = Date.now()
   await first.waitForFunction(() => document.querySelectorAll('#rivals .recorded').length === 2 && [...document.querySelectorAll('#rivals .recorded b')].some(b => b.textContent !== '0'), null, {timeout: 60000, polling: 100})
-  assert.deepEqual(await first.evaluate(() => [...document.querySelectorAll('#rivals .recorded small, .tag.recorded small')].map(e => e.textContent)), ['bot', 'bot', 'bot', 'bot']); step('bots hunt along where nobody has been recorded'); await first.close()
+  assert.deepEqual(await first.evaluate(() => [...document.querySelectorAll('#rivals .recorded small, .tag.recorded small')].map(e => e.textContent)), ['bot', 'bot', 'bot', 'bot']); step('bots hunt along where nobody has been recorded')
+  // Somebody new who only reads the controls: no swatter, and no fact in the way.
+  await first.waitForTimeout(Math.max(0, 24_000 + began - Date.now())); assert.deepEqual(await first.evaluate(() => [window.warned, document.querySelector('#card.on')?.textContent || '', document.querySelector('#hint').textContent]), [false, '', 'WASD to crawl, mouse to look']); step('the swatter and the facts wait while somebody new reads the controls')
+  await first.keyboard.press('KeyP'); await at(first, 'pause'); assert.equal(await first.evaluate(() => document.querySelector('#company').textContent), 'You and 2 bots'); await first.close()
   // On a slow computer the picture gives up sharpness. A new size empties the canvas, so each time it has to be drawn again before anyone sees it.
   const slow = await open(); await slow.addInitScript(() => {
     const raf = requestAnimationFrame.bind(window), wide = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width'); let at = 0, time = 0, emptied = -1; window.sizes = new Set(); window.black = 0

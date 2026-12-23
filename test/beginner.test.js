@@ -11,6 +11,11 @@ test('a beginner catches the first fly within seconds', () => {
   const all = Array.from({length: 40}, (_, i) => firstRound(bvh, i + 1).time).sort((a, b) => a - b)
   assert.ok(all[20] < 6, 'half need ' + all[20].toFixed(1) + ' s'); assert.ok(all[35] < 20, '90% need ' + all[35].toFixed(1) + ' s')
 })
+test('the open kitchen is as kind to a beginner, also to one who reads the controls first', () => {
+  const play = (n, how) => Array.from({length: n}, (_, i) => firstRound(bvh, i + 1, {open: true, ...how})).sort((a, b) => a.time - b.time), all = play(20), late = play(10, {reads: 25})
+  assert.ok(all[10].time < 6, 'half need ' + all[10].time.toFixed(1) + ' s'); assert.ok(all[17].time < 20, '90% need ' + all[17].time.toFixed(1) + ' s')
+  assert.ok(late[8].time < 45, 'after 25 s of reading 90% need until ' + late[8].time.toFixed(1) + ' s'); for (const r of [...all, ...late]) assert.ok(!r.struck || r.struck > r.time, `the swatter came after ${r.struck?.toFixed(1)} s, before the first catch`)
+})
 test('every round begins with a fly ahead, the nearest one, that can be reached with a leap and stays for a while', () => {
   const player = createPlayer(bvh, new Proxy({}, {get: () => () => {}})), idle = new T.Vector2(), to = new T.Vector3()
   const F = createFlies(new T.Scene(), bvh), yaw = Math.atan2(-START.look.x, -START.look.z), far = new T.Vector3(0, -9, 0), quat = new T.Quaternion()

@@ -11,6 +11,7 @@ import {createSwatter, blow} from '../src/swatter.js'
 import {blank, take, run} from '../src/round.js'
 import {createTape, encode, decode, createReel} from '../src/net/tape.js'
 import {createTable, CAUGHT} from '../src/net/table.js'
+import {seats} from '../src/net/seats.js'
 import {kitchen} from './beginner.mjs'
 const {createFlies} = await import('../src/flies.js')
 
@@ -40,10 +41,7 @@ export const play = (bvh, seed) => seeded(seed, () => {
 // The same round again, at a table where the player only sits and watches from the far corner.
 export const again = (bvh, tape, seed) => seeded(seed, () => {
   const own = createFlies(new T.Scene(), bvh), id = 900_000_001, a = new V(); let t = 1e6
-  const table = createTable({send() {}, cast: () => ({catches: tape.catches.map(c => ({...c, by: id})), blows: []}), seat(i, how, away, was, goal) {
-    const f = own.flies[i]; if (how === 'place') own.place(f, goal); else if (how === 'arrive') { own.arrive(f, goal); if (!f.alive) return null } else { f.pos.fromArray(was.home); own.leave(f, away && a.fromArray(away), how === 'flee', goal); if (f.trip) return null }
-    return {home: f.home.toArray(), up: f.up.toArray(), from: f.from.toArray(), time: f.time, arch: f.arch}
-  }}), me = {id: 1, life: 1, away: false, hunting: true, at: [.85, .004, -.45], speed: 0, air: false, level: 0}, reel = createReel(tape.steps, () => table.round.start); let apart = 0; const was = []
+  const table = createTable({send() {}, cast: () => ({catches: tape.catches.map(c => ({...c, by: id})), blows: []}), ...seats(own)}), me = {id: 1, life: 1, away: false, hunting: true, at: [.85, .004, -.45], speed: 0, air: false, level: 0}, reel = createReel(tape.steps, () => table.round.start); let apart = 0; const was = []
   table.arrive(1, [], t); for (let n = 0; n < 78 * 60; n++) {
     t += 1000 * dt; const p = reel.at(t); table.step(t, [me, {id, recorded: true, hunting: table.running(t), at: p.at, speed: p.speed, air: p.mode !== 'ground', level: 1}])
     table.flies.forEach((r, i) => { const f = own.flies[i]; f.alive = !!r && r.kind !== CAUGHT; if (r?.kind === CAUGHT && r.by === id && was[i] !== r) apart = Math.max(apart, a.fromArray(r.home).distanceTo(new V(...reel.at(table.round.start + r.t).at))); was[i] = r })

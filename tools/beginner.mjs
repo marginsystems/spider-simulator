@@ -1,5 +1,6 @@
 // Someone who has never played: slow to react, bad at steering, runs at every fly until told not to. Plays the first round by the
-// real rules, without a picture. node tools/beginner.mjs [rounds] says how long the first catch takes; --old is without the first fly.
+// real rules, without a picture. node tools/beginner.mjs [rounds] says how long the first catch takes in the timed hunt and in the open kitchen;
+// --old is without the first fly, as for somebody who has caught one before.
 import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {pathToFileURL} from 'node:url'
@@ -7,15 +8,34 @@ import {createPlayer, START} from '../src/player.js'
 import {sighted} from '../src/hunt.js'
 import {shape} from './table.mjs'
 globalThis.document ??= {createElement: () => ({getContext: () => new Proxy({}, {get: (_, k) => k === 'createLinearGradient' ? () => ({addColorStop() {}}) : () => {}, set: () => true})})}
+import {createTable, spot, CAUGHT, FLY} from '../src/net/table.js'
+import {seats} from '../src/net/seats.js'
+import {LESSON} from '../src/round.js'
 const {createFlies} = await import('../src/flies.js')
 
 const V = T.Vector3, dt = 1 / 60, turned = a => Math.atan2(Math.sin(a), Math.cos(a)), {clamp} = T.MathUtils
 export async function kitchen() { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(await shape(), 3)); return new MeshBVH(g) }
-export function firstRound(bvh, seed, {most = 60, welcome = {from: START.at, look: START.look, shy: .4}} = {}) {
+// The open kitchen with one player in it, who hosts it. The flies go where the table says, as in join.js.
+function shared(bvh, F, player, learning) {
+  const seen = [], me = {id: 1, life: 1, away: false, hunting: true}; let at = 1e6, struck = 0, won = null
+  const table = createTable({send() {}, ...seats(F), exposed: () => true, won: () => won()}); table.arrive(1, [], at)
+  return {get struck() { return struck }, update(dt, t, pos, how, onCatch, onScare) {
+    won = onCatch; at += dt * 1000; const v = player.vel, speed = v.length(); table.step(at, [{...me, learning: learning && t < LESSON, at: pos.toArray(), way: speed > .06 ? v.toArray() : null, speed, air: player.mode !== 'ground', level: player.up.y}])
+    const time = at - table.round.start, k = table.strike; if (k?.who === 1 && time >= k.t) struck ||= t
+    F.flies.forEach((f, i) => {
+      const r = table.flies[i]; f.stay = f.wait = 1e9; if (table.biting(i) || !r || r.kind === CAUGHT) { f.alive = false; seen[i] = r; return }
+      if (seen[i] !== r) { const back = !f.alive || r.kind !== FLY; seen[i] = r; f.from.fromArray(r.from); f.home.fromArray(r.home); f.up.fromArray(r.up); f.time = Math.max(.001, r.dur / 1000); f.arch = r.arch || 0; f.fled = r.fled; f.alive = true; f.held = 0; if (back) f.pos.fromArray(spot(r, time)); if (r.kind === FLY && r.by === 1) onScare() }
+      f.alarm = Math.min(f.alarm, .7); f.trip = r.kind === FLY ? Math.min(1, Math.max(0, (time - r.t) / r.dur - dt * 1000 / r.dur)) : 1
+    })
+    return F.update(dt, t, pos, how, (p, f) => table.bite(f.index, at, {}), () => {})
+  }}
+}
+// `reads` is how many seconds somebody looks at the controls before touching them.
+export function firstRound(bvh, seed, {most = 60, welcome = {from: START.at, look: START.look, shy: .4}, open = false, reads = 0} = {}) {
   const was = Math.random; let s = seed * 7919 % 2147483647; Math.random = () => (s = s * 16807 % 2147483647) / 2147483647
   try {
     const player = createPlayer(bvh, new Proxy({}, {get: () => () => {}})), F = createFlies(new T.Scene(), bvh), input = new T.Vector2(), quat = new T.Quaternion(), d = new V()
-    player.reset(); const ahead = F.reset(null, welcome)?.pos.clone().sub(START.at) || START.look; let yaw = Math.atan2(-ahead.x, -ahead.z), near = null, nearest = 9, caught = 0, scared = 0, told = 0, down = 0, locked = 0, seen = 0, rest = 1 + Math.random() * 1.5, sway = 0, off = 0, leaps = 0
+    player.reset(); const world = open ? shared(bvh, F, player, !!welcome) : F, ahead = F.reset(open ? START.at : null, open ? null : welcome)?.pos.clone().sub(START.at) || START.look; let yaw = Math.atan2(-ahead.x, -ahead.z), near = null, nearest = 9, caught = 0, scared = 0, told = 0, down = 0, locked = 0, seen = 0, rest = 1 + reads + Math.random() * 1.5, sway = 0, off = 0, leaps = 0
     const careful = Math.random() < .6, react = .35 + Math.random() * .5; const first = F.flies.map(f => f.pos.distanceTo(player.pos)).sort((a, b) => a - b)[0]
     for (let t = 0; t < most; t += dt) {
       input.set(0, 0); rest -= dt; sway += (Math.random() - .5) * dt * 6 - sway * dt * .7
@@ -31,13 +51,16 @@ export function firstRound(bvh, seed, {most = 60, welcome = {from: START.at, loo
       }
       if (player.leaping || player.mode !== 'ground') { down = 0 }
       player.update(dt, input, yaw)
-      ;({near, nearest} = F.update(dt, t, player.pos, {airborne: player.mode === 'air', speed: player.vel.length(), mouth: player.pos, quat}, () => { caught ||= t }, () => { scared++; told = 1 }))
-      if (caught) return {time: caught, scared, leaps, first}
+      ;({near, nearest} = world.update(dt, t, player.pos, {airborne: player.mode === 'air', speed: player.vel.length(), mouth: player.pos, quat}, () => { caught ||= t }, () => { scared++; told = 1 }))
+      if (caught) return {time: caught, scared, leaps, first, struck: world.struck}
     }
-    return {time: Infinity, scared, leaps, first}
+    return {time: Infinity, scared, leaps, first, struck: world.struck}
   } finally { Math.random = was }
 }
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const bvh = await kitchen(), n = Number(process.argv[2]) || 60, all = Array.from({length: n}, (_, i) => firstRound(bvh, i + 1, process.argv.includes('--old') ? {welcome: null} : {})), by = [...all].sort((a, b) => a.time - b.time), at = q => by[Math.floor((n - 1) * q)].time.toFixed(1), part = f => Math.round(100 * all.filter(f).length / n) + '%'
-  console.log(`first catch: half within ${at(.5)} s, 80% within ${at(.8)} s, 90% within ${at(.9)} s; nothing after 15 s ${part(r => r.time > 15)}, after 30 s ${part(r => r.time > 30)}; startled a fly before that ${part(r => r.scared)}; nearest fly at the start ${(all.reduce((s, r) => s + r.first, 0) / n * 100).toFixed(0)} cm`)
+  const bvh = await kitchen(), n = Number(process.argv[2]) || 60, old = process.argv.includes('--old') ? {welcome: null} : {}
+  for (const [name, how] of [['timed hunt', {}], ['open kitchen', {open: true}], ['open kitchen, reads for 20 s first', {open: true, reads: 20}]]) {
+    const all = Array.from({length: n}, (_, i) => firstRound(bvh, i + 1, {...old, ...how})), by = [...all].sort((a, b) => a.time - b.time), at = q => by[Math.floor((n - 1) * q)].time.toFixed(1), part = f => Math.round(100 * all.filter(f).length / n) + '%'
+    console.log(`${name}: half catch one within ${at(.5)} s, 80% within ${at(.8)} s, 90% within ${at(.9)} s; nothing after 30 s ${part(r => r.time > 30 + (how.reads || 0))}; startled a fly before that ${part(r => r.scared)}; the swatter came first ${part(r => r.struck && r.struck < r.time)}`)
+  }
 }
