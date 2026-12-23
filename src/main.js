@@ -392,8 +392,8 @@ async function start() {
   for (const o of shown) o.visible = true
   world.scene.visible = true; world.show(scene); const dark = room; room = createRoom(renderer, scene, sun, undefined, scenery); dark.dispose(); eyesight.forget()
   player = createPlayer(bvh, events); player.reset(); view = createView(bvh); ({remains, silk, flies, swatter, crumbs, arc} = parts); flies.reset(START.at)
-  if (query.has('room')) await table(query.get('room')).then(together.draw, e => { console.error(e); toast('The table could not be reached. Hunting alone', true, 5000) })
-  dawn.open(); setScreen('menu'); wait.done()
+  if (query.has('room')) await table(query.get('room')).catch(e => { console.error(e); toast('The table could not be reached. Hunting alone', true, 5000) })
+  dawn.open(); setScreen('menu'); wait.done(); if (net) together.draw() // who comes through a link reads about the table too
   // Sharper pictures slide in one by one, slower while somebody plays.
   const rest = ms => new Promise(r => setTimeout(r, ms)); rest(1500).then(() => world.sharpen(async () => { await rest(game.screen === 'play' ? 120 : 30); await frame() })).catch(e => console.info('It stays a little softer:', e.message))
   if (TEST) Object.assign(window, {net, view, orbit, audio, game, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close})

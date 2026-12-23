@@ -49,6 +49,11 @@ try {
   await unlucky.goto(url, {waitUntil: 'commit'}); await unlucky.waitForFunction(() => document.querySelector('#label').textContent === 'Try again' && !document.querySelector('#play').disabled, null, {timeout: 60000})
   expected(/404.*\/data\/kitchen\.1\.glb/)
   await unlucky.click('#play'); await at(unlucky, 'menu'); step('tries again when the kitchen did not arrive'); await unlucky.close()
+  // A friend who comes through an invitation is told that points stay off the leaderboard, and can go and hunt alone.
+  const guest = await open(); await guest.addInitScript(() => { window.OWA = {realtime: {session: () => new Promise(() => {})}} })
+  await guest.goto(url + '?room=tea', {waitUntil: 'commit'}); await at(guest, 'menu'); const says = () => guest.evaluate(() => ['#story', '#company', '#togetherLabel'].map(k => document.querySelector(k).textContent))
+  assert.deepEqual(await says(), [STORY, 'Finding the table', 'Hunt alone']); await guest.click('#together'); await guest.waitForFunction(() => document.querySelector('#togetherLabel').textContent === 'Play together')
+  assert.deepEqual((await says()).slice(0, 2), ['Eight legs. One breakfast.\nCatch flies before the alarm rings.', '']); step('an invited friend reads about the table, and can leave it'); await guest.close()
   const pocket = await open(true), asked = []; pocket.on('request', r => asked.push(new URL(r.url()).pathname))
   // Its graphics are reset once on the way, with most of the pictures sent. None may be sent empty after that.
   await pocket.addInitScript(() => {
