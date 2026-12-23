@@ -4,7 +4,8 @@ import {createLens} from './lens.js'
 import {loadLevel, loadWorld} from './world.js'
 import {createStage, createDawn, levelGround} from './stage.js'
 import {createSpider, RIDE} from './spider.js'
-import {createPlayer, ballistics, START} from './player.js'
+import {createPlayer, START} from './player.js'
+import {sighted} from './hunt.js'
 import {createSilk} from './silk.js'
 import {createFlies} from './flies.js'
 import {createSwatter} from './swatter.js'
@@ -51,7 +52,7 @@ function begin() {
   if (wait.failed) { location.reload(); return }
   if (!flies || game.screen === 'play') return
   if (game.screen === 'pause') { setScreen('play'); hands.lock(); return }
-  player.reset(); flies.reset(); swatter.reset(); silk.clear(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.whole(); spider.plant(player.surface)
+  player.reset(); flies.reset(null, {from: START.at, look: START.look, shy: lessons.done() ? 1 : .4}); swatter.reset(); silk.clear(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.whole(); spider.plant(player.surface)
   Object.assign(game, blank(), {had: found().size}); view.reset(); cam.hold = cam.drift = 0; game.nest.copy(player.pos)
   cam.yaw = Math.atan2(-START.look.x, -START.look.z); cam.pitch = .2; $('#points').textContent = '0'; $('#combo').classList.remove('on'); $('#clock').classList.remove('late')
   setScreen('play'); hands.lock(); audio.play('go')
@@ -225,17 +226,9 @@ function rules(dt, real) {
   const pace = hunted(game, dt, player.pos, () => swatter.phase === 'away' && player.mode === 'ground' && player.up.y > .5 && Math.abs(player.pos.x) < .86 && Math.abs(player.pos.z) < .48 && exposed())
   if (pace) { swatter.start(player.pos, pace); audio.play('warn'); toast('Move!', true, 900) }
 }
-// The fly it is looking at: in range, near the middle of the view, nothing in the way.
+// The fly it is looking at. On its way there it still counts.
 function target() {
-  let best = null, score = 1
-  for (const f of flies.flies) if (f.alive && f.trip >= 1) {
-    tmp.subVectors(f.pos, player.pos); const d = tmp.length(); if (d < .02 || !ballistics(Math.hypot(tmp.x, tmp.z), tmp.y)) continue
-    const off = Math.abs(Math.atan2(Math.sin(Math.atan2(-tmp.x, -tmp.z) - cam.yaw), Math.cos(Math.atan2(-tmp.x, -tmp.z) - cam.yaw))), k = off / .6 + d * 2
-    if (k > score || off > .6) continue
-    ray.origin.copy(player.pos).addScaledVector(player.up, .004); ray.direction.subVectors(f.pos, ray.origin).normalize(); const h = world.bvh.raycastFirst(ray, T.DoubleSide); if (h && h.distance < d - .012) continue
-    score = k; best = f
-  }
-  game.prey = best || (player.leaping ? game.prey : null)
+  const best = sighted(flies.flies, player, cam.yaw, world.bvh); game.prey = best || (player.leaping ? game.prey : null)
   return best && at.copy(best.pos)
 }
 // Under a plate or between two books the swatter cannot reach.

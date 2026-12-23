@@ -27,6 +27,20 @@ export function createFlies(scene, bvh, count = 18) {
     }
     f.home.copy(a); f.stay = 7 + Math.random() * 9; f.alarm = 0; f.dart = 1 + Math.random() * 3
   }
+  // A round begins with one in plain sight: a short walk ahead, down on the table, with nothing in between. It stays a while.
+  let shy = 1 // how easily they startle: less so until the first catch of someone's first round
+  function greet(f, {from, look}) {
+    const straight = Math.atan2(look.x, look.z)
+    for (let n = 0; n < 60; n++) {
+      const way = straight + (Math.random() - .5) * (.3 + n * .012), far = .14 + Math.random() * .05
+      a.set(from.x + Math.sin(way) * far, .3, from.z + Math.cos(way) * far); ray.origin.copy(a); ray.direction.copy(DOWN); const h = bvh.raycastFirst(ray, T.DoubleSide); if (!h || Math.abs(h.point.y) > .002) continue
+      a.copy(h.point).y += SEAT; let free = true
+      for (const y of [.004, .03]) { ray.origin.copy(from); ray.origin.y += y; const d = ray.direction.subVectors(a, ray.origin).length(); ray.direction.divideScalar(d); const s = bvh.raycastFirst(ray, T.DoubleSide); if (s && s.distance < d - .004) free = false } // for the spider, and for the lens above it
+      if (!free) continue
+      f.home.copy(a); f.pos.copy(a); f.prev.copy(a); f.up.copy(UP); f.tilt.identity(); f.stay = 45; return true
+    }
+    return false
+  }
   const face = new T.Quaternion(), UP = new V(0, 1, 0), ACROSS = new T.Quaternion().setFromEuler(new T.Euler(.15, 1.45, 0, 'YXZ'))
   function place(f) { seat(f); f.pos.copy(f.home); f.prev.copy(f.home); f.alive = true; f.trip = f.pop = 1; f.held = 0; f.yaw = Math.random() * 6.28; f.turn = f.yaw; f.pitch = 0; f.tilt.setFromUnitVectors(UP, f.up); f.g.visible = true }
   // Where a fly is when this much of its trip is over, from 0 to 1. A startled one is off in a tenth of a second, the others gather speed.
@@ -79,9 +93,9 @@ export function createFlies(scene, bvh, count = 18) {
       else if ((f.dart -= dt) < 0) { f.dart = 1.2 + Math.random() * 3; f.yaw += (Math.random() - .5) * 2.4 }
       b.subVectors(f.pos, spider); const d = b.length()
       if (d < nearest) { nearest = d; near = f }
-      if (d < (airborne ? .026 : .014)) { f.alive = false; for (const o of flies) if (o.held > .18) o.held = .18; f.held = 1.7; f.grab = 0; f.grabbed.copy(f.g.position); f.grip.copy(f.g.quaternion); f.wait = .6 + Math.random() * 1.2; onCatch(f.pos); continue }
+      if (d < (airborne ? .026 : .014)) { f.alive = false; for (const o of flies) if (o.held > .18) o.held = .18; f.held = 1.7; f.grab = 0; f.grabbed.copy(f.g.position); f.grip.copy(f.g.quaternion); f.wait = .6 + Math.random() * 1.2; shy = 1; onCatch(f.pos); continue }
       if (!flying && !airborne) {
-        f.alarm = Math.max(0, f.alarm + dt * (d < .12 && speed > .06 ? (1 - d / .15) * 5 : d < .035 ? 2 : -.8))
+        f.alarm = Math.max(0, f.alarm + dt * (d < .12 && speed > .06 ? (1 - d / .15) * 5 * shy : d < .035 ? 2 * shy : -.8))
         if (f.alarm > 1) { leave(f, spider, true); onScare() }
       }
       f.g.scale.setScalar(UNIT * f.pop); f.g.position.copy(f.pos)
@@ -98,5 +112,5 @@ export function createFlies(scene, bvh, count = 18) {
     }
     return {near, nearest}
   }
-  return {flies, update, place, leave, arrive, holding: () => held, reset(spot = null) { clear = spot; flies.forEach(f => { f.alive = false; f.held = 0 }); held = 0; flies.forEach(f => place(f)) }}
+  return {flies, update, place, leave, arrive, holding: () => held, reset(spot = null, first = null) { clear = spot; shy = first?.shy ?? 1; flies.forEach(f => { f.alive = false; f.held = 0 }); held = 0; flies.forEach((f, i) => { place(f); if (!i && first) greet(f, first) }) }}
 }

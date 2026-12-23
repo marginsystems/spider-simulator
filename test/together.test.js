@@ -7,7 +7,7 @@ import * as wire from '../src/net/wire.js'
 const table = (status, n = 0) => ({status, rivals: new Map(Array.from({length: n}, (_, i) => [i, {}]))})
 test('the menu says who is at the table', () => {
   assert.equal(company(null), ''); assert.equal(company({status: 'connecting'}), 'Finding the table')
-  assert.deepEqual([0, 1, 5].map(n => company(table('online', n))), ['Nobody else here yet', '1 other player here', '5 other players here'])
+  assert.deepEqual([0, 1, 5].map(n => company(table('online', n))), ['Just you so far', '1 other player here', '5 other players here'])
 })
 test('a table that is gone for good is left, one that comes back is not', () => {
   for (const s of ['none', 'full', 'elsewhere', 'refused']) { assert.ok(ended(table(s)), s); assert.ok(company(table(s)).length > 10) }

@@ -105,7 +105,7 @@ try {
       }
       const menu = (screen, a, b, story, label, results = []) => {
         document.body.dataset.screen = screen; $('#rivals').className = ''; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = screen !== 'pause'; $('#table').hidden = screen === 'pause'; $('#invite').hidden = false
-        put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '24/24', '#togetherLabel': 'Hunt alone', '#inviteLabel': 'Link copied', '#company': '5 other players here'}); $('#results').classList.toggle('show', results.length > 0)
+        put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '24/24', '#togetherLabel': 'Hunt alone', '#inviteLabel': 'Invite a friend', '#company': '5 other players here'}); $('#results').classList.toggle('show', results.length > 0)
         $('#results').innerHTML = results.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
         look(screen, ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#together', '#invite', '#company', '#keys', '#maker', '#corner', '#rivals'])
       }

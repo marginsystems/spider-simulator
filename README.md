@@ -35,7 +35,7 @@ There is nothing to install or build. Without Node.js, `python3 -m http.server 5
 
 ## Play together
 
-Up to six spiders hunt at one table on [Open Web Arcade](https://openwebarcade.com/games/spider-simulator). Press **Play together** in the menu, then **Invite** to copy a link for a friend. Everyone chases the same flies under the same clock, and the swatter picks its target. Points at a table stay off the leaderboard. The download is for one player.
+Up to six spiders hunt at one table on [Open Web Arcade](https://openwebarcade.com/games/spider-simulator). Press **Play together** in the menu, then **Invite a friend** to copy a link for a friend. Everyone chases the same flies under the same clock, and the swatter picks its target. Points at a table stay off the leaderboard. The download is for one player.
 
 ## How to hunt
 

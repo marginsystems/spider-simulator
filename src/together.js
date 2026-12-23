@@ -12,7 +12,7 @@ export function company(net) {
   if (net.status === 'connecting') return 'Finding the table'
   if (net.status === 'offline') return 'Trying to reconnect'
   if (OVER[net.status]) return OVER[net.status]
-  const n = net.rivals.size; return n === 0 ? 'Nobody else here yet' : n === 1 ? '1 other player here' : `${n} other players here`
+  const n = net.rivals.size; return n === 0 ? 'Just you so far' : n === 1 ? '1 other player here' : `${n} other players here`
 }
 export const ended = net => !!OVER[net?.status]
 
@@ -39,7 +39,7 @@ export function createTogether({room, able, screen, net, change}) {
   }
   async function invite() {
     clearTimeout(copied); const done = await copy(link(table))
-    if (done) { swap($('#inviteLabel'), 'Link copied'); copied = setTimeout(() => swap($('#inviteLabel'), 'Invite'), 2200) } else if (screen() === 'menu') flow($('#menu'), () => swap($('#story'), link(table))) // to copy by hand
+    if (done) { swap($('#inviteLabel'), 'Link copied'); copied = setTimeout(() => swap($('#inviteLabel'), 'Invite a friend'), 2200) } else if (screen() === 'menu') flow($('#menu'), () => swap($('#story'), link(table))) // to copy by hand
   }
   $('#together').onclick = press; $('#invite').onclick = invite
   return {
