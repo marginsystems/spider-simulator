@@ -52,7 +52,7 @@ async function build(level, renderer, atlas, glb) {
       for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) if (m[k]) m[k].anisotropy = anis
       if (light) {
         if (m.emissiveIntensity > 1 || m.name === 'bulb') { bulbs.push(m); m.emissive.setRGB(1, .5, .17); m.emissiveIntensity = 7; m.color.setRGB(.5, .3, .12) }
-        lit(m)
+        lit(m, {still: true})
       } else baked(m, atlas, level.lightRange)
       if (/curtain|linen/.test(m.name)) m.side = T.DoubleSide
       arrives(m)

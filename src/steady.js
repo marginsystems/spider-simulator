@@ -37,7 +37,8 @@ export function createSteady(pass, frame, common, camera, coc, zfn) {
     sum/=weight;mean/=9.;vec3 spread=sqrt(max(square/9.-mean*mean,0.));
     vec4 w=inverse*vec4(lead*2.-1.,front*2.-1.,1.);vec3 p=w.xyz/w.w,from=p;float loose=1.7;
     // On the animal: find the part this point belongs to and undo that part's own movement.
-    if(distance(p,ball.xyz)<ball.w){
+    bool near=distance(p,ball.xyz)<ball.w;
+    if(near){
       float best=0.;int who=-1;
       for(int i=0;i<parts;i++){vec3 a=partA[i].xyz,ab=partB[i]-a,ap=p-a;float d=length(ap-ab*clamp(dot(ap,ab)/dot(ab,ab),0.,1.))-partA[i].w;if(d<best){best=d;who=i;}}
       if(who>=0){from=(moved[who]*vec4(p,1.)).xyz;loose=2.2;}
@@ -47,6 +48,9 @@ export function createSteady(pass, frame, common, camera, coc, zfn) {
     vec4 old=earlier(uv);vec3 h=split(old.rgb);
     // What was there before may only differ from what is there now as far as the neighbours differ.
     vec3 away=h-mean,reach=abs(away)/(spread*loose+.002);float far=max(reach.x,max(reach.y,reach.z));if(far>1.)h=mean+away/far;
+    // A leg that moves across the picture leaves bits of table in what was there before, and those would stand around it
+    // as loose dots. There the past counts for less, and the neighbours stand in for the frames that are missing.
+    if(near){float loss=max(clamp((far-.9)*1.5,0.,1.),smoothstep(.6,3.,length((uv-vUv)/pixel)));k*=1.-.62*loss;sum=mix(sum,mean,.9*loss);}
     gl_FragColor=vec4(joined(mix(sum,h,k)),mix(own,clamp(old.a,low,high),k));
   }`)
   const plain = new T.Matrix4(), clean = new T.Matrix4()

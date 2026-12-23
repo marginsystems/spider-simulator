@@ -20,3 +20,11 @@ test('no shader raises an unclamped 1.0 - dot() to a power', () => {
   assert.ok(files.includes('hair.js'))
   assert.deepEqual(files.flatMap(f => unclamped(readFileSync(new URL(f, SRC), 'utf8')).map(line => `${f}:${line}`)), [])
 })
+
+test('the lamp for the shade shines on what lives, not on what is part of the room', async () => {
+  const T = await import('three'), {lit} = await import('../src/light.js')
+  const made = how => { const m = lit(new T.MeshStandardMaterial(), how), s = {uniforms: {}, fragmentShader: '#include <lights_fragment_end>'}; m.onBeforeCompile(s); return [s.fragmentShader, m.customProgramCacheKey()] }
+  const [alive, a] = made(), [still, b] = made({still: true})
+  assert.ok(!alive.includes('#define STILL') && /\n#define STILL\n/.test(still)); assert.ok(alive.includes('#ifndef STILL')); assert.notEqual(a, b)
+  assert.match(readFileSync(new URL('world.js', SRC), 'utf8'), /lit\(m, \{still: true\}\)/)
+})

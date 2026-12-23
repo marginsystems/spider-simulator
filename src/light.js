@@ -97,6 +97,7 @@ export function setProbes(buffer, grid) {
   field.probeRange.value = grid.range
 }
 export const probeGLSL = `
+#define FILL .34
 uniform highp sampler3D probeA, probeB;
 uniform vec3 probeOrigin, probeStep, probeCount;
 uniform float probeRange, settled;
@@ -111,16 +112,23 @@ vec3 bounce(vec3 at, vec3 n) {
   vec3 energy = b.rgb * 2.;
   vec3 tint = energy / max(dot(energy, vec3(.2126, .7152, .0722)), .015);
   float facing = dot(n, toward) * .5 + .5;
-  return mix(alone, probeRange * (b.a * mix(vec3(1.), tint, .55) + facing * facing * strength * tint), settled);
+  vec3 room = probeRange * (b.a * mix(vec3(1.), tint, .55) + facing * facing * strength * tint);
+  #ifndef STILL
+  // Close to the wood, in the shade, there is a third of the light there is above it, and a dark animal on dark wood
+  // is lost. Like the soft lamp of a film crew: it lifts what is darkest and leaves the rest nearly as it was.
+  float dim = dot(room, vec3(.2126, .7152, .0722));
+  room = room * sqrt(1. + FILL * FILL / max(dim * dim, FILL * FILL * .09)) + vec3(.9, 1., 1.16) * FILL * .25 * smoothstep(FILL * 1.6, 0., dim) * (n.y * .5 + .5);
+  #endif
+  return mix(alone, room, settled);
 }`
 
-// Feed the probes to a standard material on a moving object.
-export function lit(material, {bounceScale = 1} = {}) {
+// Feed the probes to a standard material on a moving object. What stands `still` is part of the room and keeps its own light.
+export function lit(material, {bounceScale = 1, still = false} = {}) {
   const previous = material.onBeforeCompile
   material.onBeforeCompile = function (shader, renderer) {
     previous.call(this, shader, renderer)
     Object.assign(shader.uniforms, field)
-    shader.fragmentShader = probeGLSL + '\n' + shader.fragmentShader.replace('#include <lights_fragment_end>', `
+    shader.fragmentShader = (still ? '\n#define STILL\n' : '') + probeGLSL + '\n' + shader.fragmentShader.replace('#include <lights_fragment_end>', `
       #include <lights_fragment_end>
       {
         vec3 at = cameraPosition - vViewPosition * mat3(viewMatrix);
@@ -128,7 +136,7 @@ export function lit(material, {bounceScale = 1} = {}) {
         reflectedLight.indirectDiffuse = material.diffuseColor * bounce(at, wn) * ${bounceScale.toFixed(3)};
       }`)
   }
-  material.customProgramCacheKey = () => 'lit' + bounceScale
+  material.customProgramCacheKey = () => 'lit' + bounceScale + (still ? 'still' : '')
   return material
 }
 

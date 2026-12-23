@@ -10,7 +10,7 @@ const {smoothstep, damp, clamp} = T.MathUtils
 
 export function createStage(scene, at) {
   const group = new T.Group(), fade = {value: 1}
-  const wood = lit(new T.MeshStandardMaterial({color: 0x4a2412, roughness: .82, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2}))
+  const wood = lit(new T.MeshStandardMaterial({color: 0x4a2412, roughness: .82, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2}), {still: true})
   wood.onBeforeCompile = (before => function (shader, renderer) {
     before.call(this, shader, renderer); shader.uniforms.fade = fade
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vSpot;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = position.xz;')

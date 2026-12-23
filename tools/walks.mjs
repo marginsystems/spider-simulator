@@ -25,6 +25,16 @@ const inner = (view, spider) => {
   }
   return n / all
 }
+// How much of the body is behind something, of seven places on it, past the see-through hole? 0: all in sight.
+const BODY = [[0, .003, .009], [0, .004, .003], [0, .005, -.007], [0, .002, -.012], [.007, .001, .001], [-.007, .001, .001], [0, .001, 0]], spot = new V(), across = new V()
+const veiled = (view, player) => {
+  let n = 0; axis.subVectors(player.pos, view.pos); const L2 = axis.lengthSq(), wide = view.cut > .02 ? view.cut * .045 : 0; across.crossVectors(player.up, player.forward)
+  for (const [x, y, z] of BODY) {
+    spot.copy(player.pos).addScaledVector(across, x).addScaledVector(player.up, y).addScaledVector(player.forward, z); ray.origin.copy(view.pos); ray.direction.subVectors(spot, view.pos); const l = ray.direction.length(); ray.direction.divideScalar(l)
+    for (const h of bvh.raycast(ray, T.DoubleSide, 0, l - .0015)) { q0.subVectors(h.point, view.pos); const t = q0.dot(axis) / L2, open = wide ? q0.addScaledVector(axis, -t).length() / (wide * Math.min(1, (1 - t) * 4)) : 9; if (t < .94 && open < 1) continue; n++; break }
+  }
+  return n / BODY.length
+}
 const picked = Object.keys(SPOTS).filter(n => !process.env.ONLY || process.env.ONLY.split(',').includes(n))
 if (!picked.length) { console.error('ONLY takes any of: ' + Object.keys(SPOTS).join(', ')); process.exit(1) }
 const all = [], cost = [], lens = new T.PerspectiveCamera(60, 16 / 9, .001, 9), seat = new V()
@@ -41,7 +51,7 @@ for (let k = 0; k < +count; k++) {
       lens.position.copy(view.pos); lens.lookAt(view.look); lens.updateMatrixWorld(); seat.copy(player.pos).project(lens)
       const [thick, within] = solid(a, view.pos)
       const bare = i % 4 ? 0 : inner(view, player.pos)
-      all.push({by, walk: k, bare, at: player.pos.toArray(), eye: view.pos.toArray(), within, hollow: view.cut > .15 && thick > .009 || within ? 1 : 0, climb: !!player.climb, high: player.pos.y, out: seat.z > 1 || Math.abs(seat.x) > .9 || Math.abs(seat.y) > .9 ? 1 : 0, up: player.up.y, gap: hit ? hit.distance : 9, arm: view.arm, elev: Math.asin(-eye.y), away: player.up.x * Math.sin(yaw + view.turn.x) + player.up.z * Math.cos(yaw + view.turn.x), place: view.place, run: 0, name, blocked: hit && hit.distance < l - .0005 ? 1 : 0, cut: view.cut > .3 ? 1 : 0, turn: by || i % 50 < 2 ? 0 : eye.angleTo(last) * 60, move: view.pos.distanceTo(was) * 60, near: view.pos.distanceTo(player.pos)})
+      all.push({solid: thick > .009 ? 1 : 0, veil: veiled(view, player), by, walk: k, bare, at: player.pos.toArray(), eye: view.pos.toArray(), within, hollow: view.cut > .15 && thick > .009 || within ? 1 : 0, climb: !!player.climb, high: player.pos.y, out: seat.z > 1 || Math.abs(seat.x) > .9 || Math.abs(seat.y) > .9 ? 1 : 0, up: player.up.y, gap: hit ? hit.distance : 9, arm: view.arm, elev: Math.asin(-eye.y), away: player.up.x * Math.sin(yaw + view.turn.x) + player.up.z * Math.cos(yaw + view.turn.x), place: view.place, run: 0, name, blocked: hit && hit.distance < l - .0005 ? 1 : 0, cut: view.cut > .3 ? 1 : 0, turn: by || i % 50 < 2 ? 0 : eye.angleTo(last) * 60, move: view.pos.distanceTo(was) * 60, near: view.pos.distanceTo(player.pos)})
     }
     last.copy(eye); was.copy(view.pos)
   }
@@ -50,6 +60,14 @@ if (!all.length) { console.error('No walks: nothing to stand on at any of the sp
 cost.sort((x, y) => x - y); console.log('ms per frame: middle', cost[cost.length >> 1].toFixed(3), ' slowest 1%', cost[Math.floor(cost.length * .99)].toFixed(3))
 const mean = (key, L) => (100 * L.reduce((n, e) => n + e[key], 0) / L.length).toFixed(1) + '%', at = (key, p) => all.map(e => e[key]).sort((x, y) => x - y)[Math.floor(all.length * p)].toFixed(3)
 console.log({seconds: Math.round(all.length / 60), blocked: mean('blocked', all), outOfFrame: mean('out', all), insideSolid: mean('within', all), hollow: mean('hollow', all), cut: mean('cut', all), seesInside: (100 * all.filter((e, i) => e.bare > .12).length / all.filter(e => e.bare !== 0 || 1).length * 4).toFixed(1) + '%', near: [at('near', .01), at('near', .05), at('near', .25), at('near', .5)].join(' '), turn: [at('turn', .5), at('turn', .95), at('turn', .99), at('turn', .9995)].join(' '), move: [at('move', .5), at('move', .95), at('move', .99)].join(' ')})
+for (const [what, L] of [['everywhere', all], ...picked.map(n => [n, all.filter(e => e.name === n)])]) if (L.length) console.log('half of it hidden:', what, (100 * L.filter(e => e.veil > .4).length / L.length).toFixed(1) + '%, some of it', (100 * L.filter(e => e.veil > 0).length / L.length).toFixed(1) + '%')
+{ // How long does it stay hidden, once it is?
+  const spells = []; let run = null
+  for (const e of all) { if (e.veil > .4 && run?.walk === e.walk) { run.n++; run.solid += e.solid } else { if (run) spells.push(run); run = e.veil > .4 ? {walk: e.walk, name: e.name, n: 1, solid: e.solid, at: e.at, eye: e.eye, up: e.up} : null } }
+  if (run) spells.push(run); const t = spells.map(e => e.n / 60).sort((x, y) => x - y), pick = p => (t[Math.floor(t.length * p)] || 0).toFixed(2)
+  console.log('spells half hidden:', spells.length, ' seconds, middle', pick(.5), ' 90%', pick(.9), ' longest', pick(.9999))
+  if (process.env.WHERE) for (const e of spells.sort((x, y) => y.n - x.n).slice(0, 12)) console.log(' ', e.name, (e.n / 60).toFixed(2), 's  behind something solid', Math.round(100 * e.solid / e.n) + '%', 'spider', e.at.map(x => x.toFixed(3)).join(), 'up', e.up.toFixed(2), 'lens', e.eye.map(x => x.toFixed(3)).join())
+}
 let hops = 0, prev = null; const far = []; for (const e of all) { const m = prev ? Math.hypot(...e.eye.map((x, i) => x - prev.eye[i])) : 0; if (prev && prev.walk === e.walk && !e.by && m > .012) { hops++; if (far.length < 8) far.push(`${e.name} ${(m * 1000).toFixed(0)} mm, spider ${e.at.map(x => x.toFixed(3))} up ${e.up.toFixed(1)} near ${prev.near.toFixed(3)}>${e.near.toFixed(3)}`) } prev = e }
 console.log('hops over 12 mm:', hops, 'in', all.length, 'frames'); if (process.env.WHERE) console.log(far.join('\n'))
 console.log('blocked/seen through/inside:', Object.keys(SPOTS).map(n => { const L = all.filter(e => e.name === n); return L.length ? `${n} ${mean('blocked', L)}/${mean('cut', L)}/${mean('within', L)}` : '' }).join('  '))

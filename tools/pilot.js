@@ -15,7 +15,7 @@ export function pilot({range = .088, skill = 1} = {}) {
     if (player.leaping) return
     d.subVectors(goal.pos, player.pos); const off = wrap(Math.atan2(-d.x, -d.z) - cam.yaw), far = d.length(); cam.yaw += off * (1 - Math.exp(-dt * 6 * skill)); cam.free = 1
     if (down) { if ((down += dt) > .3 / skill) { leap(false); down = 0; wait = .4 / skill } return }
-    if (player.mode === 'ground' && wait < 0 && Math.abs(off) < .12 && (game.inRange && far < range + .012 || chase > 6)) { leap(true); down = dt; return }
+    if (player.mode === 'ground' && wait < 0 && Math.abs(off) < .12 && (game.prey === goal && far < range + .012 || chase > 6)) { leap(true); down = dt; return }
     keys.add('KeyW'); if (far < .125 && far > range * .8) keys.add('ShiftLeft')
   }
 }

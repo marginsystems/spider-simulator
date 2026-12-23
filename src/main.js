@@ -54,7 +54,7 @@ function begin() {
   Object.assign(game, blank(), {had: found().size}); view.reset(); cam.hold = cam.drift = 0; game.nest.copy(player.pos)
   cam.yaw = Math.atan2(-START.look.x, -START.look.z); cam.pitch = .2; $('#points').textContent = '0'; $('#combo').classList.remove('on'); $('#clock').classList.remove('late')
   setScreen('play'); hands.lock(); audio.play('go')
-  hint(''); game.lesson = lessons.done() ? 0 : 1e-6; game.stage = 0
+  hint(''); game.lesson = lessons.done() ? 0 : 1e-6; game.stage = readAt = 0
 }
 function restart() { if (game.screen !== 'pause') return; setScreen('menu'); begin() }
 // The first round teaches. One thing at a time, said when it is needed. The clock waits for the first catch, for 40 seconds at most.
@@ -105,7 +105,11 @@ function caught(p, air = player.mode === 'air' && player.leaping) {
 
 // ---------------------------------------------------------------- learning
 const count = () => { $('#have').textContent = found().size + '/' + NOTES.length }
-const cards = []; let cardTimer = 0
+const cards = []; let cardTimer = 0, readAt = 0
+// A card is for a quiet moment: some seconds after the last one, and not while it aims, leaps or has to run. What
+// does not get its turn is in the notebook all the same.
+const READ = 8000, PAUSE = 12000
+const quiet = () => performance.now() > readAt && !player.charging && player.mode === 'ground' && swatter.phase === 'away' && !game.over
 function learn(id) {
   const n = find(id); if (!n) return
   game.fresh = n; count(); cards.push(n); if (!cardTimer) nextCard()
@@ -115,10 +119,11 @@ function nextCard() {
   const c = $('#card'), was = c.classList.contains('on'); c.classList.remove('on'); cardTimer = 0
   if (was) { cardTimer = setTimeout(nextCard, 450); return }
   if (game.screen !== 'play') cards.length = 0 // it is in the notebook anyway
-  if (cards.length && innerWidth < innerHeight && ($('#toast').classList.contains('on') || $('#hint').classList.contains('on'))) { cardTimer = setTimeout(nextCard, 300); return } // on a tall screen they share one spot
+  if (cards.length > 2) cards.splice(0, cards.length - 2)
+  if (cards.length && (!quiet() || innerWidth < innerHeight && ($('#toast').classList.contains('on') || $('#hint').classList.contains('on')))) { cardTimer = setTimeout(nextCard, 300); return } // on a tall screen they share one spot
   const n = cards.shift(); if (!n) return
   $('#cardFigure').textContent = n.figure; $('#cardTitle').textContent = n.title; $('#cardText').textContent = n.text
-  game.calm = 0; c.classList.add('on'); audio.play('note'); cardTimer = setTimeout(nextCard, 8000)
+  game.calm = 0; c.classList.add('on'); audio.play('note'); cardTimer = setTimeout(nextCard, READ); readAt = performance.now() + READ + PAUSE
 }
 // Now and then, when nothing is going on, one turns up by itself. Who has them all sees an old one again, once a round.
 const again = new Set()
