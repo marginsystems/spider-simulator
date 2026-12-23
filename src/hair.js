@@ -128,8 +128,17 @@ function materials() {
 // the shader. Hairs are stored in that order, so those that never cast are not even sent to be thrown away.
 const lot = x => { x = Math.fround(x) * 57.31; return x - Math.floor(x) }
 export const casting = (lots, kept) => { let a = 0, b = lots.length; while (a < b) { const m = a + b >> 1; if (lots[m] <= kept + .001) a = m + 1; else b = m } return a }
+// Growing a coat takes a while. Spiders that only differ in colour are made within alike(coats, make): the first one
+// fills the empty list with its coats, all others wear the same hairs, each with a tint of its own.
+let shelf = null, next = 0
+export function alike(coats, make) { shelf = coats; next = 0; try { return make() } finally { shelf = null } }
+function again(g) {
+  const c = new T.InstancedBufferGeometry(), {tint} = g.attributes; c.setIndex(g.index); for (const k in g.attributes) c.setAttribute(k, k === 'tint' ? new T.InstancedBufferAttribute(tint.array.slice(), 3) : g.attributes[k])
+  c.instanceCount = g.userData.lots.length; c.userData = g.userData; return c
+}
 // sample(i, out) fills out = {root, normal, lean, tint, length, width}
 export function grow(count, sample, random) {
+  if (shelf?.[next]) return again(shelf[next++])
   const g = strand(), data = {root: [], normalDir: [], lean: [], tint: [], shape: []}; let widest = 0
   const out = {root: new T.Vector3(), normal: new T.Vector3(), lean: new T.Vector3(), tint: new T.Color(), length: 1, width: .05}
   let made = 0
@@ -143,7 +152,7 @@ export function grow(count, sample, random) {
   const M = 2 ** 20, order = new Float64Array(made), lots = new Float32Array(made); for (let i = 0; i < made; i++) order[i] = Math.floor(lot(data.shape[i * 3 + 2]) * M) * M + i
   order.sort(); for (let i = 0; i < made; i++) { lots[i] = Math.floor(order[i] / M) / M; order[i] %= M }
   for (const k in data) { const all = new Float32Array(made * 3), from = data[k]; for (let i = 0; i < made; i++) for (let c = 0; c < 3; c++) all[i * 3 + c] = from[order[i] * 3 + c]; g.setAttribute(k, new T.InstancedBufferAttribute(all, 3)) }
-  g.instanceCount = made; g.userData = {widest, lots}
+  g.instanceCount = made; g.userData = {widest, lots}; if (shelf) shelf[next++] = g
   return g
 }
 export function furMesh(geometry) {

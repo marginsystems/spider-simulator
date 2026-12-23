@@ -1,19 +1,24 @@
-// The shadow of the coat is drawn from fewer hairs, but never from one hair fewer than the shader would keep.
+// The other spiders share one coat: the hairs are the same, the colour is each one's own.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {grow, furMesh, castSize} from '../src/hair.js'
+import {createRival} from '../src/net/rivals.js'
 
-test('every hair that casts a shadow is sent, and most of the others are not', () => {
-  let s = 9; const r = () => (s = s * 16807 % 2147483647) / 2147483647, seen = new Map()
-  const g = grow(20000, (i, o) => { if (i % 7 === 0) return false; o.root.set(i, 1, 2); o.normal.set(0, 1, 0); o.lean.set(0, 0, i); o.length = 1; o.width = .02 + .036 * r(); seen.set(i, o.width) }, r)
-  const {root, lean, shape} = g.attributes, all = g.instanceCount; assert.equal(all, seen.size)
-  for (let i = 0; i < all; i++) { const id = root.getX(i); assert.equal(lean.getZ(i), id, 'a hair was mixed up with another'); assert.equal(shape.getY(i), Math.fround(seen.get(id))); seen.delete(id) } assert.equal(seen.size, 0)
-  const mesh = furMesh(g), root3 = new T.Group(); root3.scale.setScalar(.001); root3.add(mesh); root3.updateMatrixWorld(true)
-  for (const half of [.055, .13]) {
-    const sun = new T.OrthographicCamera(-half, half, half, -half, .1, 2); mesh.onBeforeShadow(null, mesh, null, sun); const sent = g.instanceCount
-    const kept = i => { const x = shape.getZ(i) * 57.31; return x - Math.floor(x) <= shape.getY(i) * .001 * 1.1 * sun.projectionMatrix.elements[0] * castSize.value.x / 2.4 } // as in the shader
-    for (let i = sent; i < all; i++) assert.ok(!kept(i), 'hair ' + i + ' lost its shadow'); if (half > .1) assert.ok(sent < all * .45, `${sent} of ${all} are sent`)
-    mesh.onAfterShadow(); assert.equal(g.instanceCount, all)
-  }
+const coats = s => { const all = []; s.spider.root.traverse(o => { if (o.geometry?.isInstancedBufferGeometry) all.push(o.geometry) }); return all }
+const tints = s => coats(s).map(g => [...g.attributes.tint.array.slice(0, 30)]), rival = more => createRival({scene: new T.Group(), bvh: null, ...more})
+
+test('the hairs are grown once, and everyone has a colour of their own', () => {
+  const a = rival({id: 1, colour: 1}), [one, two] = [coats(a), coats(rival({id: 2, colour: 2}))]; assert.equal(one.length, two.length); assert.ok(one.length > 20)
+  one.forEach((g, i) => { for (const k in g.attributes) assert.equal(g.attributes[k] === two[i].attributes[k], k !== 'tint', k); assert.equal(g.instanceCount, two[i].instanceCount) })
+})
+test('a new colour is painted on the natural one, and nobody else changes', () => {
+  const a = rival({id: 3, colour: 1}), b = rival({id: 4, colour: 1}), was = tints(a); assert.deepEqual(tints(b), was, 'the same colour looks the same, whoever came first')
+  b.paint(5); assert.deepEqual(tints(a), was); assert.notDeepEqual(tints(b), was); b.paint(1); assert.deepEqual(tints(b), was)
+})
+test('one that is drawn from afar does not thin out the coat of the next', () => {
+  const a = rival({id: 5}), full = coats(a).map(g => g.instanceCount); coats(a).forEach(g => { g.instanceCount = 1 }); assert.deepEqual(coats(rival({id: 6})).map(g => g.instanceCount), full)
+})
+test('phones have a thinner coat, shared among themselves', () => {
+  const a = coats(rival({id: 7})), [b, c] = [coats(rival({id: 8, thrift: true})), coats(rival({id: 9, thrift: true}))], sum = l => l.reduce((n, g) => n + g.instanceCount, 0)
+  assert.ok(sum(b) < sum(a) * .7); assert.equal(b[0].attributes.root, c[0].attributes.root); assert.notEqual(a[0].attributes.root, b[0].attributes.root)
 })

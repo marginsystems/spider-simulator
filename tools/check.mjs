@@ -59,19 +59,27 @@ try {
   await unlucky.goto(url, {waitUntil: 'commit'}); await unlucky.waitForFunction(() => document.querySelector('#label').textContent === 'Try again' && !document.querySelector('#play').disabled, null, {timeout: 60000})
   expected(/404.*\/data\/kitchen\.1\.glb/)
   await unlucky.click('#play'); await at(unlucky, 'menu'); step('tries again when the kitchen did not arrive'); await unlucky.close()
-  // A friend who comes through an invitation is told that points stay off the leaderboard, and can go and hunt alone.
+  // Through an invitation or not: Play is the open kitchen. The timed hunt is one press away, and so is the way back, also from the pause.
   const guest = await open(); await guest.addInitScript(() => { window.OWA = {realtime: {session: () => new Promise(() => {})}} })
-  await guest.goto(url + '?room=tea', {waitUntil: 'commit'}); await at(guest, 'menu'); const says = () => guest.evaluate(() => ['#story', '#company', '#togetherLabel'].map(k => document.querySelector(k).textContent))
-  assert.deepEqual(await says(), [STORY, 'Finding the table', 'Hunt alone']); await guest.click('#together'); await guest.waitForFunction(() => document.querySelector('#togetherLabel').textContent === 'Play together')
-  assert.deepEqual((await says()).slice(0, 2), ['Eight legs. One breakfast.\nCatch flies before the alarm rings.', '']); step('an invited friend reads about the table, and can leave it'); await guest.close()
-  // Nobody else at the table: two recorded rounds hunt along and really catch flies, until somebody sits down.
+  await guest.goto(url + '?room=tea', {waitUntil: 'commit'}); await at(guest, 'menu'); const says = p => p.evaluate(() => ['#label', '#story', '#company', '#togetherLabel'].map(k => document.querySelector(k).textContent)), clock = p => p.evaluate(() => getComputedStyle(document.querySelector('#clock')).display !== 'none')
+  assert.deepEqual(await says(guest), ['Play', STORY, 'Opening the kitchen', 'Timed hunt']); await guest.click('#together'); await at(guest, 'play'); assert.equal(await clock(guest), true); await guest.waitForFunction(() => +document.querySelector('#time').textContent < 75, null, {timeout: 60000})
+  await guest.keyboard.press('KeyP'); await at(guest, 'pause'); assert.equal((await says(guest))[3], 'Open kitchen'); assert.equal(await guest.evaluate(() => document.querySelector('#again').hidden), false)
+  await guest.click('#together'); await at(guest, 'play'); assert.equal(await clock(guest), false, 'no clock in the open kitchen'); await guest.keyboard.press('KeyP'); await at(guest, 'pause'); assert.equal(await guest.evaluate(() => document.querySelector('#again').hidden), true); step('Play is the open kitchen, and the timed hunt is one press away'); await guest.close()
+  // Nobody else there: two recorded rounds hunt along and really catch flies. Under the swatter a life ends and the next one begins, without a menu.
   const bvh = await kitchen(), rounds = [1, 2, 3, 4, 5].map(n => play(bvh, n)).filter(Boolean).slice(0, 2).map(encode); assert.equal(rounds.length, 2)
-  const lonely = await open(); await lonely.addInitScript(arcade, rounds); await lonely.goto(url + '?room=tea', {waitUntil: 'commit'}); await at(lonely, 'menu')
-  await lonely.waitForFunction(() => document.querySelector('#company').textContent === '2 recorded rivals', null, {timeout: 30000}); await lonely.click('#play'); await at(lonely, 'play')
+  const lonely = await open(); await lonely.addInitScript(arcade, rounds); await lonely.goto(url, {waitUntil: 'commit'}); await at(lonely, 'menu')
+  await lonely.waitForFunction(() => document.querySelector('#company').textContent === '2 recorded rivals', null, {timeout: 30000}); await lonely.waitForTimeout(3000); await lonely.click('#play'); await at(lonely, 'play'); await lonely.keyboard.down('KeyW'); await lonely.waitForTimeout(150); await lonely.keyboard.up('KeyW') // no further, or it gets under something
+  // Written down as it happens. In its next life it leaps, so that one counts as well.
+  await lonely.evaluate(() => {
+    const story = window.story = [], $ = s => document.querySelector(s), key = type => dispatchEvent(new KeyboardEvent(type, {code: 'Space', bubbles: true})); let next = 0
+    new MutationObserver(() => story.push(document.body.dataset.screen)).observe(document.body, {attributes: true, attributeFilter: ['data-screen']})
+    setInterval(() => { const dead = story.includes('swatted'); if (!dead && $('#toast').textContent.startsWith('Swatted')) story.push('swatted'); if (dead && !story.includes('leap')) { if ($('#lab').classList.contains('on')) story.push('leap'); else if (performance.now() > next) { next = performance.now() + 1500; key('keyup'); key('keydown') } } }, 100)
+  })
   await lonely.waitForFunction(() => [...document.querySelectorAll('#rivals .recorded b')].some(b => b.textContent !== '0'), null, {timeout: 60000, polling: 100})
-  assert.deepEqual(await lonely.evaluate(() => [document.querySelectorAll('#rivals li').length, [...document.querySelectorAll('#rivals .recorded')].map(e => e.querySelector('span').textContent + ' ' + e.querySelector('small').textContent).sort(), document.querySelectorAll('.tag.recorded').length]), [3, ['Guest-17D1 recorded', 'Mara recorded'], 2])
-  await lonely.evaluate(() => { const sit = () => window.friend([Date.now() % 1e7, -20000, 400, 20000, 0, 0, 0, 1000, 4, 0, 0, 0, 0, 0, 0, 3]); sit(); setInterval(sit, 66) })
-  await lonely.waitForFunction(() => !document.querySelector('.recorded') && document.querySelectorAll('#rivals li').length === 2, null, {timeout: 10000}); step('recorded rivals hunt at an empty table, and make room for a friend'); await lonely.close()
+  assert.deepEqual(await lonely.evaluate(() => [document.querySelectorAll('#rivals li').length, [...document.querySelectorAll('#rivals .recorded')].map(e => e.querySelector('span').textContent + ' ' + e.querySelector('small').textContent).sort(), document.querySelectorAll('.tag.recorded').length]), [3, ['Guest-17D1 recorded', 'Mara recorded'], 2]); step('recorded rivals hunt in an empty kitchen')
+  await lonely.waitForFunction(() => window.story.includes('leap'), null, {timeout: 120000, polling: 100}); assert.deepEqual(await lonely.evaluate(() => window.story), ['swatted', 'leap']); step('the swatter ends a life, and the next one begins by itself')
+  await lonely.evaluate(() => { const sit = () => window.friend([Date.now() % 1e7, -20000, 400, 20000, 0, 0, 0, 1000, 4, 0, 0, 0, 0, 1, 0, 3]); sit(); setInterval(sit, 66) })
+  await lonely.waitForFunction(() => !document.querySelector('.recorded') && document.querySelectorAll('#rivals li').length === 2, null, {timeout: 20000}); step('recorded rivals make room for a friend'); await lonely.close()
   // On a slow computer the picture gives up sharpness. A new size empties the canvas, so each time it has to be drawn again before anyone sees it.
   const slow = await open(); await slow.addInitScript(() => {
     const raf = requestAnimationFrame.bind(window), wide = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width'); let at = 0, time = 0, emptied = -1; window.sizes = new Set(); window.black = 0
@@ -96,7 +104,7 @@ try {
   await thumb('pointerdown'); await pocket.waitForTimeout(500); await thumb('lostpointercapture'); await pocket.waitForFunction(() => document.querySelector('#card.on') && getComputedStyle(document.querySelector('#card')).opacity === '1', null, {timeout: 30000}); await pocket.tap('#shut'); assert.equal((await fact(pocket))[1], false); step('a tap on the cross closes a fact')
   // Everything a round can show at once, with the longest texts, on phones held both ways. The arcade adds its own class.
   await pocket.addStyleTag({content: '*{transition:none!important;animation:none!important}'})
-  // A full table of six, as the list shows it in a shared room.
+  // The list at its longest, in a full kitchen.
   await pocket.evaluate(() => {
     const list = document.createElement('ul'); list.id = 'rivals'; list.className = 'playing'; document.body.append(list)
     list.innerHTML = ['You', 'Maximiliana the Great', 'Guest-17D1', 'Guest-B48A', 'Guest-6DE1', 'Guest-A0C2'].map((name, i) => `<li style="--c:#7ab8ff" class="${i === 1 ? 'recorded' : ''}"><i></i><span>${name}</span>${i === 1 ? '<small>recorded</small>' : ''}<b>${(12840 - i * 610).toLocaleString('en')}</b></li>`).join('')
@@ -121,7 +129,7 @@ try {
       for (const arcade of [false, true]) {
         document.body.classList.toggle('arcade', arcade)
         for (const n of notes) { put({'#cardFigure': n.figure, '#cardTitle': n.title, '#cardText': n.text, '#hint': 'Left thumb crawls, right thumb looks'}); look(true, true) }
-        for (const text of ['Close enough. Hold Pounce to crouch', 'Got it! More, before the alarm rings']) { put({'#hint': text}); look(false, true) }
+        for (const text of ['Close enough. Hold Pounce to crouch', 'Got it! More, before the alarm rings', 'Got it! Now mind the swatter']) { put({'#hint': text}); look(false, true) }
       }
       return [...hits]
     }, [NOTES.map(({figure, title, text}) => ({figure, title, text})), JUMPS.reduce((a, b) => b.length > a.length ? b : a)]), [], width + ' by ' + height)
@@ -136,9 +144,9 @@ try {
         const seen = parts.map(k => [k, $(k)]).filter(([, e]) => e.getBoundingClientRect().height > 1 && getComputedStyle(e).opacity !== '0').map(([k, e]) => [k, box(e)])
         seen.forEach(([k, a], i) => { if (a.left < -1 || a.right > innerWidth + 1 || a.top < -1 || a.bottom > innerHeight + 1) hits.add(name + ': ' + k + ' leaves the screen'); for (const [l, b] of seen.slice(i + 1)) if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) hits.add(name + ': ' + k + ' on ' + l) })
       }
-      const menu = (screen, a, b, story, label, results = [], company = '5 other players here') => {
-        document.body.dataset.screen = screen; $('#rivals').className = ''; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = screen !== 'pause'; $('#table').hidden = screen === 'pause'; $('#invite').hidden = false
-        put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '24/24', '#togetherLabel': 'Hunt alone', '#inviteLabel': 'Invite a friend', '#company': company}); $('#results').classList.toggle('show', results.length > 0)
+      const menu = (screen, a, b, story, label, results = [], company = '11 others here now', alone = false) => {
+        document.body.dataset.screen = screen; $('#rivals').className = ''; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = screen !== 'pause' || !alone; $('#table').hidden = false; $('#invite').hidden = alone
+        put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '24/24', '#togetherLabel': alone ? 'Open kitchen' : 'Timed hunt', '#inviteLabel': 'Invite a friend', '#company': company}); $('#results').classList.toggle('show', results.length > 0)
         $('#results').innerHTML = results.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
         look(screen, ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#together', '#invite', '#company', '#keys', '#maker', '#corner', '#rivals', '#card'])
       }
@@ -146,9 +154,9 @@ try {
       $('#card').classList.remove('on')
       const round = [['Score', '12,840'], ['Best', '13,260'], ['Flies', 24], ['New facts', 12], ['Longest', '31.4 cm']]
       menu('menu', 'Spider', 'Simulator', 'Eight legs. One breakfast.\nCatch flies before the alarm rings.', 'Start hunting')
-      menu('menu', 'Spider', 'Simulator', STORY, 'Start hunting'); menu('menu', 'Spider', 'Simulator', STORY, 'Start hunting', [], '2 recorded rivals')
+      menu('menu', 'Spider', 'Simulator', STORY, 'Play'); menu('menu', 'Spider', 'Simulator', STORY, 'Play', [], '2 recorded rivals'); menu('menu', 'Spider', 'Simulator', 'Eight legs. One breakfast.\nCatch flies before the alarm rings.', 'Start hunting', [], 'Only on Open Web Arcade', true)
       menu('over', 'Swatted', 'flat', 'Its blood pressure is gone, so its legs curl in. Jump clear when the red mark appears.', 'Go again', round); facts('over', 'Swatted', 'flat', 'Its blood pressure is gone, so its legs curl in. Jump clear when the red mark appears.', 'Go again', round)
-      menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going'); facts('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going')
+      menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going', [], '', true); menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going'); facts('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going')
       document.body.dataset.screen = 'notes'
       for (const n of notes) for (const open of [true, false]) {
         $('#notes').classList.toggle('locked', !open); put({'#page': 'Field note 24 of 24', '#figure': open ? n.figure : '', '#fact': open ? n.title : 'Still to find', '#words': open ? n.page : n.how, '#source': open ? n.source : ''})
@@ -158,7 +166,7 @@ try {
       return [...hits]
     }, [NOTES.map(n => ({...n, page: told(n)})), STORY]), [], width + ' by ' + height)
   }
-  // Alone in a room there is no list, not even an empty box.
+  // Alone in the kitchen there is no list, not even an empty box.
   assert.deepEqual(await pocket.evaluate(() => {
     const list = document.querySelector('#rivals'); list.replaceChildren()
     return [['play', 'playing'], ['menu', ''], ['over', '']].map(([screen, name]) => { document.body.dataset.screen = screen; list.className = name; return getComputedStyle(list).display })

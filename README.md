@@ -33,11 +33,15 @@ An AI agent built it with three of our free [Three.js skills](https://github.com
 
 There is nothing to install or build. Without Node.js, `python3 -m http.server 5188` works too: open `http://localhost:5188`. It needs a browser with WebGL 2.
 
-## Play together
+## One open kitchen
 
-Up to six spiders hunt at one table on [Open Web Arcade](https://openwebarcade.com/games/spider-simulator). Press **Play together** in the menu, then **Invite a friend** to copy a link for a friend. Everyone chases the same flies under the same clock, and the swatter picks its target. Points at a table stay off the leaderboard. The download is for one player.
+On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator) everybody who presses **Play** is in the same kitchen. There is no clock and nobody to invite first: you crawl in, hunt the same flies as everyone else, and the list shows how each life is going. The swatter ends a life, and the next one begins a moment later. The longer you live, the less patience it has with you. **Invite a friend** copies the link, and a link with `?room=any-name` opens a kitchen of your own.
 
-Nobody around? Then [recorded rounds](src/net/tape.js) of other players hunt along, marked as recordings, until somebody sits down. The flies are live: eat the one a recording is after, and it leaps at nothing and gets no points. For this, Open Web Arcade keeps the newest rounds under the name you play with there.
+**Timed hunt** is 75 seconds alone against the alarm clock, for the leaderboard. The download has only this one.
+
+Nobody else in there? Then [recorded lives](src/net/tape.js) of other players hunt along, marked as recordings, until somebody comes in. The flies are live: eat the one a recording is after, and it leaps at nothing and gets no points. For this, Open Web Arcade keeps the newest ones under the name you play with there.
+
+One of the players [settles who caught what](src/net/table.js). The [server](src/net/wire.js) only passes messages on, and when that player leaves, the next one takes over.
 
 ## How to hunt
 

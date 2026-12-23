@@ -1,8 +1,12 @@
 // The connection to the arcade's realtime server, protocol version 1: a ticket from the page around the game,
 // a room, one state of up to 16 numbers per player, and small events for everybody else. See PROTOCOL.md in owa-realtime.
 export const GAME = 'spider-simulator', AGAIN = [1000, 2000, 4000, 8000, 15000], ANSWER = 8000, REPLACED = 4409, FINAL = [REPLACED, 4426, 4503], EVENTS = 18
-// What somebody typed or shared as a room, as the server wants it.
-export const worldOf = room => String(room ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'breakfast'
+// Everybody is in one kitchen. A link with ?room= opens one of its own for whoever has that link. The table people were invited
+// to before there was one kitchen for all was called breakfast, so that link leads here too.
+export const OPEN = 'kitchen'
+export const roomOf = room => { const name = String(room ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30).replace(/^-+|-+$/g, ''); return !name || name === 'breakfast' ? OPEN : name }
+// Its name on the server. The -w keeps a page that is still open with the old game, with its rounds and its clock, away from this one.
+export const worldOf = room => { const name = roomOf(room); return name === OPEN ? OPEN : name + '-w' }
 const isObject = v => typeof v === 'object' && v !== null && !Array.isArray(v), number = id => typeof id === 'string' && /^[0-9a-z]{1,8}$/.test(id) ? parseInt(id, 36) : 0
 const player = p => isObject(p) && number(p.id) ? {id: number(p.id), name: String(p.name ?? '').slice(0, 24) || 'Spider', state: Array.isArray(p.state) ? p.state : []} : null
 

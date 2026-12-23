@@ -1,20 +1,20 @@
-// The shared table, in the menu: sit down at it, send a friend the link, or go back to hunting alone.
+// The two ways to play, in the menu: in the open kitchen with everybody who is there, or a hunt alone against the clock.
 import {$, flow, show, swap} from './hud.js'
-import {worldOf} from './net/wire.js'
+import {roomOf, OPEN} from './net/wire.js'
 
-// The link to a table, with its name the way the server knows it, so everyone who opens it ends up at the same one.
-export const link = room => 'https://openwebarcade.com/games/spider-simulator?room=' + worldOf(room)
-export const STORY = 'Everyone here hunts the same flies.\nPoints stay off the leaderboard.'
-const OVER = {none: 'The table is only on Open Web Arcade', full: 'Every table is full right now', elsewhere: 'You are at this table in another tab', refused: 'The table could not be reached'}
-// How the table is, in a few words. `net` is null for who hunts alone.
+// The link for a friend. Everybody is in the same kitchen, so it only names a room if this is one of its own.
+export const link = room => { const name = roomOf(room); return 'https://openwebarcade.com/games/spider-simulator' + (name === OPEN ? '' : '?room=' + name) }
+export const STORY = 'One kitchen, open to everybody.\nHunt flies. Mind the swatter.'
+const OVER = {none: 'Only on Open Web Arcade', full: 'It is full right now', elsewhere: 'Open in another tab', refused: 'It could not be reached'}
+// Who is there, in a few words. `net` is null for who hunts alone.
 export function company(net) {
   if (!net) return ''
-  if (net.status === 'connecting') return 'Finding the table'
+  if (net.status === 'connecting') return 'Opening the kitchen'
   if (net.status === 'offline') return 'Trying to reconnect'
   if (OVER[net.status]) return OVER[net.status]
-  const n = [...net.rivals.values()].filter(r => !r.recorded).length, k = net.recorded
+  const n = net.here, k = net.recorded
   if (!n && k) return k === 1 ? '1 recorded rival' : `${k} recorded rivals`
-  return n === 0 ? 'Just you so far' : n === 1 ? '1 other player here' : `${n} other players here`
+  return n === 0 ? 'Just you so far' : n === 1 ? '1 other here now' : `${n} others here now`
 }
 export const ended = net => !!OVER[net?.status]
 
@@ -25,34 +25,35 @@ async function copy(text) {
   return done || !!await navigator.clipboard?.writeText(text).then(() => true, () => false)
 }
 
-// screen() names the one that is open, net() is the table, change(room) sits down at one, or gets up with null.
-export function createTogether({room, able, screen, net, change}) {
-  const table = worldOf(room), alone = $('#story').textContent; let busy = false, last = 0, why = '', copied = 0
-  $('#table').hidden = !able
+// screen() names the one that is open, net() is the kitchen, change(room) goes there, or away from it with null. start() begins.
+export function createTogether({room, able, screen, net, change, start}) {
+  const alone = $('#story').textContent, hunt = $('#label').textContent; let busy = false, last = 0, why = '', copied = 0
+  $('#table').hidden = !able; if (able) { $('#story').textContent = STORY; $('#label').textContent = 'Play'; $('#togetherLabel').textContent = 'Timed hunt'; show($('#invite'), true) } // while it loads nobody sees them change
   function draw() {
-    const at = net() || busy && {status: 'connecting'}; swap($('#company'), at ? company(at) : why); swap($('#togetherLabel'), at ? 'Hunt alone' : 'Play together'); show($('#invite'), !!at)
-    const text = at ? STORY : alone; if (screen() === 'menu' && $('#story').textContent !== text) flow($('#menu'), () => swap($('#story'), text))
+    if (!able) return
+    const at = net() || busy && {status: 'connecting'}; swap($('#company'), at ? company(at) : why); swap($('#togetherLabel'), at ? 'Timed hunt' : 'Open kitchen'); show($('#invite'), !!at)
+    if (screen() !== 'menu') return
+    const text = at ? STORY : alone; if ($('#story').textContent !== text) flow($('#menu'), () => { swap($('#story'), text); swap($('#label'), at ? 'Play' : hunt) })
   }
-  async function press() {
-    if (busy) return; const sitting = !net(); why = ''
-    if (sitting) { busy = true; draw() }
-    try { await change(sitting ? table : null) } catch (e) { console.error(e); why = OVER.refused } finally { busy = false }
-    draw()
+  async function go(there) {
+    why = ''; busy = there; draw()
+    try { await change(there ? room || OPEN : null) } catch (e) { console.error(e); why = OVER.refused } finally { busy = false }
+    draw(); return !why
   }
   async function invite() {
-    clearTimeout(copied); const done = await copy(link(table))
-    if (done) { swap($('#inviteLabel'), 'Link copied'); copied = setTimeout(() => swap($('#inviteLabel'), 'Invite a friend'), 2200) } else if (screen() === 'menu') flow($('#menu'), () => swap($('#story'), link(table))) // to copy by hand
+    clearTimeout(copied); const done = await copy(link(room))
+    if (done) { swap($('#inviteLabel'), 'Link copied'); copied = setTimeout(() => swap($('#inviteLabel'), 'Invite a friend'), 2200) } else if (screen() === 'menu') flow($('#menu'), () => swap($('#story'), link(room))) // to copy by hand
   }
-  $('#together').onclick = press; $('#invite').onclick = invite
+  // The other way to play, at once.
+  $('#together').onclick = async () => { if (!busy && await go(!net())) start() }; $('#invite').onclick = invite
   return {
     draw,
-    // In the pause there is no getting up: the round goes on.
-    place(kind) { $('#table').hidden = !able || kind === 'pause' },
-    // Looks now and then. A table that is gone for good is left between two rounds, so points count again.
+    open: async () => { if (able) await go(true) },
+    // Looks now and then. A kitchen that is gone for good is left when nobody is hunting in it, and Play is the timed hunt again.
     step(real) {
-      if (!able || (last += real) < .4 || busy || screen() === 'play' || screen() === 'pause') return; last = 0
-      if (ended(net())) { why = company(net()); change(null) }
-      if (net()) { swap($('#company'), company(net())) } else if ($('#invite').hidden === false) draw()
+      if (!able || (last += real) < .4 || busy || screen() === 'play' || screen() === 'pause' || screen() === 'loading') return; last = 0
+      if (ended(net())) { why = company(net()); change(null); draw() }
+      if (net()) swap($('#company'), company(net()))
     }
   }
 }

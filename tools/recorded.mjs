@@ -1,5 +1,5 @@
 // Plays whole rounds with the pretend player of beginner.mjs, grown a little better, records them, and lets each hunt again
-// at an empty table. node tools/recorded.mjs [rounds] says how many of its catches a recording still makes with live flies.
+// in an empty kitchen. node tools/recorded.mjs [rounds] says how many of its catches a recording still makes with live flies.
 // --write FILE saves the recordings as text, for looking at them in the game.
 import * as T from 'three'
 import {pathToFileURL} from 'node:url'
@@ -41,9 +41,9 @@ export const again = (bvh, tape, seed) => seeded(seed, () => {
   const table = createTable({send() {}, cast: () => ({catches: tape.catches.map(c => ({...c, by: id})), blows: []}), seat(i, how, away, was, goal) {
     const f = own.flies[i]; if (how === 'place') own.place(f, goal); else if (how === 'arrive') { own.arrive(f, goal); if (!f.alive) return null } else { f.pos.fromArray(was.home); own.leave(f, away && a.fromArray(away), how === 'flee', goal); if (f.trip) return null }
     return {home: f.home.toArray(), up: f.up.toArray(), from: f.from.toArray(), time: f.time, arch: f.arch}
-  }}), me = {id: 1, away: false, waiting: true, hunting: true, at: [.85, .004, -.45], speed: 0, air: false, level: 0}, reel = createReel(tape.steps, () => table.round.start); let apart = 0; const was = []
+  }}), me = {id: 1, life: 1, away: false, hunting: true, at: [.85, .004, -.45], speed: 0, air: false, level: 0}, reel = createReel(tape.steps, () => table.round.start); let apart = 0; const was = []
   table.arrive(1, [], t); for (let n = 0; n < 78 * 60; n++) {
-    t += 1000 * dt; const p = reel.at(t); table.step(t, [me, {id, recorded: true, hunting: table.running(t), at: p.at, speed: p.speed, air: p.mode !== 'ground', level: 1}]); me.waiting = false
+    t += 1000 * dt; const p = reel.at(t); table.step(t, [me, {id, recorded: true, hunting: table.running(t), at: p.at, speed: p.speed, air: p.mode !== 'ground', level: 1}])
     table.flies.forEach((r, i) => { const f = own.flies[i]; f.alive = !!r && r.kind !== CAUGHT; if (r?.kind === CAUGHT && r.by === id && was[i] !== r) apart = Math.max(apart, a.fromArray(r.home).distanceTo(new V(...reel.at(table.round.start + r.t).at))); was[i] = r })
   }
   return {...table.earned(id), of: tape.catches.length, apart}

@@ -2,12 +2,12 @@
 import * as T from 'three'
 import {createSpider} from '../spider.js'
 import {createPlayer, CATCH} from '../player.js'
-import {wind, puff} from '../hair.js'
+import {wind, puff, alike} from '../hair.js'
 import {createTrack} from './track.js'
 
 const V = T.Vector3, {smoothstep, clamp} = T.MathUtils, still = new Proxy({}, {get: () => () => {}})
-export const COLOURS = [ // 1 to 6; 0 has not picked one yet
-  0x2f8fff, 0xff4f9a, 0x7ddc3a, 0xa777ff, 0xff8a1c, 0x3fe0d0]
+export const COLOURS = [ // 1 to 12, the easiest to tell apart first; 0 has not picked one yet
+  0x2f8fff, 0xff4f9a, 0x7ddc3a, 0xa777ff, 0xff8a1c, 0x3fe0d0, 0xffe03a, 0xf0322b, 0xf4f1ea, 0x3b46e0, 0x0f8f7a, 0xffb9a0]
 export const shade = n => COLOURS[(n + COLOURS.length - 1) % COLOURS.length]
 export const LAYER = 4 // the camera sees it, the small camera that films what the eyes reflect does not
 const NEAR = .16, WIDE = .62 // m: closer than this a rival is drawn whole and worked out every frame; further than this with a fifth of its coat, every third
@@ -19,13 +19,18 @@ function shuffle(g, random) {
   for (let i = g.instanceCount - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); for (const {array} of list) { swap.set(array.subarray(i * 3, i * 3 + 3)); array.copyWithin(i * 3, j * 3, j * 3 + 3); array.set(swap, j * 3) } }
 }
 
+const moulds = new Map() // what all with the same coat share: its hairs, and their natural tint
+
 // `thrift` is for phones: a thinner coat, and never worked out more than every second frame.
 // A live one follows its `track`. A recorded one is given the reel of its round instead.
 export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) {
   const density = thrift ? .09 : .16, close = NEAR * (thrift ? .7 : 1.6)
-  const spider = createSpider({density, seed: 7 + id}), ghost = createPlayer(bvh, still), geometries = coats(spider.root), full = geometries.map(g => g.instanceCount), first = geometries.map(g => g.attributes.tint.array.slice())
+  const known = moulds.get(density), mould = known || {hairs: [], tints: []}, spider = alike(mould.hairs, () => createSpider({density, seed: 7 + id})), ghost = createPlayer(bvh, still), geometries = coats(spider.root), full = geometries.map(g => g.instanceCount), first = mould.tints
   let s = id * 7919 + 1; const random = () => (s = s * 16807 % 2147483647) / 2147483647
-  geometries.forEach((g, i) => { shuffle(g, random); first[i].set(g.attributes.tint.array); const {array} = g.attributes.shape, k = Math.min(2.4, .72 / Math.sqrt(density)); for (let n = 1; n < array.length; n += 3) array[n] *= k })
+  if (!known) {
+    moulds.set(density, mould)
+    geometries.forEach((g, i) => { shuffle(g, random); first[i] = g.attributes.tint.array.slice(); const {array} = g.attributes.shape, k = Math.min(2.4, .72 / Math.sqrt(density)); for (let n = 1; n < array.length; n += 3) array[n] *= k })
+  }
   spider.hide.color.set(0x14100e); spider.root.traverse(o => { o.layers.set(LAYER) }); spider.root.visible = false; scene.add(spider.root)
   const c = new T.Color(), me = {id, name, colour: -1, spider, track: createTrack(), pose: null, pos: ghost.pos, mouth: new V(), facing: new T.Quaternion(), shown: false, eating: false, climb: 0, hung: 0, size: 1}, whole = spider.root.scale.x
   function paint(n) {
@@ -45,14 +50,14 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
   function update(dt, now, frustum, eye) {
     const p = me.pose = me.track.at(now), {root} = spider
     if (!p?.here) return hide()
-    ghost.pos.fromArray(p.at); const far = eye.distanceTo(ghost.pos); sphere.center.copy(ghost.pos); me.shown = true; root.visible = far < NEAR || frustum.intersectsSphere(sphere)
+    ghost.pos.fromArray(p.at); const far = eye.distanceTo(ghost.pos); sphere.center.copy(ghost.pos); me.shown = true; root.visible = me.size > .02 && (far < NEAR || frustum.intersectsSphere(sphere))
     owed += dt; const every = 1 + thrift + (far > NEAR) + (far > WIDE), back = root.visible && !was; was = root.visible
     if (!fresh && !p.cut && !back && (!root.visible || ++turn % every)) return
-    root.scale.setScalar(whole * me.size); root.position.copy(ghost.pos); root.quaternion.fromArray(p.q); ghost.up.set(0, 1, 0).applyQuaternion(root.quaternion); ghost.forward.set(0, 0, 1).applyQuaternion(root.quaternion)
+    root.scale.setScalar(whole * Math.max(.02, me.size)); root.position.copy(ghost.pos); root.quaternion.fromArray(p.q); ghost.up.set(0, 1, 0).applyQuaternion(root.quaternion); ghost.forward.set(0, 0, 1).applyQuaternion(root.quaternion)
     for (const o of fine) o.visible = far < close
     const part = clamp(1 - .8 * smoothstep(far, NEAR, WIDE), .2, 1); geometries.forEach((g, i) => { g.instanceCount = Math.ceil(full[i] * part) })
-    if (me.flat && !p.flat) { spider.whole(); fresh = true } me.flat = p.flat // back for a new round
-    if (fresh || p.cut || owed > .3) { root.updateMatrixWorld(true); spider.plant(ghost.surface); fresh = false }
+    if (me.flat && !p.flat) { spider.whole(); fresh = true } me.flat = p.flat // back for another life
+    if (fresh || p.cut || owed > .3 || me.size < 1) { root.updateMatrixWorld(true); spider.plant(ghost.surface); fresh = false }
     // The wind in the fur and how far it stands up are shared by every coat. They belong to the player's own spider.
     const air = wind.value.clone(), up = puff.value, ground = p.mode === 'ground' || p.mode === 'push'
     me.hung = p.mode === 'reel' ? me.hung + owed : 0; const climbs = me.hung > CATCH; // it hangs for a moment first
@@ -60,8 +65,9 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
     spider.update(Math.min(.1, owed), {grounded: ground, push: p.mode === 'push', flight: p.flight, near: ground ? 0 : smoothstep(p.flight, .58, .95), velocity: velocity.fromArray(p.vel), surface: ghost.foothold, open: far < close ? ghost.open : null, climb: me.climb, crouch: p.crouch, ready: p.ready, squash: p.flat ? 1 : 0, hold: me.eating ? 1 : 0})
     wind.value.copy(air); puff.value = up; owed = 0; root.updateMatrixWorld(true); hold()
   }
+  // Ready for somebody else, who comes in by growing.
+  function rest() { hide(); if (me.flat) spider.whole(); Object.assign(me, {track: createTrack(), pose: null, flat: false, eating: false, climb: 0, hung: 0, size: 0}) }
   function hide() { me.shown = spider.root.visible = false; fresh = true }
   function hold() { me.mouth.set(0, -3.3, 9.9).applyMatrix4(spider.head.matrixWorld); spider.head.getWorldQuaternion(me.facing) }
-  function remove() { scene.remove(spider.root); const gone = new Set(); spider.root.traverse(o => { if (o.geometry) gone.add(o.geometry); if (o.material && !o.geometry?.isInstancedBufferGeometry) { gone.add(o.material); if (o.material.bumpMap) gone.add(o.material.bumpMap) } }); for (const g of gone) g.dispose() }
-  return Object.assign(me, {paint, update, hide, remove})
+  return Object.assign(me, {paint, update, hide, rest})
 }

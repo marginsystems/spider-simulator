@@ -1,9 +1,9 @@
-// At a shared table only the plan of a flight is sent. The table has to know the same way as the fly itself.
+// In the open kitchen only the plan of a flight is sent. The table has to know the same way as the fly itself.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
-import {spot, pack, unpack, createTable, COUNT, FLY, CAUGHT, LEAD} from '../src/net/table.js'
+import {spot, pack, unpack, createTable, COUNT, FLY, CAUGHT} from '../src/net/table.js'
 globalThis.document ??= {createElement: () => ({getContext: () => new Proxy({}, {get: (_, k) => k === 'createLinearGradient' ? () => ({addColorStop() {}}) : () => {}, set: () => true})})}
 const {createFlies} = await import('../src/flies.js')
 const V = T.Vector3, all = [new T.PlaneGeometry(1.8, 1).rotateX(-Math.PI / 2), ...[-.3, 0, .3].map(x => new T.CylinderGeometry(.07, .07, .22, 20).translate(x, .11, 0))].flatMap(g => [...g.toNonIndexed().attributes.position.array])
@@ -21,8 +21,8 @@ test('a fly and its record go the same way', () => {
 })
 test('a caught fly comes back from the room, and one with no way out stays and tries again', () => {
   let blocked = false; const asked = [], calm = {home: [.2, .004, .1], up: [0, 1, 0]}, k = createTable({send() {}, seat(i, how) { asked.push(how); return how === 'place' ? {...calm, home: [i * .09 - .8, .004, .1]} : blocked ? null : {...calm, from: how === 'arrive' ? [1.3, .4, 0] : undefined, time: 1, arch: .12} }})
-  const me = {id: 1, waiting: true, hunting: true, at: [9, 0, 9], speed: 0, air: true, level: 1}; let t = 1e6; const run = ms => { for (const end = t + ms; t < end;) k.step(t += 16, [me]) }
-  k.arrive(1, [], t); run(LEAD); me.waiting = false; assert.deepEqual([...new Set(asked)], ['place']); me.at = k.flies[3].home; k.bite(3, t); run(200); assert.equal(k.flies[3].kind, CAUGHT); me.at = [9, 0, 9]
+  const me = {id: 1, life: 1, hunting: true, at: [9, 0, 9], speed: 0, air: true, level: 1}; let t = 1e6; const run = ms => { for (const end = t + ms; t < end;) k.step(t += 16, [me]) }
+  k.arrive(1, [], t); run(4000); assert.deepEqual([...new Set(asked)], ['place']); me.at = k.flies[3].home; k.bite(3, t); run(200); assert.equal(k.flies[3].kind, CAUGHT); me.at = [9, 0, 9]
   blocked = true; asked.length = 0; run(5000); assert.equal(k.flies[3].kind, CAUGHT); assert.ok(asked.includes('arrive')); assert.ok(asked.length < 60, 'it does not ask every frame: ' + asked.length)
   Object.assign(me, {at: [k.flies[8].home[0] + .03, .005, .1], speed: .2, air: false}); run(400); Object.assign(me, {at: [9, 0, 9]}); run(400); assert.ok(asked.includes('flee')); assert.equal(k.flies[8].v, 1, 'frightened, boxed in, and then left alone')
   blocked = false; run(3000); const r = k.flies[3]; assert.equal(r.kind, FLY); assert.deepEqual(r.from, [1.3, .4, 0]); assert.equal(r.arch, .12); assert.equal(r.dur, 1000); assert.equal(k.flies.filter(Boolean).length, COUNT)

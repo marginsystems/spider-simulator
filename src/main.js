@@ -36,10 +36,10 @@ if (TEST) { window.errs = []; for (const k of ['error', 'warn']) { const f = con
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(58, 1, .0035, 14)
 const audio = createAudio(), orbit = createOrbit(), cam = createCamera(camera, orbit)
 const daylight = createSun(), {sun, close, lights} = daylight, wait = createWait()
-let eyesight, lens, world, spider, player, silk, flies, swatter, view, remains, dust, crumbs, arc, tape, net = null // net: only at a shared table, see src/net
+let eyesight, lens, world, spider, player, silk, flies, swatter, view, remains, dust, crumbs, arc, tape, net = null // net: only in the open kitchen, see src/net
 
 // ---------------------------------------------------------------- interface
-const store = {get() { try { return Number(localStorage.getItem('spider-best')) || 0 } catch { return this.v || 0 } }, set(v) { this.v = v; try { localStorage.setItem('spider-best', v) } catch {} }}
+const best = key => ({get() { try { return Number(localStorage.getItem(key)) || 0 } catch { return this.v || 0 } }, set(v) { this.v = v; try { localStorage.setItem(key, v) } catch {} }}), store = best('spider-best'), life = best('spider-life') // of a timed hunt, and of a life in the open kitchen
 
 // ---------------------------------------------------------------- state
 const game = {screen: 'loading', note: 0, nest: new V(), ...blank()}
@@ -53,11 +53,13 @@ function begin() {
   if (wait.failed) { location.reload(); return }
   if (!flies || game.screen === 'play') return
   if (game.screen === 'pause') { setScreen('play'); hands.lock(); return }
+  fresh(); setScreen('play'); hands.lock(); audio.play('go')
+}
+function fresh() {
   player.reset(); const first = flies.reset(null, {from: START.at, look: START.look, shy: lessons.done() ? 1 : .4}), ahead = first ? first.pos.clone().sub(START.at) : START.look
   swatter.reset(); silk.clear(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.whole(); spider.plant(player.surface)
-  Object.assign(game, blank(), {had: found().size}); view.reset(); cam.hold = cam.drift = 0; game.nest.copy(player.pos)
-  cam.yaw = Math.atan2(-ahead.x, -ahead.z); cam.pitch = .2; $('#points').textContent = '0'; $('#combo').classList.remove('on'); $('#clock').classList.remove('late')
-  setScreen('play'); hands.lock(); audio.play('go')
+  Object.assign(game, blank(), {had: found().size, kept: false}); view.reset(); cam.hold = cam.drift = 0; game.nest.copy(player.pos)
+  cam.yaw = Math.atan2(-ahead.x, -ahead.z); cam.pitch = .2; swap($('#points'), '0'); $('#combo').classList.remove('on'); $('#clock').classList.remove('late'); document.body.classList.toggle('world', !!net)
   tape.start(); hint(''); game.lesson = lessons.done() ? 0 : 1e-6; game.stage = readAt = 0
 }
 function restart() { if (game.screen !== 'pause') return; setScreen('menu'); begin() }
@@ -66,7 +68,7 @@ const lessons = {done() { try { return this.v || localStorage.getItem('spider-ta
 function coach(real, nearest) {
   if (!game.lesson || game.over) return
   game.lesson += real
-  if (game.caught) { game.lesson = 0; lessons.pass(); hint('Got it! More, before the alarm rings', 4200); return }
+  if (game.caught) { game.lesson = 0; lessons.pass(); hint(net ? 'Got it! Now mind the swatter' : 'Got it! More, before the alarm rings', 4200); return }
   if (player.charging) game.stage = 3
   else if (player.mode === 'ground') game.stage = game.walked < .05 ? 0 : nearest < (game.stage === 2 ? .15 : .11) ? 2 : 1
   else return
@@ -80,19 +82,20 @@ function menu(kind, a, b, text, label, results) {
   $('#menu').classList.add('round')
   flow($('#menu'), () => {
     swap($('#titleA'), a); swap($('#titleB'), b); swap($('#story'), text); swap($('#label'), label)
-    $('#again').hidden = kind !== 'pause'; together.place(kind)
+    $('#again').hidden = kind !== 'pause' || !!net; together.draw()
     const r = $('#results'); r.classList.toggle('show', !!results)
     if (results) r.innerHTML = results.map(([k, v], i) => `<div style="--i:${i}"><dt>${k}</dt><dd>${v}</dd></div>`).join('')
   })
 }
 function finish(reason) {
   if (game.over) return
-  game.over = 1e-6; game.reason = reason; keep(window.OWA?.ghosts, tape.end(reason === 'swat')); hint(''); player.calm()
+  game.over = 1e-6; game.reason = reason; if (!game.kept) keep(window.OWA?.ghosts, tape.end(reason === 'swat')); hint(''); player.calm()
+  if (net && game.walked) { const best = game.score > life.get(); if (best) life.set(game.score); toast(!game.score ? 'Swatted' : best ? `Swatted. Your best life: ${game.score.toLocaleString('en')}` : `Swatted with ${game.score.toLocaleString('en')}`, true, 2400) }
 }
 // On Open Web Arcade the best round goes on the leaderboard. Anywhere else this does nothing.
 const report = checkpoint => { if (game.score && !net) window.OWA?.score?.(game.score, checkpoint ? {unit: 'pts', checkpoint} : {unit: 'pts'}) }
 function results() {
-  report()
+  report(); net?.out()
   const top = !net && game.score > store.get(); if (top) store.set(game.score)
   const swat = game.reason === 'swat'
   menu('over', swat ? 'Swatted' : 'Good', swat ? 'flat' : 'morning', swat ? 'Its blood pressure is gone, so its legs curl in. Jump clear when the red mark appears.' : 'The alarm rang and the giants are awake.', 'Go again',
@@ -153,17 +156,17 @@ function page(i) {
 NOTES.forEach((n, i) => { const b = document.createElement('button'); b.setAttribute('role', 'tab'); b.setAttribute('aria-label', 'Note ' + (i + 1)); b.append(document.createElement('i')); b.onclick = () => page(i); $('#marks').append(b) })
 $('#open').onclick = openNotes; $('#shut').onclick = shut; $('#again').onclick = restart; $('#back').onclick = closeNotes; $('#prev').onclick = () => page(game.note - 1); $('#next').onclick = () => page(game.note + 1)
 count(); document.body.classList.toggle('arcade', !!window.OWA)
-// A shared table takes the places of the flies and the swatter, and gives them back.
+// The open kitchen takes the places of the flies and the swatter, and gives them back.
 let own = null, asked = 0
-async function table(room) {
+async function enter(room) {
   const mine = ++asked; if (net) { net.leave(); net = null; ({flies, swatter} = own) }
   if (room !== null) {
-    const {join} = await import('./net/join.js'); if (mine !== asked || game.screen === 'play' || game.screen === 'pause') return // off hunting already
+    const {join} = await import('./net/join.js'); if (mine !== asked) return
     own = {flies, swatter}; net = join({room, dev: import.meta.env.DEV, game, scene, camera, bvh: world.bvh, player, flies, swatter, caught, toast, audio, exposed: at => exposed(at), coarse, tape, shelf: window.OWA?.ghosts}); ({flies, swatter} = net)
   }
   if (TEST) Object.assign(window, {net, flies, swatter})
 }
-const together = createTogether({room: query.get('room'), able: !!window.OWA || parent !== window || query.has('room') || TEST, screen: () => game.screen, net: () => net, change: table})
+const together = createTogether({room: query.get('room'), able: !!window.OWA?.realtime || query.has('room'), screen: () => game.screen, net: () => net, change: enter, start() { if (game.screen !== 'play') { setScreen('menu'); begin() } }})
 // The arcade's frame opens no new windows by itself: the page around it does it for the game.
 if (window.OWA?.open) $('#maker').onclick = e => { e.preventDefault(); OWA.open($('#maker').href) }; else if (window.OWA) $('#maker').removeAttribute('href')
 
@@ -218,7 +221,14 @@ function control(dt) {
   if (player.mode === 'ground') player.plan(input, cam.heading(), player.charging ? target() : null)
 }
 function rules(dt, real) {
-  if (game.over) { const done = fade(game, real, dt); player.squash = game.reason === 'swat' ? 1 : 0; if (done && game.screen === 'play') results(); return }
+  if (game.over) {
+    const done = fade(game, real, dt), again = net && game.walked; player.squash = game.reason === 'swat' ? 1 : 0; if (again) cam.dusk = smoothstep(game.over, 2.6, 3.15)
+    if (done && again) { fresh(); cam.dusk = cam.dawn = 0; cam.set = false } // in the open kitchen the next life begins at once, but not for somebody who has walked away
+    else if (done && game.screen === 'play') results()
+    return
+  }
+  // A life there has no end of its own, so what is kept of it is its first 75 seconds.
+  if (net && !tape.on && !game.kept) { game.kept = true; keep(window.OWA?.ghosts, tape.end()) }
   const {lapsed, ticked, shown, late, out} = run(game, dt)
   if (lapsed) $('#combo').classList.remove('on')
   if (ticked) { $('#time').textContent = shown; if (late) audio.play('tick'); $('#clock').classList.toggle('late', late) }
@@ -315,7 +325,7 @@ function tick(real) {
 function expose(real, playing) {
   const speed = player.leaping ? 0 : clamp((player.vel.length() - .7) * .9, 0, 1)
   close.shadow.radius = turn.value = (turn.value + 1) % 32
-  lens.render({time: clock, near: cam.near, far: cam.far, aperture: cam.open, fade: 1 - smoothstep(cam.dawn = Math.min(1, (cam.dawn || 0) + real / 1.1), 0, 1), speed: playing ? speed : 0, exposure: adapt(real), grey: game.screen === 'play' || game.screen === 'over' ? game.grey : 0, eyes: smoothstep(cam.first || 0, .35, .95), gaze, movers, animal: spider, mist: field.settled.value})
+  lens.render({time: clock, near: cam.near, far: cam.far, aperture: cam.open, fade: Math.max(cam.dusk || 0, 1 - smoothstep(cam.dawn = Math.min(1, (cam.dawn || 0) + real / 1.1), 0, 1)), speed: playing ? speed : 0, exposure: adapt(real), grey: game.screen === 'play' || game.screen === 'over' ? game.grey : 0, eyes: smoothstep(cam.first || 0, .35, .95), gaze, movers, animal: spider, mist: field.settled.value})
 }
 const EXPOSURE = Number(query.get('ev')) || .8
 // Eyes open up in the shade.
@@ -373,7 +383,7 @@ async function start() {
   await lens.warm(scene); awake = true
 
   // Then the kitchen, built out of sight. Its shapes come first. While the pictures are on their way, all shaders are built
-  // and everything is drawn once where nobody sees it. Everyone else at the table waits outside until their own shaders are ready.
+  // and everything is drawn once where nobody sees it. Everyone else in the kitchen waits outside until their own shaders are ready.
   world = {...world, ...await coming.shape}; wait.jobs.read = 1
   const bvh = world.bvh, scenery = [world.scene, ...lights], here = new Set(scene.children)
   const parts = {remains: createRemains(scene), silk: createSilk(scene), flies: createFlies(scene, bvh), swatter: createSwatter(scene, bvh), crumbs: createCrumbs(scene), arc: createArc(scene)}
@@ -390,8 +400,7 @@ async function start() {
   for (const o of shown) o.visible = true
   world.scene.visible = true; world.show(scene); const dark = room; room = createRoom(renderer, scene, sun, undefined, scenery); dark.dispose(); eyesight.forget()
   player = createPlayer(bvh, events); player.reset(); tape = createTape(player); view = createView(bvh); ({remains, silk, flies, swatter, crumbs, arc} = parts); flies.reset(START.at)
-  if (query.has('room')) await table(query.get('room')).catch(e => { console.error(e); toast('The table could not be reached. Hunting alone', true, 5000) })
-  dawn.open(); setScreen('menu'); wait.done(); if (net) together.draw() // who comes through a link reads about the table too
+  await together.open(); dawn.open(); setScreen('menu'); wait.done()
   // Sharper pictures slide in one by one, slower while somebody plays.
   const rest = ms => new Promise(r => setTimeout(r, ms)); rest(1500).then(() => world.sharpen(async () => { await rest(game.screen === 'play' ? 120 : 30); await frame() })).catch(e => console.info('It stays a little softer:', e.message))
   if (TEST) Object.assign(window, {net, view, orbit, audio, game, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close})

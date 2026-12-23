@@ -1,10 +1,10 @@
-// A round that somebody played, written down, sent to the arcade and hunted again at an empty table.
+// A round that somebody played, written down, sent to the arcade and hunted again in an empty kitchen.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import * as T from 'three'
 import {createTape, encode, decode, createReel, aside, borrow, keep, stamp, REV, LONG} from '../src/net/tape.js'
-import {createTable, COUNT, CAUGHT, FLY, ROUND, swatTimes} from '../src/net/table.js'
+import {createTable, COUNT, CAUGHT, FLY, VACANT, swatTimes} from '../src/net/table.js'
 import {shape} from '../tools/table.mjs'
 
 const V = T.Vector3, still = {airTime: 0, flight: .1, landing: 0, charging: false, ready: 0}
@@ -54,9 +54,9 @@ function empty(tape, {seat = null, random = null} = {}) {
   let n = 3, t = 1_000_000; const dice = () => (n = n * 16807 % 2147483647) / 2147483647, sent = [], won = [], lost = [], asked = []
   const cast = () => ({catches: tape.catches.map(c => ({...c, by: GUEST})), blows: tape.swatted ? [{by: GUEST, t: tape.steps.at(-1).t, at: tape.steps.at(-1).at}] : []})
   const table = createTable({random: random || dice, cast, send: e => sent.push(e), won: i => won.push(i), lost: (i, by) => lost.push([i, by]), seat: seat || ((i, how, away, was, goal) => { asked.push([how, goal]); return {home: goal?.home || [dice() * 1.6 - .8, .004, dice() * .3 - .45], up: [0, 1, 0], from: how === 'arrive' ? [1.3, .4, 0] : was?.home, time: .8, arch: .07} })})
-  const me = {id: 1, away: false, waiting: true, hunting: true, at: [9, 0, 9], speed: 0, air: false, level: 1}, reel = createReel(tape.steps, () => table.round.start), k = {table, me, sent, won, lost, asked, others: [], guest: true, get t() { return t }, get time() { return t - table.round.start },
+  const me = {id: 1, life: 1, away: false, hunting: true, at: [9, 0, 9], speed: 0, air: false, level: 1}, reel = createReel(tape.steps, () => table.round.start), k = {table, me, sent, won, lost, asked, others: [], guest: true, get t() { return t }, get time() { return t - table.round.start },
     run(ms, each = () => {}) { for (const end = t + ms; t < end;) { t += 16; const p = reel.at(t); table.step(t, [me, ...k.others, ...k.guest ? [{id: GUEST, recorded: true, hunting: table.running(t), at: p.at, speed: p.speed, air: p.mode !== 'ground', level: 1}] : []]); each(t) } }, until(ms, each) { k.run(ms - k.time, each) }}
-  table.arrive(1, [], t); k.run(40); me.waiting = false; k.until(0); return k
+  table.arrive(1, [], t); k.run(16); return k
 }
 test('a recorded rival catches real flies, where and when it did', () => {
   const tape = decode(encode(played({flights: {2: {trip: .5, from: new V(.1, .004, -.1), home: new V(.5, .004, -.1), time: .9, arch: 0}}}))), k = empty(tape), seen = []; let was = []
@@ -84,12 +84,18 @@ test('a round that ended under the swatter ends under it again, and it goes for 
   for (const s of strikes) if (s !== mine) assert.ok(Math.abs(s.t - mine.t) > 3400, 'one at a time')
   const calm = empty(decode(encode(played()))), who = new Set(); calm.until(74_000, () => { if (calm.table.strike) who.add(calm.table.strike.who) }); assert.ok(!who.has(GUEST))
 })
-test('someone sits down: the recording is out of it, and the flies go on for both', () => {
-  const tape = decode(encode(played())), k = empty(tape); k.until(6000); k.table.dismiss(GUEST); k.guest = false; k.others = [{id: 2, away: false, waiting: false, hunting: true, at: [.5, .004, .3], speed: 0, air: false, level: 1}]; k.until(40_000)
+test('someone comes in: the recording is out of it, and the flies go on for both', () => {
+  const tape = decode(encode(played())), k = empty(tape); k.until(6000); k.table.dismiss(GUEST); k.guest = false; k.others = [{id: 2, life: 1, away: false, hunting: true, at: [.5, .004, .3], speed: 0, air: false, level: 1}]; k.until(40_000)
   assert.equal(k.table.earned(GUEST).caught, 1); assert.equal(k.table.host, 1); assert.equal(k.table.flies.filter(Boolean).length, COUNT); assert.ok(k.table.flies.some(r => r.kind === FLY && r.t > 20_000), 'none waits for the recording for ever')
 })
-test('a recording never hosts and starts no round', () => {
-  const k = empty(decode(encode(played()))); k.until(ROUND + 9000); assert.equal(k.table.round.n, 1); k.me.away = true; k.run(9000); assert.notEqual(k.table.host, GUEST)
+test('the next recording starts from now, and catches its flies as well', () => {
+  const tape = decode(encode(played())), k = empty(tape); k.until(LONG); assert.equal(k.table.earned(GUEST).caught, tape.catches.length); k.guest = false; k.run(VACANT + 48); const from = Math.round(k.time) - 16; assert.equal(k.table.earned(GUEST).caught, 0)
+  // Its reel starts later too.
+  const reel = createReel(tape.steps, () => k.table.round.start + from); let t = k.t; const last = tape.catches.at(-1).t; for (const end = t + last + 1000; t < end;) { t += 16; const p = reel.at(t); k.table.step(t, [k.me, {id: GUEST, recorded: true, hunting: true, at: p.at, speed: p.speed, air: p.mode !== 'ground', level: 1}]) }
+  assert.ok(k.table.earned(GUEST).caught >= tape.catches.length - 1, `${k.table.earned(GUEST).caught} of ${tape.catches.length}`)
+})
+test('a recording never hosts, and nothing starts anew with it', () => {
+  const k = empty(decode(encode(played()))); k.until(LONG + 9000); assert.equal(k.table.round.n, 1); k.me.away = true; k.run(9000); assert.notEqual(k.table.host, GUEST)
 })
 
 // ---------- on the shelf ----------
