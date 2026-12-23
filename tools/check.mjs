@@ -5,7 +5,7 @@ import {STORY} from '../src/together.js'
 import {chromium} from 'playwright-core'
 import {preview} from 'vite'
 import assert from 'node:assert/strict'
-import {NOTES, told} from '../src/notes.js'
+import {JUMPS, NOTES, told} from '../src/notes.js'
 import {encode} from '../src/net/tape.js'
 import {arcade} from './arcade.js'
 import {kitchen} from './beginner.mjs'
@@ -38,6 +38,12 @@ try {
   await page.waitForFunction(() => document.pointerLockElement, null, {timeout: 10000}); await page.evaluate(() => document.exitPointerLock()); await at(page, 'pause'); await page.keyboard.press('Enter'); await at(page, 'play'); step('catches the mouse, and holds still when it gets away')
   await page.keyboard.down('Space'); await page.waitForFunction(() => document.querySelector('#lab').classList.contains('on') && /^\d+\.\d cm$/.test(document.querySelector('#gap').textContent) && document.querySelector('#reticle').style.getPropertyValue('--o') === '1' && document.querySelector('#prey').style.getPropertyValue('--o') === '1', null, {timeout: 30000}); step('shows the leap while it takes aim')
   await page.keyboard.up('Space'); await page.waitForFunction(() => document.querySelector('#labTitle').textContent === 'Landed', null, {timeout: 30000, polling: 30}); step('leaps and lands')
+  // The first leap brings the first fact. It stays, also through the pause, until it is closed or read in the notebook.
+  const fact = p => p.evaluate(() => [document.querySelector('#cardTitle').textContent, document.querySelector('#card').classList.contains('on') && getComputedStyle(document.querySelector('#card')).visibility])
+  await page.waitForFunction(() => document.querySelector('#card.on'), null, {timeout: 30000}); const since = Date.now(), [said] = await fact(page); assert.ok(said)
+  await page.setViewportSize({width: 900, height: 482}); await page.keyboard.press('KeyP'); await at(page, 'pause'); await page.waitForTimeout(600); assert.deepEqual(await fact(page), [said, 'visible'], 'gone in the pause'); await page.setViewportSize({width: 844, height: 390}); await page.keyboard.press('Enter'); await at(page, 'play')
+  await page.waitForTimeout(Math.max(0, 9500 - (Date.now() - since))); assert.deepEqual(await fact(page), [said, 'visible'], 'gone by itself')
+  await page.keyboard.press('KeyP'); await at(page, 'pause'); await page.click('#open'); await at(page, 'notes'); await page.waitForFunction(t => document.querySelector('#fact').textContent === t && !document.querySelector('#card.on'), said, {timeout: 5000}); await page.click('#back'); await at(page, 'pause'); await page.keyboard.press('Enter'); await at(page, 'play'); step('a fact stays until it is closed, and the notebook opens at it')
   await page.keyboard.down('Space'); await page.waitForFunction(() => document.querySelector('#leap.down'), null, {timeout: 10000})
   await page.evaluate(() => { Object.defineProperty(document, 'hidden', {value: true, configurable: true}); document.dispatchEvent(new Event('visibilitychange')) }); await at(page, 'pause'); await page.waitForFunction(() => !document.querySelector('#leap.down'), null, {timeout: 5000}); await page.keyboard.up('Space'); step('holds still out of sight, and lets go')
   // Twice, the second one before the pictures are back from the first. The larger pictures arrive right in the middle of it.
@@ -66,6 +72,15 @@ try {
   assert.deepEqual(await lonely.evaluate(() => [document.querySelectorAll('#rivals li').length, [...document.querySelectorAll('#rivals .recorded')].map(e => e.querySelector('span').textContent + ' ' + e.querySelector('small').textContent).sort(), document.querySelectorAll('.tag.recorded').length]), [3, ['Guest-17D1 recorded', 'Mara recorded'], 2])
   await lonely.evaluate(() => { const sit = () => window.friend([Date.now() % 1e7, -20000, 400, 20000, 0, 0, 0, 1000, 4, 0, 0, 0, 0, 0, 0, 3]); sit(); setInterval(sit, 66) })
   await lonely.waitForFunction(() => !document.querySelector('.recorded') && document.querySelectorAll('#rivals li').length === 2, null, {timeout: 10000}); step('recorded rivals hunt at an empty table, and make room for a friend'); await lonely.close()
+  // On a slow computer the picture gives up sharpness. A new size empties the canvas, so each time it has to be drawn again before anyone sees it.
+  const slow = await open(); await slow.addInitScript(() => {
+    const raf = requestAnimationFrame.bind(window), wide = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width'); let at = 0, time = 0, emptied = -1; window.sizes = new Set(); window.black = 0
+    Object.defineProperty(HTMLCanvasElement.prototype, 'width', {...wide, set(v) { wide.set.call(this, v); if (this.id === 'world') { emptied = window.draws; window.sizes.add(v) } }})
+    window.requestAnimationFrame = f => raf(t => { if (t !== at) { at = t; time += 30 } f(time) }) // every frame takes 30 ms
+    const look = () => { raf(look); if (emptied === window.draws) window.black++; emptied = -1 }; raf(look) // comes first in a frame, so it sees what the one before has left
+  })
+  await slow.goto(url, {waitUntil: 'commit'}); await at(slow, 'menu'); await slow.evaluate(() => { window.sizes.clear(); window.black = 0 }); await slow.waitForFunction(() => window.sizes.size > 2, null, {timeout: 60000}); assert.equal(await slow.evaluate(() => window.black), 0, 'an empty picture was shown'); step('the picture is never empty when its sharpness changes')
+  await slow.keyboard.press('Enter'); await at(slow, 'play'); await slow.keyboard.down('Space'); await slow.waitForTimeout(500); await slow.keyboard.up('Space'); await slow.waitForFunction(() => document.querySelector('#card.on'), null, {timeout: 30000}); await slow.keyboard.press('KeyX'); assert.equal((await fact(slow))[1], false); step('X closes a fact'); await slow.close()
   const pocket = await open(true), asked = []; pocket.on('request', r => asked.push(new URL(r.url()).pathname))
   // Its graphics are reset once on the way, with most of the pictures sent. None may be sent empty after that.
   await pocket.addInitScript(() => {
@@ -77,6 +92,8 @@ try {
   })
   await pocket.goto(url, {waitUntil: 'commit'}); await at(pocket, 'menu'); await pocket.tap('#play'); await at(pocket, 'play'); await drawn(pocket)
   assert.ok(asked.includes('/data/pictures-1.0.bin') && asked.includes('/data/phone/light.webp') && !asked.some(p => /pictures-3|^\/data\/(light|sky)/.test(p))); assert.equal(await pocket.evaluate(() => window.resets), 1); step('a phone plays, with the phone files alone, after a graphics reset while loading')
+  const thumb = kind => pocket.evaluate(kind => { const l = document.querySelector('#leap'); l.setPointerCapture = () => {}; l.dispatchEvent(new PointerEvent(kind, {pointerId: 6, bubbles: true})) }, kind)
+  await thumb('pointerdown'); await pocket.waitForTimeout(500); await thumb('lostpointercapture'); await pocket.waitForFunction(() => document.querySelector('#card.on') && getComputedStyle(document.querySelector('#card')).opacity === '1', null, {timeout: 30000}); await pocket.tap('#shut'); assert.equal((await fact(pocket))[1], false); step('a tap on the cross closes a fact')
   // Everything a round can show at once, with the longest texts, on phones held both ways. The arcade adds its own class.
   await pocket.addStyleTag({content: '*{transition:none!important;animation:none!important}'})
   // A full table of six, as the list shows it in a shared room.
@@ -86,31 +103,35 @@ try {
   })
   for (const [width, height] of [[390, 800], [375, 553], [320, 568], [844, 390], [820, 280], [734, 283], [667, 331], [568, 320], [366, 229]]) {
     await pocket.setViewportSize({width, height})
-    assert.deepEqual(await pocket.evaluate(notes => {
-      const $ = s => document.querySelector(s), hits = new Set(), upright = innerWidth < innerHeight
+    assert.deepEqual(await pocket.evaluate(([notes, why]) => {
+      const $ = s => document.querySelector(s), hits = new Set()
       const put = o => { for (const k in o) { $(k).textContent = o[k] } }
-      put({'#points': '1840', '#combo': 'x4', '#labTitle': 'Slowed 10 times', '#gap': '12.3 cm', '#speed': '0.88 m/s', '#angle': '42°', '#air': '120 ms', '#toast': 'Saved by the dragline'})
+      put({'#points': '1840', '#combo': 'x4', '#labTitle': 'Slowed 10 times', '#gap': '12.3 cm', '#speed': '0.88 m/s', '#angle': '42°', '#air': '120 ms', '#why': why, '#toast': 'Saved by the dragline'})
       for (const k of ['#combo', '#lab', '#toast']) $(k).classList.add('on'); $('#toast').classList.add('low')
+      const words = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect() }, meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
       const look = (card, hint) => {
         $('#card').classList.toggle('on', card); $('#hint').classList.toggle('on', hint)
         const seen = ['#card', '#hint', '#lab', '#toast', '#eyes', '#leap', '#stick', '#clock', '#score', '#corner', '#rivals'].filter(k => getComputedStyle($(k)).display !== 'none' && getComputedStyle($(k)).opacity !== '0').map(k => [k, $(k).getBoundingClientRect()])
         if (!card && !seen.some(([k]) => k === '#rivals')) hits.add('#rivals is missing')
-        seen.forEach(([k, a], i) => { if (a.left < -1 || a.right > innerWidth + 1 || a.top < -1 || a.bottom > innerHeight + 1) hits.add(k + ' leaves the screen'); for (const [l, b] of seen.slice(i + 1)) if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) hits.add(k + ' on ' + l) })
+        seen.forEach(([k, a], i) => { if (a.left < -1 || a.right > innerWidth + 1 || a.top < -1 || a.bottom > innerHeight + 1) hits.add(k + ' leaves the screen'); for (const [l, b] of seen.slice(i + 1)) if (meet(a, b)) hits.add(k + ' on ' + l) })
+        if (card) { const {offsetWidth: w, offsetHeight: h} = $('#shut'), {top, left} = getComputedStyle($('#shut'), ':after'), size = [w - 2 * parseFloat(left), h - 2 * parseFloat(top)]; if (!(Math.min(...size) >= 44)) hits.add('#shut is too small for a finger: ' + size) } // as laid out: pressed, it is drawn a little smaller
+        if (card) { $('#leap').classList.add('down'); const {opacity, visibility} = getComputedStyle($('#shut').parentElement); if (opacity === '0' && visibility !== 'hidden') hits.add('#shut can be tapped unseen'); $('#leap').classList.remove('down') }
+        if (card) for (const k of ['#cardFigure', '#cardTitle', '#cardText']) if (meet($('#shut').getBoundingClientRect(), words($(k)))) hits.add('#shut on ' + k)
       }
       for (const arcade of [false, true]) {
         document.body.classList.toggle('arcade', arcade)
-        for (const n of notes) { put({'#cardFigure': n.figure, '#cardTitle': n.title, '#cardText': n.text, '#hint': 'Left thumb crawls, right thumb looks'}); look(true, !upright) } // upright, a note waits until the hint is gone
+        for (const n of notes) { put({'#cardFigure': n.figure, '#cardTitle': n.title, '#cardText': n.text, '#hint': 'Left thumb crawls, right thumb looks'}); look(true, true) }
         for (const text of ['Close enough. Hold Pounce to crouch', 'Got it! More, before the alarm rings']) { put({'#hint': text}); look(false, true) }
       }
       return [...hits]
-    }, NOTES.map(({figure, title, text}) => ({figure, title, text}))), [], width + ' by ' + height)
+    }, [NOTES.map(({figure, title, text}) => ({figure, title, text})), JUMPS.reduce((a, b) => b.length > a.length ? b : a)]), [], width + ' by ' + height)
   }
   // The menu, a round's end, the pause and the notebook, the same way. Text counts as wide as its words.
   for (const [width, height] of [[390, 800], [375, 553], [320, 568], [844, 390], [734, 283], [667, 331], [568, 320], [366, 229], [340, 213]]) {
     await pocket.setViewportSize({width, height})
     assert.deepEqual(await pocket.evaluate(([notes, STORY]) => {
       const $ = s => document.querySelector(s), hits = new Set(), put = o => { for (const k in o) $(k).textContent = o[k] }
-      const box = e => { const r = e.getBoundingClientRect(), words = document.createRange(); words.selectNodeContents(e); const w = e.matches('button,a,#marks,#corner,#rivals') ? r : words.getBoundingClientRect(); return {left: w.left, right: w.right, top: r.top, bottom: r.bottom} }
+      const box = e => { const r = e.getBoundingClientRect(), words = document.createRange(); words.selectNodeContents(e); const w = e.matches('button,a,#marks,#corner,#rivals,#card') ? r : words.getBoundingClientRect(); return {left: w.left, right: w.right, top: r.top, bottom: r.bottom} }
       const look = (name, parts) => {
         const seen = parts.map(k => [k, $(k)]).filter(([, e]) => e.getBoundingClientRect().height > 1 && getComputedStyle(e).opacity !== '0').map(([k, e]) => [k, box(e)])
         seen.forEach(([k, a], i) => { if (a.left < -1 || a.right > innerWidth + 1 || a.top < -1 || a.bottom > innerHeight + 1) hits.add(name + ': ' + k + ' leaves the screen'); for (const [l, b] of seen.slice(i + 1)) if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) hits.add(name + ': ' + k + ' on ' + l) })
@@ -119,13 +140,15 @@ try {
         document.body.dataset.screen = screen; $('#rivals').className = ''; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = screen !== 'pause'; $('#table').hidden = screen === 'pause'; $('#invite').hidden = false
         put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '24/24', '#togetherLabel': 'Hunt alone', '#inviteLabel': 'Invite a friend', '#company': company}); $('#results').classList.toggle('show', results.length > 0)
         $('#results').innerHTML = results.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
-        look(screen, ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#together', '#invite', '#company', '#keys', '#maker', '#corner', '#rivals'])
+        look(screen, ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#together', '#invite', '#company', '#keys', '#maker', '#corner', '#rivals', '#card'])
       }
+      const fits = innerWidth >= 900 && innerHeight >= 481 || innerWidth < innerHeight && innerHeight >= 720, facts = (...how) => { $('#card').classList.add('on'); for (const n of notes) { put({'#cardFigure': n.figure, '#cardTitle': n.title, '#cardText': n.text}); menu(...how) } if ((getComputedStyle($('#card')).opacity === '1') !== fits) hits.add('the fact in: ' + how[0]); $('#card').classList.remove('on') }
+      $('#card').classList.remove('on')
       const round = [['Score', '12,840'], ['Best', '13,260'], ['Flies', 24], ['New facts', 12], ['Longest', '31.4 cm']]
       menu('menu', 'Spider', 'Simulator', 'Eight legs. One breakfast.\nCatch flies before the alarm rings.', 'Start hunting')
       menu('menu', 'Spider', 'Simulator', STORY, 'Start hunting'); menu('menu', 'Spider', 'Simulator', STORY, 'Start hunting', [], '2 recorded rivals')
-      menu('over', 'Swatted', 'flat', 'Its blood pressure is gone, so its legs curl in. Jump clear when the red mark appears.', 'Go again', round)
-      menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going')
+      menu('over', 'Swatted', 'flat', 'Its blood pressure is gone, so its legs curl in. Jump clear when the red mark appears.', 'Go again', round); facts('over', 'Swatted', 'flat', 'Its blood pressure is gone, so its legs curl in. Jump clear when the red mark appears.', 'Go again', round)
+      menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going'); facts('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going')
       document.body.dataset.screen = 'notes'
       for (const n of notes) for (const open of [true, false]) {
         $('#notes').classList.toggle('locked', !open); put({'#page': 'Field note 24 of 24', '#figure': open ? n.figure : '', '#fact': open ? n.title : 'Still to find', '#words': open ? n.page : n.how, '#source': open ? n.source : ''})

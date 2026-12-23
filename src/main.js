@@ -109,30 +109,33 @@ function caught(p, air, bite) {
 
 // ---------------------------------------------------------------- learning
 const count = () => { $('#have').textContent = found().size + '/' + NOTES.length }
-const cards = []; let cardTimer = 0, readAt = 0
-// A card is for a quiet moment: some seconds after the last one, and not while it aims, leaps or has to run. What
-// does not get its turn is in the notebook all the same.
-const READ = 8000, PAUSE = 12000
+const cards = []; let up = null, cardTimer = 0, readAt = 0 // the one on screen
+// A card is for a quiet moment: some seconds after the last one, and not while it aims, leaps or has to run. It stays
+// until the player closes it, also in the pause and after the round. What does not get its turn is in the notebook all the same.
+const PAUSE = 12000
 const quiet = () => performance.now() > readAt && !player.charging && player.mode === 'ground' && swatter.phase === 'away' && !game.over
 function learn(id) {
   const n = find(id); if (!n) return
   game.fresh = n; count(); cards.push(n); if (!cardTimer) nextCard()
 }
-// One card at a time: the old one leaves before the next comes in.
 function nextCard() {
-  const c = $('#card'), was = c.classList.contains('on'); c.classList.remove('on'); cardTimer = 0
-  if (was) { cardTimer = setTimeout(nextCard, 450); return }
-  if (game.screen !== 'play') cards.length = 0 // it is in the notebook anyway
+  cardTimer = 0; if (up) return
+  if (game.screen !== 'play' && game.screen !== 'pause') cards.length = 0 // it is in the notebook anyway
   if (cards.length > 2) cards.splice(0, cards.length - 2)
-  if (cards.length && (!quiet() || innerWidth < innerHeight && ($('#toast').classList.contains('on') || $('#hint').classList.contains('on')))) { cardTimer = setTimeout(nextCard, 300); return } // on a tall screen they share one spot
-  const n = cards.shift(); if (!n) return
+  if (cards.length && (game.screen !== 'play' || !quiet() || innerWidth < innerHeight && ($('#toast').classList.contains('on') || $('#hint').classList.contains('on')))) { cardTimer = setTimeout(nextCard, 300); return } // on a tall screen they share one spot
+  const n = up = cards.shift() || null; if (!n) return
   $('#cardFigure').textContent = n.figure; $('#cardTitle').textContent = n.title; $('#cardText').textContent = n.text
-  game.calm = 0; c.classList.add('on'); audio.play('note'); cardTimer = setTimeout(nextCard, READ); readAt = performance.now() + READ + PAUSE
+  game.calm = 0; $('#card').classList.add('on'); audio.play('note')
+}
+// The old one leaves before the next comes in.
+function shut() {
+  if (!up) return; up = null; game.calm = 0; readAt = performance.now() + PAUSE
+  $('#card').classList.remove('on'); $('#shut').blur(); clearTimeout(cardTimer); cardTimer = setTimeout(nextCard, 450)
 }
 // Now and then, when nothing is going on, one turns up by itself. Who has them all sees an old one again, once a round.
 const again = new Set()
 function chat(dt, nearest) {
-  if (game.lesson || cardTimer || swatter.phase !== 'away' || player.mode !== 'ground' || player.charging || nearest < .07 || game.time < 12) return
+  if (game.lesson || up || cardTimer || swatter.phase !== 'away' || player.mode !== 'ground' || player.charging || nearest < .07 || game.time < 12) return
   if ((game.calm += dt) < (game.told ? 22 : 9)) return
   const fresh = NOTES.filter(n => n.quiet && !found().has(n.id)); game.calm = 0
   if (fresh.length) { game.told++; learn(fresh[Math.floor(Math.random() * fresh.length)].id); return }
@@ -140,15 +143,15 @@ function chat(dt, nearest) {
   const old = NOTES.filter(n => found().has(n.id) && !again.has(n.id)); if (!old.length) { again.clear(); return }
   const n = old[Math.floor(Math.random() * old.length)]; game.told++; again.add(n.id); cards.push(n); nextCard()
 }
-function openNotes() { if (game.screen === 'play' || game.screen === 'loading') return; game.from = game.screen; setScreen('notes'); page(game.note) }
-function closeNotes() { setScreen(game.from === 'pause' ? 'pause' : game.from || 'menu') }
+function openNotes() { if (game.screen === 'play' || game.screen === 'loading') return; game.from = game.screen; setScreen('notes'); page(up ? NOTES.indexOf(up) : game.note); shut() } // to the fact that is up
+function closeNotes() { if (game.screen === 'notes') setScreen(game.from === 'pause' ? 'pause' : game.from || 'menu') } // Enter goes on with the round, and presses the button that was clicked last as well
 function page(i) {
   orbit.home(); cam.settle = cam.side = 0; game.note = i = (i + NOTES.length) % NOTES.length; const n = NOTES[i], open = found().has(n.id)
   flow($('#notes'), () => { swap($('#page'), `Field note ${i + 1} of ${NOTES.length}`); swap($('#figure'), open ? n.figure : ''); swap($('#fact'), open ? n.title : 'Still to find'); swap($('#words'), open ? told(n) : n.how); swap($('#source'), open ? n.source : ''); $('#notes').classList.toggle('locked', !open) })
   ;[...$('#marks').children].forEach((b, k) => { b.classList.toggle('now', k === i); b.classList.toggle('have', found().has(NOTES[k].id)); b.setAttribute('aria-selected', k === i) })
 }
 NOTES.forEach((n, i) => { const b = document.createElement('button'); b.setAttribute('role', 'tab'); b.setAttribute('aria-label', 'Note ' + (i + 1)); b.append(document.createElement('i')); b.onclick = () => page(i); $('#marks').append(b) })
-$('#open').onclick = openNotes; $('#again').onclick = restart; $('#back').onclick = closeNotes; $('#prev').onclick = () => page(game.note - 1); $('#next').onclick = () => page(game.note + 1)
+$('#open').onclick = openNotes; $('#shut').onclick = shut; $('#again').onclick = restart; $('#back').onclick = closeNotes; $('#prev').onclick = () => page(game.note - 1); $('#next').onclick = () => page(game.note + 1)
 count(); document.body.classList.toggle('arcade', !!window.OWA)
 // A shared table takes the places of the flies and the swatter, and gives them back.
 let own = null, asked = 0
@@ -173,7 +176,7 @@ function leap(down) {
 addEventListener('resize', () => { game.still = 0 })
 function sound() { const on = audio.toggle(), b = $('#sound'); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on') }
 const hands = createInput({screen: () => game.screen, orbit, coarse, free: TEST, on: {
-  begin, restart, pause, sound, leap, look: cam.turn, close: closeNotes, leaf: by => page(game.note + by), eyes: v => { game.look = v },
+  begin, restart, pause, sound, leap, shut, look: cam.turn, close: closeNotes, leaf: by => page(game.note + by), eyes: v => { game.look = v },
   point(x, y) { watchTo.set(x, y); game.watched = clock }
 }})
 $('#sound').onclick = sound; $('#pause').onclick = pause; $('#play').onclick = begin
@@ -290,6 +293,7 @@ function tick(real) {
     silk.follow(player, spinner.copy(spider.spinneret).applyMatrix4(spider.tail.matrixWorld), tmp.set(0, -2.6, 11).applyMatrix4(spider.root.matrixWorld))
     silk.update(dt, clock); crumbs.update(dt)
   }
+  hairScreen.value.set(...lens.size()) // first, since it may give the camera another shape
   cam.frame(dt, real, seen()); arc?.(real, player, game.screen === 'play'); lab(real, player, game.screen === 'play' && !game.over)
   if (cam.first > .002) {
     // The retinas wander, then settle on the nearest fly in view.
@@ -303,7 +307,6 @@ function tick(real) {
   tmp.copy(player.pos); if (swatter && swatter.phase !== 'away') tmp.lerp(swatter.at, .3)
   daylight.follow(tmp, playing || game.screen === 'over' ? .13 : .055)
   dust.time.value = clock; dust.open.value = field.settled.value; dust.map.value = sun.shadow.map?.texture; dust.matrix.value.copy(sun.shadow.matrix)
-  hairScreen.value.set(...lens.size())
   // From straight behind only the two rear eyes show, and they are small.
   tmp.subVectors(camera.position, player.pos).normalize(); eyesight.update(tmp.dot(player.forward) > -.35)
   shadeGround(); interfaceMarks(hunt.near); audio.update({fly: hunt.nearest, level: playing ? clamp(game.combo / 5 + (player.charging ? .3 : 0), .15, 1) : 0})

@@ -117,7 +117,8 @@ export function createLens(canvas, scene, camera, sun) {
   const quad = new T.Mesh(new T.PlaneGeometry(2, 2), mEnd), post = new T.Scene(), flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   quad.frustumCulled = false; post.add(quad)
   const draw = (material, target) => { quad.material = material; renderer.setRenderTarget(target); renderer.render(post, flat) }
-  let W = 0, H = 0, quality = 1
+  // A new size empties the canvas. So it only takes it on right before it draws, or the player would see it black.
+  let W = 0, H = 0, quality = 1, stale = false
   function resize() {
     const dpr = Math.min(devicePixelRatio || 1, LOOK.dpr) * quality, w = Math.max(2, Math.round(innerWidth * dpr)), h = Math.max(2, Math.round(innerHeight * dpr))
     if (w === W && h === H) return
@@ -128,8 +129,10 @@ export function createLens(canvas, scene, camera, sun) {
     common.pixel.value.set(1 / w, 1 / h); mBokeh.uniforms.ratio.value = h / w
     camera.aspect = w / h; camera.updateProjectionMatrix()
   }
-  resize(); addEventListener('resize', resize)
+  const fit = () => { if (stale) { stale = false; resize() } }
+  resize(); addEventListener('resize', () => { stale = true })
   function render({time, near, far, aperture = 1, speed = 0, fade = 0, exposure = 1, grey = 0, eyes = 0, gaze = null, movers = null, animal = null, mist = 1}) {
+    fit()
     renderer.info.reset()
     common.time.value = time; common.sharp.value.set(near, far); common.aperture.value = aperture
     steady.nudge(W, H); renderer.setRenderTarget(frame); renderer.render(scene, camera)
@@ -180,6 +183,7 @@ export function createLens(canvas, scene, camera, sun) {
   }
   // Hold the frame rate by moving resolution in small steps.
   const pace = createPace()
-  function adapt(ms) { const q = pace(ms); if (q !== quality) { quality = q; resize() } }
-  return {renderer, render, resize, adapt, warm, rehearse, forget: steady.forget, size: () => [W, H], quality: () => quality}
+  function adapt(ms) { const q = pace(ms); if (q !== quality) { quality = q; stale = true } }
+  // The size is asked for on the way to a render(), so a new one is taken on here already.
+  return {renderer, render, adapt, warm, rehearse, forget: steady.forget, size: () => { fit(); return [W, H] }, quality: () => quality}
 }

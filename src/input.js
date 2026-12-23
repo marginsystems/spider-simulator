@@ -11,14 +11,17 @@ export function createInput({screen, orbit, coarse, free, on}) {
     if (e.repeat) return
     keys.add(e.code)
     if (e.code === 'KeyM') on.sound()
+    else if (e.code === 'KeyX') on.shut()
     else if (screen() === 'notes') { if (e.code === 'ArrowLeft') on.leaf(-1); else if (e.code === 'ArrowRight') on.leaf(1); else if (e.code === 'Escape') on.close() }
     else if (screen() === 'play') { if (e.code === 'Space') on.leap(true); else if (e.code === 'KeyE') on.eyes(1); else if (e.code === 'Escape' || e.code === 'KeyP') on.pause() }
     else if (screen() === 'pause' && e.code === 'KeyR') on.restart()
     else if ((screen() === 'menu' || screen() === 'loading') && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) orbit.push(e.code === 'ArrowLeft' ? -2.4 : 2.4)
-    else if ((e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyR' && screen() === 'over') && !$('#play').disabled && document.activeElement !== $('#play') && !document.activeElement?.matches('#sound,#open,#again,#together,#invite')) on.begin()
+    else if ((e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyR' && screen() === 'over') && !$('#play').disabled && document.activeElement !== $('#play') && !document.activeElement?.matches('#sound,#open,#again,#together,#invite,#shut')) on.begin()
   })
   addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space') on.leap(false); if (e.code === 'KeyE') on.eyes(0) })
   { const b = $('#eyes'), hold = down => { b.classList.toggle('down', down); on.eyes(down ? 1 : 0) }; b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); hold(true) }); b.addEventListener('lostpointercapture', () => hold(false)) }
+  // At once, not as a click: while the other thumb is on the stick a phone sends none.
+  $('#shut').addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') { e.preventDefault(); on.shut() } })
   const away = () => { keys.clear(); on.eyes(0); on.pause(); on.leap(false) } // paused first, or letting go would leap
   addEventListener('blur', away)
   document.addEventListener('visibilitychange', () => { if (document.hidden) away() }) // a phone does not always say blur

@@ -52,6 +52,7 @@ Stay in one place too long and a red mark appears. Jump clear before the swatter
 | Look | Mouse | Drag |
 | Pounce | Hold Space, let go | Hold Pounce, let go |
 | See through its eyes | Hold E | Hold Eyes |
+| Close a fact | X | Tap the cross |
 | Turn the spider around in the menu | Drag, scroll to come closer | Drag, pinch to come closer |
 | Pause | Escape | Pause button |
 | Sound | M | Speaker button |

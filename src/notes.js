@@ -39,7 +39,7 @@ export const NOTES = [
     text: 'It has no ears. Hairs on its legs feel sound shake the air, even from about 3 metres away. A low hum makes it freeze on the spot.',
     source: 'Shamble et al. 2016, Current Biology'},
   {id: 'sleep', figure: 'Dreams?', title: 'Twitching at night', how: 'Last until the alarm.', shot: [.8, 12, 36, 2, -1],
-    text: 'Resting at night, young jumping spiders pull in their legs. About every 17 minutes their eyes start to flicker and their legs twitch, a lot like us when we dream. Nobody knows yet if they do.',
+    text: 'At night young jumping spiders pull in their legs. About every 17 minutes their eyes flicker and their legs twitch, like ours when we dream. Nobody knows yet if they do.',
     source: 'Roessler et al. 2022, PNAS'},
   {id: 'fly', figure: '14 ms', title: 'Why flies get away', how: 'Scare a fly off.', shot: [.25, 3, 30, 8, 0],
     text: 'Houseflies and their relatives are off the ground within 14 thousandths of a second. Running at one is no use. Creep up slowly, then jump.',
