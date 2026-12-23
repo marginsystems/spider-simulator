@@ -81,9 +81,11 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
     const all = [...rivals.values()]; if (colour && !all.some(r => r.colour === colour && r.id < me)) return
     colour = COLOURS.findIndex((_, i) => !all.some(r => r.colour === i + 1)) + 1; sent = 0
   }
+  // A page in the background takes no steps, so it is told right away that it cannot host.
+  function arrive(ids, t) { table.arrive(me, ids, t); if (document.hidden) table.step(t, crowd()) }
   function message(m, at) {
     const t = clock.at(at)
-    if (m.t === 'welcome') { clear(); me = m.id; for (const p of m.players) meet(p, true); table.arrive(me, others().map(r => r.id), t); colour = 0; dress(); if (run.entered && player.pos.distanceTo(seat) < .002) sit(); share(t) } // it came in before it knew who is here
+    if (m.t === 'welcome') { clear(); me = m.id; for (const p of m.players) meet(p, true); arrive(others().map(r => r.id), t); colour = 0; dress(); if (run.entered && player.pos.distanceTo(seat) < .002) sit(); share(t) } // it came in before it knew who is here
     else if (m.t === 'snap') { if (m.jump) { table.shift(m.jump); sent = 0; for (const r of rivals.values()) { if (r.fell) r.fell += m.jump; if (!r.recorded && r.body) r.body.track.list.length = 0 } } for (const [id, s] of m.players) if (id !== me) hear(id, s) }
     else if (m.t === 'join') { meet(m.player); table.greet() }
     else if (m.t === 'leave') { const r = rivals.get(m.id); if (r?.here && run.entered) toast(`${r.name} left`, true); part(m.id) }
@@ -131,7 +133,7 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
   const SAY = {none: ['The shared kitchen is only on Open Web Arcade. Hunting alone', true], full: ['The kitchen is full. Hunting alone', true], elsewhere: ['You are in the kitchen in another tab', true], refused: ['The kitchen could not be reached. Hunting alone', true], offline: ['Connection lost. Hunting alone for now', true]}
   const wire = createWire({world: worldOf(room), session: () => ticket(window, {dev}), clock, on: {message, status(name, detail) {
     const back = status === 'offline'; if (name === 'connecting' || name === status) return; status = name
-    if (name !== 'online') { clear(); table.arrive(me, [], here()); if (run.entered) toast(...SAY[name], 2600) } // the menu says it in its own words
+    if (name !== 'online') { clear(); arrive([], here()); if (run.entered) toast(...SAY[name], 2600) } // the menu says it in its own words
     else if (run.entered && back) toast('Back in the kitchen'); else if (/~\d+$/.test(detail)) toast('That kitchen was full. This is the next one', false, 2600)
   }}})
 

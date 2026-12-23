@@ -206,3 +206,24 @@ test('who takes over before hearing of every fly lets new ones in for the rest',
   const known = b.table.flies.filter(Boolean).length; assert.ok(known > 0 && known < COUNT, known + ' flies'); k.leave(a); k.run(6000)
   assert.ok(b.table.hosting()); assert.equal(b.table.round.n, 1); assert.equal(b.table.flies.filter(Boolean).length, COUNT)
 })
+// Goes to another tab: one last step says so, then nothing but listening.
+const hide = (k, p) => { p.person.away = true; k.run(16); p.asleep = true }, back = p => { p.person.away = p.asleep = false }
+test('who comes back from another tab joins the kitchen that is running, and does not bring back the old one', () => {
+  const k = kitchen(), a = k.join(); start(k); for (let n = 0; n < 3; n++) { hide(k, a); k.run(1500); back(a); k.run(1500) } assert.ok(a.table.term > 1); hide(k, a); k.run(3000)
+  const b = k.join(); k.run(6000); const {start: begun} = b.table.round; assert.deepEqual(k.hosts, [b]); back(a); k.run(5000, () => assert.equal(b.table.round.start, begun, 'the kitchen of the one who is hunting stays'))
+  assert.equal(a.table.round.start, begun); assert.deepEqual(k.hosts, [b])
+})
+test('who watched from the menu while the host changed joins the kitchen that is running', () => {
+  const k = kitchen(), a = k.join(), c = k.join({}, true); start(k); for (let n = 0; n < 3; n++) { hide(k, a); k.run(1500); back(a); k.run(1500) } assert.equal(c.table.host, a.id); k.leave(a); k.run(1000)
+  const b = k.join(); k.run(6000); const {start: begun} = b.table.round; assert.ok(b.table.term < 3); c.menu = false; k.run(5000, () => assert.equal(b.table.round.start, begun)); assert.equal(c.table.round.start, begun); assert.deepEqual(k.hosts, [b])
+})
+test('who hosts again after a lost connection does not judge by bites from before', () => {
+  const k = kitchen(), a = k.join(), b = k.join(); start(k); k.run(3000); k.leave(a)
+  // Alone for a while, a catches fly after fly, so its records run ahead of those in the kitchen.
+  a.table.arrive(a.id, [], k.t); let t = k.t; const alone = ms => { for (const end = t + ms; t < end;) a.table.step(t += 16, [a.person]) }, ate = new Set()
+  for (let n = 0; n < 12; n++) { const i = a.table.flies.findIndex(r => r && r.kind !== CAUGHT && t > a.table.round.start + r.t + r.dur); a.person.at = a.table.flies[i].home; ate.add(i + '.' + a.table.flies[i].v); a.table.bite(i, t); alone(250); a.person.at = [9, 0, 9]; alone(900) } assert.equal(a.won.length, 12)
+  // It comes back, and hosts again when b leaves. A third one bites the flies when they get to the same numbers.
+  k.run(t - k.t); a.table.arrive(a.id, [b.id], k.t); k.all.set(a.id, a); b.table.greet(); k.run(1500); assert.deepEqual(k.hosts, [b]); const c = k.join(); k.run(500); k.leave(b); k.run(1500); assert.deepEqual(k.hosts, [a]); let same = 0
+  for (let n = 0; n < 4000 && same < 3; n++) { k.run(50); const i = c.table.flies.findIndex((r, i) => r && r.kind !== CAUGHT && k.t > c.table.round.start + r.t + r.dur + 200 && ate.has(i + '.' + r.v)); if (i < 0) continue; ate.delete(i + '.' + c.table.flies[i].v); same++; c.person.at = c.table.flies[i].home; const {length} = c.won; c.table.bite(i, k.t); k.run(700); assert.equal(c.won.length, length + 1, 'lost to a bite from before'); c.person.at = [9, 0, 9] }
+  assert.ok(same > 0)
+})

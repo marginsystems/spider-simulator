@@ -58,7 +58,7 @@ function begin() {
 function fresh() {
   player.reset(); const first = flies.reset(null, {from: START.at, look: START.look, shy: lessons.done() ? 1 : .4}), ahead = first ? first.pos.clone().sub(START.at) : START.look
   swatter.reset(); silk.clear(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.whole(); spider.plant(player.surface)
-  Object.assign(game, blank(), {had: found().size, kept: false}); view.reset(); cam.hold = cam.drift = 0; game.nest.copy(player.pos)
+  Object.assign(game, blank(), {had: found().size, kept: false, beat: life.get()}); view.reset(); cam.hold = cam.drift = 0; game.nest.copy(player.pos)
   cam.yaw = Math.atan2(-ahead.x, -ahead.z); cam.pitch = .2; swap($('#points'), '0'); $('#combo').classList.remove('on'); $('#clock').classList.remove('late'); document.body.classList.toggle('world', !!net)
   tape.start(); hint(''); game.lesson = lessons.done() ? 0 : 1e-6; game.stage = readAt = 0
 }
@@ -90,7 +90,7 @@ function menu(kind, a, b, text, label, results) {
 function finish(reason) {
   if (game.over) return
   game.over = 1e-6; game.reason = reason; if (!game.kept) keep(window.OWA?.ghosts, tape.end(reason === 'swat')); hint(''); player.calm()
-  if (net && game.walked) { const best = game.score > life.get(); if (best) life.set(game.score); toast(!game.score ? 'Swatted' : best ? `Swatted. Your best life: ${game.score.toLocaleString('en')}` : `Swatted with ${game.score.toLocaleString('en')}`, true, 2400) }
+  if (net && game.walked) { const best = game.score > game.beat; toast(!game.score ? 'Swatted' : best ? `Swatted. Your best life: ${game.score.toLocaleString('en')}` : `Swatted with ${game.score.toLocaleString('en')}`, true, 2400) }
 }
 // On Open Web Arcade the best round goes on the leaderboard. Anywhere else this does nothing.
 const report = checkpoint => { if (game.score && !net) window.OWA?.score?.(game.score, checkpoint ? {unit: 'pts', checkpoint} : {unit: 'pts'}) }
@@ -102,8 +102,10 @@ function results() {
     [[top ? 'New best' : 'Score', game.score.toLocaleString('en')], ...(top || !store.get() ? [] : [['Best', store.get().toLocaleString('en')]]), ['Flies', game.caught], ...(found().size > game.had ? [['New facts', found().size - game.had]] : []), ['Longest', (game.longest * 100).toFixed(1) + ' cm']])
   if (game.fresh) { game.note = NOTES.indexOf(game.fresh); bump($('#have')) }
 }
+// A life in the open kitchen may end by closing the page, so its best is kept as it goes.
+const treasure = () => { if (net && game.score > life.get()) life.set(game.score) }
 function caught(p, air, bite) {
-  const far = Math.hypot(p.x - player.launch.x, p.z - player.launch.z), {points, record} = take(game, air, far); tape.caught(bite, points)
+  const far = Math.hypot(p.x - player.launch.x, p.z - player.launch.z), {points, record} = take(game, air, far); tape.caught(bite, points); treasure()
   $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); $('#combo').textContent = '×' + game.combo; $('#combo').classList.toggle('on', game.combo > 1); if (game.combo > 1) bump($('#combo'))
   floater(p, '+' + points, camera); audio.play('snap', game.combo); if (air) learn('ruler')
   if (record) toast(`Longest yet: ${(far * 100).toFixed(1)} cm`); else if (game.combo === 5) toast('Feast')
@@ -210,7 +212,7 @@ const swat = {
     audio.play('slam'); crumbs.burst(p, floor); const d = p.distanceTo(player.pos); game.shake = Math.max(game.shake, clamp(1.15 - d * 1.6, .25, 1))
     if (hit && !game.over) { finish('swat'); learn(found().has('curl') ? 'blue' : 'curl'); player.squash = 1; player.pin(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.root.updateMatrixWorld(true); remains.leave(spider.root.matrixWorld, player.closest, -RIDE); audio.play('squash') }
     else if (saved && !game.over) { toast('Under cover'); learn('nest') }
-    else if (close && !game.over) { game.score += DODGE; $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); toast('Close one +' + DODGE); learn('hear') }
+    else if (close && !game.over) { game.score += DODGE; treasure(); $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); toast('Close one +' + DODGE); learn('hear') }
   }
 }
 function control(dt) {

@@ -67,12 +67,13 @@ export function createTable({seat, send, cast = () => null, exposed = () => true
     s.me = me; s.host = alone ? me : 0; heard = t; claims.clear(); if (!alone) s.term = 0
     if (alone) for (let i = 0; i < COUNT; i++) changed.add(i)
   }
-  function take(t) { s.host = s.me; s.term++; heard = t; claims.clear(); nests.clear(); ready = max(ready, t + 3000); vacant = t - s.round.start + VACANT; for (let i = 0; i < COUNT; i++) { changed.add(i); care[i].alarm = 0; care[i].wait ||= 2300 + random() * 1200; care[i].stay ||= 7000 + random() * 9000 } }
-  function elect(t, awake) {
-    const here = awake.some(p => p.id === s.me); if (hosting()) { if (!here) s.host = 0; return }
+  function take(t) { s.host = s.me; s.term++; heard = t; claims.clear(); verdicts.clear(); nests.clear(); ready = max(ready, t + 3000); vacant = t - s.round.start + VACANT; for (let i = 0; i < COUNT; i++) { changed.add(i); care[i].alarm = 0; care[i].wait ||= 2300 + random() * 1200; care[i].stay ||= 7000 + random() * 9000 } }
+  function elect(t, awake, slept) {
+    const here = awake.some(p => p.id === s.me), gone = s.host && !awake.some(p => p.id === s.host); if (hosting()) { if (!here) s.host = 0; return }
     if (here && awake.length === 1) return take(t) // nobody to wait for
+    // Who only looks on, or was asleep, has missed who came after a host that is gone. It listens first, or it would put its own old world in the place of theirs.
+    if (gone && (!here || slept)) { s.host = 0; return }
     // A host that is known and gone is replaced at once. Not having heard from it, or not knowing it yet, takes patience.
-    const gone = s.host && !awake.some(p => p.id === s.host)
     if (!(gone || t - heard > SILENT) || !here) return
     // The next in line takes over. If that one says nothing either, anyone does; of two hosts the later term or the lower id stays.
     if (min(...awake.filter(p => p.id !== s.host).map(p => p.id)) === s.me || t - heard > SILENT * 2) take(t)
@@ -192,8 +193,9 @@ export function createTable({seat, send, cast = () => null, exposed = () => true
   function hear(from, e, t) {
     if (e.k === 'b') {
       if (![e.h, e.n, e.s].every(v => whole(v, 0, 1e15)) || !Array.isArray(e.f) || from === s.me) return
-      if (e.h < s.term || e.h === s.term && s.host && from > s.host) return // someone who does not know yet that the host changed
-      const anew = e.h > s.term || from !== s.host; s.host = from; s.term = e.h; heard = t; if (anew) { claims.clear(); changed.clear(); for (let i = 0; i < COUNT; i++) old.add(i) }
+      // Someone who does not know yet that the host changed. Who knows of no host, back from the menu or another tab, believes the first that speaks.
+      if (s.host && (e.h < s.term || e.h === s.term && from > s.host)) return
+      const anew = e.h !== s.term || from !== s.host; s.host = from; s.term = e.h; heard = t; if (anew) { claims.clear(); changed.clear(); for (let i = 0; i < COUNT; i++) old.add(i) }
       if (e.n !== s.round.n || e.s !== s.round.start) { if (e.n !== s.round.n || abs(e.s - s.round.start) > 1000) { s.flies.fill(null); s.strike = null; verdicts.clear() } s.round = {n: e.n, start: e.s} }
       for (const a of e.f.slice(0, COUNT)) { const got = unpack(a); if (got && (old.delete(got.i) || !s.flies[got.i] || got.r.v > s.flies[got.i].v)) { s.flies[got.i] = got.r; care[got.i].wait = care[got.i].stay = 0 } }
       if (e.w) strikeIn(e.w)
@@ -223,8 +225,8 @@ export function createTable({seat, send, cast = () => null, exposed = () => true
   // Everyone who hunts here, this player (unless it is only in the menu) and the recorded ones included: {id, life, recorded, away, hunting, at: [x, y, z],
   // speed, air, level}. `life` counts how often it has come in.
   function step(t, crowd) {
-    const dt = clamp(t - last, 0, 100) / 1000; if (t - last > 1000) heard = max(heard, t); last = t; // after a sleep the others get a moment to be heard
-    people = crowd; const live = crowd.filter(p => !p.recorded); elect(t, live.filter(p => !p.away))
+    const dt = clamp(t - last, 0, 100) / 1000, slept = t - last > 1000; if (slept) heard = max(heard, t); last = t; // after a sleep the others get a moment to be heard
+    people = crowd; const live = crowd.filter(p => !p.recorded); elect(t, live.filter(p => !p.away), slept)
     if (hosting()) {
       const hunters = crowd.filter(p => p.hunting && !p.away), alone = live.length === 1, mine = hunters.some(p => p.id === s.me)
       if (s.round.n ? t - s.round.start > STALE : hunters.some(p => !p.recorded)) begin(t, alone && mine) // the first needs somebody who hunts, a new one is due either way
