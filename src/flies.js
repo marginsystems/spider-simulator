@@ -15,27 +15,29 @@ export function createFlies(scene, bvh, count = 18) {
   // They are heard from where they are seen. The six lenses of a reflection belong to a parent, the player's does not.
   heard.flies = flies; scene.onBeforeRender = (renderer, scene, camera) => { if (!camera.parent) heard.ear.copy(camera.matrixWorld) }
   // Somewhere level to sit: the table, a croissant, the top of a book.
-  let clear = null // where the menu films the spider
+  let clear = null, room = .13 // nobody sits this close to where the menu films the spider, or to where a round begins
   function seat(f, away) {
     a.copy(f.home); if (away) back.subVectors(f.from, away).setY(0)
     for (let t = 0; t < 40; t++) {
       ray.origin.set((Math.random() - .5) * 1.6, .32, (Math.random() - .5) * .86); ray.direction.copy(DOWN); const h = bvh.raycastFirst(ray, T.DoubleSide)
       if (!h || h.distance < .03 || h.point.y < -.01 || Math.abs(h.face.normal.y) < .55) continue
-      f.up.copy(h.face.normal); if (f.up.y < 0) f.up.negate(); a.copy(h.point).addScaledVector(f.up, SEAT); if (away && t < 30 && (a.distanceTo(away) < .3 || f.fled && b.subVectors(a, f.from).dot(back) < 0) || clear && a.distanceTo(clear) < .13) continue
+      f.up.copy(h.face.normal); if (f.up.y < 0) f.up.negate(); a.copy(h.point).addScaledVector(f.up, SEAT); if (away && t < 30 && (a.distanceTo(away) < .3 || f.fled && b.subVectors(a, f.from).dot(back) < 0) || clear && a.distanceTo(clear) < room) continue
       if (flies.some(o => o !== f && o.alive && o.home.distanceTo(a) < .1)) continue
       break
     }
     f.home.copy(a); f.stay = 7 + Math.random() * 9; f.alarm = 0; f.dart = 1 + Math.random() * 3
   }
-  // A round begins with one in plain sight: a short walk ahead, down on the table, with nothing in between. It stays a while.
+  // A round begins with one in plain sight: a short walk ahead, down on the table, with room for a leap all the way,
+  // which is beside the apple. The round begins looking at it, so it is there on a narrow screen too. It stays a while.
   let shy = 1 // how easily they startle: less so until the first catch of someone's first round
   function greet(f, {from, look}) {
     const straight = Math.atan2(look.x, look.z)
     for (let n = 0; n < 60; n++) {
-      const way = straight + (Math.random() - .5) * (.3 + n * .012), far = .14 + Math.random() * .05
+      const way = straight + (Math.random() - .5) * 1.7, far = .14 + Math.random() * .05
       a.set(from.x + Math.sin(way) * far, .3, from.z + Math.cos(way) * far); ray.origin.copy(a); ray.direction.copy(DOWN); const h = bvh.raycastFirst(ray, T.DoubleSide); if (!h || Math.abs(h.point.y) > .002) continue
       a.copy(h.point).y += SEAT; let free = true
       for (const y of [.004, .03]) { ray.origin.copy(from); ray.origin.y += y; const d = ray.direction.subVectors(a, ray.origin).length(); ray.direction.divideScalar(d); const s = bvh.raycastFirst(ray, T.DoubleSide); if (s && s.distance < d - .004) free = false } // for the spider, and for the lens above it
+      for (let k = .1; k < 1.15 && free; k += .05) { here.lerpVectors(from, a, k).setY(.02); const near = bvh.closestPointToPoint(here); if (near && near.distance < .019) free = false } // the table itself is 2 cm below
       if (!free) continue
       f.home.copy(a); f.pos.copy(a); f.prev.copy(a); f.up.copy(UP); f.tilt.identity(); f.stay = 45; return true
     }
@@ -112,5 +114,5 @@ export function createFlies(scene, bvh, count = 18) {
     }
     return {near, nearest}
   }
-  return {flies, update, place, leave, arrive, holding: () => held, reset(spot = null, first = null) { clear = spot; shy = first?.shy ?? 1; flies.forEach(f => { f.alive = false; f.held = 0 }); held = 0; flies.forEach((f, i) => { place(f); if (!i && first) greet(f, first) }) }}
+  return {flies, update, place, leave, arrive, holding: () => held, reset(spot = null, first = null) { clear = first ? first.from : spot; room = first ? .22 : .13; shy = first?.shy ?? 1; flies.forEach(f => { f.alive = false; f.held = 0 }); held = 0; let greeted = false; flies.forEach((f, i) => { place(f); if (!i && first) greeted = greet(f, first) }); clear = spot; room = .13; return first && greeted ? flies[0] : null }}
 }

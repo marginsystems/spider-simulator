@@ -15,7 +15,7 @@ export function firstRound(bvh, seed, {most = 60, welcome = {from: START.at, loo
   const was = Math.random; let s = seed * 7919 % 2147483647; Math.random = () => (s = s * 16807 % 2147483647) / 2147483647
   try {
     const player = createPlayer(bvh, new Proxy({}, {get: () => () => {}})), F = createFlies(new T.Scene(), bvh), input = new T.Vector2(), quat = new T.Quaternion(), d = new V()
-    player.reset(); F.reset(null, welcome); let yaw = Math.atan2(-START.look.x, -START.look.z), near = null, nearest = 9, caught = 0, scared = 0, told = 0, down = 0, locked = 0, seen = 0, rest = 1 + Math.random() * 1.5, sway = 0, off = 0, leaps = 0
+    player.reset(); const ahead = F.reset(null, welcome)?.pos.clone().sub(START.at) || START.look; let yaw = Math.atan2(-ahead.x, -ahead.z), near = null, nearest = 9, caught = 0, scared = 0, told = 0, down = 0, locked = 0, seen = 0, rest = 1 + Math.random() * 1.5, sway = 0, off = 0, leaps = 0
     const careful = Math.random() < .6, react = .35 + Math.random() * .5; const first = F.flies.map(f => f.pos.distanceTo(player.pos)).sort((a, b) => a - b)[0]
     for (let t = 0; t < most; t += dt) {
       input.set(0, 0); rest -= dt; sway += (Math.random() - .5) * dt * 6 - sway * dt * .7

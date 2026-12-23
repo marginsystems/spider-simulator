@@ -52,9 +52,10 @@ function begin() {
   if (wait.failed) { location.reload(); return }
   if (!flies || game.screen === 'play') return
   if (game.screen === 'pause') { setScreen('play'); hands.lock(); return }
-  player.reset(); flies.reset(null, {from: START.at, look: START.look, shy: lessons.done() ? 1 : .4}); swatter.reset(); silk.clear(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.whole(); spider.plant(player.surface)
+  player.reset(); const first = flies.reset(null, {from: START.at, look: START.look, shy: lessons.done() ? 1 : .4}), ahead = first ? first.pos.clone().sub(START.at) : START.look
+  swatter.reset(); silk.clear(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.whole(); spider.plant(player.surface)
   Object.assign(game, blank(), {had: found().size}); view.reset(); cam.hold = cam.drift = 0; game.nest.copy(player.pos)
-  cam.yaw = Math.atan2(-START.look.x, -START.look.z); cam.pitch = .2; $('#points').textContent = '0'; $('#combo').classList.remove('on'); $('#clock').classList.remove('late')
+  cam.yaw = Math.atan2(-ahead.x, -ahead.z); cam.pitch = .2; $('#points').textContent = '0'; $('#combo').classList.remove('on'); $('#clock').classList.remove('late')
   setScreen('play'); hands.lock(); audio.play('go')
   hint(''); game.lesson = lessons.done() ? 0 : 1e-6; game.stage = readAt = 0
 }
