@@ -6,6 +6,10 @@ import {chromium} from 'playwright-core'
 import {preview} from 'vite'
 import assert from 'node:assert/strict'
 import {NOTES, told} from '../src/notes.js'
+import {encode} from '../src/net/tape.js'
+import {arcade} from './arcade.js'
+import {kitchen} from './beginner.mjs'
+import {play} from './recorded.mjs'
 
 const server = await preview({preview: {port: 5197}, logLevel: 'warn'}), url = server.resolvedUrls.local[0]
 const browser = await chromium.launch({...(process.env.CHROME ? {executablePath: process.env.CHROME} : {channel: 'chrome'}), args: ['--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']})
@@ -54,6 +58,14 @@ try {
   await guest.goto(url + '?room=tea', {waitUntil: 'commit'}); await at(guest, 'menu'); const says = () => guest.evaluate(() => ['#story', '#company', '#togetherLabel'].map(k => document.querySelector(k).textContent))
   assert.deepEqual(await says(), [STORY, 'Finding the table', 'Hunt alone']); await guest.click('#together'); await guest.waitForFunction(() => document.querySelector('#togetherLabel').textContent === 'Play together')
   assert.deepEqual((await says()).slice(0, 2), ['Eight legs. One breakfast.\nCatch flies before the alarm rings.', '']); step('an invited friend reads about the table, and can leave it'); await guest.close()
+  // Nobody else at the table: two recorded rounds hunt along and really catch flies, until somebody sits down.
+  const bvh = await kitchen(), rounds = [1, 2, 3, 4, 5].map(n => play(bvh, n)).filter(Boolean).slice(0, 2).map(encode); assert.equal(rounds.length, 2)
+  const lonely = await open(); await lonely.addInitScript(arcade, rounds); await lonely.goto(url + '?room=tea', {waitUntil: 'commit'}); await at(lonely, 'menu')
+  await lonely.waitForFunction(() => document.querySelector('#company').textContent === '2 recorded rivals', null, {timeout: 30000}); await lonely.click('#play'); await at(lonely, 'play')
+  await lonely.waitForFunction(() => [...document.querySelectorAll('#rivals .recorded b')].some(b => b.textContent !== '0'), null, {timeout: 60000, polling: 100})
+  assert.deepEqual(await lonely.evaluate(() => [document.querySelectorAll('#rivals li').length, [...document.querySelectorAll('#rivals .recorded')].map(e => e.querySelector('span').textContent + ' ' + e.querySelector('small').textContent).sort(), document.querySelectorAll('.tag.recorded').length]), [3, ['Guest-17D1 recorded', 'Mara recorded'], 2])
+  await lonely.evaluate(() => { const sit = () => window.friend([Date.now() % 1e7, -20000, 400, 20000, 0, 0, 0, 1000, 4, 0, 0, 0, 0, 0, 0, 3]); sit(); setInterval(sit, 66) })
+  await lonely.waitForFunction(() => !document.querySelector('.recorded') && document.querySelectorAll('#rivals li').length === 2, null, {timeout: 10000}); step('recorded rivals hunt at an empty table, and make room for a friend'); await lonely.close()
   const pocket = await open(true), asked = []; pocket.on('request', r => asked.push(new URL(r.url()).pathname))
   // Its graphics are reset once on the way, with most of the pictures sent. None may be sent empty after that.
   await pocket.addInitScript(() => {
@@ -70,7 +82,7 @@ try {
   // A full table of six, as the list shows it in a shared room.
   await pocket.evaluate(() => {
     const list = document.createElement('ul'); list.id = 'rivals'; list.className = 'playing'; document.body.append(list)
-    list.innerHTML = ['You', 'Maximiliana the Great', 'Guest-17D1', 'Guest-B48A', 'Guest-6DE1', 'Guest-A0C2'].map((name, i) => `<li style="--c:#7ab8ff"><i></i><span>${name}</span><b>${(12840 - i * 610).toLocaleString('en')}</b></li>`).join('')
+    list.innerHTML = ['You', 'Maximiliana the Great', 'Guest-17D1', 'Guest-B48A', 'Guest-6DE1', 'Guest-A0C2'].map((name, i) => `<li style="--c:#7ab8ff" class="${i === 1 ? 'recorded' : ''}"><i></i><span>${name}</span>${i === 1 ? '<small>recorded</small>' : ''}<b>${(12840 - i * 610).toLocaleString('en')}</b></li>`).join('')
   })
   for (const [width, height] of [[390, 800], [375, 553], [320, 568], [844, 390], [820, 280], [734, 283], [667, 331], [568, 320], [366, 229]]) {
     await pocket.setViewportSize({width, height})
@@ -103,15 +115,15 @@ try {
         const seen = parts.map(k => [k, $(k)]).filter(([, e]) => e.getBoundingClientRect().height > 1 && getComputedStyle(e).opacity !== '0').map(([k, e]) => [k, box(e)])
         seen.forEach(([k, a], i) => { if (a.left < -1 || a.right > innerWidth + 1 || a.top < -1 || a.bottom > innerHeight + 1) hits.add(name + ': ' + k + ' leaves the screen'); for (const [l, b] of seen.slice(i + 1)) if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) hits.add(name + ': ' + k + ' on ' + l) })
       }
-      const menu = (screen, a, b, story, label, results = []) => {
+      const menu = (screen, a, b, story, label, results = [], company = '5 other players here') => {
         document.body.dataset.screen = screen; $('#rivals').className = ''; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = screen !== 'pause'; $('#table').hidden = screen === 'pause'; $('#invite').hidden = false
-        put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '24/24', '#togetherLabel': 'Hunt alone', '#inviteLabel': 'Invite a friend', '#company': '5 other players here'}); $('#results').classList.toggle('show', results.length > 0)
+        put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '24/24', '#togetherLabel': 'Hunt alone', '#inviteLabel': 'Invite a friend', '#company': company}); $('#results').classList.toggle('show', results.length > 0)
         $('#results').innerHTML = results.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
         look(screen, ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#together', '#invite', '#company', '#keys', '#maker', '#corner', '#rivals'])
       }
       const round = [['Score', '12,840'], ['Best', '13,260'], ['Flies', 24], ['New facts', 12], ['Longest', '31.4 cm']]
       menu('menu', 'Spider', 'Simulator', 'Eight legs. One breakfast.\nCatch flies before the alarm rings.', 'Start hunting')
-      menu('menu', 'Spider', 'Simulator', STORY, 'Start hunting')
+      menu('menu', 'Spider', 'Simulator', STORY, 'Start hunting'); menu('menu', 'Spider', 'Simulator', STORY, 'Start hunting', [], '2 recorded rivals')
       menu('over', 'Swatted', 'flat', 'Its blood pressure is gone, so its legs curl in. Jump clear when the red mark appears.', 'Go again', round)
       menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going')
       document.body.dataset.screen = 'notes'

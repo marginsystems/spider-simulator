@@ -21,6 +21,18 @@ export function unpack(a, now) {
 // The short way round between two orientations, straight and then set to length. Fine for steps this small.
 export function between(a, b, k) { const s = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1, q = a.map((v, i) => v + (b[i] * s - v) * k), l = hypot(...q) || 1; return q.map(v => v / l) }
 
+// How the player's spider holds itself, for everyone else.
+const ease = (v, most) => { v = clamp(v / most, 0, 1); return v * v * (3 - 2 * v) }
+export function posture(p) { const air = p.mode === 'air' || p.mode === 'push'; return {mode: p.mode, flight: air ? p.airTime / max(.02, p.flight) : 0, crouch: max(p.landing, p.charging ? ease(p.ready, .12) : 0), ready: p.charging ? ease(p.ready, .16) : 0} }
+// The pose between two that are known. `speed` in m/s and `vel` come from the two.
+export function amid(a, b, t) {
+  if (!a || t >= b.t) return {...b, vel: [0, 0, 0], speed: 0, cut: false}
+  const far = hypot(b.at[0] - a.at[0], b.at[1] - a.at[1], b.at[2] - a.at[2]), span = max(1, b.t - a.t) / 1000
+  if (far > JUMP || !a.here) return {...b, vel: [0, 0, 0], speed: 0, cut: true}
+  const early = t < a.t, k = clamp((t - a.t) / (span * 1000), 0, 1), vel = !early ? b.at.map((v, n) => (v - a.at[n]) / span) : [0, 0, 0], mix = n => a[n] + (b[n] - a[n]) * k
+  return {...a, at: a.at.map((v, n) => v + (b.at[n] - v) * k), q: between(a.q, b.q, k), flight: a.mode === b.mode ? max(a.flight, mix('flight')) : a.flight, crouch: mix('crouch'), ready: mix('ready'), score: b.score, caught: b.caught, run: b.run, vel, speed: early ? 0 : far / span, cut: false}
+}
+
 export function createTrack() {
   const list = []; let lag = 160
   return {list, get lag() { return lag }, get newest() { return list.at(-1) },
@@ -29,14 +41,10 @@ export function createTrack() {
       if (last) { const need = clamp(now - last.t + 8, LAG.least, LAG.most); lag = need > lag ? need : lag + (need - lag) * .04 }
       list.push(p); if (list.length > KEEP) list.shift()
     },
-    // The pose at this moment. `speed` in m/s and `vel` come from the two snapshots around it.
+    // The pose at this moment.
     at(now) {
-      const last = list.at(-1); if (!last) return null
+      if (!list.length) return null
       const t = now - lag; let i = list.length - 1; while (i > 0 && list[i - 1].t > t) i--
-      const b = list[i], a = list[i - 1]; if (!a || t >= b.t) return {...b, vel: [0, 0, 0], speed: 0, cut: false}
-      const far = hypot(b.at[0] - a.at[0], b.at[1] - a.at[1], b.at[2] - a.at[2]), span = (b.t - a.t) / 1000
-      if (far > JUMP || !a.here) return {...b, vel: [0, 0, 0], speed: 0, cut: true}
-      const k = clamp((t - a.t) / (b.t - a.t), 0, 1), vel = b.at.map((v, n) => (v - a.at[n]) / span), mix = n => a[n] + (b[n] - a[n]) * k
-      return {...a, at: a.at.map((v, n) => v + (b.at[n] - v) * k), q: between(a.q, b.q, k), flight: a.mode === b.mode ? max(a.flight, mix('flight')) : a.flight, crouch: mix('crouch'), ready: mix('ready'), score: b.score, caught: b.caught, run: b.run, vel, speed: far / span, cut: false}
+      return amid(list[i - 1], list[i], t)
     }}
 }

@@ -16,7 +16,8 @@ export function createFlies(scene, bvh, count = 18) {
   heard.flies = flies; scene.onBeforeRender = (renderer, scene, camera) => { if (!camera.parent) heard.ear.copy(camera.matrixWorld) }
   // Somewhere level to sit: the table, a croissant, the top of a book.
   let clear = null, room = .13 // nobody sits this close to where the menu films the spider, or to where a round begins
-  function seat(f, away) {
+  function seat(f, away, goal) {
+    if (goal) { f.home.fromArray(goal.home); f.up.fromArray(goal.up); f.stay = 7; f.alarm = 0; f.dart = 1 + Math.random() * 3; return }
     a.copy(f.home); if (away) back.subVectors(f.from, away).setY(0)
     for (let t = 0; t < 40; t++) {
       ray.origin.set((Math.random() - .5) * 1.6, .32, (Math.random() - .5) * .86); ray.direction.copy(DOWN); const h = bvh.raycastFirst(ray, T.DoubleSide)
@@ -44,7 +45,8 @@ export function createFlies(scene, bvh, count = 18) {
     return false
   }
   const face = new T.Quaternion(), UP = new V(0, 1, 0), ACROSS = new T.Quaternion().setFromEuler(new T.Euler(.15, 1.45, 0, 'YXZ'))
-  function place(f) { seat(f); f.pos.copy(f.home); f.prev.copy(f.home); f.alive = true; f.trip = f.pop = 1; f.held = 0; f.yaw = Math.random() * 6.28; f.turn = f.yaw; f.pitch = 0; f.tilt.setFromUnitVectors(UP, f.up); f.g.visible = true }
+  // With a `goal`, {home, up}, it goes there and nowhere else.
+  function place(f, goal) { seat(f, null, goal); f.pos.copy(f.home); f.prev.copy(f.home); f.alive = true; f.trip = f.pop = 1; f.held = 0; f.yaw = Math.random() * 6.28; f.turn = f.yaw; f.pitch = 0; f.tilt.setFromUnitVectors(UP, f.up); f.g.visible = true }
   // Where a fly is when this much of its trip is over, from 0 to 1. A startled one is off in a tenth of a second, the others gather speed.
   function way(f, trip, out) {
     const u = 1.05 * trip * trip / (trip + .05), k = f.fled ? 1 - (1 - u) * (1 - u) : trip * trip * (3 - 2 * trip), w = Math.sin(Math.PI * k), t = trip * f.time * 5 + f.phase
@@ -64,14 +66,14 @@ export function createFlies(scene, bvh, count = 18) {
     return false
   }
   // Boxed in, a fly stays where it is and tries again later. Only a startled one squeezes out regardless.
-  function leave(f, spider, fled = false) {
-    const up = f.up.clone(); f.from.copy(f.pos); f.fled = fled; f.trip = 0; for (let n = 0; n < 6; n++) { seat(f, spider); if (open(f)) return }
+  function leave(f, spider, fled = false, goal = null) {
+    const up = f.up.clone(); f.from.copy(f.pos); f.fled = fled; f.trip = 0; for (let n = 0; n < (goal ? 1 : 6); n++) { seat(f, spider, goal); if (open(f)) return }
     if (!fled) { f.home.copy(f.from); f.up.copy(up); f.trip = 1; f.stay = 1 + Math.random() * 2 }
   }
   // A new fly comes in from the room, high and well off the table.
-  function arrive(f) {
-    place(f); f.fled = false; f.pop = f.trip = 0; let free = false
-    for (let n = 0; n < 8 && !free; n++) { if (n) seat(f); const t = Math.random() * 6.28; f.from.set(Math.cos(t) * 1.35, .3 + Math.random() * .25, Math.sin(t)); free = open(f) }
+  function arrive(f, goal) {
+    place(f, goal); f.fled = false; f.pop = f.trip = 0; let free = false
+    for (let n = 0; n < 8 && !free; n++) { if (n) seat(f, null, goal); const t = Math.random() * 6.28; f.from.set(Math.cos(t) * 1.35, .3 + Math.random() * .25, Math.sin(t)); free = open(f) }
     f.pos.copy(f.from); f.prev.copy(f.from); if (!free) { f.alive = false; f.wait = .3 }
   }
   // `spider.speed` matters: running at a fly scares it, creeping up does not, but sitting right next to it for half a second does.
@@ -95,7 +97,7 @@ export function createFlies(scene, bvh, count = 18) {
       else if ((f.dart -= dt) < 0) { f.dart = 1.2 + Math.random() * 3; f.yaw += (Math.random() - .5) * 2.4 }
       b.subVectors(f.pos, spider); const d = b.length()
       if (d < nearest) { nearest = d; near = f }
-      if (d < (airborne ? .026 : .014)) { f.alive = false; for (const o of flies) if (o.held > .18) o.held = .18; f.held = 1.7; f.grab = 0; f.grabbed.copy(f.g.position); f.grip.copy(f.g.quaternion); f.wait = .6 + Math.random() * 1.2; shy = 1; onCatch(f.pos); continue }
+      if (d < (airborne ? .026 : .014)) { f.alive = false; for (const o of flies) if (o.held > .18) o.held = .18; f.held = 1.7; f.grab = 0; f.grabbed.copy(f.g.position); f.grip.copy(f.g.quaternion); f.wait = .6 + Math.random() * 1.2; shy = 1; onCatch(f.pos, f); continue }
       if (!flying && !airborne) {
         f.alarm = Math.max(0, f.alarm + dt * (d < .12 && speed > .06 ? (1 - d / .15) * 5 * shy : d < .035 ? 2 * shy : -.8))
         if (f.alarm > 1) { leave(f, spider, true); onScare() }

@@ -35,19 +35,28 @@ export function spot(r, t) {
 }
 // The bite that came first in time wins, not the message that came first. A dead heat goes to whoever has been here longer.
 export const settle = claims => claims.reduce((a, b) => b.t < a.t || b.t === a.t && b.id < a.id ? b : a)
+export const SOON = 9000, LATE = 1500, NEXT_TO = .12, OFF = .06 // recorded rivals: ms before a bite that a fly is sent there, and when it is too late for that; m the player has to be away from there, and the fly may be off
+const SLAM = 75, SPOKEN = 5200 // ms: the swatter on its way down, and how long before a recorded blow it goes for nobody else
+const pace = ms => round(lerp(.72, 1.6, clamp(ms / 110_000, 0, 1)) * 100) / 100, offTable = p => abs(p[0]) > .9 || abs(p[2]) > .5
 export const swatTimes = speed => ({hover: 1350 / speed, lock: 300 + 140 / speed, rest: 1175})
 
-// seat(i, how, away, was) finds fly i somewhere to go: {home, up}, and for a flight {from, time, arch}. `how` is 'place', 'leave', 'flee' or
+// seat(i, how, away, was, goal) finds fly i somewhere to go, or the way to `goal`: {home, up}, and for a flight {from, time, arch}. `how` is 'place', 'leave', 'flee' or
 // 'arrive', `was` its record so far. It gives nothing if there is no free way. send(e) reaches everyone else. won/lost tell this player about its own bites.
-export function createTable({seat, send, exposed = () => true, random = Math.random, won = () => {}, lost = () => {}}) {
+// cast() names the recorded rivals of a round that is about to start: {catches: [{by, t, home, up, ...}], blows: [{by, t, at}]}, see tape.js.
+export function createTable({seat, send, cast = () => null, exposed = () => true, random = Math.random, won = () => {}, lost = () => {}}) {
   const s = {me: 1, host: 1, term: 0, round: {n: 0, start: 0}, flies: Array(COUNT).fill(null), strike: null}
   let heard = 0, last = 0, flushed = 0, beaten = 0, turn = 0, ready = 0, blows = 0
+  let people = []
   const changed = new Set(), bites = new Map(), claims = new Map(), verdicts = new Map(), nests = new Map(), old = new Set() // `old`: flies the host of now has not told about yet
   const care = Array.from({length: COUNT}, () => ({alarm: 0, stay: 0, wait: 0})) // what only the host needs to know about a fly
 
+  // What the recorded rivals of this round are going to catch, `i` being the fly that was sent there, and when the swatter comes for them.
+  let catches = [], blowsDue = []
+  const sent = i => catches.some(c => c.i === i && !c.done), recorded = id => people.some(p => p.id === id && p.recorded)
+
   const hosting = () => s.host === s.me, running = t => t >= s.round.start && t < s.round.start + ROUND
   function put(i, r) { s.flies[i] = r; changed.add(i); Object.assign(care[i], {alarm: 0, stay: 7000 + random() * 9000, wait: 2300 + random() * 1200}) }
-  const tell = (to, e) => to === s.me ? hear(s.me, e, last) : send(e)
+  const tell = (to, e) => to === s.me ? hear(s.me, e, last) : recorded(to) || send(e)
 
   // ---------- coming and going ----------
   // `others` are the ids already at the table. With nobody there this player keeps what it had and hosts.
@@ -70,25 +79,50 @@ export function createTable({seat, send, exposed = () => true, random = Math.ran
   function begin(t, crowd) {
     s.round = {n: s.round.n + 1, start: round(t + (crowd > 1 ? LEAD : ALONE))}; s.strike = null; claims.clear(); verdicts.clear(); nests.clear(); ready = s.round.start + 6000
     for (let i = 0; i < COUNT; i++) s.flies[i] = null
-    for (let i = 0; i < COUNT; i++) { const {home, up} = seat(i, 'place', null, null), h = home.map(tidy); put(i, {v: 1, kind: PUT, t: 0, dur: 0, by: 0, from: h, home: h, up}) }
+    // What a recorded rival catches early sits there from the start.
+    const {catches: all = [], blows: due = []} = cast() || {}; blowsDue = due.map(b => ({...b, done: false}))
+    catches = all.map(c => { const air = !c.sits && offTable(c.from), need = c.sits ? c.t : c.t - c.trip * c.dur; return {...c, i: -1, v: 0, need, air, goal: c.sits ? {home: c.home, up: c.up} : {home: c.from, up: [0, 1, 0]}, next: 0, going: false, done: false, got: false} })
+    const first = []; for (const c of [...catches].sort((a, b) => a.need - b.need)) if (!c.air && c.need < SOON && first.length < COUNT / 2 && !first.some(o => gap(o.goal.home, c.goal.home) < .05)) first.push(c)
+    for (let i = 0; i < COUNT; i++) { const c = first[i], {home, up} = seat(i, 'place', null, null, c?.goal), h = home.map(tidy); if (c) { c.i = i; c.v = 1 } put(i, {v: 1, kind: PUT, t: 0, dur: 0, by: 0, from: h, home: h, up}) }
   }
-  function fly(i, t, how, away, by) {
-    const was = s.flies[i] || {v: 0}, c = care[i], way = seat(i, how, away, was)
-    if (!way) { c.alarm = 0; c.stay = 1000 + random() * 2000; c.wait += 300; return } // boxed in: it tries again later
+  function fly(i, t, how, away, by, goal) {
+    const was = s.flies[i] || {v: 0}, c = care[i], way = seat(i, how, away, was, goal)
+    if (!way) { if (!goal) { c.alarm = 0; c.stay = 1000 + random() * 2000; c.wait += 300 } return false } // boxed in: it tries again later
     const from = (way.from || was.home || way.home).map(tidy), home = way.home.map(tidy)
-    put(i, {v: was.v + 1, kind: FLY, t: round(t + AHEAD), dur: round(1000 * (way.time || .7 + gap(from, home) * 1.1)), by, from, home, up: way.up, arch: way.arch || 0, fled: how === 'flee'})
+    put(i, {v: was.v + 1, kind: FLY, t: round(t + AHEAD), dur: round(1000 * (way.time || .7 + gap(from, home) * 1.1)), by, from, home, up: way.up, arch: way.arch || 0, fled: how === 'flee'}); return true
   }
   // Running at a fly scares it, creeping up does not, but sitting right next to it for half a second does.
   function tend(dt, t, hunters) {
     for (let i = 0; i < COUNT; i++) {
-      const r = s.flies[i], c = care[i]; if (claims.has(i)) continue
+      const r = s.flies[i], c = care[i], held = sent(i); if (claims.has(i)) continue
       if (!r) { if ((c.wait -= dt * 1000) < 0) fly(i, t, 'arrive', null, 0); continue } // it took over before it had heard of this one
       if (r.kind === CAUGHT) { if (t > r.t + c.wait) fly(i, t, 'arrive', null, 0); continue }
       if (!landed(r, t)) continue
-      if ((c.stay -= dt * 1000) < 0) { fly(i, t, 'leave', null, 0); continue }
+      if (!held && (c.stay -= dt * 1000) < 0) { fly(i, t, 'leave', null, 0); continue }
       let rate = -.8, who = null
-      for (const p of hunters) if (!p.air) { const d = gap(r.home, p.at), k = d < .12 && p.speed > .06 ? (1 - d / .15) * 5 : d < .035 ? 2 : -.8; if (k > rate) { rate = k; who = p } }
+      for (const p of hunters) if (!p.air && !(held && p.recorded)) { const d = gap(r.home, p.at), k = d < .12 && p.speed > .06 ? (1 - d / .15) * 5 : d < .035 ? 2 : -.8; if (k > rate) { rate = k; who = p } }
       c.alarm = max(0, c.alarm + dt * rate); if (c.alarm > 1) fly(i, t, 'flee', who.at, who.id)
+    }
+  }
+  // The flies are not those of the recording, so one is sent to where the recorded rival caught its own. If the player eats
+  // it first or scares it away, another may still make it. If not, the rival leaps at nothing.
+  function lure(c, t, hunters) {
+    const near = (at, far) => hunters.some(p => !p.recorded && gap(p.at, at) < far); if (near(c.goal.home, NEXT_TO) || catches.some(o => o !== c && o.i >= 0 && !o.done && gap(o.goal.home, c.goal.home) < .04)) return
+    const free = []; s.flies.forEach((r, i) => { if (!r || claims.has(i) || sent(i)) return; const gone = r.kind === CAUGHT; if (gone ? t > r.t + 1900 : landed(r, t) && care[i].alarm < .2 && !near(r.home, .25)) free.push({i, gone, far: gone ? 0 : gap(r.home, c.goal.home)}) })
+    for (const {i, gone} of free.sort((a, b) => a.far - b.far).slice(0, 3)) if (fly(i, t, gone ? 'arrive' : 'leave', null, 0, c.goal)) { c.i = i; c.v = s.flies[i].v; return }
+  }
+  function replay(t, now, hunters) {
+    for (const c of catches) {
+      if (c.done) continue
+      const r = c.i < 0 ? null : s.flies[c.i]; if (r && (r.v !== c.v || claims.has(c.i))) { c.i = -1; c.done = c.going; continue }
+      if (!r) {
+        if (t > c.need - (c.air ? AHEAD : LATE)) { const i = c.air ? s.flies.findIndex((r, i) => r?.kind === CAUGHT && t > r.t + 1900 && !claims.has(i) && !sent(i)) : -1; if (i < 0) { c.done = true; continue } c.i = i; c.v = s.flies[i].v }
+        else { if (!c.air && t > c.need - SOON && t > c.next) { c.next = t + 350; lure(c, t, hunters) } continue }
+      }
+      // It was caught in flight: off it goes, the way it went then.
+      if (!c.sits && !c.going && t >= c.need - AHEAD) { c.going = true; put(c.i, {v: ++c.v, kind: FLY, t: round(c.need), dur: round(c.dur), by: 0, from: c.from.map(tidy), home: c.home.map(tidy), up: c.up, arch: c.arch, fled: c.fled}) }
+      if (t < c.t) continue
+      c.done = true; const p = people.find(p => p.id === c.by); if (p?.hunting && gap(p.at, spot(s.flies[c.i], t)) < OFF) claim(c.by, c.i, c.v, t, now, people)
     }
   }
   function claim(id, i, v, bite, now, people) {
@@ -103,20 +137,27 @@ export function createTable({seat, send, exposed = () => true, random = Math.ran
   function judge(t, hunters) {
     for (const [i, {at, all}] of claims) {
       const r = s.flies[i], first = settle(all), by = first.id, place = spot(r, first.t)
-      if (t - at < CONTEST && (t > ROUND || hunters.some(p => !all.some(c => c.id === p.id) && gap(p.at, place) < REACH))) continue
+      if (t - at < CONTEST && (t > ROUND || hunters.some(p => !p.recorded && !all.some(c => c.id === p.id) && gap(p.at, place) < REACH))) continue
       verdicts.set(i + '.' + r.v, by); if (r.kind === FLY) verdicts.set(i + '.' + (r.v - 1), by); if (verdicts.size > 128) verdicts.delete(verdicts.keys().next().value)
+      const c = catches.find(c => c.by === by && c.i === i && c.v === r.v); if (c) c.got = true
       claims.delete(i); put(i, {v: r.v + 1, kind: CAUGHT, t: round(t), dur: 0, by, from: place.map(tidy), home: place.map(tidy), up: r.up})
     }
   }
   // The swatter goes for whoever has hung around in one spot the longest.
   function hunt(now, hunters) {
+    for (const b of blowsDue) if (!b.done) { // the recording ends under it
+      const t = now - s.round.start, speed = pace(b.t), {hover, lock, rest} = swatTimes(speed), start = b.t - SLAM - lock - hover; if (t < start - SPOKEN) continue
+      if (t < start - AHEAD) return
+      b.done = true; if (!people.some(p => p.id === b.by && p.hunting)) continue
+      s.strike = {n: ++blows, who: b.by, t: round(max(start, t)), speed, yaw: round((random() - .5) * 90) / 100, at: b.at.map(tidy), locked: null}; ready = now + AHEAD + hover + lock + rest + 3000; beaten = 0; return
+    }
     const time = (now - s.round.start) / 1000; let worst = null, most = lerp(7, 3.4, clamp(time / 90, 0, 1)) * 1000
-    for (const p of hunters) {
+    for (const p of hunters) if (!p.recorded) {
       const n = nests.get(p.id); if (!n || gap(n.at, p.at) > .16) { nests.set(p.id, {at: p.at, since: now}); continue }
       if (now - n.since > most && !p.air && p.level > .5 && abs(p.at[0]) < .86 && abs(p.at[2]) < .48 && exposed(p.at)) { worst = p; most = now - n.since }
     }
     if (!worst || time < 13 || now < ready) return
-    const speed = round(lerp(.72, 1.6, clamp(time / 110, 0, 1)) * 100) / 100, {hover, lock, rest} = swatTimes(speed)
+    const speed = pace(time * 1000), {hover, lock, rest} = swatTimes(speed)
     s.strike = {n: ++blows, who: worst.id, t: round(now - s.round.start + AHEAD), speed, yaw: round((random() - .5) * 90) / 100, at: worst.at.map(tidy), locked: null}
     ready = now + AHEAD + hover + lock + rest + lerp(6000, 3000, clamp(time / 90, 0, 1)); nests.get(worst.id).since = now; beaten = 0
   }
@@ -137,7 +178,6 @@ export function createTable({seat, send, exposed = () => true, random = Math.ran
     if (!changed.size) for (let n = 0; n < COUNT; n++) { const i = turn % COUNT; if (!sent.has(i) && !add(i)) break; turn++ }
     flushed = t; beaten = t; send(e)
   }
-  let people = []
   function hear(from, e, t) {
     if (e.k === 'b') {
       if (![e.h, e.n, e.s].every(v => whole(v, 0, 1e15)) || !Array.isArray(e.f) || from === s.me) return
@@ -167,21 +207,25 @@ export function createTable({seat, send, exposed = () => true, random = Math.ran
     }
   }
   // Whoever is under the swatter says where it comes down: they are the one who has to see it right.
-  function lock(n, at) { if (s.strike?.n !== n || s.strike.who !== s.me || s.strike.locked) return; const w = at.map(v => round(v * 1e4)); s.strike.locked = w.map(v => v / 1e4); send({k: 'l', n, at: w}) }
+  function lock(n, at) { if (s.strike?.n !== n || s.strike.who !== s.me && !recorded(s.strike.who) || s.strike.locked) return; const w = at.map(v => round(v * 1e4)); s.strike.locked = w.map(v => v / 1e4); send({k: 'l', n, at: w}) }
 
-  // Everyone at the table, this player included: {id, away, waiting, hunting, at: [x, y, z], speed, air, level}
+  // Everyone at the table, this player and the recorded ones included: {id, recorded, away, waiting, hunting, at: [x, y, z], speed, air, level}
   function step(t, crowd) {
     const dt = clamp(t - last, 0, 100) / 1000; if (t - last > 1000) heard = max(heard, t); last = t; // after a sleep the others get a moment to be heard
-    people = crowd; elect(t, crowd.filter(p => !p.away))
+    people = crowd; const live = crowd.filter(p => !p.recorded); elect(t, live.filter(p => !p.away))
     if (hosting()) {
       const hunters = crowd.filter(p => p.hunting && !p.away)
-      if (t > s.round.start + ROUND + (s.round.n ? REST : 0) && crowd.some(p => p.waiting && !p.away)) begin(t, crowd.filter(p => !p.away).length)
+      if (t > s.round.start + ROUND + (s.round.n ? REST : 0) && live.some(p => p.waiting && !p.away)) begin(t, live.filter(p => !p.away).length)
       const at = t - s.round.start; judge(at, hunters) // also after the bell, for what was bitten just before it
-      if (running(t)) { tend(dt, at, hunters); hunt(t, hunters) }
+      if (running(t)) { replay(at, t, hunters); tend(dt, at, hunters); hunt(t, hunters) }
     }
     chase(t); if (hosting()) flush(t)
   }
   return Object.assign(s, {step, hear, arrive, bite, lock, hosting, running, biting: i => bites.has(i),
+    // What a recorded rival really caught in this round, and what it was worth back then.
+    earned: id => catches.reduce((a, c) => c.by === id && c.got ? {score: a.score + c.points, caught: a.caught + 1} : a, {score: 0, caught: 0}),
+    // It is out of the round, for instance under the swatter.
+    dismiss(id) { for (const c of catches) if (c.by === id && !c.done) c.done = true; blowsDue = blowsDue.filter(b => b.by !== id) },
     greet() { for (let i = 0; i < COUNT; i++) changed.add(i) },
     // The clock jumped, for instance from this computer's to the server's.
     shift(ms) { if (hosting() && s.round.n) s.round.start = round(s.round.start + ms); last += ms; heard += ms; ready += ms; flushed = beaten = 0; for (const b of bites.values()) { b.first += ms; b.sent += ms } for (const n of nests.values()) n.since += ms }})

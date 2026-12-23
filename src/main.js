@@ -28,6 +28,7 @@ import {blank, take, run, fade, hunted, ROUND, DODGE} from './round.js'
 import {createWait} from './wait.js'
 import {createTogether} from './together.js'
 import {LOOK, files} from './phone.js'
+import {createTape, keep} from './net/tape.js'
 
 const V = T.Vector3, {clamp, lerp, smoothstep, damp} = T.MathUtils
 const query = new URLSearchParams(location.search), TEST = import.meta.env.DEV && query.has('test'), coarse = matchMedia('(pointer:coarse)').matches
@@ -35,7 +36,7 @@ if (TEST) { window.errs = []; for (const k of ['error', 'warn']) { const f = con
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(58, 1, .0035, 14)
 const audio = createAudio(), orbit = createOrbit(), cam = createCamera(camera, orbit)
 const daylight = createSun(), {sun, close, lights} = daylight, wait = createWait()
-let eyesight, lens, world, spider, player, silk, flies, swatter, view, remains, dust, crumbs, arc, net = null // net: only at a shared table, see src/net
+let eyesight, lens, world, spider, player, silk, flies, swatter, view, remains, dust, crumbs, arc, tape, net = null // net: only at a shared table, see src/net
 
 // ---------------------------------------------------------------- interface
 const store = {get() { try { return Number(localStorage.getItem('spider-best')) || 0 } catch { return this.v || 0 } }, set(v) { this.v = v; try { localStorage.setItem('spider-best', v) } catch {} }}
@@ -57,7 +58,7 @@ function begin() {
   Object.assign(game, blank(), {had: found().size}); view.reset(); cam.hold = cam.drift = 0; game.nest.copy(player.pos)
   cam.yaw = Math.atan2(-ahead.x, -ahead.z); cam.pitch = .2; $('#points').textContent = '0'; $('#combo').classList.remove('on'); $('#clock').classList.remove('late')
   setScreen('play'); hands.lock(); audio.play('go')
-  hint(''); game.lesson = lessons.done() ? 0 : 1e-6; game.stage = readAt = 0
+  tape.start(); hint(''); game.lesson = lessons.done() ? 0 : 1e-6; game.stage = readAt = 0
 }
 function restart() { if (game.screen !== 'pause') return; setScreen('menu'); begin() }
 // The first round teaches. One thing at a time, said when it is needed. The clock waits for the first catch, for 40 seconds at most.
@@ -86,7 +87,7 @@ function menu(kind, a, b, text, label, results) {
 }
 function finish(reason) {
   if (game.over) return
-  game.over = 1e-6; game.reason = reason; hint(''); player.calm()
+  game.over = 1e-6; game.reason = reason; keep(window.OWA?.ghosts, tape.end(reason === 'swat')); hint(''); player.calm()
 }
 // On Open Web Arcade the best round goes on the leaderboard. Anywhere else this does nothing.
 const report = checkpoint => { if (game.score && !net) window.OWA?.score?.(game.score, checkpoint ? {unit: 'pts', checkpoint} : {unit: 'pts'}) }
@@ -98,8 +99,8 @@ function results() {
     [[top ? 'New best' : 'Score', game.score.toLocaleString('en')], ...(top || !store.get() ? [] : [['Best', store.get().toLocaleString('en')]]), ['Flies', game.caught], ...(found().size > game.had ? [['New facts', found().size - game.had]] : []), ['Longest', (game.longest * 100).toFixed(1) + ' cm']])
   if (game.fresh) { game.note = NOTES.indexOf(game.fresh); bump($('#have')) }
 }
-function caught(p, air = player.mode === 'air' && player.leaping) {
-  const far = Math.hypot(p.x - player.launch.x, p.z - player.launch.z), {points, record} = take(game, air, far)
+function caught(p, air, bite) {
+  const far = Math.hypot(p.x - player.launch.x, p.z - player.launch.z), {points, record} = take(game, air, far); tape.caught(bite, points)
   $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); $('#combo').textContent = '×' + game.combo; $('#combo').classList.toggle('on', game.combo > 1); if (game.combo > 1) bump($('#combo'))
   floater(p, '+' + points, camera); audio.play('snap', game.combo); if (air) learn('ruler')
   if (record) toast(`Longest yet: ${(far * 100).toFixed(1)} cm`); else if (game.combo === 5) toast('Feast')
@@ -155,7 +156,7 @@ async function table(room) {
   const mine = ++asked; if (net) { net.leave(); net = null; ({flies, swatter} = own) }
   if (room !== null) {
     const {join} = await import('./net/join.js'); if (mine !== asked || game.screen === 'play' || game.screen === 'pause') return // off hunting already
-    own = {flies, swatter}; net = join({room, dev: import.meta.env.DEV, game, scene, camera, bvh: world.bvh, player, flies, swatter, caught, toast, audio, exposed: at => exposed(at), coarse}); ({flies, swatter} = net)
+    own = {flies, swatter}; net = join({room, dev: import.meta.env.DEV, game, scene, camera, bvh: world.bvh, player, flies, swatter, caught, toast, audio, exposed: at => exposed(at), coarse, tape, shelf: window.OWA?.ghosts}); ({flies, swatter} = net)
   }
   if (TEST) Object.assign(window, {net, flies, swatter})
 }
@@ -260,7 +261,7 @@ function tick(real) {
   const dt = real * Math.min(game.slow, game.film); clock += dt
   const playing = game.screen === 'play'
   control(dt)
-  if (playing) { if (game.over && game.reason === 'swat') player.vel.set(0, 0, 0); else player.update(dt, input, cam.heading()); rules(dt, real) }
+  if (playing) { if (game.over && game.reason === 'swat') player.vel.set(0, 0, 0); else player.update(dt, input, cam.heading()); rules(dt, real); if (!game.over) tape.step(real) }
   const moving = player.vel.length() > .02 || player.mode !== 'ground'; game.idle = moving ? 0 : game.idle + dt
   // Left alone, it turns around to see who is playing.
   const curious = playing && !game.over && !game.look && game.idle > 3.2
@@ -283,7 +284,7 @@ function tick(real) {
   spider.root.updateMatrixWorld(true)
   let hunt = {near: null, nearest: 9}
   if (flies) { // the rest of the kitchen has arrived
-    hunt = flies.update(dt, clock, playing && !game.over ? player.pos : spinner.set(0, -9, 0), {airborne: player.mode === 'air', speed: player.vel.length(), mouth: tmp.set(0, -3.3, 9.9).applyMatrix4(spider.head.matrixWorld), quat: spider.head.getWorldQuaternion(quat)}, caught, () => { game.scared = 2.6; if (!game.lesson) learn('fly'); if (!game.spooked++ && !game.lesson) hint(coarse ? 'Running scares flies. Push gently' : 'Running scares flies. Hold Shift to creep closer') })
+    hunt = flies.update(dt, clock, playing && !game.over ? player.pos : spinner.set(0, -9, 0), {airborne: player.mode === 'air', speed: player.vel.length(), mouth: tmp.set(0, -3.3, 9.9).applyMatrix4(spider.head.matrixWorld), quat: spider.head.getWorldQuaternion(quat)}, (p, f) => caught(p, player.mode === 'air' && player.leaping, tape.bite(f)), () => { game.scared = 2.6; if (!game.lesson) learn('fly'); if (!game.spooked++ && !game.lesson) hint(coarse ? 'Running scares flies. Push gently' : 'Running scares flies. Hold Shift to creep closer') })
     if (playing) { coach(real, hunt.nearest); if (!game.over) chat(real, hunt.nearest) }
     swatter.update(dt, player.pos, player.vel, player.mode === 'ground', swat)
     silk.follow(player, spinner.copy(spider.spinneret).applyMatrix4(spider.tail.matrixWorld), tmp.set(0, -2.6, 11).applyMatrix4(spider.root.matrixWorld))
@@ -364,7 +365,7 @@ async function start() {
   const coming = loadWorld(level, renderer, n => { wait.bytes = Math.min(1, n / total) }, late => { wait.late = late })
   room = createRoom(renderer, scene, sun)
   spider = createSpider({density: Number(query.get('fur')) || (coarse ? .45 : 1)}); scene.add(spider.root); eyesight = createMirror(renderer, scene, spider, sun)
-  player = createPlayer(world.bvh, events); player.reset(); view = createView(world.bvh); dust = createDust(scene); dawn = createDawn(scene, sun, stage)
+  player = createPlayer(world.bvh, events); player.reset(); tape = createTape(player); view = createView(world.bvh); dust = createDust(scene); dawn = createDawn(scene, sun, stage)
   spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.whole(); spider.plant(player.surface)
   await lens.warm(scene); awake = true
 
@@ -385,7 +386,7 @@ async function start() {
   await dawn.close(); await steady()
   for (const o of shown) o.visible = true
   world.scene.visible = true; world.show(scene); const dark = room; room = createRoom(renderer, scene, sun, undefined, scenery); dark.dispose(); eyesight.forget()
-  player = createPlayer(bvh, events); player.reset(); view = createView(bvh); ({remains, silk, flies, swatter, crumbs, arc} = parts); flies.reset(START.at)
+  player = createPlayer(bvh, events); player.reset(); tape = createTape(player); view = createView(bvh); ({remains, silk, flies, swatter, crumbs, arc} = parts); flies.reset(START.at)
   if (query.has('room')) await table(query.get('room')).catch(e => { console.error(e); toast('The table could not be reached. Hunting alone', true, 5000) })
   dawn.open(); setScreen('menu'); wait.done(); if (net) together.draw() // who comes through a link reads about the table too
   // Sharper pictures slide in one by one, slower while somebody plays.

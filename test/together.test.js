@@ -21,3 +21,7 @@ test('the link of an invitation leads to the same table, whatever the room was c
     assert.equal(got, worldOf(room), String(room)); assert.equal(worldOf(got), worldOf(room))
   }
 })
+test('recordings are called recordings, and only count while nobody else is here', () => {
+  const at = (live, recorded) => ({status: 'online', recorded, rivals: new Map([...Array.from({length: live}, (_, i) => [i, {}]), ...Array.from({length: recorded}, (_, i) => [90 + i, {recorded: true}])])})
+  assert.deepEqual([[0, 1], [0, 2], [1, 2], [0, 0]].map(([l, r]) => company(at(l, r))), ['1 recorded rival', '2 recorded rivals', '1 other player here', 'Just you so far'])
+})

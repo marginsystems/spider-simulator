@@ -12,7 +12,9 @@ export function company(net) {
   if (net.status === 'connecting') return 'Finding the table'
   if (net.status === 'offline') return 'Trying to reconnect'
   if (OVER[net.status]) return OVER[net.status]
-  const n = net.rivals.size; return n === 0 ? 'Just you so far' : n === 1 ? '1 other player here' : `${n} other players here`
+  const n = [...net.rivals.values()].filter(r => !r.recorded).length, k = net.recorded
+  if (!n && k) return k === 1 ? '1 recorded rival' : `${k} recorded rivals`
+  return n === 0 ? 'Just you so far' : n === 1 ? '1 other player here' : `${n} other players here`
 }
 export const ended = net => !!OVER[net?.status]
 

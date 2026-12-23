@@ -37,6 +37,8 @@ There is nothing to install or build. Without Node.js, `python3 -m http.server 5
 
 Up to six spiders hunt at one table on [Open Web Arcade](https://openwebarcade.com/games/spider-simulator). Press **Play together** in the menu, then **Invite a friend** to copy a link for a friend. Everyone chases the same flies under the same clock, and the swatter picks its target. Points at a table stay off the leaderboard. The download is for one player.
 
+Nobody around? Then [recorded rounds](src/net/tape.js) of other players hunt along, marked as recordings, until somebody sits down. The flies are live: eat the one a recording is after, and it leaps at nothing and gets no points. For this, Open Web Arcade keeps the newest rounds under the name you play with there.
+
 ## How to hunt
 
 Get within about 10 cm of a fly. Walk the last stretch slowly, because running scares it. Hold Space to crouch: dots show the path of the leap. Let go to pounce. Catches in quick succession build a combo, and each one wins back three seconds.
