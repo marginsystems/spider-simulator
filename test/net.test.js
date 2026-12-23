@@ -155,3 +155,16 @@ test('a round begun alone gives way to the one at the table', () => {
   const k = kitchen(), a = k.join(), b = k.join({at: [.3, .005, 0]}); b.table.arrive(b.id, [], k.t); b.table.step(k.t, [{...b.person, waiting: true}]); assert.equal(b.table.round.n, 1); k.run(3000, () => {}); start(k, a); k.run(1500)
   b.table.arrive(b.id, [a.id], k.t); a.table.greet(); k.run(600); assert.deepEqual(b.table.round, a.table.round); assert.deepEqual(k.hosts, [a]); same(a, b)
 })
+test('back from a lost connection, nobody keeps flies that only they had', () => {
+  const k = kitchen(), a = k.join(), b = k.join(), at = [.3, .005, 0]; start(k, a, b); k.run(9000)
+  // b goes on alone for 12 seconds, and its flies fly much more than those at the table.
+  b.table.arrive(b.id, [], k.t); let t = k.t; for (; t < k.t + 12_000; t += 16) { for (const r of b.table.flies) if (r && r.kind !== CAUGHT) at.splice(0, 3, ...r.home); b.table.step(t, [{...b.person, at: [...at], speed: 1}]) }
+  k.all.delete(b.id); k.run(t - k.t); k.all.set(b.id, b); assert.ok(b.table.flies.some((r, i) => r.v > a.table.flies[i].v)); b.person.at = [9, 0, 9]
+  b.table.arrive(b.id, [a.id], k.t); a.table.greet(); k.run(1200); assert.deepEqual(k.hosts, [a]); assert.deepEqual(b.table.round, a.table.round)
+  a.table.flies.forEach((r, i) => { if (k.t - a.table.round.start - r.t > 400) assert.deepEqual(pack(i, b.table.flies[i]), pack(i, r)) })
+})
+test('who takes over before hearing of every fly lets new ones in for the rest', () => {
+  const k = kitchen(), a = k.join(); start(k, a); k.run(9000); const b = k.join(); k.run(70) // time for one message, which has room for some of the flies
+  const known = b.table.flies.filter(Boolean).length; assert.ok(known > 0 && known < COUNT, known + ' flies'); k.leave(a); k.run(6000)
+  assert.ok(b.table.hosting()); assert.equal(b.table.round.n, 1); assert.equal(b.table.flies.filter(Boolean).length, COUNT)
+})

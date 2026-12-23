@@ -42,7 +42,7 @@ export const swatTimes = speed => ({hover: 1350 / speed, lock: 300 + 140 / speed
 export function createTable({seat, send, exposed = () => true, random = Math.random, won = () => {}, lost = () => {}}) {
   const s = {me: 1, host: 1, term: 0, round: {n: 0, start: 0}, flies: Array(COUNT).fill(null), strike: null}
   let heard = 0, last = 0, flushed = 0, beaten = 0, turn = 0, ready = 0, blows = 0
-  const changed = new Set(), bites = new Map(), claims = new Map(), verdicts = new Map(), nests = new Map()
+  const changed = new Set(), bites = new Map(), claims = new Map(), verdicts = new Map(), nests = new Map(), old = new Set() // `old`: flies the host of now has not told about yet
   const care = Array.from({length: COUNT}, () => ({alarm: 0, stay: 0, wait: 0})) // what only the host needs to know about a fly
 
   const hosting = () => s.host === s.me, running = t => t >= s.round.start && t < s.round.start + ROUND
@@ -73,15 +73,16 @@ export function createTable({seat, send, exposed = () => true, random = Math.ran
     for (let i = 0; i < COUNT; i++) { const {home, up} = seat(i, 'place', null, null), h = home.map(tidy); put(i, {v: 1, kind: PUT, t: 0, dur: 0, by: 0, from: h, home: h, up}) }
   }
   function fly(i, t, how, away, by) {
-    const was = s.flies[i], c = care[i], way = seat(i, how, away, was)
+    const was = s.flies[i] || {v: 0}, c = care[i], way = seat(i, how, away, was)
     if (!way) { c.alarm = 0; c.stay = 1000 + random() * 2000; c.wait += 300; return } // boxed in: it tries again later
-    const from = (way.from || was.home).map(tidy), home = way.home.map(tidy)
+    const from = (way.from || was.home || way.home).map(tidy), home = way.home.map(tidy)
     put(i, {v: was.v + 1, kind: FLY, t: round(t + AHEAD), dur: round(1000 * (way.time || .7 + gap(from, home) * 1.1)), by, from, home, up: way.up, arch: way.arch || 0, fled: how === 'flee'})
   }
   // Running at a fly scares it, creeping up does not, but sitting right next to it for half a second does.
   function tend(dt, t, hunters) {
     for (let i = 0; i < COUNT; i++) {
-      const r = s.flies[i], c = care[i]; if (!r || claims.has(i)) continue
+      const r = s.flies[i], c = care[i]; if (claims.has(i)) continue
+      if (!r) { if ((c.wait -= dt * 1000) < 0) fly(i, t, 'arrive', null, 0); continue } // it took over before it had heard of this one
       if (r.kind === CAUGHT) { if (t > r.t + c.wait) fly(i, t, 'arrive', null, 0); continue }
       if (!landed(r, t)) continue
       if ((c.stay -= dt * 1000) < 0) { fly(i, t, 'leave', null, 0); continue }
@@ -141,9 +142,9 @@ export function createTable({seat, send, exposed = () => true, random = Math.ran
     if (e.k === 'b') {
       if (![e.h, e.n, e.s].every(v => whole(v, 0, 1e15)) || !Array.isArray(e.f) || from === s.me) return
       if (e.h < s.term || e.h === s.term && s.host && from > s.host) return // someone who does not know yet that the host changed
-      const anew = e.h > s.term || from !== s.host; s.host = from; s.term = e.h; heard = t; if (anew) { claims.clear(); changed.clear() }
+      const anew = e.h > s.term || from !== s.host; s.host = from; s.term = e.h; heard = t; if (anew) { claims.clear(); changed.clear(); for (let i = 0; i < COUNT; i++) old.add(i) }
       if (e.n !== s.round.n || e.s !== s.round.start) { if (e.n !== s.round.n || abs(e.s - s.round.start) > 1000) { s.flies.fill(null); s.strike = null; verdicts.clear() } s.round = {n: e.n, start: e.s} }
-      for (const a of e.f.slice(0, COUNT)) { const got = unpack(a); if (got && (anew || !s.flies[got.i] || got.r.v > s.flies[got.i].v)) { s.flies[got.i] = got.r; care[got.i].wait = care[got.i].stay = 0 } }
+      for (const a of e.f.slice(0, COUNT)) { const got = unpack(a); if (got && (old.delete(got.i) || !s.flies[got.i] || got.r.v > s.flies[got.i].v)) { s.flies[got.i] = got.r; care[got.i].wait = care[got.i].stay = 0 } }
       if (e.w) strikeIn(e.w)
     } else if (e.k === 'c') { if (hosting() && e.n === s.round.n && whole(e.i, 0, COUNT - 1) && whole(e.v, 1, 1e6) && whole(e.t, -1e6, 1e6)) claim(from, e.i, e.v, e.t, t, people)
     } else if (e.k === 'v') { const b = bites.get(e.i); if (e.to === s.me && b && b.v === e.v) end(e.i, b, e.by)
