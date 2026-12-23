@@ -62,7 +62,8 @@ function fresh() {
   cam.yaw = Math.atan2(-ahead.x, -ahead.z); cam.pitch = .2; swap($('#points'), '0'); $('#combo').classList.remove('on'); $('#clock').classList.remove('late'); document.body.classList.toggle('world', !!net)
   tape.start(); hint(''); game.lesson = lessons.done() ? 0 : 1e-6; game.stage = readAt = 0
 }
-function restart() { if (game.screen !== 'pause') return; setScreen('menu'); begin() }
+// A life in the open kitchen goes on: there the button is hidden, and its key does nothing.
+function restart() { if (game.screen !== 'pause' || net) return; setScreen('menu'); begin() }
 // The first round teaches. One thing at a time, said when it is needed. The clock waits for the first catch, for 40 seconds at most.
 const lessons = {done() { try { return this.v || localStorage.getItem('spider-taught') === '1' } catch { return this.v } }, pass() { this.v = true; try { localStorage.setItem('spider-taught', '1') } catch {} }}
 function coach(real, nearest) {
