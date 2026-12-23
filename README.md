@@ -39,7 +39,7 @@ On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator) everybody
 
 **Timed hunt** is 75 seconds alone against the alarm clock, for the leaderboard. The download has only this one.
 
-Nobody else in there? Then [recorded lives](src/net/tape.js) of other players hunt along, marked as recordings, until somebody comes in. The flies are live: eat the one a recording is after, and it leaps at nothing and gets no points. For this, Open Web Arcade keeps the newest ones under the name you play with there.
+Nobody else in there? Then [recorded lives](src/net/tape.js) of other players hunt along, marked as recordings, until somebody comes in. While there are too few of those, [bots](tools/recorded.mjs) fill in, marked as bots. The flies are live: eat the one a recording is after, and it leaps at nothing and gets no points. For this, Open Web Arcade keeps the newest ones under the name you play with there.
 
 One of the players [settles who caught what](src/net/table.js). The [server](src/net/wire.js) only passes messages on, and when that player leaves, the next one takes over.
 

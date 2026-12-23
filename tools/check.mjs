@@ -80,6 +80,11 @@ try {
   await lonely.waitForFunction(() => window.story.includes('leap'), null, {timeout: 120000, polling: 100}); assert.deepEqual(await lonely.evaluate(() => window.story), ['swatted', 'leap']); step('the swatter ends a life, and the next one begins by itself')
   await lonely.evaluate(() => { const sit = () => window.friend([Date.now() % 1e7, -20000, 400, 20000, 0, 0, 0, 1000, 4, 0, 0, 0, 0, 1, 0, 3]); sit(); setInterval(sit, 66) })
   await lonely.waitForFunction(() => !document.querySelector('.recorded') && document.querySelectorAll('#rivals li').length === 2, null, {timeout: 20000}); step('recorded rivals make room for a friend'); await lonely.close()
+  // And nobody recorded either: two bots hunt along, and say what they are.
+  const first = await open(); await first.addInitScript(arcade, []); await first.goto(url, {waitUntil: 'commit'}); await at(first, 'menu')
+  await first.waitForFunction(() => document.querySelector('#company').textContent === 'You and 2 bots', null, {timeout: 30000}); await first.waitForTimeout(1500); await first.click('#play'); await at(first, 'play')
+  await first.waitForFunction(() => document.querySelectorAll('#rivals .recorded').length === 2 && [...document.querySelectorAll('#rivals .recorded b')].some(b => b.textContent !== '0'), null, {timeout: 60000, polling: 100})
+  assert.deepEqual(await first.evaluate(() => [...document.querySelectorAll('#rivals .recorded small, .tag.recorded small')].map(e => e.textContent)), ['bot', 'bot', 'bot', 'bot']); step('bots hunt along where nobody has been recorded'); await first.close()
   // On a slow computer the picture gives up sharpness. A new size empties the canvas, so each time it has to be drawn again before anyone sees it.
   const slow = await open(); await slow.addInitScript(() => {
     const raf = requestAnimationFrame.bind(window), wide = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width'); let at = 0, time = 0, emptied = -1; window.sizes = new Set(); window.black = 0
@@ -154,7 +159,7 @@ try {
       $('#card').classList.remove('on')
       const round = [['Score', '12,840'], ['Best', '13,260'], ['Flies', 24], ['New facts', 12], ['Longest', '31.4 cm']]
       menu('menu', 'Spider', 'Simulator', 'Eight legs. One breakfast.\nCatch flies before the alarm rings.', 'Start hunting')
-      menu('menu', 'Spider', 'Simulator', STORY, 'Play'); menu('menu', 'Spider', 'Simulator', STORY, 'Play', [], '2 recorded rivals'); menu('menu', 'Spider', 'Simulator', 'Eight legs. One breakfast.\nCatch flies before the alarm rings.', 'Start hunting', [], 'Only on Open Web Arcade', true)
+      menu('menu', 'Spider', 'Simulator', STORY, 'Play'); for (const company of ['2 recorded rivals', '1 recorded, 1 bot', 'You and 2 bots']) menu('menu', 'Spider', 'Simulator', STORY, 'Play', [], company); menu('menu', 'Spider', 'Simulator', 'Eight legs. One breakfast.\nCatch flies before the alarm rings.', 'Start hunting', [], 'Only on Open Web Arcade', true)
       menu('over', 'Swatted', 'flat', 'Its blood pressure is gone, so its legs curl in. Jump clear when the red mark appears.', 'Go again', round); facts('over', 'Swatted', 'flat', 'Its blood pressure is gone, so its legs curl in. Jump clear when the red mark appears.', 'Go again', round)
       menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going', [], '', true); menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going'); facts('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going')
       document.body.dataset.screen = 'notes'

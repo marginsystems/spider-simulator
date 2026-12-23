@@ -8,7 +8,7 @@ import {createTable, spot, swatTimes, CAUGHT, FLY} from './table.js'
 import {createWire, createClock, ticket, worldOf} from './wire.js'
 import {createRival, shade, COLOURS, LAYER} from './rivals.js'
 import {pack, unpack, posture} from './track.js'
-import {borrow, aside, createReel} from './tape.js'
+import {borrow, bots, aside, createReel} from './tape.js'
 
 const V = T.Vector3, UP = new V(0, 1, 0), NOWHERE = new V(0, -9, 0), {smoothstep} = T.MathUtils
 const SEND = 66, IDLE = 500 // ms between states while hunting, and while only watching
@@ -93,15 +93,17 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
   }
   // ---------- recorded rivals ----------
   // Nobody else here: rounds of others hunt along, one on a phone and two elsewhere, until somebody comes in. The
-  // recordings take turns: when one is over, or the swatter had it, another follows.
+  // recordings take turns: when one is over, or the swatter had it, another follows. Bots fill in while there are too few.
   const guests = [], tapes = [], most = coarse ? 1 : 2; let rest = 0
-  if (shelf) borrow(shelf).then(found => { if (!ends.signal.aborted) tapes.push(...found.map(t => ({...t, used: Math.random()}))) })
+  const add = (found, used) => { if (!ends.signal.aborted) tapes.push(...found.map((t, i) => ({...t, used: used(i)}))) }
+  borrow(shelf).then(found => { add(found, Math.random); return found.length > most ? [] : bots() }).then(found => add(found, i => 1 + i / 100)).catch(() => {}) // players go first
   // Bodies are made in the menu or under the swatter, one at a time: for the recordings, and one for whoever comes next.
   function prepare(real) {
     if (made > most || game.screen === 'play' && !game.over || (rest += real) < .4) return; rest = 0
     const b = build(); b.rest(); pool.push(b)
   }
   // The table asks for them, and gets what they are going to catch and where the swatter ends it.
+  const note = r => r.bot ? 'bot' : 'recorded'
   function invite(from) {
     if (guests.length || others().length || !tapes.length) return null
     const cast = {catches: [], blows: []}, at = [[player.pos.x, player.pos.z]], taken = [], used = []
@@ -111,7 +113,7 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
       // Everyone starts at the same place, so this one may have to begin next to it.
       const [x, , z] = round.steps[0].at, clash = (x, z) => at.some(p => Math.hypot(p[0] - x, p[1] - z) < APART), place = clash(x, z) && (coarse ? [AHEAD, ...PLACES] : PLACES).map(p => [START.at.x + p[0], START.at.z + p[1]]).find(p => !clash(...p)), steps = place ? aside(round.steps, [place[0] - x, place[1] - z], round.catches[0].t) : round.steps
       at.push([steps[0].at[0], steps[0].at[2]]); const hue = COLOURS.findIndex((_, i) => i + 1 !== colour && ![...rivals.values()].some(r => r.colour === i + 1)) + 1
-      const g = {id, recorded: true, name: round.name, colour: hue, body: lend(hue), tag: label(round.name, hue, 'recorded'), grown: 0, flat: null, fell: 0, out: false, end: from + last.t, state: {here: true, away: false, over: false, flat: false, at: steps[0].at, q: steps[0].q, score: 0, caught: 0}}
+      const g = {id, recorded: true, bot: !!round.bot, name: round.name, colour: hue, body: lend(hue), tag: label(round.name, hue, note(round)), grown: 0, flat: null, fell: 0, out: false, end: from + last.t, state: {here: true, away: false, over: false, flat: false, at: steps[0].at, q: steps[0].q, score: 0, caught: 0}}
       g.body.track = createReel(steps, () => table.round.start + from); guests.push(g); rivals.set(id, g)
       cast.catches.push(...round.catches.map(c => ({...c, by: id}))); if (round.swatted) cast.blows.push({by: id, t: last.t, at: last.at})
     }
@@ -178,15 +180,15 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
   const rows = new Map()
   function standings() {
     settle()
-    const all = [...(run.entered ? [{id: 0, me: true, name: 'You', colour, score: game.score, on: true}] : []), ...[...rivals.values()].filter(r => r.recorded ? !r.out : r.here).map(r => ({id: r.id, name: r.name, recorded: !!r.recorded, colour: r.colour, score: r.state.score, on: !r.state.away}))].sort((a, b) => b.score - a.score)
+    const all = [...(run.entered ? [{id: 0, me: true, name: 'You', colour, score: game.score, on: true}] : []), ...[...rivals.values()].filter(r => r.recorded ? !r.out : r.here).map(r => ({id: r.id, name: r.name, recorded: !!r.recorded, note: r.recorded ? note(r) : '', colour: r.colour, score: r.state.score, on: !r.state.away}))].sort((a, b) => b.score - a.score)
     const top = all.length < (run.entered ? 2 : 1) ? [] : all.slice(0, ROWS); if (top.length && run.entered && !top.some(r => r.me)) top[ROWS - 1] = all.find(r => r.me)
     const text = JSON.stringify(top); if (text === board) return; board = text
     list.classList.toggle('bare', !top.length); clearTimeout(clearing); if (!top.length) { clearing = setTimeout(() => { list.replaceChildren(); rows.clear() }, 320); return }
     const was = new Map([...rows].map(([id, li]) => [id, li.offsetTop]))
     for (const [id, li] of rows) if (!top.some(r => r.id === id)) { li.remove(); rows.delete(id) }
     for (const r of top) {
-      let li = rows.get(r.id); const fresh = !li; if (fresh) { li = document.createElement('li'); li.append(document.createElement('i'), document.createElement('span'), ...(r.recorded ? [document.createElement('small')] : []), document.createElement('b')); if (r.recorded) li.children[2].textContent = 'recorded'; rows.set(r.id, li) }
-      li.children[0].style.setProperty('--c', css(r.colour)); li.children[1].textContent = r.name; li.lastChild.textContent = r.score.toLocaleString('en'); li.className = (r.me ? 'me' : '') + (r.on ? '' : ' out') + (r.recorded ? ' recorded' : '')
+      let li = rows.get(r.id); const fresh = !li; if (fresh) { li = document.createElement('li'); li.append(document.createElement('i'), document.createElement('span'), ...(r.recorded ? [document.createElement('small')] : []), document.createElement('b')); rows.set(r.id, li) }
+      li.children[0].style.setProperty('--c', css(r.colour)); li.children[1].textContent = r.name; if (r.recorded) li.children[2].textContent = r.note; li.lastChild.textContent = r.score.toLocaleString('en'); li.className = (r.me ? 'me' : '') + (r.on ? '' : ' out') + (r.recorded ? ' recorded' : '')
       list.append(li); if (fresh && was.size) li.animate([{opacity: 0}, {}], {duration: 300, easing: 'ease-out'})
     }
     for (const [id, y] of was) { const li = rows.get(id), d = li ? y - li.offsetTop : 0; if (d) li.animate([{transform: `translateY(${d}px)`}, {transform: 'none'}], {duration: 420, easing: 'cubic-bezier(.2,.9,.25,1)'}) }
@@ -273,9 +275,10 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
     wire.close(); ends.abort(); clearTimeout(moving); clearTimeout(clearing); for (const id of [...rivals.keys()]) part(id, true); for (const r of [...leaving]) drop(r); list.classList.add('off'); setTimeout(() => list.remove(), 350)
     tool.reset(); for (const f of own.flies) f.wait = 0; own.reset(START.at)
   }
+  const along = () => others().length ? [] : guests.length ? guests : [...tapes].sort((a, b) => a.used - b.used).slice(0, most)
   return {step, leave, flies, swatter, table, wire, rivals, run, get me() { return me }, get status() { return status },
     // This player goes back to where it only looks.
     out() { run.entered = false; sent = 0 },
-    // How many hunt right now, and how many recordings would come along, for the menu.
-    get here() { return others().length }, get recorded() { return others().length ? 0 : guests.length || Math.min(most, tapes.length) }}
+    // How many hunt right now, how many recordings would come along, and how many of those are bots, for the menu.
+    get here() { return others().length }, get recorded() { return along().length }, get bots() { return along().filter(r => r.bot).length }}
 }

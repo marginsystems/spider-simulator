@@ -55,7 +55,12 @@ function begin() {
   if (game.screen === 'pause') { setScreen('play'); hands.lock(); return }
   fresh(); setScreen('play'); hands.lock(); audio.play('go')
 }
+// What is written down of a life goes on the shelf when it ends, or when the player leaves and may not come back.
+function shelve(swatted) { if (game.kept) return; game.kept = true; keep(window.OWA?.ghosts, tape.end(swatted)) }
+const leaving = () => { if (tape?.enough && !game.over) shelve() }
+document.addEventListener('visibilitychange', () => { if (document.hidden) leaving() })
 function fresh() {
+  leaving()
   player.reset(); const first = flies.reset(null, {from: START.at, look: START.look, shy: lessons.done() ? 1 : .4}), ahead = first ? first.pos.clone().sub(START.at) : START.look
   swatter.reset(); silk.clear(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.whole(); spider.plant(player.surface)
   Object.assign(game, blank(), {had: found().size, kept: false, beat: life.get()}); view.reset(); cam.hold = cam.drift = 0; game.nest.copy(player.pos)
@@ -90,7 +95,7 @@ function menu(kind, a, b, text, label, results) {
 }
 function finish(reason) {
   if (game.over) return
-  game.over = 1e-6; game.reason = reason; if (!game.kept) keep(window.OWA?.ghosts, tape.end(reason === 'swat')); hint(''); player.calm()
+  game.over = 1e-6; game.reason = reason; shelve(reason === 'swat'); hint(''); player.calm()
   if (net && game.walked) { const best = game.score > game.beat; toast(!game.score ? 'Swatted' : best ? `Swatted. Your best life: ${game.score.toLocaleString('en')}` : `Swatted with ${game.score.toLocaleString('en')}`, true, 2400) }
 }
 // On Open Web Arcade the best round goes on the leaderboard. Anywhere else this does nothing.
@@ -231,7 +236,7 @@ function rules(dt, real) {
     return
   }
   // A life there has no end of its own, so what is kept of it is its first 75 seconds.
-  if (net && !tape.on && !game.kept) { game.kept = true; keep(window.OWA?.ghosts, tape.end()) }
+  if (net && !tape.on) shelve()
   const {lapsed, ticked, shown, late, out} = run(game, dt)
   if (lapsed) $('#combo').classList.remove('on')
   if (ticked) { $('#time').textContent = shown; if (late) audio.play('tick'); $('#clock').classList.toggle('late', late) }

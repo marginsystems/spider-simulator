@@ -4,7 +4,7 @@
 import {amid, posture} from './track.js'
 
 export const REV = 1 // of the table and the way a spider moves on it: another number, and older recordings are never asked for
-export const LONG = 75_000, FULL = 70_000, SHORT = 20_000, FEW = 3 // ms a recording lasts at most, at least, and at least if the swatter ended it; flies it needs
+export const LONG = 75_000, SHORT = 20_000, FEW = 3 // ms a recording lasts at most and at least; flies it needs
 const FORM = 1, HEAD = 10, STEP = 14, CATCH = 26, TICK = 8, FAR = 1.6, GROUND = 100, AIR = 33 // bytes, ms, m, ms between two places
 const MODES = ['ground', 'push', 'air', 'reel'], {round, abs, hypot, max, min} = Math, clamp = (v, a, b) => max(a, min(b, v))
 
@@ -13,6 +13,7 @@ export function createTape(player, random = Math.random) {
   function add() { const {mode, flight, crouch, ready} = posture(player); steps.push({t, at: player.pos.toArray(), q: player.orientation.toArray(), mode, flight, crouch, ready}) }
   return {
     get on() { return on }, get length() { return t },
+    get enough() { return on && t >= SHORT && catches.length >= FEW }, // to be kept, if it had to end here
     start() { on = true; t = 0; steps = []; catches = []; id = 1 + Math.floor(random() * 0xfffffffe); add() },
     step(real) {
       if (!on) return; if (t + real * 1000 > LONG) { add(); on = false; return }
@@ -24,7 +25,7 @@ export function createTape(player, random = Math.random) {
     // What was written down, or null if it is not much of a round.
     end(swatted = false) {
       const cut = !on && t < LONG - 1000; if (on) add(); on = false; const all = steps, got = catches; steps = []; catches = []
-      if (cut || all.length < 2 || got.length < FEW || t < (swatted ? SHORT : FULL)) return null
+      if (cut || all.length < 2 || got.length < FEW || t < SHORT) return null
       return {id, swatted: swatted && t < LONG - 1000, steps: all, catches: got.sort((a, b) => a.t - b.t)}
     }}
 }
@@ -60,7 +61,7 @@ export function decode(data) {
       if (size < .5 || !mode || flight > 2) return null
       steps.push({t, at, q: q.map(k => k / size), mode, flight, crouch: (both >> 4) / 15, ready: (both & 15) / 15})
     }
-    if (t < (swatted ? SHORT : FULL) - 1000 || t > LONG + 1000) return null
+    if (t < SHORT - 1000 || t > LONG + 1000) return null
     for (let i = 0, was = 0; i < m; i++) {
       const at = v.getUint16(o) * 2, points = v.getUint16(o + 2), kind = v.getUint8(o + 4); o += 5; const home = place(), x = small(), z = small(), from = place(), arch = v.getUint16(o) / 1e4, dur = v.getUint16(o + 2), trip = v.getUint16(o + 4) / 65535, sits = !!(kind & 1); o += 7
       if (at < was || at > t + 500 || points > 1600 || kind > 3 || x * x + z * z > 1 || arch > 1 || !sits && (dur < 100 || dur > 6000) || home[1] < -.05) return null
@@ -92,6 +93,13 @@ export async function borrow(shelf, {want = 4, pace = Number(memory.get('spider-
     if (found.length >= want) break
   }
   return found
+}
+
+// As long as hardly anybody has been recorded, nobody hunts alone: these were played by a pretend player (tools/recorded.mjs
+// --bots) and say so. First those about as good as this player's last round. They are fetched only when they are needed.
+export async function bots(pace = Number(memory.get('spider-pace')) || 0) {
+  const {BOTS} = await import('./bots.js'), off = b => abs(b.catches.length - pace)
+  return BOTS.map(([name, data]) => ({...decode(data), name, bot: true})).sort((a, b) => off(a) - off(b))
 }
 
 // ---------- played back ----------

@@ -5,6 +5,7 @@ import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {createSwatter} from '../src/swatter.js'
 import {shape} from '../tools/table.mjs'
+import {bots} from '../src/net/tape.js'
 const V = T.Vector3
 function world(...parts) { const all = []; for (const g of parts) all.push(...(g.index ? g.toNonIndexed() : g).attributes.position.array); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(all, 3)); return new MeshBVH(g) }
 const table = () => new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), board = () => new T.BoxGeometry(.3, .04, .3).translate(.15, .02, 0), dish = () => new T.CylinderGeometry(.08, .08, .003, 40).translate(0, .02, 0)
@@ -32,4 +33,8 @@ test('in the real kitchen it comes down on whoever sits in the open, and not on 
 test('nothing on the table is taller than where the swatter starts to look, only the lights hang higher', async () => {
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(await shape(name => !name.startsWith('light:')), 3)); const bvh = new MeshBVH(g), ray = new T.Ray(new V(), new V(0, -1, 0))
   for (let x = -.92; x < .93; x += .008) for (let z = -.54; z < .55; z += .008) { ray.origin.set(x, 1, z); const h = bvh.raycastFirst(ray, T.DoubleSide); assert.ok(!h || h.point.y < .41, `${h && (h.point.y * 100).toFixed(1)} cm at ${x.toFixed(2)}, ${z.toFixed(2)}`) }
+})
+test('the bots that end under the swatter sit where it reaches them', async () => {
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(await shape(), 3)); const bvh = new MeshBVH(g), flat = (await bots()).filter(b => b.swatted); assert.equal(flat.length, 2)
+  const random = Math.random; try { for (const b of flat) for (const turn of [0, .3, .5, .7, .999]) { Math.random = () => turn; const r = strike(bvh, new V(...b.steps.at(-1).at)); assert.ok(r.hit, `${b.name} is safe: it stopped ${(r.top * 100).toFixed(1)} cm up`) } } finally { Math.random = random }
 })

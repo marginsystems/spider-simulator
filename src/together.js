@@ -12,8 +12,9 @@ export function company(net) {
   if (net.status === 'connecting') return 'Opening the kitchen'
   if (net.status === 'offline') return 'Trying to reconnect'
   if (OVER[net.status]) return OVER[net.status]
-  const n = net.here, k = net.recorded
-  if (!n && k) return k === 1 ? '1 recorded rival' : `${k} recorded rivals`
+  const n = net.here, bots = net.bots || 0, k = net.recorded - bots, some = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`
+  if (!n && bots) return k > 0 ? `${k} recorded, ${some(bots, 'bot')}` : `You and ${some(bots, 'bot')}`
+  if (!n && k) return some(k, 'recorded rival')
   return n === 0 ? 'Just you so far' : n === 1 ? '1 other here now' : `${n} others here now`
 }
 export const ended = net => !!OVER[net?.status]

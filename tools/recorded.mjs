@@ -1,11 +1,13 @@
 // Plays whole rounds with the pretend player of beginner.mjs, grown a little better, records them, and lets each hunt again
 // in an empty kitchen. node tools/recorded.mjs [rounds] says how many of its catches a recording still makes with live flies.
-// --write FILE saves the recordings as text, for looking at them in the game.
+// --write FILE saves the recordings as text, for looking at them in the game. --bots makes src/net/bots.js, the ones that
+// hunt along while there are no recordings of players: some who catch little, some who catch a lot, and two for the swatter.
 import * as T from 'three'
 import {pathToFileURL} from 'node:url'
 import {writeFileSync} from 'node:fs'
 import {createPlayer, START} from '../src/player.js'
 import {sighted} from '../src/hunt.js'
+import {createSwatter, blow} from '../src/swatter.js'
 import {blank, take, run} from '../src/round.js'
 import {createTape, encode, decode, createReel} from '../src/net/tape.js'
 import {createTable, CAUGHT} from '../src/net/table.js'
@@ -48,7 +50,28 @@ export const again = (bvh, tape, seed) => seeded(seed, () => {
   }
   return {...table.earned(id), of: tape.catches.length, apart}
 })
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Ends a round early, on the table with a few flies eaten, where the swatter hits it whichever way it is turned.
+export function cut(bvh, tape, from = 42_000, to = 58_000) {
+  const net = createSwatter(new T.Scene(), bvh), p = new V(), struck = s => [-.45, -.22, 0, .22, .45].every(yaw => { net.start(p.fromArray(s.at), 1); net.yaw = yaw; net.update(0, p, new V(), true, {}); return blow(p, net.at, yaw, net.top).hit })
+  const up = new T.Ray(new V(), new V(0, 1, 0)), open = s => { up.origin.fromArray(s.at); const hit = bvh.raycastFirst(up, T.DoubleSide); return Math.abs(s.at[0]) < .86 && Math.abs(s.at[2]) < .48 && (!hit || hit.distance > .3) } // as in main.js
+  const i = tape.steps.findIndex((s, i) => s.t > from && s.t < to && s.mode === 'ground' && tape.steps[i - 1].mode === 'ground' && Math.abs(s.at[1] - tape.steps[0].at[1]) < .002 && open(s) && !tape.catches.some(c => Math.abs(c.t - s.t) < 1500) && struck(s)); if (i < 0) return null
+  const steps = tape.steps.slice(0, i + 1), catches = tape.catches.filter(c => c.t < steps[i].t); return catches.length < 3 ? null : {...tape, swatted: true, steps, catches}
+}
+const NAMES = ['Pip', 'Dot', 'Fig', 'Moss', 'Bean', 'Juno'], WANTED = [3, 5, 7, 9, 12, 16], FLAT = [1, 3] // flies each of them catches; which two the swatter gets
+export function cast(bvh, rounds = 40) {
+  const all = [], picked = []; for (let i = 1; i <= rounds; i++) { const tape = play(bvh, i); if (tape) all.push({seed: i, tape}) }
+  console.log(all.length, 'rounds, flies:', all.map(a => a.tape.catches.length).sort((a, b) => a - b).join(' '))
+  WANTED.forEach((wanted, n) => {
+    const some = all.filter(a => !picked.some(p => p.seed === a.seed)).map(a => ({...a, tape: FLAT.includes(n) ? cut(bvh, a.tape) : a.tape})).filter(a => a.tape).sort((a, b) => Math.abs(a.tape.catches.length - wanted) - Math.abs(b.tape.catches.length - wanted))
+    for (const a of some) { const text = encode(a.tape), r = again(bvh, decode(text), a.seed + 500); if (r.caught < r.of) continue; picked.push({...a, name: NAMES[n], text}); return } // it has to catch all of them again
+    throw new Error(`nobody for ${NAMES[n]} among ${some.length}`)
+  })
+  return picked
+}
+if (process.argv.includes('--bots')) {
+  const all = cast(await kitchen()); for (const {name, seed, tape, text} of all) console.log(name, `round ${seed}, ${tape.catches.length} flies in ${Math.round(tape.steps.at(-1).t / 1000)} s${tape.swatted ? ', swatted' : ''}, ${(text.length / 1024).toFixed(1)} KB`)
+  writeFileSync(new URL('../src/net/bots.js', import.meta.url), `// Made by \`node tools/recorded.mjs --bots\`: rounds of a pretend player, see tape.js for what is in them.\nexport const BOTS = [\n${all.map(({name, text}) => `  ['${name}', '${text}']`).join(',\n')}\n]\n`)
+} else if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const bvh = await kitchen(), n = Number(process.argv[2]) || 12, texts = []; let got = 0, all = 0, apart = 0
   for (let i = 1; i <= n; i++) { const tape = play(bvh, i); if (!tape) { console.log(i, 'not kept'); continue } const text = encode(tape), r = again(bvh, decode(text), i + 500); texts.push(text); got += r.caught; all += r.of; apart = Math.max(apart, r.apart); console.log(i, `${r.caught} of ${r.of} flies, ${tape.catches.filter(c => !c.sits).length} in flight, ${r.score} points, ${(text.length / 1024).toFixed(1)} KB, mouth and fly ${(r.apart * 100).toFixed(1)} cm apart at most`) }
   console.log(`${got} of ${all} catches made again (${Math.round(100 * got / all)}%)`); const to = process.argv.indexOf('--write'); if (to > 0) writeFileSync(process.argv[to + 1], JSON.stringify(texts))

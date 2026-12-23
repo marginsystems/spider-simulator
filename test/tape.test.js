@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import * as T from 'three'
-import {createTape, encode, decode, createReel, aside, borrow, keep, stamp, REV, LONG} from '../src/net/tape.js'
+import {createTape, encode, decode, createReel, aside, borrow, bots, keep, stamp, REV, LONG, SHORT} from '../src/net/tape.js'
 import {createTable, COUNT, CAUGHT, FLY, VACANT, swatTimes} from '../src/net/table.js'
 import {shape} from '../tools/table.mjs'
 
@@ -28,7 +28,8 @@ test('a round fits in a small text and comes out the same', () => {
   got.catches.forEach((c, i) => { const w = was.catches[i]; assert.ok(Math.abs(c.t - w.t) <= 2); assert.equal(c.points, w.points); assert.equal(c.sits, w.sits); assert.equal(c.fled, w.fled); assert.ok(Math.abs(c.trip - w.trip) < 1e-3); c.home.forEach((v, n) => assert.ok(Math.abs(v - w.home[n]) < 1e-4)) })
 })
 test('only a real round is kept', () => {
-  assert.equal(played({catches: [[5, [0, .004, .2]], [9, [.1, .004, .2]]]}), null, 'two flies'); assert.equal(played({long: 50}), null, 'left early'); assert.equal(played({long: 15, swatted: true}), null, 'swatted at once')
+  assert.equal(played({catches: [[5, [0, .004, .2]], [9, [.1, .004, .2]]]}), null, 'two flies'); assert.equal(played({long: 15}), null, 'left at once'); assert.equal(played({long: 15, swatted: true}), null, 'swatted at once')
+  const left = played({long: 50}); assert.ok(!left.swatted); assert.equal(decode(encode(left)).catches.length, 4, 'who leaves early hunted all the same')
   const flat = played({long: 50, swatted: true}); assert.ok(flat.swatted); assert.ok(decode(encode(flat)).swatted)
   const long = played({long: 200, swatted: true}); assert.ok(!long.swatted, 'the swatter came after what is on the recording'); assert.ok(long.steps.at(-1).t <= LONG)
 })
@@ -46,6 +47,18 @@ test('it moves the way it did, and stays where it ended', () => {
 test('one that has to begin elsewhere is on its own way before its first fly', () => {
   const {steps, catches} = played(), moved = aside(steps, [.04, .01], catches[0].t); assert.ok(Math.abs(moved[0].at[0] - steps[0].at[0] - .04) < 1e-9)
   moved.forEach((m, i) => { if (steps[i].t > catches[0].t - 150) assert.deepEqual(m.at, steps[i].at) }); assert.ok(moved.every((m, i) => !i || steps[i].t > catches[0].t || Math.hypot(m.at[0] - moved[i - 1].at[0], m.at[2] - moved[i - 1].at[2]) < .03))
+})
+
+test('who leaves is only written down once there is something to keep', () => {
+  const p = spider(), tape = createTape(p); assert.equal(tape.enough, false); tape.start()
+  const wait = s => { for (let t = 0; t < s; t += 1 / 60) tape.step(1 / 60) }, eat = () => tape.caught(tape.bite(fly([0, .004, .2])), 100)
+  wait(5); eat(); eat(); wait(SHORT / 1000); assert.equal(tape.enough, false, 'two flies'); eat(); assert.equal(tape.enough, true); assert.ok(decode(encode(tape.end()))); assert.equal(tape.enough, false, 'it is over'); assert.equal(tape.end(), null)
+})
+test('bots hunt along where nobody has been recorded, first those about as good as the player', async () => {
+  const all = await bots(0), many = await bots(30), flies = b => b.catches.length
+  assert.equal(all.length, 6); assert.equal(new Set(all.map(b => b.name)).size, 6); assert.equal(new Set(all.map(b => b.id)).size, 6); assert.ok(all.every(b => b.bot && b.steps.at(-1).t >= SHORT), 'each can be read')
+  assert.equal(flies(all[0]), Math.min(...all.map(flies))); assert.equal(flies(many[0]), Math.max(...all.map(flies))); assert.ok(flies(many[0]) >= 2 * flies(all[0])); assert.equal(all.filter(b => b.swatted).length, 2)
+  for (const b of all) { const first = b.steps[0].at; assert.ok(b.steps.every(s => s.at.every(Number.isFinite))); assert.ok(Math.hypot(first[0] + .245, first[2] - .335) < .02, 'begins where everybody does') }
 })
 
 // ---------- at the table ----------
