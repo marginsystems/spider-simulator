@@ -5,13 +5,13 @@ import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {createCamera} from '../src/camera.js'
 import {createOrbit} from '../src/orbit.js'
-import {createPlayer} from '../src/player.js'
+import {createPlayer, EDGE} from '../src/player.js'
 import {createSpider} from '../src/spider.js'
 import {createView} from '../src/view.js'
 import {NOTES} from '../src/notes.js'
 
-const nothing = new Proxy({}, {get: () => () => {}}), bvh = new MeshBVH(new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)), spider = createSpider({density: .01}), STEP = 1 / 60
-function set(aspect = 16 / 9) {
+const nothing = new Proxy({}, {get: () => () => {}}), flat = new MeshBVH(new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)), spider = createSpider({density: .01}), STEP = 1 / 60
+function set(aspect = 16 / 9, bvh = flat) {
   const camera = new T.PerspectiveCamera(58, aspect, .0035, 14), orbit = createOrbit(), cam = createCamera(camera, orbit), player = createPlayer(bvh, nothing), view = createView(bvh), game = {screen: 'menu', note: 0, over: 0, look: 0, shake: 0}; let clock = 0
   player.reset(); player.pos.set(0, .0052, 0); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.plant(player.surface); spider.root.updateMatrixWorld(true)
   const run = (seconds, each = () => {}) => { for (let t = 0; t < seconds; t += STEP) { clock += STEP; cam.frame(STEP, STEP, {game, player, spider, view, bvh, clock}); each() } }
@@ -32,4 +32,13 @@ test('the hand turns the view one to one, but not over the top', () => {
 })
 test('what is sharp includes the animal', () => {
   const s = set(); s.game.screen = 'play'; s.run(3); const deep = -s.player.pos.clone().applyMatrix4(s.camera.matrixWorldInverse).z; assert.ok(s.cam.near < deep && s.cam.far > deep, `${s.cam.near} ${deep} ${s.cam.far}`)
+})
+test('with a hand on the view too, it comes back round the edge with the spider, not up through the table', () => {
+  const table = new MeshBVH(new T.BoxGeometry(EDGE[0] * 2, .035, EDGE[1] * 2).translate(0, -.0175, 0)), idle = new T.Vector2()
+  for (const [x, z] of [[.2, .45], [-.3, -.45], [.83, .1], [-.83, 0]]) {
+    const s = set(16 / 9, table), {player: p, cam, camera} = s, last = new T.Vector3(); p.pos.set(x, .0052, z); p.safe.copy(p.pos); cam.yaw = Math.abs(x) > .8 ? Math.atan2(-x, 0) : Math.atan2(0, -z); s.game.screen = 'play'; s.run(2)
+    p.mode = 'air'; p.airTime = 1; p.vel.set(Math.abs(x) > .8 ? Math.sign(x) * .7 : 0, .5, Math.abs(x) > .8 ? 0 : Math.sign(z) * .7); last.copy(camera.position); let hop = 0, t = 0, back = false
+    s.run(4, () => { back ||= p.mode === 'reel'; p.update(STEP, idle, cam.yaw); cam.turn(Math.sin(t += STEP * 3), 0, .004); hop = Math.max(hop, last.distanceTo(camera.position)); last.copy(camera.position) })
+    assert.ok(back && p.mode === 'ground', 'it never fell'); assert.ok(hop < .05, `the lens jumps ${hop} at ${x}, ${z}`)
+  }
 })

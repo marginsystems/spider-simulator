@@ -63,7 +63,8 @@ export function createCamera(camera, orbit) {
       cam.free = Math.max(0, cam.free - real); if (game.screen === 'over') cam.yaw += real * .1
       // Left alone, the view drifts in behind the direction of travel. It waits until that is clearly somewhere else.
       // On its thread it is seen from outside the table, a little from the side, which is also the way back.
-      cam.round = damp(cam.round || 0, player.rope && !cam.free ? clamp(wrap(Math.atan2(player.rope.w.x, player.rope.w.z) + .5 - cam.yaw) * 4, -TURN * HURRY, TURN * HURRY) : 0, 9, real); cam.yaw += cam.round * real
+      // That also goes for a hand on the view: from the inside the lens would have to come up through the table top.
+      cam.round = damp(cam.round || 0, player.rope ? clamp(wrap(Math.atan2(player.rope.w.x, player.rope.w.z) + .5 - cam.yaw) * 4, -TURN * HURRY, TURN * HURRY) : 0, 9, real); cam.yaw += cam.round * real
       const h = Math.hypot(player.vel.x, player.vel.z), off = wrap(Math.atan2(-player.vel.x, -player.vel.z) - cam.yaw), lost = cam.free === 0 && !game.over && !player.charging && !fly && h > .05 && player.up.y > .75
       cam.lost = lost && Math.abs(off) < 2.3 && Math.abs(off) > (cam.lost ? .12 : .6)
       cam.drift = damp(cam.drift || 0, cam.lost ? clamp(off * .9, -.6, .6) : 0, 2.5, real); cam.yaw += cam.drift * real
