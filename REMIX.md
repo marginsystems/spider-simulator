@@ -172,7 +172,7 @@ The name has to begin with `light:`, or it looks for baked light and stays black
 - Only relative paths, and no requests to other servers. No camera and no multiplayer server in a remix.
 - Phones load other files: `src/phone.js` picks them and `public/data/phone/` holds two of them. Look at your remix with `?phone=1` too.
 - These look unused and are needed: `public/basis/`, `public/data/probes.bin`, `src/net/` and `tools/pieces.mjs`, which cuts the big files into pieces during the build.
-- Nothing may wait for storage: in the arcade's frame there is none, and every read and write in the code is allowed to fail.
+- Saves work on the arcade: it keeps `localStorage` for each game and player. Still, nothing may depend on it: every read and write in the code is allowed to fail.
 - The game starts muted. Keep it that way, and keep the field notes' sources next to their facts.
 
 ## Check your remix
