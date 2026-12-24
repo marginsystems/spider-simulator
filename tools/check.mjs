@@ -176,6 +176,12 @@ try {
       return [...hits]
     }, [NOTES.map(n => ({...n, page: told(n)})), STORY]), [], width + ' by ' + height + (who === desk ? ' with a mouse' : ''))
   }
+  // The arcade opens a box in the corner while the game starts, down to 212 px. On a laptop the title keeps clear of it, and the menu of the maker's line.
+  for (const [width, height] of [[1440, 800], [1536, 730], [1280, 720], [1366, 650]]) {
+    await desk.setViewportSize({width, height})
+    const [title, end, maker] = await desk.evaluate(STORY => { document.body.classList.add('arcade'); document.body.dataset.screen = 'menu'; document.querySelector('#titleA').textContent = 'Spider'; document.querySelector('#titleB').textContent = 'Simulator'; document.querySelector('#story').textContent = STORY; document.querySelector('#again').hidden = true; document.querySelector('#menu').classList.remove('round'); document.querySelector('#results').classList.remove('show'); document.querySelector('#table').hidden = document.querySelector('#invite').hidden = false; const r = s => document.querySelector(s).getBoundingClientRect(); return [r('#menu h1').top, r('#keys').bottom, r('#maker').top] }, STORY)
+    assert.ok(title >= 212 && end < maker, width + ' by ' + height + ': the title starts at ' + title + ', the menu ends at ' + end + ' of ' + maker)
+  }
   await desk.close()
   // Alone in the kitchen there is no list, not even an empty box.
   assert.deepEqual(await pocket.evaluate(() => {
@@ -183,5 +189,6 @@ try {
     return [['play', 'playing'], ['menu', ''], ['over', '']].map(([screen, name]) => { document.body.dataset.screen = screen; list.className = name; return getComputedStyle(list).display })
   }), ['none', 'none', 'none'])
   step('nothing covers anything on a phone, upright or on its side, or in a narrow window')
+  step('the title keeps clear of the arcade\'s box')
   assert.deepEqual(bad, []); step('no errors')
 } catch (e) { console.error(e, '\nErrors on the page:', bad); process.exitCode = 1 } finally { await browser.close(); await new Promise(r => server.httpServer.close(r)) }

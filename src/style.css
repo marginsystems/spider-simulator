@@ -10,8 +10,11 @@ html,body{height:100%;overflow:hidden;background:var(--ink);touch-action:none;ov
 #world{cursor:grab;position:fixed;inset:0;width:100%;height:100%;display:block}
 #shade{position:fixed;inset:0;pointer-events:none;background:linear-gradient(90deg,#140a05e0,#140a0590 30%,transparent 62%);transition:opacity .7s;opacity:1}
 [data-screen=play] #shade{opacity:0}
-#menu{position:fixed;left:var(--pad);top:50%;width:min(29rem,calc(100vw - 2*var(--pad)));transform:translateY(-50%);transition:transform .8s var(--spring),opacity .3s}
-[data-screen=play] #menu{transform:translate(-40px,-50%);opacity:0;pointer-events:none}
+#menu{position:fixed;left:var(--pad);top:50%;width:min(29rem,calc(100vw - 2*var(--pad)));transform:translateY(calc(-50% + var(--clear,0px)));transition:transform .8s var(--spring),opacity .3s}
+/* The arcade opens a box in the corner for the first seconds, down to 212px. The title stays below it where there is room. */
+.arcade #menu{--clear:max(0px,min(226px,100vh - 100% - 72px) - (50vh - 50%))}
+@media(min-height:481px) and (min-aspect-ratio:1/1){#menu:not(.round) h1{font-size:min(clamp(56px,8vw,126px),max(56px,(100vh - 556px)/1.75))}}
+[data-screen=play] #menu{transform:translate(-40px,calc(-50% + var(--clear,0px)));opacity:0;pointer-events:none}
 h1{font:800 clamp(56px,8vw,126px)/.9 Fraunces,Georgia,serif;letter-spacing:-.05em;margin-left:-.04em;text-shadow:0 .03em .4em #0007}h1 span,h1 em{display:block;width:max-content}
 h1 em{font-weight:600;font-size:.74em;color:var(--butter);letter-spacing:-.045em;line-height:1.02;margin-top:.12em}
 .round h1{font-size:clamp(52px,5.6vw,90px)}
@@ -34,7 +37,7 @@ h1 em{font-weight:600;font-size:.74em;color:var(--butter);letter-spacing:-.045em
 #open b{color:var(--butter);margin-left:6px;font-variant-numeric:tabular-nums;display:inline-block;text-box:trim-both cap alphabetic}
 :is(#open,#back,#prev,#next,#again,#together,#invite):hover:enabled{background:#fff6e62b}:is(#open,#back,#prev,#next,#again,#together,#invite):active:enabled{transform:scale(.95)}
 #notes{position:fixed;left:var(--pad);top:50%;width:min(26rem,calc(100vw - 2*var(--pad)));transform:translate(-40px,-50%);opacity:0;pointer-events:none;transition:transform .8s var(--spring),opacity .3s}
-[data-screen=notes] #notes{transform:translateY(-50%);opacity:1;pointer-events:auto}[data-screen=notes] #menu{transform:translate(-40px,-50%);opacity:0;pointer-events:none}
+[data-screen=notes] #notes{transform:translateY(-50%);opacity:1;pointer-events:auto}[data-screen=notes] #menu{transform:translate(-40px,calc(-50% + var(--clear,0px)));opacity:0;pointer-events:none}
 #page{font-size:15px;color:#fff6e6b8}#figure{font:800 clamp(44px,5.4vw,84px)/.95 Fraunces,serif;letter-spacing:-.045em;color:var(--butter);margin:.12em 0 .3em -.03em;text-shadow:0 .03em .4em #0007}
 #fact{font:600 italic clamp(22px,1.9vw,30px)/1.1 Fraunces,serif;margin-bottom:.45em}#words{font-size:clamp(16px,1.3vw,20px);min-height:1.4em;text-wrap:pretty;text-shadow:0 1px 10px #000a}#source{font-size:13px;color:#fff6e699;margin:10px 0 18px}#source:empty{margin-top:0}
 #notes.locked #figure{display:none}#notes.locked #page{margin-bottom:10px}#figure,#fact,#words{transition:color .3s}
