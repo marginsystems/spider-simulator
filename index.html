@@ -6,18 +6,17 @@
 <link rel="preload" href="%BASE_URL%data/level.json" as="fetch" crossorigin>
 <link rel="preload" href="%BASE_URL%data/kitchen.0.glb" as="fetch" crossorigin fetchpriority="high">
 <link rel="preload" href="%BASE_URL%data/kitchen.1.glb" as="fetch" crossorigin fetchpriority="high">
-<link rel="icon" href="data:,"><title>Spider Simulator</title>
+<link rel="icon" href="data:,"><title>{{name}}</title>
 </head>
 <body data-screen="loading">
-<canvas id="world" aria-label="Spider Simulator game view"></canvas>
+<canvas id="world" aria-label="{{name}} game view"></canvas>
 <div id="shade"></div>
 <div id="corner"><button id="sound" aria-label="Turn sound on" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4Z" fill="currentColor"/><path class="wave" d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.8a7.5 7.5 0 0 1 0 10.4"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg></button><button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12" stroke-width="3"/></svg></button></div>
 <main id="menu">
-  <h1><span id="titleA">Spider</span><em id="titleB">Simulator</em></h1>
-  <p id="story">Eight legs. One breakfast.
-Catch flies before the alarm rings.</p>
+  <h1><span id="titleA">{{titleA}}</span><em id="titleB">{{titleB}}</em></h1>
+  <p id="story">{{story}}</p>
   <dl id="results"></dl>
-  <div id="go"><div id="wait" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><p><span id="stage">Waking the spider</span><b id="percent">0%</b></p><div id="line"><i id="thread"></i><i id="bead"></i></div></div><button id="play" disabled><span id="label">Start hunting</span></button><button id="again" hidden><span>Start over</span></button><button id="open" disabled><span>Field notes</span><b id="have">0/24</b></button></div>
+  <div id="go"><div id="wait" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><p><span id="stage">Waking the spider</span><b id="percent">0%</b></p><div id="line"><i id="thread"></i><i id="bead"></i></div></div><button id="play" disabled><span id="label">{{start}}</span></button><button id="again" hidden><span>Start over</span></button><button id="open" disabled><span>Field notes</span><b id="have">0/24</b></button></div>
   <div id="table" hidden><button id="together"><span id="togetherLabel">Play together</span></button><button id="invite" hidden><span id="inviteLabel">Invite a friend</span></button><span id="company" role="status"></span></div>
   <div id="keys"><p class="desk"><span><kbd>WASD</kbd> Move</span><span><kbd>Mouse</kbd> Look</span><span><kbd>Shift</kbd> Stalk</span></p><p class="desk"><span><kbd>Space</kbd> Hold, let go to pounce</span><span><kbd>E</kbd> Spider vision</span></p><p class="desk"><span><kbd>Drag</kbd> Turn the spider around</span></p><p class="touch">Drag to turn the spider around. In the game, left thumb crawls, right thumb looks. Hold Pounce to crouch, let go to leap.</p></div>
 </main>
@@ -32,7 +31,7 @@ Catch flies before the alarm rings.</p>
 </section>
 <section id="hud" inert>
   <div id="score"><b id="points">0</b><span id="combo"></span></div>
-  <div id="clock"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle id="ring" cx="18" cy="18" r="15" pathLength="1"/></svg><b id="time">75</b></div>
+  <div id="clock"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle id="ring" cx="18" cy="18" r="15" pathLength="1"/></svg><b id="time">{{seconds}}</b></div>
   <div id="toast" role="status"></div><div id="hint"></div>
   <div id="reticle"></div><div id="prey"><i></i></div>
   <div id="lab" aria-hidden="true"><p id="labTitle">Aiming</p><dl><div><dt>Gap</dt><dd id="gap"></dd></div><div><dt>Take-off</dt><dd id="speed"></dd></div><div><dt>Angle</dt><dd id="angle"></dd></div><div><dt>In the air</dt><dd id="air"></dd></div></dl><p id="path"></p><p id="why"></p></div>

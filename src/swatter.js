@@ -3,6 +3,7 @@
 // thing under it, so whoever is lower than that, beside a board or under the rim of a plate, is safe.
 import * as T from 'three'
 import {lit} from './light.js'
+import {REMIX} from './remix.config.js'
 const V = T.Vector3, {smoothstep, lerp} = T.MathUtils
 const W = .052, D = .06, HIT = [W + .004, D + .004], ROUND = .012
 // Signed distance to the outline, in metres. The painted mark and the blow both use it.
@@ -15,7 +16,7 @@ export function blow(p, at, yaw, top) {
   return {hit: below && p.y + TALL > top && p.y < top + HIGH, saved: below && p.y + TALL <= top, close: Math.abs(lx) < W + .05 && Math.abs(lz) < D + .05 && Math.abs(p.y - top) < .12}
 }
 export function createSwatter(scene, bvh) {
-  const plastic = lit(new T.MeshPhysicalMaterial({color: 0xc8160f, roughness: .38, clearcoat: .4, clearcoatRoughness: .3})), wire = lit(new T.MeshStandardMaterial({color: 0x9a9a9a, metalness: 1, roughness: .28}))
+  const plastic = lit(new T.MeshPhysicalMaterial({color: REMIX.swatter.colour, roughness: .38, clearcoat: .4, clearcoatRoughness: .3})), wire = lit(new T.MeshStandardMaterial({color: 0x9a9a9a, metalness: 1, roughness: .28}))
   const s = new T.Shape(), r = .012; s.moveTo(-W + r, -D); s.lineTo(W - r, -D); s.quadraticCurveTo(W, -D, W, -D + r); s.lineTo(W, D - r); s.quadraticCurveTo(W, D, W - r, D); s.lineTo(-W + r, D); s.quadraticCurveTo(-W, D, -W, D - r); s.lineTo(-W, -D + r); s.quadraticCurveTo(-W, -D, -W + r, -D)
   for (let x = -5; x <= 5; x++) for (let y = -6; y <= 6; y++) { const h = new T.Path(), k = .0031, cx = x * .0083, cy = y * .0083; h.moveTo(cx - k, cy - k); h.lineTo(cx - k, cy + k); h.lineTo(cx + k, cy + k); h.lineTo(cx + k, cy - k); s.holes.push(h) }
   const geo = new T.ExtrudeGeometry(s, {depth: .0016, bevelEnabled: true, bevelSize: .0005, bevelThickness: .0005, bevelSegments: 2}); geo.rotateX(Math.PI / 2)

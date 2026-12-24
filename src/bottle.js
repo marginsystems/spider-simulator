@@ -3,16 +3,17 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {lit} from './light.js'
+import {REMIX} from './remix.config.js'
 
 const V = T.Vector3, {smoothstep} = T.MathUtils
-export const UNIT = .00185, FLOOR = -2
+export const UNIT = .00185 * REMIX.flies.size, FLOOR = -2
 const seeded = seed => () => ((seed = Math.imul(seed ^ seed >>> 15, 1 | seed)), (seed ^= seed + Math.imul(seed ^ seed >>> 7, 61 | seed)), ((seed ^ seed >>> 14) >>> 0) / 4294967296)
 
-const GREEN = new T.Color(.05, .3, .13), COPPER = new T.Color(.42, .27, .07), BLUE = new T.Color(.03, .2, .27), BLACK = new T.Color(.012, .011, .012)
-const SILVER = new T.Color(.5, .5, .47), EYE = new T.Color(.11, .014, .008), PALE = new T.Color(.62, .55, .4)
+const GREEN = new T.Color(...REMIX.flies.body), COPPER = new T.Color(...REMIX.flies.shine), BLUE = new T.Color(...REMIX.flies.belly), BLACK = new T.Color(.012, .011, .012)
+const SILVER = new T.Color(.5, .5, .47), EYE = new T.Color(...REMIX.flies.eyes), PALE = new T.Color(.62, .55, .4)
 
 // Every part carries its own metalness, roughness and a mark for faceted eyes.
-function finish(g, paint, metal, rough, facet = 0) {
+export function finish(g, paint, metal, rough, facet = 0) {
   g = g.index ? g : mergeVerticesSafe(g); g.deleteAttribute('uv')
   const p = g.attributes.position, n = g.attributes.normal, colour = new Float32Array(p.count * 3), surf = new Float32Array(p.count * 3), c = new T.Color(), a = new V(), b = new V()
   for (let i = 0; i < p.count; i++) {
@@ -23,13 +24,13 @@ function finish(g, paint, metal, rough, facet = 0) {
   return g
 }
 const mergeVerticesSafe = g => { g.setIndex([...Array(g.attributes.position.count).keys()]); return g }
-function blob([x, y, z], [rx, ry, rz], shape, w = 28, h = 20) {
+export function blob([x, y, z], [rx, ry, rz], shape, w = 28, h = 20) {
   const g = new T.SphereGeometry(1, w, h), p = g.attributes.position, d = new V()
   for (let i = 0; i < p.count; i++) { d.fromBufferAttribute(p, i); const k = shape ? shape(d) : 1; p.setXYZ(i, x + d.x * rx * k, y + d.y * ry * k, z + d.z * rz) }
   g.computeVertexNormals(); return g
 }
 const up = new V(0, 1, 0), turn = new T.Quaternion(), way = new V()
-function rod(from, to, r0, r1, sides = 7) {
+export function rod(from, to, r0, r1, sides = 7) {
   way.subVectors(to, from); const length = way.length(), g = new T.CylinderGeometry(r1, r0, length, sides, 1)
   g.applyQuaternion(turn.setFromUnitVectors(up, way.normalize())); g.translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2)
   return g

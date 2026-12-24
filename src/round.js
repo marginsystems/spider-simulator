@@ -1,16 +1,17 @@
 // The rules of a round: the clock, the score and when the swatter comes. Nothing here knows about the page, the sound
 // or the camera. It works on a plain object, `g`, and says what happened, so it can be tested and run anywhere.
 import {MathUtils} from 'three'
-const {clamp, lerp, damp} = MathUtils
-export const ROUND = 75, DODGE = 250, LESSON = 40 // seconds; points for a swat that just missed; seconds a first round teaches at most
+import {REMIX} from './remix.config.js'
+const {clamp, lerp, damp} = MathUtils, {round: rule, swatter} = REMIX
+export const ROUND = rule.seconds, DODGE = rule.dodgePoints, LESSON = rule.lessonSeconds // seconds; points for a swat that just missed; seconds a first round teaches at most
 
 // How every round starts.
 export const blank = () => ({time: ROUND, score: 0, combo: 0, comboTime: 0, caught: 0, topCombo: 0, idle: 0, onTable: 0, attack: 0, over: 0, slow: 1, grey: 0, shake: 0, elapsed: 0, spooked: 0, tick: 0, film: 1, calm: 0, told: 0, falls: 0, look: 0, seen: 0, walked: 0, longest: 0, fresh: 0, sent: false, reason: ''})
 
-// A fly is caught, `far` metres from where the leap began. One caught in the air counts double.
+// A fly is caught, `far` metres from where the leap began. One caught in the air counts more.
 export function take(g, air, far) {
-  g.combo = Math.min(8, g.combo + 1); g.comboTime = 8; g.topCombo = Math.max(g.topCombo, g.combo); g.caught++
-  const points = 100 * g.combo * (air ? 2 : 1); g.score += points; g.time = Math.min(ROUND, g.time + 3); g.slow = air ? .2 : .7
+  g.combo = Math.min(rule.comboMost, g.combo + 1); g.comboTime = rule.comboSeconds; g.topCombo = Math.max(g.topCombo, g.combo); g.caught++
+  const points = rule.points * g.combo * (air ? rule.airTimes : 1); g.score += points; g.time = Math.min(ROUND, g.time + rule.secondsPerCatch); g.slow = air ? .2 : .7
   const record = air && far > Math.max(.05, g.longest + .001); if (air) g.longest = Math.max(g.longest, far)
   return {points, record}
 }
@@ -33,7 +34,7 @@ export function fade(g, real, dt) {
 export function hunted(g, dt, pos, reach) {
   if (pos.distanceTo(g.nest) > .16) { g.nest.copy(pos); g.onTable = 0 } else g.onTable += dt
   g.attack -= dt
-  const patience = lerp(7, 3.4, clamp(g.elapsed / 90, 0, 1))
-  if (g.elapsed <= 13 || g.attack > 0 || g.onTable <= patience || !reach()) return 0
-  g.attack = lerp(6, 3, clamp(g.elapsed / 90, 0, 1)); return lerp(.72, 1.6, clamp(g.elapsed / 110, 0, 1))
+  const patience = lerp(...swatter.patience, clamp(g.elapsed / 90, 0, 1))
+  if (g.elapsed <= swatter.firstSeconds || g.attack > 0 || g.onTable <= patience || !reach()) return 0
+  g.attack = lerp(...swatter.rest, clamp(g.elapsed / 90, 0, 1)); return lerp(...swatter.speed, clamp(g.elapsed / 110, 0, 1))
 }

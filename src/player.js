@@ -13,11 +13,12 @@
 //       the dragline brakes that pitch before contact.
 import * as T from 'three'
 import {RIDE} from './spider.js'
+import {REMIX} from './remix.config.js'
 const V = T.Vector3, {clamp, lerp} = T.MathUtils, UP = new V(0, 1, 0), X = new V(1, 0, 0)
 export const CATCH = .95 // how long it hangs before it climbs, s
-const R = RIDE * .001, WALK = .2, SPIN = 9, // m, m/s, how fast it can turn over an edge, rad/s
+const R = RIDE * .001, WALK = REMIX.spider.walk, SPIN = 9, // m, m/s, how fast it can turn over an edge, rad/s
    AHEAD = new T.Vector2(0, 1), AHEAD_OF = [[0, .0115], [.005, .0125], [.0095, .013]] // height above the middle, how far to look, m
-export const G = 9.81, TOP_SPEED = 1, STROKE = .0098 // m/s2, m/s [N], push-off length m [N]
+export const G = REMIX.spider.gravity, TOP_SPEED = REMIX.spider.leap, STROKE = .0098 // m/s2, m/s [N], push-off length m [N]
 export const EDGE = [.86, .48] // half the size of the table top, m
 export const START = {at: new V(-.245, R, .335), facing: new V(-.42, 0, 1).normalize(), look: new V(.1, 0, -1).normalize()}  // it greets the camera, then turns to the window
 
@@ -306,7 +307,7 @@ export function createPlayer(bvh, events) {
     if (s.mode !== 'air') s.pitch *= Math.exp(-dt * 26)
     if (s.mode === 'ground') {
       if (s.climb) { climbing(dt); if (!s.climb && s.held) press(); return }
-      if (s.charging) { s.ready += dt; s.charge = Math.min(1, s.ready / .6); if (s.fire && s.ready > .1) return spring() }
+      if (s.charging) { s.ready += dt; s.charge = Math.min(1, s.ready / REMIX.spider.crouchSeconds); if (s.fire && s.ready > .1) return spring() }
       steer(s.charging ? AHEAD : input, yaw, smoothUp, wish); if (s.charging) wish.copy(s.leap); wish.addScaledVector(up, -wish.dot(up))
       const k = wish.length()
       if (k > .05) {

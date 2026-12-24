@@ -1,8 +1,9 @@
 import * as T from 'three'
 import {bottleFly, bottleSkin, bottleWing, UNIT} from './bottle.js'
 import {heard} from './audio.js'
-const V = T.Vector3
-export function createFlies(scene, bvh, count = 18) {
+import {REMIX} from './remix.config.js'
+const V = T.Vector3, own = REMIX.flies
+export function createFlies(scene, bvh, count = own.count) {
   const model = bottleFly(), skin = bottleSkin(), wing = bottleWing()
   let held = 0, met = 0; const flies = [], a = new V(), b = new V(), back = new V(), here = new V(), ray = new T.Ray(), DOWN = new V(0, -1, 0), SEAT = UNIT * 2, pose = new T.Euler(0, 0, 0, 'YXZ')
   for (let i = 0; i < count; i++) {
@@ -26,11 +27,11 @@ export function createFlies(scene, bvh, count = 18) {
       if (flies.some(o => o !== f && o.alive && o.home.distanceTo(a) < .1)) continue
       break
     }
-    f.home.copy(a); f.stay = 7 + Math.random() * 9; f.alarm = 0; f.dart = 1 + Math.random() * 3
+    f.home.copy(a); f.stay = own.staySeconds + Math.random() * 9; f.alarm = 0; f.dart = 1 + Math.random() * 3
   }
   // A round begins with one in plain sight: a short walk ahead, down on the table, with room for a leap all the way,
   // which is beside the apple. The round begins looking at it, so it is there on a narrow screen too. It stays a while.
-  let shy = 1 // how easily they startle: less so until the first catch of someone's first round
+  let shy = own.shy // how easily they startle: less so until the first catch of someone's first round
   function ahead({from, look}) {
     const straight = Math.atan2(look.x, look.z)
     for (let n = 0; n < 60; n++) {
@@ -97,9 +98,9 @@ export function createFlies(scene, bvh, count = 18) {
       else if ((f.dart -= dt) < 0) { f.dart = 1.2 + Math.random() * 3; f.yaw += (Math.random() - .5) * 2.4 }
       b.subVectors(f.pos, spider); const d = b.length()
       if (d < nearest) { nearest = d; near = f }
-      if (d < (airborne ? .026 : .014)) { f.alive = false; for (const o of flies) if (o.held > .18) o.held = .18; f.held = 1.7; f.grab = 0; f.grabbed.copy(f.g.position); f.grip.copy(f.g.quaternion); f.wait = .6 + Math.random() * 1.2; shy = 1; onCatch(f.pos, f); continue }
+      if (d < (airborne ? own.reach : .014)) { f.alive = false; for (const o of flies) if (o.held > .18) o.held = .18; f.held = 1.7; f.grab = 0; f.grabbed.copy(f.g.position); f.grip.copy(f.g.quaternion); f.wait = own.backSeconds + Math.random() * 1.2; shy = own.shy; onCatch(f.pos, f); continue }
       if (!flying && !airborne) {
-        f.alarm = Math.max(0, f.alarm + dt * (d < .12 && speed > .06 ? (1 - d / .15) * 5 * shy : d < .035 ? 2 * shy : -.8))
+        f.alarm = Math.max(0, f.alarm + dt * (d < own.hears && speed > .06 ? (1 - d / .15) * 5 * shy : d < .035 ? 2 * shy : -.8))
         if (f.alarm > 1) { leave(f, spider, true); onScare() }
       }
       f.g.scale.setScalar(UNIT * f.pop); f.g.position.copy(f.pos)
@@ -116,5 +117,5 @@ export function createFlies(scene, bvh, count = 18) {
     }
     return {near, nearest}
   }
-  return {flies, update, place, leave, arrive, ahead, holding: () => held, reset(spot = null, first = null) { clear = first ? first.from : spot; room = first ? .22 : .13; shy = first?.shy ?? 1; flies.forEach(f => { f.alive = false; f.held = 0 }); held = 0; let greeted = false; flies.forEach((f, i) => { place(f); if (!i && first) greeted = greet(f, first) }); clear = spot; room = .13; return first && greeted ? flies[0] : null }}
+  return {flies, update, place, leave, arrive, ahead, holding: () => held, reset(spot = null, first = null) { clear = first ? first.from : spot; room = first ? .22 : .13; shy = first?.shy ?? own.shy; flies.forEach(f => { f.alive = false; f.held = 0 }); held = 0; let greeted = false; flies.forEach((f, i) => { place(f); if (!i && first) greeted = greet(f, first) }); clear = spot; room = .13; return first && greeted ? flies[0] : null }}
 }

@@ -4,6 +4,7 @@
 // `shot` is where the camera goes in the notebook, in body millimetres from the
 // spider: [angle from its face in radians, height, distance, look at z, look at y]. Some pages show their fact
 // happening: see STORIES in show.js. `now` is only said there, not on the card during a round.
+import {REMIX} from './remix.config.js'
 export const NOTES = [
   {id: 'eight', figure: '8 eyes', title: 'Looking everywhere', how: 'Stand still and let it look at you.', shot: [.12, 3, 27, 7, 1],
     text: 'The two big eyes see sharp detail. The other six watch for anything that moves. Together they see nearly all the way around, so it is very hard to sneak up on one from behind.',
@@ -114,7 +115,7 @@ export const NOTES = [
   {id: 'leaf', coat: 12, figure: '3 days', title: 'Fringed jumper', how: 'Brown and grey like a dead leaf. Get close to it in the open kitchen.', shot: [.9, 11, 38, 2, 0],
     text: 'It eats other spiders. It plucks their web with one pattern after another until the owner comes to have a look. One of them kept that up for three days.',
     source: 'Portia fimbriata. Australian Museum, and Wilcox 2002'}
-]
+].filter(n => REMIX.openKitchen || !n.coat) // the other spiders are only in the shared kitchen
 // One line per jump, on the panel with the numbers: what is happening right then.
 export const JUMPS = [
   'Only the two back pairs of legs push.', // Nabawy et al. 2018

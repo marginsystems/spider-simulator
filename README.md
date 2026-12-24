@@ -125,6 +125,10 @@ Then open `http://localhost:5199`.
 
 `npm test` checks the movement code, and runs a clash check on the spider: legs, feelers, jaws, eyes and head are measured against each other while it stands, waves, aims, walks and pounces. It also checks that legs come to rest and stay on their own side of a plate, a fruit and a basket, that it steps off a rim the right way up, and that the camera never swings on its own or loses sight of the spider. `npm run build` writes a static site to `dist/`. Serve it over HTTP.
 
+## Remix it
+
+Make it your own: tell your agent "remix this game, but make the flies cats". [REMIX.md](REMIX.md) explains how the game is built and has that example ready to paste, and the fun values are all in [`src/remix.config.js`](src/remix.config.js). [Publish your remix](https://openwebarcade.com/games/spider-simulator/remix) on Open Web Arcade as a game of its own.
+
 ## Inside the game
 
 | What you see | How it works |

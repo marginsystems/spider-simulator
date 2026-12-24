@@ -30,8 +30,9 @@ import {createWait} from './wait.js'
 import {createTogether} from './together.js'
 import {LOOK, files} from './phone.js'
 import {createTape, keep} from './net/tape.js'
+import {REMIX} from './remix.config.js'
 
-const V = T.Vector3, {clamp, lerp, smoothstep, damp} = T.MathUtils
+const V = T.Vector3, {clamp, lerp, smoothstep, damp} = T.MathUtils, {texts} = REMIX
 const query = new URLSearchParams(location.search), TEST = import.meta.env.DEV && query.has('test'), coarse = matchMedia('(pointer:coarse)').matches
 if (TEST) { window.errs = []; for (const k of ['error', 'warn']) { const f = console[k]; console[k] = (...a) => { errs.push(a.map(String).join(' ').slice(0, 1500)); f(...a) } } }
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(58, 1, .0035, 14)
@@ -62,7 +63,7 @@ const leaving = () => { if (tape?.enough && !game.over) shelve() }
 document.addEventListener('visibilitychange', () => { if (document.hidden) leaving() })
 function fresh() {
   leaving()
-  player.reset(); const first = flies.reset(null, {from: START.at, look: START.look, shy: lessons.done() ? 1 : .4}), ahead = first ? first.pos.clone().sub(START.at) : START.look
+  player.reset(); const first = flies.reset(null, {from: START.at, look: START.look, shy: lessons.done() ? REMIX.flies.shy : REMIX.flies.shyFirst}), ahead = first ? first.pos.clone().sub(START.at) : START.look
   swatter.reset(); silk.clear(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.whole(); spider.plant(player.surface)
   Object.assign(game, blank(), {had: found().size, kept: false, beat: life.get()}); view.reset(); cam.hold = cam.drift = cam.swing = 0; game.led = false; game.nest.copy(player.pos)
   cam.yaw = Math.atan2(-ahead.x, -ahead.z); cam.pitch = .2; swap($('#points'), '0'); $('#combo').classList.remove('on'); $('#clock').classList.remove('late'); document.body.classList.toggle('world', !!net)
@@ -81,7 +82,7 @@ function coach(real, nearest) {
   else return
   game.scared = Math.max(0, (game.scared || 0) - real)
   if (game.scared && game.stage < 3 && game.stage) hint(coarse ? 'It heard you. Push gently' : 'It heard you run. Hold Shift to creep', 0)
-  else hint([coarse ? 'Left thumb crawls, right thumb looks' : 'WASD to crawl, mouse to look', 'Follow the small arrow to a fly', coarse ? 'Close enough. Hold Pounce to crouch' : 'Close enough. Hold Space to crouch', player.prey ? 'Locked on. Let go!' : 'Turn until it locks on a fly'][game.stage], 0)
+  else hint([coarse ? 'Left thumb crawls, right thumb looks' : 'WASD to crawl, mouse to look', 'Follow the small arrow to ' + texts.prey[0], coarse ? 'Close enough. Hold Pounce to crouch' : 'Close enough. Hold Space to crouch', player.prey ? 'Locked on. Let go!' : 'Turn until it locks on ' + texts.prey[0]][game.stage], 0)
 }
 // In the open kitchen the first fly may sit off to the side. The view finds it by itself, until somebody takes over.
 function lead(real, {near, nearest}) {
@@ -111,8 +112,8 @@ function results() {
   report(); net?.out()
   const top = !net && game.score > store.get(); if (top) store.set(game.score)
   const swat = game.reason === 'swat'
-  menu('over', swat ? 'Swatted' : 'Good', swat ? 'flat' : 'morning', swat ? 'Its blood pressure is gone, so its legs curl in. Jump clear when the red mark appears.' : 'The alarm rang and the giants are awake.', 'Go again',
-    [[top ? 'New best' : 'Score', game.score.toLocaleString('en')], ...(top || !store.get() ? [] : [['Best', store.get().toLocaleString('en')]]), ['Flies', game.caught], ...(found().size > game.had ? [['New facts', found().size - game.had]] : []), ['Longest', (game.longest * 100).toFixed(1) + ' cm']])
+  menu('over', ...(swat ? texts.swatted : texts.morning), 'Go again',
+    [[top ? 'New best' : 'Score', game.score.toLocaleString('en')], ...(top || !store.get() ? [] : [['Best', store.get().toLocaleString('en')]]), [texts.prey[1][0].toUpperCase() + texts.prey[1].slice(1), game.caught], ...(found().size > game.had ? [['New facts', found().size - game.had]] : []), ['Longest', (game.longest * 100).toFixed(1) + ' cm']])
   if (game.fresh) { game.note = NOTES.indexOf(game.fresh); bump($('#have')) }
 }
 // A life in the open kitchen may end by closing the page, so its best is kept as it goes.
@@ -183,7 +184,7 @@ async function enter(room) {
   }
   if (TEST) Object.assign(window, {net, flies, swatter})
 }
-const together = createTogether({room: query.get('room'), able: !!window.OWA?.realtime || query.has('room'), screen: () => game.screen, net: () => net, change: enter, start() { if (game.screen !== 'play') { setScreen('menu'); begin() } }})
+const together = createTogether({room: query.get('room'), able: REMIX.openKitchen && (!!window.OWA?.realtime || query.has('room')), screen: () => game.screen, net: () => net, change: enter, start() { if (game.screen !== 'play') { setScreen('menu'); begin() } }})
 // The arcade's frame opens no new windows by itself: the page around it does it for the game.
 if (window.OWA?.open) $('#maker').onclick = e => { e.preventDefault(); OWA.open($('#maker').href) }; else if (window.OWA) $('#maker').removeAttribute('href')
 
@@ -220,7 +221,7 @@ const events = {
 }
 // A real pounce is over in about a tenth of a second, so it is shown the way it is
 // studied: through a high-speed camera.
-const FILM = 1 / 5, lab = createLab(Math.round(1 / FILM))
+const FILM = 1 / REMIX.spider.slowMotion, lab = createLab(Math.round(1 / FILM))
 const swat = {
   lock: () => audio.play('lock'), swing: () => audio.play('swing'),
   hit({hit, saved, close}, p, floor) {
@@ -302,7 +303,7 @@ function tick(real) {
   if (playing && game.look && !game.over && player.mode === 'ground') { tmp.set(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)); tmp.addScaledVector(player.up, -tmp.dot(player.up)); if (tmp.lengthSq() > .02) { const off = player.forward.angleTo(tmp.normalize()); game.facing = off < .7; if (off > .02) { if (off > 3) tmp.addScaledVector(tmp2.crossVectors(player.up, player.forward), .3); player.forward.lerp(tmp, 1 - Math.exp(-dt * 11)).normalize(); player.update(0, input, cam.yaw) } } else game.facing = true }
   // Close to another kind of spider for a moment: its page comes. On that page the player's own spider wears the coat.
   const kin = playing && !game.lesson && !game.over && net ? net.beside(player.pos) : 0; game.met = kin && kin === game.kin ? game.met + real : 0; game.kin = kin; if (game.met > .4) learn(coat(kin).id)
-  wardrobe.wear(book && NOTES[game.note].coat || 0); wardrobe.update(real)
+  wardrobe.wear(book && NOTES[game.note].coat || REMIX.spider.coat); wardrobe.update(real)
   if (curious && game.idle > 4) learn('eight'); if (curious && wave && game.idle > 6.6) learn('wave')
   // In the menu it looks at the pointer, and around the room when nothing moves.
   const alone = game.watched === undefined || clock - game.watched > 4, looking = glance(real, idleLook); if (alone) watchTo.set(looking.x * .9, -.1 + looking.y * .3)
@@ -317,7 +318,7 @@ function tick(real) {
   spider.root.updateMatrixWorld(true)
   let hunt = {near: null, nearest: 9}
   if (flies) { // the rest of the kitchen has arrived
-    hunt = flies.update(dt, clock, playing && !game.over ? player.pos : spinner.set(0, -9, 0), {airborne: player.mode === 'air', speed: player.vel.length(), mouth: tmp.set(0, -3.3, 9.9).applyMatrix4(spider.head.matrixWorld), quat: spider.head.getWorldQuaternion(quat)}, (p, f) => caught(p, player.mode === 'air' && player.leaping, tape.bite(f)), () => { game.scared = 2.6; if (!game.lesson) learn('fly'); if (!game.spooked++ && !game.lesson) hint(coarse ? 'Running scares flies. Push gently' : 'Running scares flies. Hold Shift to creep closer') })
+    hunt = flies.update(dt, clock, playing && !game.over ? player.pos : spinner.set(0, -9, 0), {airborne: player.mode === 'air', speed: player.vel.length(), mouth: tmp.set(0, -3.3, 9.9).applyMatrix4(spider.head.matrixWorld), quat: spider.head.getWorldQuaternion(quat)}, (p, f) => caught(p, player.mode === 'air' && player.leaping, tape.bite(f)), () => { game.scared = 2.6; if (!game.lesson) learn('fly'); if (!game.spooked++ && !game.lesson) hint(`Running scares ${texts.prey[1]}. ` + (coarse ? 'Push gently' : 'Hold Shift to creep closer')) })
     const guide = playing && game.lesson && net?.guide; if (guide?.alive && guide.trip >= 1 && hunt.nearest > .1) hunt = {near: guide, nearest: guide.pos.distanceTo(player.pos)} // the arrow, the hint and the view all mean this one
     if (playing) { coach(real, hunt.nearest); lead(real, hunt); if (!game.over) chat(real, hunt.nearest) }
     swatter.update(dt, player.pos, player.vel, player.mode === 'ground', swat)
@@ -348,7 +349,7 @@ function expose(real, playing) {
   close.shadow.radius = turn.value = (turn.value + 1) % 32
   lens.render({time: clock, near: cam.near, far: cam.far, aperture: cam.open, fade: Math.max(cam.dusk || 0, 1 - smoothstep(cam.dawn = Math.min(1, (cam.dawn || 0) + real / 1.1), 0, 1)), speed: playing ? speed : 0, exposure: adapt(real), grey: game.screen === 'play' || game.screen === 'over' ? game.grey : 0, eyes: smoothstep(cam.first || 0, .35, .95), gaze, movers, animal: spider, mist: field.settled.value})
 }
-const EXPOSURE = Number(query.get('ev')) || .8
+const EXPOSURE = Number(query.get('ev')) || REMIX.light.exposure
 // Eyes open up in the shade.
 let iris = 1
 function adapt(real) {
@@ -398,7 +399,7 @@ async function start() {
   daylight.rise(world.sunDir, level.sunEnergy, LOOK); const stage = createStage(scene, START.at); scene.add(...lights)
   const coming = loadWorld(level, renderer, n => { wait.bytes = Math.min(1, n / total) }, late => { wait.late = late })
   room = createRoom(renderer, scene, sun)
-  spider = createSpider({density: Number(query.get('fur')) || (coarse ? .45 : 1)}); scene.add(spider.root); wardrobe = createWardrobe(spider); eyesight = createMirror(renderer, scene, spider, sun)
+  spider = createSpider({density: Number(query.get('fur')) || (coarse ? .45 : 1) * REMIX.spider.fur}); scene.add(spider.root); wardrobe = createWardrobe(spider); eyesight = createMirror(renderer, scene, spider, sun)
   player = createPlayer(world.bvh, events); player.reset(); tape = createTape(player); view = createView(world.bvh); dust = createDust(scene); dawn = createDawn(scene, sun, stage)
   spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.whole(); spider.plant(player.surface)
   await lens.warm(scene); awake = true

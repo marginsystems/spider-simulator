@@ -1,6 +1,7 @@
 // Keys, mouse, touch and stick. This only finds out what the player wants and passes it on through `on`; the game decides what comes of it.
 import {Vector2} from 'three'
 import {$} from './hud.js'
+import {REMIX} from './remix.config.js'
 
 // screen() names the one that is open. `free`: the mouse is never caught, for tests.
 export function createInput({screen, orbit, coarse, free, on}) {
@@ -46,6 +47,6 @@ export function createInput({screen, orbit, coarse, free, on}) {
     // Everything let go, when a menu opens.
     clear() { keys.clear(); stick.set(0, 0) },
     // Which way to walk, x right and y ahead, 1 at most. Shift stalks.
-    way(out) { out.set(down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft'), down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown')).add(stick).clampLength(0, 1); return keys.has('ShiftLeft') || keys.has('ShiftRight') ? out.multiplyScalar(.28) : out }
+    way(out) { out.set(down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft'), down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown')).add(stick).clampLength(0, 1); return keys.has('ShiftLeft') || keys.has('ShiftRight') ? out.multiplyScalar(REMIX.spider.stalk) : out }
   }
 }

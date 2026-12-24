@@ -1,4 +1,5 @@
 import {Matrix4, Vector3} from 'three'
+import {REMIX} from './remix.config.js'
 // All sound is synthesised. Nothing plays until the player turns it on.
 // `flies` are the ones that may be heard, `ear` is where the listener is and which way is right.
 export const heard = {flies: [], ear: new Matrix4()}
@@ -12,7 +13,7 @@ export function createAudio() {
     // A small bright room.
     const ir = ctx.createBuffer(2, ctx.sampleRate * .9, ctx.sampleRate); for (let c = 0; c < 2; c++) { const x = ir.getChannelData(c); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / x.length, 3.4) }
     const verb = ctx.createConvolver(); verb.buffer = ir; const wet = ctx.createGain(); wet.gain.value = .22; verb.connect(wet).connect(master)
-    music = ctx.createGain(); music.gain.value = .5; music.connect(master); music.connect(verb); master.verb = verb
+    music = ctx.createGain(); music.gain.value = REMIX.sound.music; music.connect(master); music.connect(verb); master.verb = verb
     voices = Array.from({length: 4}, voice)
     schedule(); document.addEventListener('visibilitychange', rest)
   }
@@ -33,7 +34,7 @@ export function createAudio() {
     }
     for (const {o, o2, f, g, side, fly, loud} of voices) {
       g.gain.setTargetAtTime(loud * .13, now(), .04); if (!fly) continue
-      const d = way.setFromMatrixPosition(heard.ear).subVectors(fly.pos, way).length() || 1, pitch = 196 + 26 * Math.abs(Math.sin(fly.phase)) + 12 * fly.spread
+      const d = way.setFromMatrixPosition(heard.ear).subVectors(fly.pos, way).length() || 1, pitch = REMIX.flies.buzz + 26 * Math.abs(Math.sin(fly.phase)) + 12 * fly.spread
       o.frequency.setTargetAtTime(pitch, now(), .06); o2.frequency.setTargetAtTime(pitch * 1.034, now(), .06); f.frequency.setTargetAtTime(560 + 640 / (1 + d / .15), now(), .06)
       side.pan.setTargetAtTime(way.dot(right.setFromMatrixColumn(heard.ear, 0)) / d * .85, now(), .04)
     }
@@ -44,9 +45,9 @@ export function createAudio() {
   const hz = n => 440 * Math.pow(2, (n - 69) / 12)
   function pluck(n, t, v) { tone({f: hz(n), d: .34, v, type: 'triangle', t, out: music}); tone({f: hz(n) * 2, d: .12, v: v * .35, t, out: music}) }
   // Tiptoe pizzicato, sixteen bars that never quite settle.
-  const bass = [45, 52, 45, 52, 41, 48, 41, 48, 43, 50, 43, 50, 40, 47, 44, 47], tune = [69, 0, 72, 0, 76, 75, 76, 0, 65, 0, 69, 0, 72, 71, 72, 0, 67, 0, 71, 0, 74, 73, 74, 77, 76, 0, 75, 76, 68, 0, 71, 0]
+  const {bass, tune, beat: pulse, volume} = REMIX.sound
   let next = 0, energy = 0
-  function schedule() { clearInterval(timer); next = now() + .1; timer = setInterval(() => { if (!on) { next = now() + .1; return } while (next < now() + .2) { const i = beat % 32; if (i % 2 === 0) pluck(bass[i / 2], next, .16); const n = tune[i]; if (n && (energy > .1 || i % 8 < 4)) pluck(n + (beat % 64 > 31 ? 12 : 0), next, .075 + energy * .05); if (energy > .5 && i % 2) hiss({f0: 7000, d: .03, v: .02, t: next}); next += .19 - energy * .035; beat++ } }, 60) }
+  function schedule() { clearInterval(timer); next = now() + .1; timer = setInterval(() => { if (!on) { next = now() + .1; return } while (next < now() + .2) { const i = beat % 32; if (i % 2 === 0) pluck(bass[i / 2], next, .16); const n = tune[i]; if (n && (energy > .1 || i % 8 < 4)) pluck(n + (beat % 64 > 31 ? 12 : 0), next, .075 + energy * .05); if (energy > .5 && i % 2) hiss({f0: 7000, d: .03, v: .02, t: next}); next += pulse - energy * .035; beat++ } }, 60) }
   const sounds = {
     step: v => hiss({f0: 2600 + Math.random() * 2600, d: .014, v: .035 * v, q: 3}),
     jump: () => { hiss({f0: 500, f1: 1900, d: .13, v: .16, a: .01}); tone({f: 210, f1: 480, d: .1, v: .1, type: 'triangle'}) },
@@ -62,7 +63,7 @@ export function createAudio() {
   }
   return {
     get on() { return on },
-    toggle() { on = !on; if (on && !ctx) boot(); if (on) ctx.resume(); if (ctx) master.gain.setTargetAtTime(on ? .85 : 0, now(), .06); clearTimeout(fade); if (!on) fade = setTimeout(rest, 500); return on },
+    toggle() { on = !on; if (on && !ctx) boot(); if (on) ctx.resume(); if (ctx) master.gain.setTargetAtTime(on ? volume : 0, now(), .06); clearTimeout(fade); if (!on) fade = setTimeout(rest, 500); return on },
     play(name, ...a) { if (on && ctx.state === 'running') sounds[name](...a) },
 // `fly` is how far the nearest one is. In the menu there is none, and when the game is paused all is quiet.
     update({fly = 9, level = 0}) { if (!on) return; energy += (level - energy) * .02; hum(fly < 2) }

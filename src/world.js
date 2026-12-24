@@ -9,6 +9,7 @@ import {taller, where} from './ktx.js'
 import {createSky} from './sky.js'
 import {createPictures, later, owner, packed, plain} from './pictures.js'
 import {arrives, baked, lit, setProbes} from './light.js'
+import {REMIX} from './remix.config.js'
 
 const at = name => new URL(name, document.baseURI).href
 
@@ -51,7 +52,7 @@ async function build(level, renderer, atlas, glb) {
       seen.add(m)
       for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) if (m[k]) m[k].anisotropy = anis
       if (light) {
-        if (m.emissiveIntensity > 1 || m.name === 'bulb') { bulbs.push(m); m.emissive.setRGB(1, .5, .17); m.emissiveIntensity = 7; m.color.setRGB(.5, .3, .12) }
+        if (m.emissiveIntensity > 1 || m.name === 'bulb') { bulbs.push(m); m.emissive.setRGB(...REMIX.light.bulbs); m.emissiveIntensity = 7; m.color.setRGB(.5, .3, .12) }
         lit(m, {still: true})
       } else baked(m, atlas, level.lightRange)
       if (/curtain|linen/.test(m.name)) m.side = T.DoubleSide
