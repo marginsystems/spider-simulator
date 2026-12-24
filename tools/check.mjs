@@ -156,7 +156,7 @@ try {
       }
       const menu = (screen, a, b, story, label, results = [], company = '11 others here now', alone = false) => {
         document.body.dataset.screen = screen; $('#rivals').className = ''; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = screen !== 'pause' || !alone; $('#table').hidden = false; $('#invite').hidden = alone
-        put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '24/24', '#togetherLabel': alone ? 'Open kitchen' : 'Timed hunt', '#inviteLabel': 'Invite a friend', '#company': company}); $('#results').classList.toggle('show', results.length > 0)
+        put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '36/36', '#togetherLabel': alone ? 'Open kitchen' : 'Timed hunt', '#inviteLabel': 'Invite a friend', '#company': company}); $('#results').classList.toggle('show', results.length > 0)
         $('#results').innerHTML = results.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
         look(screen, ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#together', '#invite', '#company', '#keys', '#maker', '#corner', '#rivals', '#card'])
       }
@@ -169,7 +169,7 @@ try {
       menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going', [], '', true); menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going'); facts('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going')
       document.body.dataset.screen = 'notes'
       for (const n of notes) for (const open of [true, false]) {
-        $('#notes').classList.toggle('locked', !open); put({'#page': 'Field note 24 of 24', '#figure': open ? n.figure : '', '#fact': open ? n.title : 'Still to find', '#words': open ? n.page : n.how, '#source': open ? n.source : ''})
+        $('#notes').classList.toggle('locked', !open); put({'#page': 'Field note 36 of 36', '#figure': open ? n.figure : '', '#fact': open ? n.title : 'Still to find', '#words': open ? n.page : n.how, '#source': open ? n.source : ''})
         look('note ' + n.id, ['#page', '#figure', '#fact', '#words', '#source', '#prev', '#marks', '#next', '#back', '#corner'])
       }
       document.body.dataset.screen = 'play'; $('#rivals').className = 'playing'

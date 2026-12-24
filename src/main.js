@@ -22,6 +22,7 @@ import {createRemains} from './crushed.js'
 import {createRoom} from './room.js'
 import {createMirror, mirror} from './mirror.js'
 import {NOTES, found, find, told} from './notes.js'
+import {coat, createWardrobe} from './coats.js'
 import {createTubes, glance, story} from './show.js'
 import {createOrbit} from './orbit.js'
 import {blank, take, run, fade, hunted, ROUND, DODGE} from './round.js'
@@ -36,7 +37,7 @@ if (TEST) { window.errs = []; for (const k of ['error', 'warn']) { const f = con
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(58, 1, .0035, 14)
 const audio = createAudio(), orbit = createOrbit(), cam = createCamera(camera, orbit)
 const daylight = createSun(), {sun, close, lights} = daylight, wait = createWait()
-let eyesight, lens, world, spider, player, silk, flies, swatter, view, remains, dust, crumbs, arc, tape, net = null // net: only in the open kitchen, see src/net
+let eyesight, lens, world, spider, wardrobe, player, silk, flies, swatter, view, remains, dust, crumbs, arc, tape, net = null // net: only in the open kitchen, see src/net
 
 // ---------------------------------------------------------------- interface
 const best = key => ({get() { try { return Number(localStorage.getItem(key)) || 0 } catch { return this.v || 0 } }, set(v) { this.v = v; try { localStorage.setItem(key, v) } catch {} }}), store = best('spider-best'), life = best('spider-life') // of a timed hunt, and of a life in the open kitchen
@@ -299,6 +300,9 @@ function tick(real) {
   // To look at something a jumping spider turns its whole body, so it does that before the view moves in.
   game.facing = false
   if (playing && game.look && !game.over && player.mode === 'ground') { tmp.set(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)); tmp.addScaledVector(player.up, -tmp.dot(player.up)); if (tmp.lengthSq() > .02) { const off = player.forward.angleTo(tmp.normalize()); game.facing = off < .7; if (off > .02) { if (off > 3) tmp.addScaledVector(tmp2.crossVectors(player.up, player.forward), .3); player.forward.lerp(tmp, 1 - Math.exp(-dt * 11)).normalize(); player.update(0, input, cam.yaw) } } else game.facing = true }
+  // Close to another kind of spider for a moment: its page comes. On that page the player's own spider wears the coat.
+  const kin = playing && !game.lesson && !game.over && net ? net.beside(player.pos) : 0; game.met = kin && kin === game.kin ? game.met + real : 0; game.kin = kin; if (game.met > .4) learn(coat(kin).id)
+  wardrobe.wear(book && NOTES[game.note].coat || 0); wardrobe.update(real)
   if (curious && game.idle > 4) learn('eight'); if (curious && wave && game.idle > 6.6) learn('wave')
   // In the menu it looks at the pointer, and around the room when nothing moves.
   const alone = game.watched === undefined || clock - game.watched > 4, looking = glance(real, idleLook); if (alone) watchTo.set(looking.x * .9, -.1 + looking.y * .3)
@@ -394,7 +398,7 @@ async function start() {
   daylight.rise(world.sunDir, level.sunEnergy, LOOK); const stage = createStage(scene, START.at); scene.add(...lights)
   const coming = loadWorld(level, renderer, n => { wait.bytes = Math.min(1, n / total) }, late => { wait.late = late })
   room = createRoom(renderer, scene, sun)
-  spider = createSpider({density: Number(query.get('fur')) || (coarse ? .45 : 1)}); scene.add(spider.root); eyesight = createMirror(renderer, scene, spider, sun)
+  spider = createSpider({density: Number(query.get('fur')) || (coarse ? .45 : 1)}); scene.add(spider.root); wardrobe = createWardrobe(spider); eyesight = createMirror(renderer, scene, spider, sun)
   player = createPlayer(world.bvh, events); player.reset(); tape = createTape(player); view = createView(world.bvh); dust = createDust(scene); dawn = createDawn(scene, sun, stage)
   spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.whole(); spider.plant(player.surface)
   await lens.warm(scene); awake = true
@@ -420,7 +424,7 @@ async function start() {
   await together.open(); dawn.open(); setScreen('menu'); wait.done()
   // Sharper pictures slide in one by one, slower while somebody plays.
   const rest = ms => new Promise(r => setTimeout(r, ms)); rest(1500).then(() => world.sharpen(async () => { await rest(game.screen === 'play' ? 120 : 30); await frame() })).catch(e => console.info('It stays a little softer:', e.message))
-  if (TEST) Object.assign(window, {net, view, orbit, audio, game, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close})
+  if (TEST) Object.assign(window, {net, view, orbit, audio, game, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close, wardrobe})
   if (TEST) window.setClock = v => { clock = v; wasStep = 0 }
   if (TEST) window.shot = (p, l, fov = 60, focus = .1, ev = EXPOSURE, ap = 1) => { window.__manual = 1; camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(...l); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); lens.render({time: 1, near: focus - .005, far: focus + .005, aperture: ap, exposure: ev}) }
 }

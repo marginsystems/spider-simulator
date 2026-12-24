@@ -7,13 +7,15 @@ import {ROUND, LESSON} from '../round.js'
 import {createTable, spot, swatTimes, CAUGHT, FLY} from './table.js'
 import {createWire, createClock, ticket, worldOf} from './wire.js'
 import {createRival, shade, COLOURS, LAYER} from './rivals.js'
+import {coat} from '../coats.js'
+import {found} from '../notes.js'
 import {pack, unpack, posture} from './track.js'
 import {borrow, bots, aside, createReel} from './tape.js'
 import {seats} from './seats.js'
 
 const V = T.Vector3, UP = new V(0, 1, 0), NOWHERE = new V(0, -9, 0), {smoothstep} = T.MathUtils
 const SEND = 66, IDLE = 500 // ms between states while hunting, and while only watching
-const GUEST = 900_000_001, APART = .035 // the first id of a recorded rival, far above those of players; m between two who start
+const GUEST = 900_000_001, APART = .035, MEET = .07 // the first id of a recorded rival, far above those of players; m between two who start; and how near a player gets to know another kind of spider
 const PLACES = [[0, 0], [-.04, .01], [.04, .01], [-.08, 0], [.08, 0], [-.02, .045], [.03, .05], [-.06, .05], [.07, .045], [-.12, .01], [.12, .01], [-.1, .05], [.11, .05]] // around where everyone comes in, m
 const AHEAD = [-.024, -.032] // where a recorded rival begins on a phone: next to the player it would be outside the narrow picture
 const LIE = 2600, SHRINK = .4, GROW = .45, BETWEEN = .15, ROWS = 6 // ms a flat spider stays; seconds to go, to come, and between two who come; names in the list
@@ -71,10 +73,11 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
     }
     for (const r of leaving) { r.grown -= real / SHRINK; if (r.grown <= 0) drop(r); else r.body.size = smoothstep(r.grown, 0, 1) }
   }
-  // Everyone has a colour of their own. If two pick the same one at once, whoever came later picks again.
+  function pick(worn, rather = () => true) { const free = COLOURS.map((_, i) => i + 1).filter(n => !worn.includes(n)), best = free.filter(rather), from = best.length ? best : free; return from[Math.floor(Math.random() * from.length)] || 1 }
+  // Everyone has a coat of their own. If two pick the same one at once, whoever came later picks again.
   function dress() {
     const all = [...rivals.values()]; if (colour && !all.some(r => r.colour === colour && r.id < me)) return
-    colour = COLOURS.findIndex((_, i) => !all.some(r => r.colour === i + 1)) + 1; sent = 0
+    colour = pick(all.map(r => r.colour)); sent = 0
   }
   // A page in the background takes no steps, so it is told right away that it cannot host.
   function arrive(ids, t) { table.arrive(me, ids, t); if (document.hidden) table.step(t, crowd()) }
@@ -110,7 +113,7 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
       const id = GUEST + guests.length, last = round.steps.at(-1); round.used = 1 + now; used.push(round); taken.push(round.name); names.set(id, round.name)
       // Everyone starts at the same place, so this one may have to begin next to it.
       const [x, , z] = round.steps[0].at, clash = (x, z) => at.some(p => Math.hypot(p[0] - x, p[1] - z) < APART), place = clash(x, z) && (coarse ? [AHEAD, ...PLACES] : PLACES).map(p => [START.at.x + p[0], START.at.z + p[1]]).find(p => !clash(...p)), steps = place ? aside(round.steps, [place[0] - x, place[1] - z], round.catches[0].t) : round.steps
-      at.push([steps[0].at[0], steps[0].at[2]]); const hue = COLOURS.findIndex((_, i) => i + 1 !== colour && ![...rivals.values()].some(r => r.colour === i + 1)) + 1
+      at.push([steps[0].at[0], steps[0].at[2]]); const hue = pick([colour, ...[...rivals.values()].map(r => r.colour)], n => !found().has(coat(n).id)) // first those the player has not met
       const g = {id, recorded: true, bot: !!round.bot, name: round.name, colour: hue, body: lend(hue), tag: label(round.name, hue, note(round)), grown: 0, flat: null, fell: 0, out: false, end: from + last.t, state: {here: true, away: false, over: false, flat: false, at: steps[0].at, q: steps[0].q, score: 0, caught: 0}}
       g.body.track = createReel(steps, () => table.round.start + from); guests.push(g); rivals.set(id, g)
       cast.catches.push(...round.catches.map(c => ({...c, by: id}))); if (round.swatted) cast.blows.push({by: id, t: last.t, at: last.at})
@@ -275,6 +278,8 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
   }
   const along = () => others().length ? [] : guests.length ? guests : [...tapes].sort((a, b) => a.used - b.used).slice(0, most)
   return {step, leave, flies, swatter, table, wire, rivals, run, get me() { return me }, get status() { return status },
+    // The kind of spider that is right next to this one and in the picture, 1 to 12, or 0.
+    beside(at) { let best = MEET, kind = 0; for (const r of rivals.values()) if (r.body?.shown && r.body.size > .9 && !r.state?.flat) { const d = r.body.pos.distanceTo(at); if (d < best && (v.copy(r.body.pos).project(camera), v.z < 1 && Math.abs(v.x) < .85 && Math.abs(v.y) < .85)) { best = d; kind = r.body.colour } } return kind },
     // The fly that sits there for somebody new.
     get guide() { return own.flies[table.guiding(me)] },
     // This player goes back to where it only looks.

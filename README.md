@@ -18,7 +18,7 @@
 
 Be a real jumping spider on a very large breakfast table.
 
-Spider Simulator is an open-source, third-person browser game built with **Three.js** and WebGL 2. Its jumps, steps, silk and eyes follow published research. Catch flies before the alarm wakes the giants, and pick up 24 true facts along the way.
+Spider Simulator is an open-source, third-person browser game built with **Three.js** and WebGL 2. Its jumps, steps, silk and eyes follow published research. Catch flies before the alarm wakes the giants, and pick up 36 true facts along the way.
 
 [Play it free on Open Web Arcade](https://openwebarcade.com/games/spider-simulator). It runs in your browser, there is nothing to install, and touch controls are included. The site also lists other [open-source Three.js games](https://openwebarcade.com/engine/three-js).
 
@@ -105,6 +105,8 @@ The 18% is our one fitted number. This is how it compares with filmed spiders:
 6. Yap, T. F. et al. (2022). [Necrobotics: Biotic materials as ready-to-use actuators](https://doi.org/10.1002/advs.202201174). *Advanced Science* 9, 2201174.
 
 Some field notes show their fact while you read: legs that fold and fill again, back legs that snap straight, eye tubes that swing inside the head. Each one names its own source. They are all in [`src/notes.js`](src/notes.js).
+
+Every other spider in the kitchen wears the coat of a real species, twelve in all, from the zebra spider on your window sill to the peacock spider of Australia. Get close to one and its page opens. Hair by hair, the colours are painted by [`src/coats.js`](src/coats.js), after photographs.
 
 <p align="center"><img src="docs/swatted.jpg" alt="A swatted spider on the table: the abdomen has sunk in and all eight legs have curled in under the body"></p>
 

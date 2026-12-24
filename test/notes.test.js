@@ -3,11 +3,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {NOTES, found} from '../src/notes.js'
+import {COATS, coat} from '../src/coats.js'
 import {glance, story} from '../src/show.js'
 
 test('every fact is complete, short and says where it comes from', () => {
-  assert.equal(NOTES.length, 24); assert.equal(new Set(NOTES.map(n => n.id)).size, 24)
+  assert.equal(NOTES.length, 36); assert.equal(new Set(NOTES.map(n => n.id)).size, 36)
   for (const n of NOTES) { for (const k of ['figure', 'title', 'how', 'text', 'source']) assert.ok(n[k], n.id + ' has no ' + k); assert.equal(n.shot.length, 5, n.id); assert.ok(n.text.length < 230, n.id + ' is ' + n.text.length + ' long'); assert.ok(!/[\u2013\u2014]/.test(n.text + n.title), n.id) }
+})
+test('every kind of spider in the kitchen has a page, and wears its own coat on it', () => {
+  assert.deepEqual(NOTES.filter(n => n.coat).map(n => [n.coat, n.id, n.title]), COATS.map((c, i) => [i + 1, c.id, c.name])); for (const n of NOTES) if (n.coat) assert.ok(n.source.startsWith(coat(n.coat).latin + '. '), n.id)
 })
 test('notes saved by an older version do not count', () => {
   globalThis.localStorage = {getItem: () => JSON.stringify(['eight', 'arc', 'gait']), setItem() {}}; assert.deepEqual([...found()], ['eight']); delete globalThis.localStorage

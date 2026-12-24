@@ -182,6 +182,7 @@ function capHair(part, r, hair, colour, random, o) {
   o.normal.set(Math.cos(a) * k, y, Math.sin(a) * k); o.root.copy(o.normal).multiplyScalar(r * .9)
   o.lean.set((random() - .5) * .5, .9, (random() - .5) * .5); colour(0, o.tint, random()); o.length = hair * (.45 + random() * .6); o.width = lerp(.032, .05, random())
 }
+const piece = (part, fur) => { fur.userData.part = part; return fur } // for who dyes it differently
 const banded = (from, to, tone = CREAM) => (t, out, r) => {
   out.copy(INK).lerp(SMOKE, r * .8).lerp(RUST, r > .72 ? .55 : 0)
   return out.lerp(tone, smoothstep(t, from - .06, from + .03) * (1 - smoothstep(t, to - .03, to + .06)))
@@ -203,8 +204,8 @@ export function createSpider({density = 1, seed = 7} = {}) {
   const hide = lit(new T.MeshStandardMaterial({color: 0x0b0807, roughness: .62}), {bounceScale: 1.3})
   const n = k => Math.round(k * density)
 
-  head.add(skin(headShape, hide), furMesh(bodyFur(headShape, headTint, n(30000), .8, random, true)))
-  tail.add(skin(tailShape, hide), furMesh(bodyFur(tailShape, tailTint, n(46000), 1.12, random, false)))
+  head.add(skin(headShape, hide), furMesh(piece({is: 'head'}, bodyFur(headShape, headTint, n(30000), .8, random, true))))
+  tail.add(skin(tailShape, hide), furMesh(piece({is: 'tail'}, bodyFur(tailShape, tailTint, n(46000), 1.12, random, false))))
   // Turn the abdomen about the waist.
   tail.position.set(0, 0, -1); tail.children.forEach(m => m.position.z = 1)
 
@@ -244,7 +245,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
     const jaw = new T.Mesh(jawShape(s), jawMat), fang = new T.Mesh(fangShape(s), fangMat)
     jaw.position.set(.94 * s, -1.75, 7.35); jaw.rotation.set(-.2, 0, .025 * s)
     for (const m of [jaw, fang]) m.castShadow = m.receiveShadow = true
-    jaw.add(fang, furMesh(jawFur(s, n(420), random))); head.add(jaw); jaws.push(jaw)
+    jaw.add(fang, furMesh(piece({is: 'jaw'}, jawFur(s, n(420), random)))); head.add(jaw); jaws.push(jaw)
   }
 
   // Segment meshes share one geometry per leg pair.
@@ -256,8 +257,8 @@ export function createSpider({density = 1, seed = 7} = {}) {
       [a, .8 * f, .6 * f, n(2300), .62, banded(.72, 1.1), row === 0 ? .5 : .2],
       [b, .6 * f, .36 * f, n(2100), .58, banded(-.2, .16), row === 0 ? .9 : .3],
       [c, .34 * f, .15 * f, n(1500), .36, banded(.4, .66), .2]
-    ].map(([len, r0, r1, count, hair, tint, fringe]) => ({
-      len, r0, r1, fur: limbFur(len, r0, r1, count, hair, tint, random, fringe, n(520))
+    ].map(([len, r0, r1, count, hair, tint, fringe], bone) => ({
+      len, r0, r1, fur: piece({is: 'leg', row, bone, long: len}, limbFur(len, r0, r1, count, hair, tint, random, fringe, n(520)))
     }))
     for (const side of [1, -1]) {
       const bones = parts.map(p => {
@@ -278,8 +279,8 @@ export function createSpider({density = 1, seed = 7} = {}) {
   const palps = [1, -1].map(side => {
     const parts = [{len: 2.1, r0: .52, r1: .5}, {len: 2, r0: .55, r1: .62}], bones = parts.map(({len, r0, r1}) => {
       const g = new T.Group(); g.matrixAutoUpdate = false
-      g.add(limb(len, r0, r1, pale), furMesh(limbFur(len, r0, r1, n(1100), .85, soft, random, 0)), furMesh(capFur(r0, n(420), .7, soft, random)))
-      if (len === 2) { const tip = furMesh(capFur(r1 * .9, n(700), .8, soft, random)); tip.position.y = len - r1 * .55; g.add(tip) } // the brush at the end
+      g.add(limb(len, r0, r1, pale), furMesh(piece({is: 'palp'}, limbFur(len, r0, r1, n(1100), .85, soft, random, 0))), furMesh(piece({is: 'palp'}, capFur(r0, n(420), .7, soft, random))))
+      if (len === 2) { const tip = furMesh(piece({is: 'palp'}, capFur(r1 * .9, n(700), .8, soft, random))); tip.position.y = len - r1 * .55; g.add(tip) } // the brush at the end
       head.add(g)
       return g
     })
@@ -514,5 +515,5 @@ export function createSpider({density = 1, seed = 7} = {}) {
   // The animal as a few rounded rods, coat included, for whoever needs to know which part is where.
   const solid = [{on: head, a: new V(0, .2, 2.4), b: new V(0, .2, 5.4), r: 5.6}, {on: tail, a: new V(0, .5, -4), b: new V(0, .5, -9), r: 6.2},
     ...[...palps, ...legs].flatMap(l => l.bones.map((on, i) => ({on, a: new V(), b: new V(0, l.parts[i].len, 0), r: Math.max(l.parts[i].r0, l.parts[i].r1) * 1.16 + .75})))]
-  return {root, body, head, tail, solid, jaws, palps, eyeballs: EYES.map(([x, y, z, r]) => [x, y, z, r * RIMMED]), eyes: eyeMat, legs, update, plant, whole, hide, spinneret: new V(0, .3, -12)}
+  return {root, body, head, tail, solid, jaws, palps, eyeballs: EYES.map(([x, y, z, r]) => [x, y, z, r * RIMMED]), eyes: eyeMat, legs, update, plant, whole, hide, jaw: jawMat, pale, spinneret: new V(0, .3, -12)}
 }

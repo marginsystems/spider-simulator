@@ -1,14 +1,13 @@
-// The other spiders: the real body and gait, with a thinner coat of thicker hairs, in a colour of their own.
+// The other spiders: the real body and gait, with a thinner coat of thicker hairs, each dressed as another kind of jumping spider.
 import * as T from 'three'
 import {createSpider} from '../spider.js'
 import {createPlayer, CATCH} from '../player.js'
 import {wind, puff, alike} from '../hair.js'
 import {createTrack} from './track.js'
+import {COATS, coat, dye} from '../coats.js'
 
 const V = T.Vector3, {smoothstep, clamp} = T.MathUtils, still = new Proxy({}, {get: () => () => {}})
-export const COLOURS = [ // 1 to 12, the easiest to tell apart first; 0 has not picked one yet
-  0x2f8fff, 0xff4f9a, 0x7ddc3a, 0xa777ff, 0xff8a1c, 0x3fe0d0, 0xffe03a, 0xf0322b, 0xf4f1ea, 0x3b46e0, 0x0f8f7a, 0xffb9a0]
-export const shade = n => COLOURS[(n + COLOURS.length - 1) % COLOURS.length]
+export const COLOURS = COATS.map(c => c.ring), shade = n => coat(n).ring // 1 to 12, the easiest to tell apart first; 0 has not picked one yet
 export const LAYER = 4 // the camera sees it, the small camera that films what the eyes reflect does not
 const NEAR = .16, WIDE = .62 // m: closer than this a rival is drawn whole and worked out every frame; further than this with a fifth of its coat, every third
 
@@ -31,15 +30,12 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
     moulds.set(density, mould)
     geometries.forEach((g, i) => { shuffle(g, random); first[i] = g.attributes.tint.array.slice(); const {array} = g.attributes.shape, k = Math.min(2.4, .72 / Math.sqrt(density)); for (let n = 1; n < array.length; n += 3) array[n] *= k })
   }
-  spider.hide.color.set(0x14100e); spider.root.traverse(o => { o.layers.set(LAYER) }); spider.root.visible = false; scene.add(spider.root)
-  const c = new T.Color(), me = {id, name, colour: -1, spider, track: createTrack(), pose: null, pos: ghost.pos, mouth: new V(), facing: new T.Quaternion(), shown: false, eating: false, climb: 0, hung: 0, size: 1}, whole = spider.root.scale.x
+  spider.root.traverse(o => { o.layers.set(LAYER) }); spider.root.visible = false; scene.add(spider.root)
+  const me = {id, name, colour: -1, spider, track: createTrack(), pose: null, pos: ghost.pos, mouth: new V(), facing: new T.Quaternion(), shown: false, eating: false, climb: 0, hung: 0, size: 1}, whole = spider.root.scale.x
   function paint(n) {
-    if (n === me.colour) return; me.colour = n; c.set(shade(n))
-    geometries.forEach((g, i) => {
-      const from = first[i], {tint} = g.attributes, to = tint.array
-      for (let k = 0; k < from.length; k += 3) { const light = from[k] * .3 + from[k + 1] * .59 + from[k + 2] * .11, bright = .08 + light * 1.3; to[k] = from[k] * .15 + c.r * bright * .85; to[k + 1] = from[k + 1] * .15 + c.g * bright * .85; to[k + 2] = from[k + 2] * .15 + c.b * bright * .85 }
-      tint.needsUpdate = true
-    })
+    if (n === me.colour) return; me.colour = n; const kind = me.kind = coat(n), [skin, rough, metal] = kind.skin
+    geometries.forEach((g, i) => { const {tint} = g.attributes; if (!dye(kind, g, tint.array)) tint.array.set(first[i]); tint.needsUpdate = true })
+    spider.hide.color.set(skin); spider.hide.roughness = rough; spider.hide.metalness = metal; spider.pale.color.set(skin).multiplyScalar(1.6); spider.jaw.color.set(kind.jaws)
   }
   paint(colour)
   // Only the solid parts throw a shadow. Feelers, fangs and the small eyes are not drawn from afar.
