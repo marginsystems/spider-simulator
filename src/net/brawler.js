@@ -11,7 +11,7 @@ const mute = new Proxy({}, {get: () => () => {}}), sound = v => Number.isFinite(
 
 export function createBrawler({bvh, pose, skill = .5, random = Math.random}) {
   skill = clamp(skill, 0, 1); const p = createPlayer(bvh, mute), {pos} = p, input = new T.Vector2(), d = new V(), to = new V(), spot = new V(), was = new V(), good = new V(), a = new V(), b = new V(), c = new V(), m = new T.Matrix4(), want = new T.Quaternion(), shown = new T.Quaternion(), speed = new V()
-  const some = (from, to) => from + (to - from) * random(), sharp = (dull, keen) => lerp(dull, keen, skill)
+  const some = (from, to) => from + (to - from) * random(), sharp = (dull, keen) => lerp(dull, keen, skill), aimed = (dull, keen) => lerp(dull, keen, skill ** .6)
   let state = 'stalk', foe = null, rest = some(.3, .7), side = random() < .5 ? -1 : 1, burst = some(.4, .9), pause = 0, stay = 0, daze = 0, knocked = false, gone = false
   let crouch = 0, lock = 0, error = new V(), lead = 1, again = 0, blind = false, struck = false, best = 9, stale = 0, detour = 0, bend = 0, tries = 0, range = .07, ring = .08, yaw = 0, glance = false, blocked = 0, still = 0
 
@@ -28,7 +28,6 @@ export function createBrawler({bvh, pose, skill = .5, random = Math.random}) {
     else {
       const ox = abs(pos.x) - EDGE[0] + RIM, oz = abs(pos.z) - EDGE[1] + RIM, sx = Math.sign(pos.x), sz = Math.sign(pos.z)
       if (ox > 0 && x * sx > -.3) { x = -sx * min(.6, .2 + ox * 20); side = random() < .1 ? -side : side } if (oz > 0 && z * sz > -.3) { z = -sz * min(.6, .2 + oz * 20); side = random() < .1 ? -side : side }
-      if (p.up.y < -.5) { x = -x; z = -z }
     }
     yaw = atan2(-x, -z); input.set(0, pace)
   }
@@ -41,8 +40,8 @@ export function createBrawler({bvh, pose, skill = .5, random = Math.random}) {
   }
   function begin(feel) {
     p.press(); if (!p.charging) return
-    state = 'crouch'; crouch = some(sharp(.5, .35), sharp(.7, .5)); lock = sharp(.2, .06); blind = feel; again = 0; lead = some(sharp(.1, .9), sharp(1.05, 1.1))
-    const turn = random() * 2 * PI, off = random() * sharp(.015, .003); error.set(cos(turn) * off, 0, sin(turn) * off)
+    state = 'crouch'; crouch = some(sharp(.5, .35), sharp(.7, .5)); lock = aimed(.2, .06); blind = feel; again = 0; lead = some(aimed(.1, .9), aimed(1.05, 1.1))
+    const turn = random() * 2 * PI, off = random() * aimed(.015, .003); error.set(cos(turn) * off, 0, sin(turn) * off)
   }
   // Plans the leap to this place. If something is in the way there, it stays with the last one that was clear.
   const kept = {leap: new V(), lift: new V(), aim: new V(), flight: 0}
@@ -55,7 +54,7 @@ export function createBrawler({bvh, pose, skill = .5, random = Math.random}) {
 
   function decide(dt) {
     input.set(0, 0); glance = false; rest -= dt
-    if (p.leaping || p.mode !== 'ground' || p.climb) { if (p.climb) input.set(0, 1); return }
+    if (p.leaping || p.mode !== 'ground' || p.climb) { if (p.climb) { input.set(0, 1); if (rest < 0 && detour <= 0) stale += dt } return }
     if (state === 'leap') { state = 'stalk'; ready(); stay = some(.12, .3) }
     if (daze > 0) { daze -= dt; return }
     if (stay > 0) { stay -= dt; return }
@@ -80,7 +79,7 @@ export function createBrawler({bvh, pose, skill = .5, random = Math.random}) {
     // Two seconds without getting closer: another way, and every third time a leap in that direction.
     stale += dt; if (apart < best - .012) { best = apart; stale = 0 }
     if (stale > STUCK) {
-      stale = 0; best = 9; tries++; side = -side; bend = side * some(.8, 2.2); detour = some(.7, 1.5)
+      stale = 0; best = 9; tries++; side = -side; bend = side * some(.8, 2.2); detour = some(.7, 1.4) * (1 + .4 * min(tries, 4))
       if (tries % 3 === 0 && p.up.y > .5) { const s = sin(bend), k = cos(bend); input.set(0, 1); yaw = atan2(-(d.x * k + d.z * s), -(d.z * k - d.x * s)); p.charge = .4; p.plan(input, yaw, null); input.set(0, 0); if (abs(p.aim.x) < EDGE[0] - RIM && abs(p.aim.z) < EDGE[1] - RIM && p.aim.y > -.001) begin(true) }
       return
     }
