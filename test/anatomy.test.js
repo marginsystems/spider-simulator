@@ -56,6 +56,11 @@ run('pouncing', 30, t => ({grounded: false, flight: t * 1.1, near: T.MathUtils.s
 // Notebook pages: the pressure let out of the legs and back in, the back legs straightening, wiping its face.
 run('letting the pressure out', 120, t => ({curl: T.MathUtils.smoothstep(Math.sin(t * Math.PI), 0, 1)})); run('asleep and twitching', 90, {curl: .62, twitch: 1})
 run('showing the push', 60, t => ({reach: t})); run('wiping its face', 120, {clean: 1}); run('climbing its thread', 60, {grounded: false, flight: 2, near: 1, climb: 1})
+// A fight: the threat display while it stands, looks, walks, waves and takes aim, a hit out of each, and lying beaten.
+for (const [lookYaw, lookPitch] of LOOKS) run('threatening', 90, {lookYaw, lookPitch, threat: 1})
+for (const speed of [.05, .19]) for (let a = 0; a < 6.2; a += Math.PI / 2) run(`threatening on the move, ${speed} at ${Math.round(a * 57.3)}`, 60, {threat: 1}, speed, a)
+run('threatening on and off', 160, t => ({threat: t % .5 < .25 ? 1 : 0})); run('threatening and waving', 90, t => ({threat: 1, wave: t > .5 ? 1 : 0})); run('threatening, then aiming', 60, t => ({threat: 1, crouch: T.MathUtils.smoothstep(t, .3, .6), ready: T.MathUtils.smoothstep(t, .3, .6)}))
+run('hit', 90, {hurt: 1}); run('hit while threatening', 90, t => ({threat: 1, hurt: t > .4 ? 1 : 0})); run('beaten', 170, {beaten: 1}); run('beaten out of a threat', 90, t => ({threat: 1, beaten: t > .4 ? 1 : 0}))
 // Swatted: checked on its own, since the crushed body is another shape. Every pose it can be caught in.
 const struck = {low: 9, long: 0, eye: 9, head: 9, legs: 9, wide: 0, jump: 0, back: 0, whole: true, folds: []}
 for (const [caught, before] of [['standing', {}], ['waving', {wave: 1}], ['in the air', {grounded: false, flight: .3}]]) {
