@@ -13,7 +13,7 @@ export function createBrawler({bvh, pose, skill = .5, random = Math.random}) {
   skill = clamp(skill, 0, 1); const p = createPlayer(bvh, mute), {pos} = p, input = new T.Vector2(), d = new V(), to = new V(), spot = new V(), was = new V(), good = new V(), a = new V(), b = new V(), c = new V(), m = new T.Matrix4(), want = new T.Quaternion(), shown = new T.Quaternion(), speed = new V()
   const some = (from, to) => from + (to - from) * random(), sharp = (dull, keen) => lerp(dull, keen, skill)
   let state = 'stalk', foe = null, rest = some(.3, .7), side = random() < .5 ? -1 : 1, burst = some(.4, .9), pause = 0, stay = 0, daze = 0, knocked = false, gone = false
-  let crouch = 0, lock = 0, error = new V(), lead = 1, again = 0, blind = false, struck = false, best = 9, stale = 0, detour = 0, bend = 0, tries = 0, range = .07, ring = .08, yaw = 0, glance = false
+  let crouch = 0, lock = 0, error = new V(), lead = 1, again = 0, blind = false, struck = false, best = 9, stale = 0, detour = 0, bend = 0, tries = 0, range = .07, ring = .08, yaw = 0, glance = false, blocked = 0, still = 0
 
   // It starts where the recording was. The first steps find the surface under it.
   pos.fromArray(pose.at); shown.fromArray(pose.q).normalize(); p.up.set(0, 1, 0).applyQuaternion(shown); p.forward.set(0, 0, 1).applyQuaternion(shown); p.orientation.copy(shown); p.launch.copy(pos); p.loose = 9; good.copy(pos)
@@ -41,8 +41,15 @@ export function createBrawler({bvh, pose, skill = .5, random = Math.random}) {
   }
   function begin(feel) {
     p.press(); if (!p.charging) return
-    state = 'crouch'; crouch = some(sharp(.5, .35), sharp(.7, .5)); lock = sharp(.24, .08); blind = feel; again = 0; lead = some(sharp(0, .85), sharp(1, 1.12))
-    const turn = random() * 2 * PI, off = random() * sharp(.017, .003); error.set(cos(turn) * off, 0, sin(turn) * off)
+    state = 'crouch'; crouch = some(sharp(.5, .35), sharp(.7, .5)); lock = sharp(.2, .06); blind = feel; again = 0; lead = some(sharp(.1, .9), sharp(1.05, 1.1))
+    const turn = random() * 2 * PI, off = random() * sharp(.015, .003); error.set(cos(turn) * off, 0, sin(turn) * off)
+  }
+  // Plans the leap to this place. If something is in the way there, it stays with the last one that was clear.
+  const kept = {leap: new V(), lift: new V(), aim: new V(), flight: 0}
+  function take(at) {
+    p.plan(input, atan2(pos.x - at.x, pos.z - at.z), at)
+    if (p.prey) { for (const k of ['leap', 'lift', 'aim']) kept[k].copy(p[k]); kept.flight = p.flight } else if (state === 'crouch') { for (const k of ['leap', 'lift', 'aim']) p[k].copy(kept[k]); p.flight = kept.flight; p.prey = true }
+    return p.prey
   }
   const drop = wait => { p.calm(); state = 'stalk'; rest = max(rest, wait) }
 
@@ -57,7 +64,7 @@ export function createBrawler({bvh, pose, skill = .5, random = Math.random}) {
     if (state === 'crouch') {
       crouch -= dt; again -= dt
       if (!blind && (apart > .16 || apart < .02)) return drop(.25)
-      if (again <= 0 && (crouch > lock || p.ready < .02)) { again = .05; if (!blind) { guess(crouch); p.plan(input, yaw = atan2(pos.x - spot.x, pos.z - spot.z), spot) } }
+      if (again <= 0 && (crouch > lock || p.ready < .02)) { again = .05; if (!blind) { guess(crouch); take(spot) } }
       if (crouch <= 0) { if (blind || p.prey) { struck = false; state = 'leap'; p.release() } else { drop(.2); stale += .5 } }
       return
     }
@@ -80,7 +87,8 @@ export function createBrawler({bvh, pose, skill = .5, random = Math.random}) {
     again -= dt
     if (apart < range && apart > RANGE[0] && !foe.leaping) {
       glance = true
-      if (again <= 0) { again = .12; p.plan(input, atan2(-d.x, -d.z), foe.pos); if (p.prey) { tries = 0; return begin(false) } range = max(.05, range - .006) }
+      if (again <= 0) { again = .12; if (take(foe.pos)) { tries = 0; return begin(false) } blocked = .5 }
+      blocked -= dt; if (blocked > 0) { if (p.push > .25) { side = -side; p.push = 0 } return walk(d.x * .35 - d.z * side, d.z * .35 + d.x * side, .62) } // something is between them: it looks for a place from where the way is clear
     }
     if (apart < RANGE[0] + .004) { glance = true; return walk(-d.x, -d.z, .7) }
     // It runs, stops for a look, and runs again, as they do.
@@ -90,6 +98,7 @@ export function createBrawler({bvh, pose, skill = .5, random = Math.random}) {
   }
   // Sideways steps show it with its face to the other one. Everything else shows the body as it moves.
   function look(dt) {
+    if (p.thrown || p.roll) return shown.copy(p.orientation)
     want.copy(p.orientation); const calm = p.mode === 'ground' && !p.climb && p.up.y > .5
     if (glance && foe && calm && state !== 'crouch') { b.copy(p.up); a.subVectors(foe.pos, pos).addScaledVector(b, -a.dot(b)); if (a.lengthSq() > 1e-6) { a.normalize(); c.crossVectors(b, a); want.setFromRotationMatrix(m.makeBasis(c, b, a)); if (p.vel.lengthSq() < 1e-6) p.forward.lerp(a, 1 - Math.exp(-dt * 9)).normalize() } }
     shown.slerp(want, 1 - Math.exp(-dt * (p.mode !== 'ground' ? 40 : p.climb ? 25 : 11))).normalize()
@@ -101,29 +110,34 @@ export function createBrawler({bvh, pose, skill = .5, random = Math.random}) {
     return hit
   }
   function step(dt, foes) {
-    if (gone || !(dt > 0)) return null
-    dt = min(dt, .05); let near = Infinity; const old = foe?.id; foe = null
+    if (!(dt > 0)) return null
+    dt = min(dt, .05)
+    if (gone) { // whoever is beaten in the air still comes down
+      speed.set(0, 0, 0); if (still > .6) return null
+      still = p.mode === 'ground' ? still + dt : 0; input.set(0, 0); was.copy(pos); p.update(dt, input, yaw); if (sound(pos)) good.copy(pos); else { pos.copy(good); still = 1 }
+      speed.subVectors(pos, was).divideScalar(dt); shown.copy(p.orientation); return null
+    }
+    let near = Infinity; const old = foe?.id; foe = null
     for (const f of foes) if (!f.safe && sound(f.pos) && sound(f.vel)) { const x = f.pos.distanceTo(pos) * (f.id === old ? .8 : 1); if (x < near) { near = x; foe = f } }
     if (foe && foe.id !== old) { best = 9; stale = 0 }
-    decide(dt); was.copy(pos); const leaping = p.leaping, slow = leaping || p.fire && p.ready > .1
+    decide(dt); was.copy(pos); const leaping = p.leaping, slow = state === 'leap' && !knocked
     p.update(dt * (slow ? SLOW : 1), input, yaw)
-    if (!sound(pos) || !sound(p.vel)) { pos.copy(good); p.vel.set(0, 0, 0); p.mode = 'ground'; p.climb = p.rope = null; p.leaping = false; p.pitch = 0; p.up.copy(UP); p.forward.set(0, 0, 1); p.orientation.identity(); p.loose = 9; p.calm(); state = 'stalk' } else good.copy(pos)
+    if (!sound(pos) || !sound(p.vel)) { pos.copy(good); p.vel.set(0, 0, 0); p.mode = 'ground'; p.climb = p.rope = null; p.leaping = p.thrown = false; p.pitch = p.roll = 0; p.up.copy(UP); p.forward.set(0, 0, 1); p.orientation.identity(); p.loose = 9; p.calm(); state = 'stalk' } else good.copy(pos)
     if (knocked && p.mode === 'ground') { knocked = false; daze = DAZE; ready(); rest = min(rest, 1) }
     speed.subVectors(pos, was).divideScalar(dt); look(dt)
     if (!(leaping || p.leaping) || struck || knocked) return null
     const hit = touch(foes); if (!hit) return null
     // It bounces off the one it hit, and does not come down inside it.
-    struck = true; if (p.mode === 'air') { a.subVectors(pos, hit.pos).setY(0); if (a.lengthSq() < 1e-6) a.copy(p.vel).negate().setY(0); p.vel.copy(a.normalize().multiplyScalar(.18)).setY(.3) }
+    struck = true; if (p.mode === 'air') { state = 'leap'; a.subVectors(pos, hit.pos).setY(0); if (a.lengthSq() < 1e-6) a.copy(p.vel).negate().setY(0); if (p.bounce) p.bounce(a.clone()); else p.vel.copy(a.normalize().multiplyScalar(.18)).setY(.3) }
     return hit
   }
   function knock(v) {
     if (gone || !sound(v)) return
-    p.calm(); state = 'stalk'; detour = stay = daze = 0; knocked = true; struck = true
-    if (p.knock) p.knock(v)
+    if (p.knock) { if (p.knock(v) === false) return } // it hangs on its thread and cannot be hit there
     else { p.mode = 'air'; p.climb = p.rope = p.root = null; p.haul = p.pitchRate = p.airTime = 0; p.flight = .25; p.prey = false; p.vel.copy(v); const off = p.vel.dot(p.up); if (off < .2) p.vel.addScaledVector(p.up, .2 - off) }
-    p.leaping = false
+    p.calm(); p.leaping = false; state = 'stalk'; detour = stay = daze = blocked = 0; knocked = struck = true
   }
-  function beaten() { if (gone) return; gone = true; p.calm(); p.vel.set(0, 0, 0); p.leaping = false; speed.set(0, 0, 0); foe = null }
+  function beaten() { if (gone) return; gone = true; p.calm(); p.leaping = false; p.down = true; foe = null; state = 'stalk'; if (p.mode === 'ground') { p.climb = null; p.vel.set(0, 0, 0); p.roll ||= .05 } }
   const at = () => ({here: true, at: pos.toArray(), q: shown.toArray(), ...posture(p), vel: speed.toArray(), speed: speed.length(), cut: false, flat: false})
   return {step, at, knock, beaten, pos, player: p, get state() { return gone ? 'out' : daze > 0 || knocked ? 'dazed' : state }}
 }
