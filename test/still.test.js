@@ -20,11 +20,11 @@ const PLACES = {saucer: world(table(), saucer()), basket: world(table(), ...bask
 const spider = createSpider({density: .01}), ray = new T.Ray(), way = new V()
 const crosses = (bvh, a, b) => { way.subVectors(b, a); const d = way.length(); if (d < 1e-5) return false; ray.origin.copy(a); ray.direction.copy(way).divideScalar(d); const h = bvh.raycastFirst(ray, T.DoubleSide); return !!h && h.distance < d - .0006 }
 
-for (const [name, bvh] of Object.entries(PLACES)) test('legs rest and stay on their side: ' + name, () => {
+for (const [name, bvh] of Object.entries(PLACES)) for (const sparing of [false, true]) test(`legs rest and stay on their side: ${name}${sparing ? ', feeling with half of them' : ''}`, () => {
   const p = createPlayer(bvh, nothing), W = new T.Vector2(0, 1), idle = new T.Vector2(), m = new T.Matrix4(), a = new V(), b = new V(), c = new V(), d = new V(); let seed = 11, through = 0, bones = 0, body = 0, high = 0; const r = () => (seed = seed * 16807 % 2147483647) / 2147483647
   for (let trip = 0; trip < 8; trip++) {
     const angle = r() * 6.283, yaw = angle + (r() - .5) * .5; p.reset(); p.pos.set(Math.sin(angle) * .11, .0052, Math.cos(angle) * .11); p.vel.set(0, 0, 0); let turn = 0
-    const step = input => { const up = p.up.clone(); p.update(1 / 60, input, yaw); turn = Math.max(turn, up.angleTo(p.up)); spider.root.position.copy(p.pos); spider.root.quaternion.copy(p.orientation); spider.update(1 / 60, {grounded: p.mode === 'ground', velocity: p.vel, surface: p.foothold, open: p.open}); spider.root.updateMatrixWorld(true); high = Math.max(high, p.pos.y) }
+    const step = input => { const up = p.up.clone(); p.update(1 / 60, input, yaw); turn = Math.max(turn, up.angleTo(p.up)); spider.root.position.copy(p.pos); spider.root.quaternion.copy(p.orientation); spider.update(1 / 60, {grounded: p.mode === 'ground', velocity: p.vel, surface: p.foothold, open: p.open, sparing}); spider.root.updateMatrixWorld(true); high = Math.max(high, p.pos.y) }
     spider.root.position.copy(p.pos); spider.root.quaternion.copy(p.orientation); spider.plant(p.foothold)
     const walk = 20 + Math.floor(r() * 50); for (let i = 0; i < walk; i++) {
       step(W); a.copy(p.pos); m.copy(spider.root.matrixWorld)
@@ -37,6 +37,7 @@ for (const [name, bvh] of Object.entries(PLACES)) test('legs rest and stay on th
     for (let i = 0; i < 90; i++) { step(idle); spider.legs.forEach((l, k) => assert.ok(l.step >= 1 && l.planted.distanceTo(feet[k]) < 1e-6, `leg ${k} still steps ${i} frames later on trip ${trip}`)) }
     assert.ok(p.pos.distanceTo(pos) < 1e-5 && p.orientation.angleTo(way) < 1e-3, 'the body drifts')
   }
+  if (process.env.SHOW) console.log(name, sparing, 'through', (through / bones * 100).toFixed(2) + '%', 'body', body)
   assert.ok(high > .012, 'never climbed it: ' + high); assert.ok(through / bones < .05, `legs pass through ${(through / bones * 100).toFixed(1)}% of the time`); assert.ok(body < 25, `the body passes through on ${body} samples`)
 })
 
@@ -88,6 +89,14 @@ test('feet land where they should at any frame rate', () => {
   }
 })
 
+test('the others feel with half of their legs at a time, and once they stand still hardly at all', () => {
+  for (const sparing of [false, true]) {
+    const p = createPlayer(PLACES.saucer, nothing), W = new T.Vector2(0, 1), idle = new T.Vector2(); p.reset(); p.pos.set(0, .0052, .3); spider.root.position.copy(p.pos); spider.root.quaternion.copy(p.orientation); spider.plant(p.foothold); let felt = 0, sought = 0
+    const step = (input, n) => { felt = sought = 0; for (let i = 0; i < n; i++) { p.update(1 / 60, input, 0); spider.root.position.copy(p.pos); spider.root.quaternion.copy(p.orientation); spider.update(1 / 60, {grounded: true, velocity: p.vel, surface: (a, b) => { sought++; return p.foothold(a, b) }, open: (a, b) => { felt++; return p.open(a, b) }, sparing}) } return [felt / n, sought / n] }
+    const walking = step(W, 40); step(idle, 60); const standing = step(idle, 40)
+    assert.deepEqual([walking, standing], sparing ? [[12, 8], [3, 0]] : [[24, 8], [24, 8]])
+  }
+})
 test('a leg with nothing under it is drawn in, not stood on air', () => {
   // Half of the animal hangs over nothing: there is no foothold behind z = 0.
   const still = new V(), tip = new V(), half = (want, out) => { out.copy(want); return want.z > 0 }, reach = l => { tip.set(0, l.parts[2].len, 0).applyMatrix4(l.bones[2].matrixWorld); return Math.hypot(tip.x, tip.z) * 1000 / Math.hypot(l.rest.x, l.rest.z) }

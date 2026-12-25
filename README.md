@@ -150,6 +150,7 @@ Make it your own: tell your agent "remix this game, but make the flies cats". [R
 | Sunlight that bounces | [Cycles](blender/bake.py) bakes indirect light and six-way probes. The sun and its shadows stay live. |
 | Detail at a spider's scale | [Shader relief](src/light.js) adds wood pores, crumb and glaze finer than the scanned textures hold. |
 | Weight | The spider's body and feet, and the nearest flies, shade the baked light under them. |
+| A kitchen full of players | [Each of the others is drawn in a few strokes](src/net/fused.js) instead of eighty, and feels its way with half of its legs at a time. When more than five or six are in view, [they share a fixed number of hairs](src/net/rivals.js). The small ones in the back give theirs first. |
 | Fur and shadows that hold still | [Each frame is blended with the ones before it](src/steady.js). Points on the spider are followed as its legs and head move, so nothing smears. |
 | Tiny scale | [Bokeh, sunbeams and bloom](src/lens.js). The lens holds the spider and its prey sharp together. |
 | Sound | [Synthesised in the browser](src/audio.js). There are no audio files. |

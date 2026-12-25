@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {createSpider, RIDE} from '../src/spider.js'
-import {createRival} from '../src/net/rivals.js'
+import {createRival, createSpace, detail, HAIRS} from '../src/net/rivals.js'
 import {fuse} from '../src/net/fused.js'
 
 const V = T.Vector3, M4 = T.Matrix4, ground = (p, out) => out.copy(p).setY(0), hairy = o => !!o.geometry?.isInstancedBufferGeometry
@@ -16,15 +16,15 @@ function pose(spider, i) {
   const how = {grounded: !!(i % 4), velocity: new V(random() * .2, 0, random() * .2), surface: ground, flight: random(), near: random(), wave: +(random() > .5), threat: +(random() > .5), hurt: +(random() > .7), beaten: +(random() > .7), crouch: random()}
   for (let k = 0; k < 14; k++) spider.update(1 / 60, how); root.updateMatrixWorld(true)
 }
-const part = (mesh, n, m) => m.fromArray(mesh.skeleton.boneMatrices, n * 16)
+const whole = {share: 1, thick: 1, simple: false}, part = (mesh, n, m) => m.fromArray(mesh.skeleton.boneMatrices, n * 16)
 
-const density = .02, spider = createSpider({density}), before = taken(spider), hairs = [...new Set(before.filter(m => m.kind === 'hair').map(m => m.o.geometry))], drawn = fuse(spider, {}, hairs), meshes = drawn.group.children, of = m => meshes.filter(o => o.material === m && !o.parent?.parent)
+const density = .02, spider = createSpider({density}), before = taken(spider), hairs = [...new Set(before.filter(m => m.kind === 'hair').map(m => m.o.geometry))], mould = {}, drawn = fuse(spider, mould, hairs), meshes = drawn.group.children, dressed = [spider.hide, spider.pale, spider.jaw], of = m => meshes.filter(o => o.material === (mould.fused.worn[dressed.indexOf(m)] || m) && !o.parent?.parent)
 drawn.dye()
 
 test('fused, a spider is a few meshes, and one of them throws the shadow', () => {
-  assert.equal(before.length, 88); drawn.show(1, true); const seen = () => meshes.filter(o => o.visible)
+  assert.equal(before.length, 88); drawn.show(whole, true); const seen = () => meshes.filter(o => o.visible)
   assert.equal(seen().length, 8); assert.equal(seen().filter(o => o.castShadow).length, 1)
-  drawn.show(1, false); assert.equal(seen().length, 3); assert.equal(meshes.find(o => o.isInstancedMesh).count, 2, 'from afar only the two big eyes'); drawn.show(1, true); assert.equal(meshes.find(o => o.isInstancedMesh).count, 8)
+  drawn.show(whole, false); assert.equal(seen().length, 3); assert.equal(meshes.find(o => o.isInstancedMesh).count, 2, 'from afar only the two big eyes'); drawn.show(whole, true); assert.equal(meshes.find(o => o.isInstancedMesh).count, 8)
   let left = 0; spider.root.traverse(o => { left++ }); assert.ok(left < 40, left + ' things are still moved for every spider')
 })
 test('every corner of every shape is where it was, and faces the same way', () => {
@@ -32,7 +32,7 @@ test('every corner of every shape is where it was, and faces the same way', () =
   for (let i = 0; i < 12; i++) {
     pose(spider, i); drawn.pose()
     for (const material of new Set(before.filter(m => m.kind !== 'hair' && m.kind !== spider.eyes).map(m => m.kind))) {
-      const mesh = of(material)[0], {position, normal, skinIndex, uv, color} = mesh.geometry.attributes, corners = mesh.geometry.index.count; let at = 0, all = 0
+      const mesh = of(material)[0], {position, normal, skinIndex, uv, color} = mesh.geometry.attributes, corners = mesh.geometry.userData.all; let at = 0, all = 0
       for (const {o, where} of before.filter(m => m.kind === material)) {
         const world = where(), {position: P, normal: N, uv: U, color: C} = o.geometry.attributes; all += o.geometry.index.count; was.getNormalMatrix(world)
         for (let k = 0; k < P.count; k += 7) {
@@ -47,7 +47,7 @@ test('every corner of every shape is where it was, and faces the same way', () =
       assert.equal(at, position.count); assert.equal(corners, all); count[mesh.type] = (count[mesh.type] || 0) + 1
     }
   }
-  assert.deepEqual(count, {SkinnedMesh: 24, Mesh: 36}) // skin and feelers; rims, jaws and fangs
+  assert.deepEqual(count, {SkinnedMesh: 36, Mesh: 24}) // skin, feelers and jaws; rims and fangs
 })
 test('the lenses are the same balls, the two big ones first', () => {
   const lens = meshes.find(o => o.isInstancedMesh), p = new V(), q = new V(), m = new M4(), old = before.filter(m => m.kind === spider.eyes); pose(spider, 1); drawn.pose(); assert.equal(old.length, 8)
@@ -64,10 +64,21 @@ test('every hair grows where it did, and a part of the coat is the same part of 
   for (let i = 0; i < 6; i++) {
     pose(spider, i); drawn.pose()
     for (const share of [1, .61, .2]) {
-      drawn.show(share, true); const now = [], old = []
+      const count = drawn.show({...whole, share}, true), now = [], old = []
       for (const {geometry: g} of coats) strands(g, i => part(meshes[0], g.attributes.shape.getW(i), m), g.instanceCount, now)
       for (const {o, where} of before.filter(m => m.kind === 'hair')) { const world = where(); strands(o.geometry, () => world, Math.ceil(o.geometry.userData.lots.length * share), old) }
-      assert.equal(now.length, old.length); assert.ok(now.length > 500 * share); sorted(old); sorted(now).forEach((h, k) => h.forEach((v, c) => assert.ok(Math.abs(v - old[k][c]) < 2e-6, `${c} of a hair: ${v} and ${old[k][c]}`)))
+      assert.equal(now.length, old.length); assert.equal(count, now.length); assert.ok(now.length > 500 * share); sorted(old); sorted(now).forEach((h, k) => h.forEach((v, c) => assert.ok(Math.abs(v - old[k][c]) < 2e-6, `${c} of a hair: ${v} and ${old[k][c]}`)))
+    }
+  }
+})
+test('from afar a shape is every second line of itself: it faces the same way and is as big', () => {
+  const [a, b, c, n, m] = [new V(), new V(), new V(), new V(), new V()], nets = [...new Set(meshes.filter(o => !hairy(o) && o.parent === drawn.group).map(o => o.geometry))]; assert.equal(nets.length, 6)
+  for (const g of nets) {
+    const {index, userData: {all, few}, attributes: {position, normal}} = g, size = (from, count) => { let sum = 0; for (let i = from; i < from + count; i += 3) { [a, b, c].forEach((v, k) => v.fromBufferAttribute(position, index.getX(i + k))); sum += b.sub(a).cross(c.sub(a)).length() / 2 } return sum }
+    assert.equal(all + few, index.count); assert.ok(few < all * .32 && few > all * .2, few + ' of ' + all); const [whole, simple] = [size(0, all), size(all, few)]; assert.ok(simple > whole * .9 && simple <= whole, `${simple} of ${whole} mm2 of skin`)
+    for (let i = all; i < all + few; i += 3) {
+      const on = [0, 1, 2].map(k => index.getX(i + k)); if (g.attributes.skinIndex) assert.equal(new Set(on.map(k => g.attributes.skinIndex.getX(k))).size, 1, 'it ties two parts together')
+      n.set(0, 0, 0); for (const k of on) n.add(m.fromBufferAttribute(normal, k)); [a, b, c].forEach((v, k) => v.fromBufferAttribute(position, on[k])); assert.ok(b.sub(a).cross(c.sub(a)).dot(n) > 0, 'inside out')
     }
   }
 })
@@ -82,7 +93,7 @@ test('no hair and no corner is further away than what decides if it is drawn', (
 
 // ---------- the way rivals.js uses it ----------
 const eye = new V(0, .02, .1), all = {intersectsSphere: () => true}, state = more => ({here: true, at: [0, RIDE * .001, 0], q: [0, 0, 0, 1], mode: 'ground', vel: [0, 0, 0], flight: 0, crouch: 0, ready: 0, ...more})
-function rival(id, colour = 1) { const r = createRival({scene: new T.Group(), bvh: null, id, colour}), real = r.spider.update; r.spider.plant = () => {}; r.spider.update = (dt, o) => real(dt, {...o, surface: ground, open: null}); r.show = (more, n = 1, from = eye) => { r.track = {at: () => state(more)}; for (let i = 0; i < n; i++) r.update(1 / 60, 0, all, from) }; return r }
+function rival(id, colour = 1) { const r = createRival({scene: new T.Group(), bvh: null, id, colour}), real = r.spider.update; r.spider.plant = () => {}; r.spider.update = (dt, o) => { assert.ok(o.sparing); real(dt, {...o, surface: ground, open: null}) }; r.show = (more, n = 1, from = eye) => { r.track = {at: () => state(more)}; for (let i = 0; i < n; i++) r.update(1 / 60, 0, all, from) }; return r }
 const [skin, coat] = [r => r.drawn.children.find(o => o.castShadow && o.isSkinnedMesh), r => r.drawn.children.find(o => hairy(o))], places = r => [...skin(r).skeleton.boneMatrices.slice(16, 32)], own = r => r.spider.tail.children, colours = r => coat(r).geometry.attributes.tint
 
 test('flat, one shows its own abdomen instead, and nobody else gets a flat coat', () => {
@@ -101,6 +112,26 @@ test('paint reaches every hair that is drawn, and only those of the one that is 
   const sum = l => l.reduce((n, t) => n + t.reduce((n, v) => n + v, 0), 0), tints = (...parts) => sum(b.hairs.filter(g => parts.includes(g.userData.part.is)).map(g => g.attributes.tint.array))
   assert.ok(Math.abs(sum([colours(b).array]) - tints('head', 'tail') - 2 * tints('leg')) < .5); assert.ok(Math.abs(sum([b.drawn.children.filter(hairy)[1].geometry.attributes.tint.array]) - tints('palp', 'jaw')) < .5)
   b.paint(1); assert.deepEqual(colours(b).array, was)
+})
+test('all wear the same few materials, and each its own colours', () => {
+  const a = rival(9, 1), b = rival(10, 7), worn = r => { const m = skin(r).skeleton.boneMatrices.subarray(32 * 16, 33 * 16); return [r.spider.hide, r.spider.pale, r.spider.jaw].map((own, i) => { [own.color.r, own.color.g, own.color.b, own.roughness].forEach((v, k) => assert.ok(Math.abs(m[i * 4 + k] - v) < 1e-6)); assert.ok(Math.abs(m[12 + i] - own.metalness) < 1e-6); return [...m.subarray(i * 4, i * 4 + 4), m[12 + i]].join() }) }
+  const shared = new Set(b.drawn.children.map(o => o.material)); for (const o of a.drawn.children) if (o.visible) assert.ok(shared.has(o.material))
+  assert.notEqual(skin(a).skeleton.boneTexture, skin(b).skeleton.boneTexture); const was = worn(a); assert.notDeepEqual(worn(b), was); const {version} = skin(b).skeleton.boneTexture; b.paint(1); assert.deepEqual(worn(b), was); assert.ok(skin(b).skeleton.boneTexture.version > version); b.show({}); assert.deepEqual(worn(b), was)
+})
+test('what is drawn of one is up to that one: its shadow is always simple, its shapes only from afar', () => {
+  const a = rival(11), b = rival(12), {geometry: g} = skin(a), range = () => [g.drawRange.start, g.drawRange.count], {all, few} = g.userData; assert.equal(skin(b).geometry, g); a.show({}, 1, new V(0, .02, .05)); b.show({}, 1, new V(0, .1, .3))
+  skin(a).onBeforeRender(); assert.deepEqual(range(), [0, all]); skin(b).onBeforeRender(); assert.deepEqual(range(), [all, few]); skin(a).onBeforeShadow(); assert.deepEqual(range(), [all, few]); skin(a).onBeforeRender(); assert.deepEqual(range(), [0, all])
+  const thick = r => skin(r).skeleton.boneMatrices[32 * 16 + 15]; assert.equal(thick(a), 1); assert.ok(thick(b) > 1 && thick(b) < 1.5); const counted = r => assert.equal(r.worn, r.drawn.children.filter(o => hairy(o) && o.visible).reduce((n, o) => n + o.geometry.instanceCount, 0), 'hairs are drawn that nobody counted')
+  counted(a); counted(b); const {worn} = b; b.show({flat: true}, 20, new V(0, .1, .3)); counted(b); assert.ok(b.worn > worn, 'the flat abdomen has none'); a.hide(); assert.ok(!a.drawn.visible)
+})
+test('with a few others around all wear their whole coat, in a full kitchen they share what there is', () => {
+  const coat = 22_000, dots = 1100, seen = n => Array.from({length: n}, (_, i) => .1 + .012 * i), kitchen = (fit, n, frames) => { let space = 1, was = 1, turns = 0, least = 1, hairs; for (let i = 0; i < frames; i++) { hairs = seen(n).reduce((sum, far) => sum + coat * detail(far, dots, space).share, 0); const next = fit(hairs); if (i > frames / 2 && next !== space) turns++; was = space; space = next; least = Math.min(least, space / was) } return {space, hairs, turns, least} }
+  assert.equal(detail(.1, dots).share, 1); assert.equal(detail(.1, dots).thick, 1)
+  for (const n of [1, 3, 5]) assert.equal(kitchen(createSpace(HAIRS.full), n, 200).space, 1, n + ' others wear less')
+  const full = kitchen(createSpace(HAIRS.full), 16, 400); assert.ok(full.hairs <= HAIRS.full && full.hairs > HAIRS.full * .8, full.hairs + ' hairs'); assert.equal(full.turns, 0, 'coats never come to rest'); assert.ok(full.least >= .95, 'coats fall off')
+  const packed = createSpace(HAIRS.full); let space = 1, hairs; for (let i = 0; i < 200; i++) space = packed(hairs = 14 * coat * detail(.11, dots, space).share); assert.ok(hairs <= HAIRS.full * 1.1, `${hairs} hairs of 14 who stand close`)
+  const [near, far] = [.1, .3].map(m => detail(m, dots, full.space).share / detail(m, dots).share); assert.ok(near > .7 && near > far * 2, `the close ones keep ${near}, the small ones ${far}`)
+  const fit = createSpace(HAIRS.full); kitchen(fit, 30, 300); let n = 0; while (fit(0) < 1) n++; assert.ok(n > 120 && n < 600, `a whole coat again after ${n} frames`)
 })
 test('from afar it wears less of its coat, and the next one all of it', () => {
   const a = rival(6), b = rival(7), n = r => coat(r).geometry.instanceCount; a.show({}); b.show({}); const full = n(a); assert.equal(n(b), full); assert.equal(full, colours(a).count)

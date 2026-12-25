@@ -9,7 +9,7 @@ export function createFlies(scene, bvh, count = own.count) {
   for (let i = 0; i < count; i++) {
     const g = new T.Group(), part = (geo, mat = skin) => { const m = new T.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = mat === skin; return m }
     g.add(part(model.body)); const arms = model.fronts.map((geo, k) => { const m = part(geo); m.position.copy(model.hips[k]); g.add(m); return m })
-    const wings = [1, -1].map(s => { const side = new T.Group(), w = new T.Group(), m = part(wing.geometry, wing.material); m.castShadow = false; side.scale.x = s; w.position.set(.42, .5, -.25); w.rotation.order = 'YXZ'; w.add(m); side.add(w); g.add(side); return w })
+    const wings = [1, -1].map(s => { const side = new T.Group(), w = new T.Group(); for (const mat of wing.sides) { const m = part(wing.geometry, mat); m.castShadow = false; w.add(m) } side.scale.x = s; w.position.set(.42, .5, -.25); w.rotation.order = 'YXZ'; side.add(w); g.add(side); return w })
     g.scale.setScalar(UNIT); g.traverse(o => o.frustumCulled = false); scene.add(g) // see `met`
     flies.push({g, wings, arms, spread: 0, wash: 0, tilt: new T.Quaternion(), grabbed: new V(), grip: new T.Quaternion(), up: new V(0, 1, 0), home: new V(), from: new V(), arch: 0, time: 1, fled: false, pos: new V(), prev: new V(), trip: 1, stay: 0, alarm: 0, held: 0, dart: 0, yaw: 0, phase: i * 2.17, alive: true, wait: 0, pop: 0, size: 1, index: i})
   }
@@ -54,10 +54,13 @@ export function createFlies(scene, bvh, count = own.count) {
     out.lerpVectors(f.from, f.home, k); out.y += w * f.arch; out.x += Math.sin(t) * w * .02; out.z += Math.cos(t * 1.3) * w * .02; return out
   }
   // Flies go over things and round them: the lowest arch with nothing in the way, if there is one.
-  const ARCHES = [.07, .12, .19, .28, .4], PIECES = 28 // with half as many, one flight in 130 cut through the rim of something
-  function open(f) {
-    for (f.arch of ARCHES) {
+  // At the edge of the table a startled one may have nowhere to go but back over the spider, `shun`. Then it goes up first:
+  // a way that sets out towards the spider is as good as blocked.
+  const ARCHES = [.07, .12, .19, .28, .4], STEEP = [...ARCHES, .6, .9], PIECES = 28 // with half as many, one flight in 130 cut through the rim of something
+  function open(f, shun) {
+    for (f.arch of shun ? STEEP : ARCHES) {
       f.time = .7 + (f.from.distanceTo(f.home) + f.arch - ARCHES[0]) * 1.1; a.copy(f.from); let free = true
+      if (shun && way(f, .01, here).sub(f.from).normalize().dot(b.subVectors(shun, f.from).normalize()) > .3) continue
       for (let i = 1; i <= PIECES && free; i++) {
         way(f, i / PIECES, here); const d = ray.direction.subVectors(here, a).length(); ray.origin.copy(a); ray.direction.divideScalar(d || 1); a.copy(here)
         const h = bvh.raycastFirst(ray, T.DoubleSide); free = !h || h.distance > d
@@ -68,7 +71,7 @@ export function createFlies(scene, bvh, count = own.count) {
   }
   // Boxed in, a fly stays where it is and tries again later. Only a startled one squeezes out regardless.
   function leave(f, spider, fled = false, goal = null) {
-    const up = f.up.clone(); f.from.copy(f.pos); f.fled = fled; f.trip = 0; for (let n = 0; n < (goal ? 1 : 6); n++) { seat(f, spider, goal); if (open(f)) return }
+    const up = f.up.clone(); f.from.copy(f.pos); f.fled = fled; f.trip = 0; for (let n = 0; n < (goal ? 1 : 6); n++) { seat(f, spider, goal); if (open(f, fled ? spider : null)) return }
     if (!fled) { f.home.copy(f.from); f.up.copy(up); f.trip = 1; f.stay = 1 + Math.random() * 2 }
   }
   // A new fly comes in from the room, high and well off the table.

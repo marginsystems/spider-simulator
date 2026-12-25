@@ -16,20 +16,21 @@ function strand() {
   return g
 }
 // `on` is the matrix of what a hair grows on. In a coat that is fused out of many each hair brings the number of its part,
-// and the matrices of all parts stand in a small picture: four dots each, their columns.
-const vertex = (shadow, fused = false, on = fused ? 'part' : 'modelMatrix') => `
+// and the matrices of all parts stand in a small picture: four dots each, their columns. three.js has a name for it, boneTexture.
+// `fused` is how many parts there are. The last number of the matrix after them says how much thicker the hairs are drawn.
+const vertex = (shadow, fused = 0, on = fused ? 'part' : 'modelMatrix') => `
 attribute vec3 root, normalDir, lean, tint;
 attribute ${fused ? 'vec4' : 'vec3'} shape; // length, width, random${fused ? ', number of the part' : ''}
 uniform vec2 screen;${fused ? `
-uniform highp sampler2D parts;
-mat4 partOf(int n) { int w = textureSize(parts, 0).x; ivec2 p = ivec2(n * 4 % w, n * 4 / w); return mat4(texelFetch(parts, p, 0), texelFetch(parts, p + ivec2(1, 0), 0), texelFetch(parts, p + ivec2(2, 0), 0), texelFetch(parts, p + ivec2(3, 0), 0)); }` : ''}
+uniform highp sampler2D boneTexture;
+vec4 dot4(int i) { int w = textureSize(boneTexture, 0).x; return texelFetch(boneTexture, ivec2(i % w, i / w), 0); }` : ''}
 uniform vec3 wind;
 uniform float puff;
 varying vec3 vTint, vTangent, vNormalW, vWorld;
 varying float vT, vRand, vCover;
 ${shadow ? '#include <common>' : '#include <common>\n#include <shadowmap_pars_vertex>'}
 void main() {
-  ${fused ? 'mat4 part = partOf(int(shape.w + .5));' : ''}
+  ${fused ? 'int n = int(shape.w + .5) * 4; mat4 part = mat4(dot4(n), dot4(n + 1), dot4(n + 2), dot4(n + 3));' : ''}
   float t = position.y;
   vec3 dir = normalize(normalDir * (.75 + puff) + lean);
   // Gravity-free curl: hairs lift off the skin, then lie down along the lean.
@@ -42,7 +43,7 @@ void main() {
   vec3 eye = ${shadow ? 'vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])' : 'normalize(cameraPosition - world.xyz)'};
   vec3 side = normalize(cross(tw, eye) + 1e-6);
   float scale = length(${on}[0].xyz);
-  float w = shape.y * scale * pow(max(1. - t, 0.), .75);
+  float w = shape.y * scale * pow(max(1. - t, 0.), .75)${fused ? ` * dot4(${fused * 4 + 3}).w` : ''};
   vCover = 1.;
   ${shadow ? `w *= 1.5;
   // Never thinner than a dot of the shadow map either: fewer hairs cast, each one whole.
@@ -117,12 +118,12 @@ export const screen = {value: new T.Vector2(1920, 1080)}
 export const castSize = {value: new T.Vector2(2048, 2048)} // of the close shadow map
 export const wind = {value: new T.Vector3()}
 export const puff = {value: 0}
-let look, cast
-const strands = (vertexShader, more) => new T.ShaderMaterial({
+let look, cast, crowd
+const strands = vertexShader => new T.ShaderMaterial({
   lights: true, side: T.DoubleSide, alphaToCoverage: true, vertexShader, fragmentShader: fragment,
-  uniforms: {...T.UniformsUtils.clone(T.UniformsLib.lights), ...field, screen, wind, puff, turn, gloss: {value: 1}, ...more}
-}), many = vertex(false, true)
-export const fusedLook = parts => strands(many, {parts: {value: parts}})
+  uniforms: {...T.UniformsUtils.clone(T.UniformsLib.lights), ...field, screen, wind, puff, turn, gloss: {value: 1}}
+})
+export const fusedLook = parts => crowd ??= strands(vertex(false, parts)) // the same for everybody
 function materials() {
   look ??= strands(vertex(false))
   cast ??= new T.ShaderMaterial({

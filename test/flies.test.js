@@ -68,6 +68,14 @@ test('a startled fly gets away fast and never towards the spider', () => {
   })
 })
 
+test('cornered at the edge of the table a fly goes up first, not into the jaws', () => {
+  for (let k = 1; k <= 60; k++) seeded(k * 41, () => {
+    const F = createFlies(new T.Scene(), bvh, 3), f = F.flies[0]; F.reset(); F.place(f, {home: [k % 2 ? .77 : -.77, .004, k % 4 < 2 ? .41 : -.41], up: [0, 1, 0]}); const spider = f.pos.clone().multiplyScalar(.93).setY(f.pos.y), gap = f.pos.distanceTo(spider)
+    F.leave(f, spider, true); let least = 9; for (let i = 0; i < 12; i++) { step(F, spider, {}, () => assert.fail('caught')); least = Math.min(least, f.pos.distanceTo(spider)) }
+    assert.ok(least > gap - .005, `came ${((gap - least) * 1000).toFixed(0)} mm closer`); assert.ok(f.pos.distanceTo(spider) > gap * 1.5 && f.arch <= 1, 'only ' + f.pos.distanceTo(spider).toFixed(3) + ' m away')
+  })
+})
+
 test('flies are all drawn once, and then only where they can be seen', () => seeded(3, () => {
   const F = createFlies(new T.Scene(), bvh, 3), meshes = []; F.flies.forEach(f => f.g.traverse(o => o.isMesh && meshes.push(o))); F.reset(); step(F)
   assert.ok(meshes.every(m => !m.frustumCulled), 'the first picture leaves one out'); step(F); assert.ok(meshes.every(m => m.frustumCulled), 'still drawn behind your back')

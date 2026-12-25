@@ -26,15 +26,13 @@ export function headShape(d, out) {
   out.set(out.x * 4.15 * (1 - .24 * back), out.y * 3.25 * (1 - .32 * back) + .35 * (1 - back), out.z * 4.9 + 3.6)
   return out
 }
-// 1 on the skin of the head, less inside, more outside: headShape turned around.
-function headLevel(x, y, z) {
-  const w = (z - 3.6) / 4.9, back = smoothstep(-w, -.1, 1), e = 2.7
-  return (Math.abs(x / (4.15 * (1 - .24 * back))) ** e + Math.abs((y - .35 * (1 - back)) / (3.25 * (1 - .32 * back))) ** e + Math.abs(w) ** e) ** (1 / e)
-}
-// Distance from the skin of the head, mm, negative inside. Good near the skin, which is where it matters.
+// How far a point is from the skin of the head, mm, negative inside. Good near the skin, which is where it matters.
+// headShape turned around: `f` is 1 on the skin, less inside, more outside, and how fast it grows there tells the distance.
 export function headDistance({x, y, z}) {
-  const f = headLevel(x, y, z), h = .01
-  return (f - 1) / Math.hypot((headLevel(x + h, y, z) - headLevel(x - h, y, z)) / (2 * h), (headLevel(x, y + h, z) - headLevel(x, y - h, z)) / (2 * h), (headLevel(x, y, z + h) - headLevel(x, y, z - h)) / (2 * h))
+  const w = (z - 3.6) / 4.9, t = clamp((.1 - w) / 1.1, 0, 1), back = t * t * (3 - 2 * t), e = 2.7, a = 4.15 * (1 - .24 * back), b = 3.25 * (1 - .32 * back), h = y - .35 * (1 - back)
+  const px = Math.abs(x / a) ** e, py = Math.abs(h / b) ** e, pw = Math.abs(w) ** e, sum = px + py + pw, f = sum ** (1 / e), dx = x ? px / x : 0, dy = h ? py / h : 0
+  const dz = ((w ? pw / w : 0) - 6 * t * (1 - t) / 1.1 * (px * .996 / a + py * 1.04 / b + .35 * dy)) / 4.9
+  return (f - 1) * sum / (f * Math.hypot(dx, dy, dz))
 }
 function tailShape(d, out) {
   const back = smoothstep(-d.z, -.3, 1), front = smoothstep(d.z, .2, 1)
@@ -48,11 +46,13 @@ function shapeNormal(shape, d, out) {
   out.crossVectors(p1.sub(p0), p2.sub(p0)).normalize()
   return out.dot(d) < 0 ? out.negate() : out
 }
+// Every shape here is a net: lines of `n` corners, one line after the other. From afar every second one will do, see net/fused.js.
+const lined = (g, n) => { g.userData.line = n; return g }
 function skin(shape, material) {
   const m = new T.Mesh(once(() => {
     const g = new T.SphereGeometry(1, 56, 40), p = g.attributes.position, d = new V(), o = new V()
     for (let i = 0; i < p.count; i++) { shape(d.fromBufferAttribute(p, i).normalize(), o); p.setXYZ(i, o.x, o.y, o.z) }
-    g.computeVertexNormals(); return g
+    g.computeVertexNormals(); return lined(g, 57)
   }), material); m.castShadow = m.receiveShadow = true
   return m
 }
@@ -127,14 +127,14 @@ function jawShape(s) {
   }
   for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) { const a = j * (across + 1) + i, b = a + across + 1; index.push(a, a + 1, b, b, a + 1, b + 1) }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new T.Float32BufferAttribute(colour, 3)); g.setIndex(index); g.computeVertexNormals()
-  return g
+  return lined(g, across + 1)
 }
 // A hook, hinged at the outer corner of the tip and folded in towards the middle.
 function fangShape(s) {
   const path = new T.CatmullRomCurve3([[.44, -1.7, .2], [.5, -1.96, .34], [.22, -2.12, .4], [-.2, -2.14, .36], [-.56, -2.06, .26]].map(([x, y, z]) => new V(x * s, y, z)))
   const g = new T.TubeGeometry(path, 22, 1, 12), p = g.attributes.position, v = new V(), mid = new V()
   for (let i = 0; i <= 22; i++) { path.getPointAt(i / 22, mid); for (let k = 0; k <= 12; k++) { const n = i * 13 + k; v.fromBufferAttribute(p, n).sub(mid).multiplyScalar(lerp(.3, .04, Math.pow(i / 22, .8))).add(mid); p.setXYZ(n, v.x, v.y, v.z) } }
-  g.computeVertexNormals(); return g
+  g.computeVertexNormals(); return lined(g, 13)
 }
 // Fine ridges across the jaw with a few pits, as relief.
 function grooves(random) {
@@ -160,7 +160,7 @@ function limb(length, r0, r1, material) {
     const t = i / 14, cap = Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(t * 2 - 1), 7)))
     pts.push(new T.Vector2(Math.max(.001, lerp(r0, r1, t) * (1 + .16 * Math.sin(t * Math.PI)) * cap), t * length))
   }
-  const m = new T.Mesh(once(() => new T.LatheGeometry(pts, 14)), material)
+  const m = new T.Mesh(once(() => lined(new T.LatheGeometry(pts, 14), pts.length)), material)
   m.castShadow = m.receiveShadow = true
   return m
 }
@@ -239,7 +239,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
   const rimMat = lit(new T.MeshStandardMaterial({color: 0x0a0706, roughness: .5}), {bounceScale: 1})
   const RIM = [[.9, .5], [.955, .5], [1.01, .42], [RIMMED, .26], [RIMMED, 0], [.98, -.35]].map(p => new T.Vector2(...p))
   for (const [x, y, z, r, ...axis] of EYES) for (const s of [-1, 1]) {
-    const e = new T.Group(), lens = new T.Mesh(once(() => new T.SphereGeometry(r, 40, 28)), eyeMat), rim = new T.Mesh(once(() => new T.LatheGeometry(RIM.map(p => p.clone().multiplyScalar(r)), 40).rotateX(Math.PI / 2)), rimMat)
+    const e = new T.Group(), lens = new T.Mesh(once(() => new T.SphereGeometry(r, 40, 28)), eyeMat), rim = new T.Mesh(once(() => lined(new T.LatheGeometry(RIM.map(p => p.clone().multiplyScalar(r)), 40).rotateX(Math.PI / 2), RIM.length)), rimMat)
     e.position.set(x * s, y, z); e.quaternion.setFromUnitVectors(new V(0, 0, 1), new V(axis[0] * s, axis[1], axis[2]).normalize())
     lens.scale.z = .84; lens.position.z = .15 * r; lens.castShadow = rim.castShadow = rim.receiveShadow = true; e.add(lens, rim); head.add(e)
   }
@@ -299,21 +299,22 @@ export function createSpider({density = 1, seed = 7} = {}) {
     Y.subVectors(to, from).normalize(); X.copy(across).addScaledVector(Y, -across.dot(Y)).normalize(); Z.crossVectors(X, Y)
     group.matrix.copy(basis.makeBasis(X, Y, Z).setPosition(from)); group.matrixWorldNeedsUpdate = true
   }
-  const out = new V(), ankle = new V(), knee = new V(), across = new V(), mid = new V(), bend = new V(), q = new V(), q2 = new T.Quaternion()
-  const eyeSpots = EYES.map(() => new V()), middle = new V(), line = new V(), spot = new V(), shove = new V()
+  const out = new V(), ankle = new V(), knee = new V(), across = new V(), mid = new V(), bend = new V(), q = new V()
+  const eyeSpots = {'1': EYES.map(() => new V()), '-1': EYES.map(() => new V())}, unturned = new T.Quaternion(), middle = new V(), line = new V(), spot = new V(), shove = new V()
+  // Where the head has turned them to, once for all legs.
+  function placeEyes() { unturned.copy(head.quaternion).invert(); for (const side of [1, -1]) EYES.forEach(([x, y, z], i) => eyeSpots[side][i].set(x * side, y, z).applyQuaternion(head.quaternion)) }
   // A coat needs room too: this is how close the skin of a leg may come to an eye, mm.
   const ROOM = .55
   function clearEyes(leg, from, to, r0, r1) {
     line.subVectors(to, from); const size = line.lengthSq()
     for (let i = 0; i < EYES.length; i++) {
-      const c = eyeSpots[i]; q.set(c.x * leg.side, c.y, c.z).applyQuaternion(head.quaternion)
-      const t = clamp(spot.subVectors(q, from).dot(line) / size, 0, 1), lack = lerp(r0, r1, t) * (1 + .16 * Math.sin(t * Math.PI)) + EYES[i][3] * RIMMED + ROOM - spot.copy(from).addScaledVector(line, t).distanceTo(q)
-      if (lack > 0) shove.addScaledVector(spot.sub(q).normalize(), lack / Math.max(.35, t))
+      const eye = eyeSpots[leg.side][i], t = clamp(spot.subVectors(eye, from).dot(line) / size, 0, 1), lack = lerp(r0, r1, t) * (1 + .16 * Math.sin(t * Math.PI)) + EYES[i][3] * RIMMED + ROOM - spot.copy(from).addScaledVector(line, t).distanceTo(eye)
+      if (lack > 0) shove.addScaledVector(spot.sub(eye).normalize(), lack / Math.max(.35, t))
     }
   }
   function clearHead(from, to, r0, r1) {
     for (const t of [.42, .7, 1]) {
-      spot.lerpVectors(from, to, t).applyQuaternion(q2.copy(head.quaternion).invert())
+      spot.lerpVectors(from, to, t).applyQuaternion(unturned)
       const lack = lerp(r0, r1, t) * 1.1 + ROOM - headDistance(spot)
       if (lack > 0) shove.addScaledVector(q.copy(spot).setZ(0).normalize().applyQuaternion(head.quaternion), lack / t)
     }
@@ -359,10 +360,9 @@ export function createSpider({density = 1, seed = 7} = {}) {
     aim(leg.bones[1], knee, ankle, across)
     aim(leg.bones[2], ankle, foot, across)
   }
-  EYES.forEach(([x, y, z], i) => eyeSpots[i].set(x, y, z))
 
   const inverse = new T.Matrix4(), pace = new V(), want = new V(), hit = new V(), sway = new V(), swayV = new V(), pose = new V()
-  const ghost = {at: new V(), p: new V(), q: new T.Quaternion(), s: new V(), h: new T.Quaternion(), r: new V()}, state = {dead: 0, risen: 0, blow: 0, late: false, air: 0, clock: 0, wave: 0, clean: 0, tailLift: 0, threat: 0, hurt: 0, armed: true, hit: 9, pull: 0, shake: 0, beaten: 0, down: 0, haste: 0}
+  const ghost = {at: new V(), p: new V(), q: new T.Quaternion(), s: new V(), h: new T.Quaternion(), r: new V()}, state = {dead: 0, risen: 0, blow: 0, late: false, air: 0, clock: 0, wave: 0, clean: 0, tailLift: 0, threat: 0, hurt: 0, armed: true, hit: 9, pull: 0, shake: 0, beaten: 0, down: 0, haste: 0, turn: 0, still: 0}
   // Is this leg, bent the way it is now, free of whatever is around? `open` tests a straight line in world space.
   const limbs = [new V(), new V(), new V(), new V()], heart = new V()
   function passes(leg, open) {
@@ -370,8 +370,10 @@ export function createSpider({density = 1, seed = 7} = {}) {
     limbs[3].copy(hit).add(body.position).applyMatrix4(root.matrixWorld).lerp(limbs[2], .12); heart.setFromMatrixPosition(root.matrixWorld)
     return open(heart, limbs[1]) && open(limbs[1], limbs[2]) && open(limbs[2], limbs[3])
   }
-  // surface(point, out) returns the closest walkable point in world space.
-  function update(dt, {grounded, velocity, surface, open, wave = 0, near = 0, flight = 0, push = 0, squash = 0, since = 0, climb = 0, curl = 0, reach = 0, twitch = 0, clean = 0, crouch = 0, ready = 0, hold = 0, threat = 0, hurt = 0, beaten = 0, lookYaw = 0, lookPitch = 0}) {
+  // surface(point, out) returns the closest walkable point in world space. Feeling for the ground and for what is in the way is
+  // half the work of a spider. In a full kitchen the others are `sparing` with it: they feel what is in the way with four legs
+  // at a time, and once they stand still with one, and then they do not look for the ground again under a foot that has it.
+  function update(dt, {grounded, velocity, surface, open, wave = 0, near = 0, flight = 0, push = 0, squash = 0, since = 0, climb = 0, curl = 0, reach = 0, twitch = 0, clean = 0, crouch = 0, ready = 0, hold = 0, threat = 0, hurt = 0, beaten = 0, lookYaw = 0, lookPitch = 0, sparing = false}) {
     state.clock += dt
     const time = state.clock
     if (squash > 0) return collapse(dt, surface, since)
@@ -397,7 +399,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
     wind.value.set(-v.x, -v.y, -v.z).multiplyScalar(.0011).clampLength(0, .9)
     puff.value += (Math.max(wave > .5 ? .12 : 0, rear * .16) - puff.value) * Math.min(1, dt * 6)
 
-    const lead = clamp(speed / 170, 0, 1)
+    const lead = clamp(speed / 170, 0, 1); let still = sparing
     // On its back there is no ground for its feet. They stay with the body, wherever it is carried.
     if (state.beaten) for (const l of legs) { l.foot.lerp(l.rest, 1 - Math.exp(-dt * 12)); l.planted.copy(l.foot).applyMatrix4(root.matrixWorld); l.step = 1; l.lift = 0; l.straight *= Math.exp(-dt * 24) }
     else if (grounded) {
@@ -408,7 +410,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
       for (const l of legs) {
         // Where this foot would like to land: ahead of its resting place by half of what the body covers while it stands.
         want.copy(l.rest); if (l.row > 1) want.z *= 1 - ready * .25; want.add(q.set(v.x, 0, v.z).setLength(speed > 1 ? stride * Math.min(1, speed / 20) : 0)).applyMatrix4(root.matrixWorld)
-        l.want.copy(want); l.bare = surface(want, l.ideal) === false // nothing there to stand on
+        if (!sparing || state.air > .5 || l.want.distanceToSquared(want) > 1e-14) { still = false; l.want.copy(want); l.bare = surface(want, l.ideal) === false } // nothing there to stand on
         if (state.air > .5) { l.planted.copy(l.ideal); l.step = 1 }
         l.far = l.ideal.distanceTo(l.planted) * 1000
         if (l.step < 1) busy = true; behind[l.group] = Math.max(behind[l.group], l.far)
@@ -439,7 +441,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
       l.straight += ((l.row > 1 ? .95 : .7) * (1 - near * .8) - l.straight) * (1 - Math.exp(-dt * 110))
       l.foot.lerp(want, 1 - Math.exp(-dt * 150)); l.planted.copy(l.foot).applyMatrix4(root.matrixWorld); l.step = 1
     }
-    state.wave += (wave - state.wave) * (1 - Math.exp(-dt * 7))
+    state.wave += (wave - state.wave) * (1 - Math.exp(-dt * 7)); state.turn++; state.still = still && open ? state.still + 1 : 0; placeEyes()
     for (const l of legs) {
       // When the body flips over an edge the old foothold can end up anywhere. A leg reaches only so far from its rest.
       const raised = l.row ? 0 : Math.max(state.wave, rear); hit.copy(l.foot); if (grounded && !lost) hit.sub(l.rest).clampLength(0, 7.5).add(l.rest)
@@ -456,7 +458,8 @@ export function createSpider({density = 1, seed = 7} = {}) {
       hit.sub(body.position); const straight = Math.max(l.straight, raised * .8), lift = raised * .7
       solve(l, hit, straight, lift)
       // A leg that would go through a plate, or has nothing under it, is drawn in and set down again where there is room.
-      l.stuck = !!(grounded && !lost && open && !passes(l, open)); l.tuck += ((l.stuck ? 1 : grounded && !lost && l.bare ? .7 * (l.row ? 1 : 1 - rear) : 0) - l.tuck) * (1 - Math.exp(-dt * (l.stuck ? 34 : 12)))
+      if (!grounded || lost || !open) l.stuck = false; else if (!sparing || (state.still > 8 ? legs[state.turn % 8] === l : l.group === state.turn % 2)) l.stuck = !passes(l, open)
+      l.tuck += ((l.stuck ? 1 : grounded && !lost && l.bare ? .7 * (l.row ? 1 : 1 - rear) : 0) - l.tuck) * (1 - Math.exp(-dt * (l.stuck ? 34 : 12)))
       if (l.tuck > .01) { q.set(l.rest.x * .72, -RIDE + 1.5, l.rest.z * .72).sub(body.position); hit.lerp(q, l.tuck); solve(l, hit, straight, lift) }
       if (rise) drain(l, rise, 0, l.fallen); else if (fold > .001) drain(l, fold, Math.max(twitch, throes(state.down)))
     }

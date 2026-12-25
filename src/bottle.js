@@ -126,17 +126,22 @@ export function bottleWing() {
   const g = new T.PlaneGeometry(3.5, 1.75, 14, 6), p = g.attributes.position
   for (let i = 0; i < p.count; i++) { const x = p.getX(i) + 1.75, y = p.getY(i); p.setXYZ(i, x, .07 * Math.sin(x * 1.1) + .025 * Math.sin(y * 9) * Math.min(1, x), y) }
   g.computeVertexNormals()
-  const m = lit(new T.MeshPhysicalMaterial({map: wingPicture(), transparent: true, side: T.DoubleSide, depthWrite: false, roughness: .22, iridescence: .35, iridescenceIOR: 1.35, iridescenceThicknessRange: [220, 520], specularIntensity: 1})), before = m.onBeforeCompile
-  m.onBeforeCompile = function (s, r) {
-    before.call(this, s, r)
-    // A clear film still shines, and its colour follows its thickness.
-    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
-      { float edge=1.-abs(dot(normalize(vViewPosition),normal)),film=vMapUv.x*5.+sin(vMapUv.y*7.+vMapUv.x*4.)*1.3+edge*3.;
-        vec3 sheen=.5+.5*cos(6.2832*(film*.5+vec3(0.,.33,.67))),shine=reflectedLight.indirectSpecular+reflectedLight.directSpecular;
-        float inside=step(.02,diffuseColor.a),glow=max(shine.r,max(shine.g,shine.b));
-        outgoingLight=(outgoingLight-shine)*diffuseColor.a+shine*mix(vec3(1.),sheen*1.5,.32)*inside;diffuseColor.a=clamp(diffuseColor.a+glow*.12*inside,0.,1.);outgoingLight/=max(diffuseColor.a,.02); }
-      #include <opaque_fragment>`)
-  }
-  m.customProgramCacheKey = () => 'wing'
-  return {geometry: g, material: m}
+  // One sees through a wing, so its far side is drawn first and then the near one. three.js does that for a material with
+  // two sides as well, but then it looks up the shader for each side of every wing in every frame. Two materials know theirs.
+  const map = wingPicture(), sides = [T.BackSide, T.FrontSide].map(side => {
+    const m = lit(new T.MeshPhysicalMaterial({map, transparent: true, side, depthWrite: false, roughness: .22, iridescence: .35, iridescenceIOR: 1.35, iridescenceThicknessRange: [220, 520], specularIntensity: 1})), before = m.onBeforeCompile
+    m.onBeforeCompile = function (s, r) {
+      before.call(this, s, r)
+      // A clear film still shines, and its colour follows its thickness.
+      s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+        { float edge=1.-abs(dot(normalize(vViewPosition),normal)),film=vMapUv.x*5.+sin(vMapUv.y*7.+vMapUv.x*4.)*1.3+edge*3.;
+          vec3 sheen=.5+.5*cos(6.2832*(film*.5+vec3(0.,.33,.67))),shine=reflectedLight.indirectSpecular+reflectedLight.directSpecular;
+          float inside=step(.02,diffuseColor.a),glow=max(shine.r,max(shine.g,shine.b));
+          outgoingLight=(outgoingLight-shine)*diffuseColor.a+shine*mix(vec3(1.),sheen*1.5,.32)*inside;diffuseColor.a=clamp(diffuseColor.a+glow*.12*inside,0.,1.);outgoingLight/=max(diffuseColor.a,.02); }
+        #include <opaque_fragment>`)
+    }
+    m.customProgramCacheKey = () => 'wing'
+    return m
+  })
+  return {geometry: g, sides}
 }

@@ -6,7 +6,8 @@ import {blow} from '../swatter.js'
 import {ROUND, LESSON} from '../round.js'
 import {createTable, spot, swatTimes, CAUGHT, FLY} from './table.js'
 import {createWire, createClock, ticket, worldOf} from './wire.js'
-import {createRival, shade, COLOURS, LAYER} from './rivals.js'
+import {createRival, createSpace, shade, COLOURS, LAYER, HAIRS} from './rivals.js'
+import {screen as hairScreen} from '../hair.js'
 import {coat} from '../coats.js'
 import {found} from '../notes.js'
 import {pack, unpack, posture} from './track.js'
@@ -46,7 +47,7 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
   })
 
   // ---------- the others ----------
-  const build = () => make(scene, bvh, coarse)
+  const build = () => make(scene, bvh, coarse), fit = createSpace(coarse ? HAIRS.thrift : HAIRS.full); let space = 1 // for all their hair, see rivals.js
   function lend(colour) { const b = pool.pop() || build(); b.rest(); b.paint(colour); return b }
   function meet({id, name, state}, known) {
     names.set(id, name); part(id, true); rivals.set(id, {id, name, colour: 0, state: null, body: null, tag: null, here: false, fell: 0, grown: 0}); hear(id, state, known)
@@ -292,16 +293,16 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
   function step(real) {
     const t = now = here(); act(real, t); embody(real); grow(real, t); table.step(t, crowd()); follow(); meetings(real, t)
     if (t - sent >= (run.entered && game.screen === 'play' ? SEND : IDLE)) share(t)
-    frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const dots = camera.projectionMatrix.elements[5] * hairScreen.value.y / 2; let hairs = 0
     for (const r of [...rivals.values(), ...leaving]) if (r.body) {
-      r.body.eating = table.flies.some(f => f?.kind === CAUGHT && f.by === r.id && t - table.round.start - f.t < 1500); r.body.update(real, t, frustum, camera.position)
+      r.body.eating = table.flies.some(f => f?.kind === CAUGHT && f.by === r.id && t - table.round.start - f.t < 1500); r.body.update(real, t, frustum, camera.position, dots, space); if (r.body.drawn.visible) hairs += r.body.worn
       v.copy(r.body.pos).addScaledVector(UP, .013).project(camera); const near = r.body.shown && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && ['play', 'pause', 'over'].includes(game.screen) && r.grown > .9
       if (r.grown > .9 && r.body.shown) listen(r, real)
       if (!r.tag) continue
       dressTag(r.tag, {left: r.fell || r.state?.beaten ? 0 : r.state?.nerve || MOST, most: MOST, safe: !!r.state?.safe || !!r.state?.learning, leader: r === first})
       r.tag.style.opacity = near ? 1 : 0; if (near) r.tag.style.transform = `translate(${(v.x * 50 + 50) * innerWidth / 100}px,${(50 - v.y * 50) * innerHeight / 100}px) translate(-50%,-100%)`
     }
-    standings()
+    space = fit(hairs); standings()
   }
   // A page in the background draws nothing, so it cannot host. It says so before it goes quiet.
   document.addEventListener('visibilitychange', () => { const t = here(); table.step(t, crowd()); share(t) }, {signal: ends.signal})
