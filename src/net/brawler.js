@@ -6,7 +6,7 @@ import {createPlayer, EDGE} from '../player.js'
 import {posture} from './track.js'
 const V = T.Vector3, {clamp, lerp} = T.MathUtils, {abs, hypot, atan2, sin, cos, max, min, PI} = Math, UP = new V(0, 1, 0)
 export const REACH = .024, RANGE = [.04, .09] // how near its middle has to come to another's to hit it, and from how far it leaps, m
-const RIM = .05, SLOW = .5, DAZE = .5, STUCK = 2, FAR = .105 // m from the edge of the table; how fast its leaps play; s; s; m, the longest leap
+const RIM = .05, SLOW = .5, LIP = .022, DAZE = .5, STUCK = 2, FAR = .105 // m from the edge of the table; how fast its leaps play; how far from the edge it still aims, or the leap would go over it; s; s; m, the longest leap
 const mute = new Proxy({}, {get: () => () => {}}), sound = v => Number.isFinite(v.x + v.y + v.z)
 
 export function createBrawler({bvh, pose, skill = .5, random = Math.random}) {
@@ -36,7 +36,7 @@ export function createBrawler({bvh, pose, skill = .5, random = Math.random}) {
   function guess(left) {
     if (foe.leaping) return
     spot.copy(foe.vel).clampLength(0, .3).multiplyScalar(lead * (left + .05 + clamp(p.flight || .1, .06, .16) / SLOW)).add(foe.pos).add(error)
-    a.subVectors(spot, pos); const l = hypot(a.x, a.z), k = l > FAR ? FAR / l : 1; spot.x = pos.x + a.x * k; spot.z = pos.z + a.z * k; inside(spot, .012)
+    a.subVectors(spot, pos); const l = hypot(a.x, a.z), k = l > FAR ? FAR / l : 1; spot.x = pos.x + a.x * k; spot.z = pos.z + a.z * k; inside(spot, LIP)
   }
   function begin(feel) {
     p.press(); if (!p.charging) return
@@ -86,7 +86,7 @@ export function createBrawler({bvh, pose, skill = .5, random = Math.random}) {
     again -= dt
     if (apart < range && apart > RANGE[0] && !foe.leaping) {
       glance = true
-      if (again <= 0) { again = .12; if (take(foe.pos)) { tries = 0; return begin(false) } blocked = .5 }
+      if (again <= 0) { again = .12; if (take(inside(spot.copy(foe.pos), LIP))) { tries = 0; return begin(false) } blocked = .5 }
       blocked -= dt; if (blocked > 0) { if (p.push > .25) { side = -side; p.push = 0 } return walk(d.x * .35 - d.z * side, d.z * .35 + d.x * side, .62) } // something is between them: it looks for a place from where the way is clear
     }
     if (apart < RANGE[0] + .004) { glance = true; return walk(-d.x, -d.z, .7) }

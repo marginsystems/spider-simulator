@@ -41,6 +41,9 @@ test('it does nothing to one that is safe', () => { const foe = {...near(), safe
 test('it goes for the nearest one that is not safe', () => {
   const b = brawler(2), safe = {...near(), id: 1, safe: true}, foe = near(); safe.pos.set(HOME[0] - .05, .0052, HOME[2]); let hit = null; for (let i = 0; i < 900 && !hit; i++) hit = b.step(dt, [safe, foe]); assert.equal(hit, foe)
 })
+test('it reaches one at the very edge of the table and does not go over it', () => {
+  for (const [x, z] of [[EDGE[0] - .005, .1], [0, EDGE[1] - .005]]) { let hits = 0; for (const seed of [1, 2]) { const b = brawler(seed, .5, [x * .85, .0052, z * .8]); hits += fight(b, other(x, z), 15, () => assert.ok(b.pos.y > 0)).hits } assert.ok(hits > 1, hits + ' hits') }
+})
 test('it survives a knock at any moment, waits half a second, and comes back', () => {
   for (let seed = 1; seed <= 6; seed++) {
     const b = brawler(seed), foe = near(); fight(b, foe, .4 + seed * .35); b.knock(new V(.5 * (seed % 2 ? 1 : -1), .8, .1)); assert.equal(b.at().mode, 'air')
