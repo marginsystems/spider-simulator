@@ -30,20 +30,20 @@ export function createTufts(scene) {
   const n = 160, mesh = new T.InstancedMesh(new T.ConeGeometry(.5, 1, 4), new T.MeshStandardMaterial({roughness: .8}), n), list = [], m = new T.Matrix4(), q = new T.Quaternion(), s = new V(), way = new V(), white = new T.Color(1, 1, 1); let next = 0, busy = false
   mesh.frustumCulled = false; for (let i = 0; i < n; i++) { mesh.setColorAt(i, white); list.push({p: new V(), v: new V(), axis: new V(0, 1, 0), c: new T.Color(), r: 0, spin: 0, long: 0, life: 0, age: 1}) }
   mesh.count = 0; scene.add(mesh) // it is always in the scene, so its shader is ready before the first hit
-  return {burst(pos, dir, colour, amount = 24) {
+  return {burst(pos, dir, colour, amount = 30) {
     way.copy(dir); if (way.lengthSq() > 1e-12) way.normalize(); busy = true
     for (let i = Math.min(n, Math.round(amount)); i--;) {
       const h = list[next]; next = (next + 1) % n // the oldest make room
       h.axis.randomDirection(); h.p.copy(pos).addScaledVector(h.axis, .004 * Math.random()); h.v.copy(way).multiplyScalar(.12 + Math.random() * .4).addScaledVector(h.axis, .05 + Math.random() * .16); h.v.y += .08 + Math.random() * .16
-      h.axis.randomDirection(); h.r = Math.random() * 6.28; h.spin = (Math.random() - .5) * 34; h.long = .001 + Math.random() * .002; h.life = .4 + Math.random() * .28; h.age = 0; h.c.setHex(colour).multiplyScalar(.55 + Math.random() * .6)
+      h.axis.randomDirection(); h.r = Math.random() * 6.28; h.spin = (Math.random() - .5) * 34; h.long = .0016 + Math.random() * .0014; h.life = .4 + Math.random() * .28; h.age = 0; h.c.setHex(colour).multiplyScalar(.6 + Math.random() * .7)
     }
   }, update(dt) {
     if (!busy) return
     let k = 0; const air = Math.exp(-dt * 3.5)
     for (const h of list) {
       if (h.age >= h.life || (h.age += dt) >= h.life) continue
-      h.v.multiplyScalar(air); h.v.y -= 2.4 * dt; h.p.addScaledVector(h.v, dt); h.r += h.spin * dt; h.spin *= air
-      const size = Math.min(1, (1 - h.age / h.life) * 2.5), wide = .00016 * size; mesh.setMatrixAt(k, m.compose(h.p, q.setFromAxisAngle(h.axis, h.r), s.set(wide, h.long * size, wide))); mesh.setColorAt(k++, h.c)
+      h.v.multiplyScalar(air); h.v.y -= 1.3 * dt; h.p.addScaledVector(h.v, dt); h.r += h.spin * dt; h.spin *= air
+      const size = Math.min(1, (1 - h.age / h.life) * 2.5), wide = .00045 * size; mesh.setMatrixAt(k, m.compose(h.p, q.setFromAxisAngle(h.axis, h.r), s.set(wide, h.long * size, wide))); mesh.setColorAt(k++, h.c)
     }
     mesh.count = k; busy = k > 0; mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true
   }}

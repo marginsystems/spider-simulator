@@ -101,7 +101,7 @@ export function createNerve() {
 let glow
 export function struckFrom(angle) {
   const el = $('#struck'), x = Math.sin(angle), y = -Math.cos(angle), k = 50 / Math.max(Math.abs(x), Math.abs(y)), calm = matchMedia('(prefers-reduced-motion:reduce)').matches
-  el.style.background = `radial-gradient(${(24 + 34 * Math.abs(y)).toFixed(1)}% ${(24 + 34 * Math.abs(x)).toFixed(1)}% at ${(50 + x * k).toFixed(1)}% ${(50 + y * k).toFixed(1)}%,#d8301cd0,#d8301c50 45%,transparent)`
+  el.style.background = `radial-gradient(${(16 + 36 * Math.abs(y)).toFixed(1)}% ${(16 + 36 * Math.abs(x)).toFixed(1)}% at ${(50 + x * k).toFixed(1)}% ${(50 + y * k).toFixed(1)}%,#d8301cd0,#d8301c50 45%,transparent)`
   glow?.cancel(); glow = el.animate(calm ? [{opacity: .4}, {opacity: .4, offset: .5}, {opacity: 0}] : [{opacity: 0}, {opacity: 1, offset: .12}, {opacity: 0}], {duration: 520, easing: 'ease-out'})
 }
 // What a name tag wears. It is asked every frame, so what it wears is remembered as one number and nothing is touched while that stays.
