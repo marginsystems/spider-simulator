@@ -471,8 +471,9 @@ export function createSpider({density = 1, seed = 7} = {}) {
     state.hurt = hurt; state.hit = Math.min(9, state.hit + dt); const t = state.hit, soft = 1 - Math.exp(-dt * 40), calm = beaten > 0 ? 0 : 1
     state.pull += ((1 - smoothstep(t, .15, .4)) * calm - state.pull) * soft; state.shake += (smoothstep(t, .28, .42) * (1 - smoothstep(t, .6, 1)) * calm - state.shake) * soft
     if (state.pull < 1e-4) state.pull = 0; if (state.shake < 1e-4) state.shake = 0
-    state.threat += (threat * calm * (grounded ? 1 - state.pull : 0) - state.threat) * (1 - Math.exp(-dt * (grounded ? 11 : 24))); if (state.threat < 1e-4) state.threat = 0
-    state.beaten += clamp(beaten - state.beaten, -dt / .45, dt / .7); state.down = beaten > 0 ? state.down + dt : 0
+    state.threat += (threat * calm * (grounded ? (1 - state.pull) * (1 - Math.min(1, state.beaten * 4)) : 0) - state.threat) * (1 - Math.exp(-dt * (grounded && calm ? 11 : 24))); if (state.threat < 1e-4) state.threat = 0
+    // Raised legs come down past the eyes first, then they curl.
+    state.beaten += clamp(beaten - state.beaten, -dt / .45, dt / .7 * (1 - Math.min(1, state.threat * 4))); state.down = beaten > 0 ? state.down + dt : 0
   }
   // Two last twitches, the second one weaker. Then it lies still.
   const throes = t => smoothstep(t, .95, 1.05) * (1 - smoothstep(t, 1.25, 1.4)) * 1.2 + smoothstep(t, 1.95, 2.02) * (1 - smoothstep(t, 2.15, 2.3)) * .7
