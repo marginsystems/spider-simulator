@@ -15,16 +15,21 @@ function strand() {
   g.setIndex(index)
   return g
 }
-const vertex = shadow => `
+// `on` is the matrix of what a hair grows on. In a coat that is fused out of many each hair brings the number of its part,
+// and the matrices of all parts stand in a small picture: four dots each, their columns.
+const vertex = (shadow, fused = false, on = fused ? 'part' : 'modelMatrix') => `
 attribute vec3 root, normalDir, lean, tint;
-attribute vec3 shape; // length, width, random
-uniform vec2 screen;
+attribute ${fused ? 'vec4' : 'vec3'} shape; // length, width, random${fused ? ', number of the part' : ''}
+uniform vec2 screen;${fused ? `
+uniform highp sampler2D parts;
+mat4 partOf(int n) { int w = textureSize(parts, 0).x; ivec2 p = ivec2(n * 4 % w, n * 4 / w); return mat4(texelFetch(parts, p, 0), texelFetch(parts, p + ivec2(1, 0), 0), texelFetch(parts, p + ivec2(2, 0), 0), texelFetch(parts, p + ivec2(3, 0), 0)); }` : ''}
 uniform vec3 wind;
 uniform float puff;
 varying vec3 vTint, vTangent, vNormalW, vWorld;
 varying float vT, vRand, vCover;
 ${shadow ? '#include <common>' : '#include <common>\n#include <shadowmap_pars_vertex>'}
 void main() {
+  ${fused ? 'mat4 part = partOf(int(shape.w + .5));' : ''}
   float t = position.y;
   vec3 dir = normalize(normalDir * (.75 + puff) + lean);
   // Gravity-free curl: hairs lift off the skin, then lie down along the lean.
@@ -32,11 +37,11 @@ void main() {
   float len = shape.x;
   vec3 c = root + len * (dir * t + (tip - dir) * t * t * .5);
   vec3 tangent = normalize(dir + (tip - dir) * t);
-  vec4 world = modelMatrix * vec4(c, 1.);
-  vec3 tw = normalize(mat3(modelMatrix) * tangent);
+  vec4 world = ${on} * vec4(c, 1.);
+  vec3 tw = normalize(mat3(${on}) * tangent);
   vec3 eye = ${shadow ? 'vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])' : 'normalize(cameraPosition - world.xyz)'};
   vec3 side = normalize(cross(tw, eye) + 1e-6);
-  float scale = length(modelMatrix[0].xyz);
+  float scale = length(${on}[0].xyz);
   float w = shape.y * scale * pow(max(1. - t, 0.), .75);
   vCover = 1.;
   ${shadow ? `w *= 1.5;
@@ -50,10 +55,10 @@ void main() {
   vCover = fine / w;`}
   world.xyz += side * position.x * w * .5;
   vWorld = world.xyz; vTangent = tw; vT = t; vRand = shape.z;
-  vNormalW = normalize(mat3(modelMatrix) * normalDir);
+  vNormalW = normalize(mat3(${on}) * normalDir);
   vTint = tint;
   gl_Position = projectionMatrix * viewMatrix * world;
-  ${shadow ? 'if (fract(shape.z * 57.31) > kept) gl_Position = vec4(2., 2., 2., 1.);' : ''}
+  ${shadow ? 'if (fract(shape.z * 57.31) > kept) gl_Position = vec4(2., 2., 2., 1.);' : fused ? 'if (scale == 0.) gl_Position = vec4(2., 2., 2., 1.); // this part is drawn by somebody else' : ''}
   ${shadow ? '' : `
   vec3 transformedNormal = normalize(mat3(viewMatrix) * vNormalW);
   vec4 worldPosition = world;
@@ -113,11 +118,13 @@ export const castSize = {value: new T.Vector2(2048, 2048)} // of the close shado
 export const wind = {value: new T.Vector3()}
 export const puff = {value: 0}
 let look, cast
+const strands = (vertexShader, more) => new T.ShaderMaterial({
+  lights: true, side: T.DoubleSide, alphaToCoverage: true, vertexShader, fragmentShader: fragment,
+  uniforms: {...T.UniformsUtils.clone(T.UniformsLib.lights), ...field, screen, wind, puff, turn, gloss: {value: 1}, ...more}
+}), many = vertex(false, true)
+export const fusedLook = parts => strands(many, {parts: {value: parts}})
 function materials() {
-  look ??= new T.ShaderMaterial({
-    lights: true, side: T.DoubleSide, alphaToCoverage: true, vertexShader: vertex(false), fragmentShader: fragment,
-    uniforms: {...T.UniformsUtils.clone(T.UniformsLib.lights), ...field, screen, wind, puff, turn, gloss: {value: 1}}
-  })
+  look ??= strands(vertex(false))
   cast ??= new T.ShaderMaterial({
     side: T.DoubleSide, vertexShader: vertex(true), fragmentShader: depth, uniforms: {screen: castSize, wind, puff}
   })
@@ -128,17 +135,18 @@ function materials() {
 // the shader. Hairs are stored in that order, so those that never cast are not even sent to be thrown away.
 const lot = x => { x = Math.fround(x) * 57.31; return x - Math.floor(x) }
 export const casting = (lots, kept) => { let a = 0, b = lots.length; while (a < b) { const m = a + b >> 1; if (lots[m] <= kept + .001) a = m + 1; else b = m } return a }
-// Growing a coat takes a while. Spiders that only differ in colour are made within alike(coats, make): the first one
-// fills the empty list with its coats, all others wear the same hairs, each with a tint of its own.
+// Growing a coat takes a while, and so do the shapes under it. Spiders that only differ in colour are made within
+// alike(list, make): the first one fills the empty list, and all of them have those shapes and hairs, each with a tint of its own.
 let shelf = null, next = 0
-export function alike(coats, make) { shelf = coats; next = 0; try { return make() } finally { shelf = null } }
+export function alike(list, make) { shelf = list; next = 0; try { return make() } finally { shelf = null } }
 function again(g) {
-  const c = new T.InstancedBufferGeometry(), {tint} = g.attributes; c.setIndex(g.index); for (const k in g.attributes) c.setAttribute(k, k === 'tint' ? new T.InstancedBufferAttribute(tint.array.slice(), 3) : g.attributes[k])
-  c.instanceCount = g.userData.lots.length; c.userData = g.userData; return c
+  const {lots} = g.userData, c = lots ? new T.InstancedBufferGeometry() : new T.BufferGeometry(); c.setIndex(g.index); for (const k in g.attributes) c.setAttribute(k, k === 'tint' ? new T.InstancedBufferAttribute(g.attributes.tint.array.slice(), 3) : g.attributes[k])
+  if (lots) c.instanceCount = lots.length; c.userData = g.userData; return c
 }
+export function once(make) { if (!shelf) return make(); if (!shelf[next]) (shelf[next] = make()).userData.shared = true; return again(shelf[next++]) }
 // sample(i, out) fills out = {root, normal, lean, tint, length, width}
-export function grow(count, sample, random) {
-  if (shelf?.[next]) return again(shelf[next++])
+export const grow = (count, sample, random) => once(() => grown(count, sample, random))
+function grown(count, sample, random) {
   const g = strand(), data = {root: [], normalDir: [], lean: [], tint: [], shape: []}; let widest = 0
   const out = {root: new T.Vector3(), normal: new T.Vector3(), lean: new T.Vector3(), tint: new T.Color(), length: 1, width: .05}
   let made = 0
@@ -152,7 +160,7 @@ export function grow(count, sample, random) {
   const M = 2 ** 20, order = new Float64Array(made), lots = new Float32Array(made); for (let i = 0; i < made; i++) order[i] = Math.floor(lot(data.shape[i * 3 + 2]) * M) * M + i
   order.sort(); for (let i = 0; i < made; i++) { lots[i] = Math.floor(order[i] / M) / M; order[i] %= M }
   for (const k in data) { const all = new Float32Array(made * 3), from = data[k]; for (let i = 0; i < made; i++) for (let c = 0; c < 3; c++) all[i * 3 + c] = from[order[i] * 3 + c]; g.setAttribute(k, new T.InstancedBufferAttribute(all, 3)) }
-  g.instanceCount = made; g.userData = {widest, lots}; if (shelf) shelf[next++] = g
+  g.instanceCount = made; g.userData = {widest, lots}
   return g
 }
 export function furMesh(geometry) {

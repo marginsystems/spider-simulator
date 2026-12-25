@@ -188,7 +188,8 @@ async function enter(room) {
   }
   if (TEST) Object.assign(window, {net, flies, swatter})
 }
-const together = createTogether({room: query.get('room'), able: REMIX.openKitchen && (!!window.OWA?.realtime || query.has('room')), screen: () => game.screen, net: () => net, change: enter, start() { if (game.screen !== 'play') { setScreen('menu'); begin() } }})
+const able = REMIX.openKitchen && (!!window.OWA?.realtime || query.has('room'))
+const together = createTogether({room: query.get('room'), able, screen: () => game.screen, net: () => net, change: enter, start() { if (game.screen !== 'play') { setScreen('menu'); begin() } }})
 // The arcade's frame opens no new windows by itself: the page around it does it for the game.
 if (window.OWA?.open) $('#maker').onclick = e => { e.preventDefault(); OWA.open($('#maker').href) }; else if (window.OWA) $('#maker').removeAttribute('href')
 
@@ -404,6 +405,7 @@ async function start() {
   world = {bvh: levelGround(), sunDir: new V(...level.sun).normalize()}
   daylight.rise(world.sunDir, level.sunEnergy, LOOK); const stage = createStage(scene, START.at); scene.add(...lights)
   const coming = loadWorld(level, renderer, n => { wait.bytes = Math.min(1, n / total) }, late => { wait.late = late })
+  const others = able ? import('./net/join.js').catch(() => null) : null // if it does not come, enter() asks again and says so
   room = createRoom(renderer, scene, sun)
   spider = createSpider({density: Number(query.get('fur')) || (coarse ? .45 : 1) * REMIX.spider.fur}); scene.add(spider.root); wardrobe = createWardrobe(spider); eyesight = createMirror(renderer, scene, spider, sun)
   player = createPlayer(world.bvh, events); player.reset(); tape = createTape(player); view = createView(world.bvh); dust = createDust(scene); dawn = createDawn(scene, sun, stage)
@@ -414,15 +416,15 @@ async function start() {
   // and everything is drawn once where nobody sees it. Everyone else in the kitchen waits outside until their own shaders are ready.
   world = {...world, ...await coming.shape}; wait.jobs.read = 1
   const bvh = world.bvh, scenery = [world.scene, ...lights], here = new Set(scene.children)
-  const parts = {remains: createRemains(scene), silk: createSilk(scene), flies: createFlies(scene, bvh), swatter: createSwatter(scene, bvh), crumbs: createCrumbs(scene), tufts: createTufts(scene), arc: createArc(scene)}
+  const parts = {remains: createRemains(scene), silk: createSilk(scene), flies: createFlies(scene, bvh), swatter: createSwatter(scene, bvh), crumbs: createCrumbs(scene), tufts: createTufts(scene), arc: createArc(scene)}; (await others)?.first(scene, bvh, coarse)
   const guests = scene.children.filter(o => !here.has(o)), shown = guests.filter(o => o.visible); for (const o of guests) o.visible = false
   const looks = coming.looks.then(async l => { Object.assign(world, l); await steady(); let since = performance.now(); await l.send(async () => { if (performance.now() - since > 4) { await frame(); since = performance.now() } }, n => { wait.jobs.sent = n }) }); looks.catch(() => {})
   const sky = await coming.sky; await steady(); await sky.fill()
   const pause = async () => { await frame(); await steady() }, drawn = roots => { const list = []; for (const r of roots) r.traverse(o => { if (o.isMesh || o.isLine || o.isPoints) list.push(o) }); return list }
   world.scene.visible = false; scene.add(world.scene)
   await lens.warm(scene, n => { wait.jobs.shaders = n }, pause)
-  const kitchen = drawn([world.scene]), others = drawn(guests), all = kitchen.length + others.length; let done = 0; const tell = () => { wait.jobs.tried = ++done / all }
-  await lens.rehearse(kitchen, lights, sky.texture, pause, {tell}); await lens.rehearse(others, lights, sky.texture, pause, {tell, shadows: true})
+  const kitchen = drawn([world.scene]), company = drawn(guests), all = kitchen.length + company.length; let done = 0; const tell = () => { wait.jobs.tried = ++done / all }
+  await lens.rehearse(kitchen, lights, sky.texture, pause, {tell}); await lens.rehearse(company, lights, sky.texture, pause, {tell, shadows: true})
   await looks; await steady()
   await dawn.close(); await steady()
   for (const o of shown) o.visible = true

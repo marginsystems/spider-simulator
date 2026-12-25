@@ -24,6 +24,10 @@ const REACH = .3, THREAT = .075, CALM = 15_000, FORWARD = new V(0, 0, 1) // m: h
 const LIE = 2600, SHRINK = .4, GROW = .45, BETWEEN = .15, ROWS = 6 // ms a flat spider stays; seconds to go, to come, and between two who come; names in the list
 // Bodies are kept once they are made, since making one takes a moment and people come and go.
 const pool = []; let made = 0
+const make = (scene, bvh, coarse) => createRival({scene, bvh, id: 40 + made++, thrift: coarse})
+// The first one is made while the game loads. So what the others are drawn with is built and tried along with everything
+// else, and the picture does not stand still for it when somebody comes in.
+export function first(scene, bvh, coarse) { if (!made) { const b = make(scene, bvh, coarse); b.rest(); pool.push(b) } }
 
 export function join({room, dev, game, scene, camera, bvh, player, flies: own, swatter: tool, caught, beaten, earn, tufts, struckFrom, dressTag, toast, hint, audio, exposed, coarse, tape, shelf}) {
   const rivals = new Map(), leaving = new Set(), names = new Map(), people = [], frustum = new T.Frustum(), m4 = new T.Matrix4(), v = new V(), list = document.createElement('ul'), css = n => '#' + shade(n).toString(16).padStart(6, '0')
@@ -42,7 +46,7 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
   })
 
   // ---------- the others ----------
-  const build = () => createRival({scene, bvh, id: 40 + made++, thrift: coarse})
+  const build = () => make(scene, bvh, coarse)
   function lend(colour) { const b = pool.pop() || build(); b.rest(); b.paint(colour); return b }
   function meet({id, name, state}, known) {
     names.set(id, name); part(id, true); rivals.set(id, {id, name, colour: 0, state: null, body: null, tag: null, here: false, fell: 0, grown: 0}); hear(id, state, known)

@@ -6,7 +6,7 @@ import {createRival} from '../src/net/rivals.js'
 import {createSpider} from '../src/spider.js'
 import {COATS, createWardrobe} from '../src/coats.js'
 
-const coats = s => { const all = []; s.spider.root.traverse(o => { if (o.geometry?.isInstancedBufferGeometry) all.push(o.geometry) }); return all }
+const coats = s => { if (s.hairs) return s.hairs; const all = []; s.spider.root.traverse(o => { if (o.geometry?.isInstancedBufferGeometry) all.push(o.geometry) }); return all }
 const tints = s => coats(s).map(g => [...g.attributes.tint.array.slice(0, 30)]), rival = more => createRival({scene: new T.Group(), bvh: null, ...more})
 
 test('the hairs are grown once, and everyone has a colour of their own', () => {

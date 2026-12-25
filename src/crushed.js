@@ -19,9 +19,11 @@ export function sunk(p, out) {
 // Rebuild a mesh, or the coat on it, on the way to the crushed shape: 0 is whole, 1 is flat. Both shapes are kept,
 // so a new round starts whole.
 export function crushable(mesh) {
-  const g = mesh.geometry, hair = !!g.attributes.root, at = hair ? g.attributes.root : g.attributes.position, up = hair ? g.attributes.normalDir : g.attributes.normal
+  const g = mesh.geometry, hair = !!g.attributes.root, names = hair ? ['root', 'normalDir'] : ['position', 'normal']; let [at, up] = names.map(k => g.attributes[k])
   let whole, crushed, now = 0
   function make() {
+    // Several spiders may wear the same hairs, and only this one is pressed flat.
+    if (g.userData.shared) [at, up] = names.map(k => g.setAttribute(k, g.attributes[k].clone()).attributes[k])
     const p = new V(), n = new V(), a = new V(), b = new V(), o = new V(), q = new V(), u = new V(), w = new V(), h = .05, pos = at.array.slice(), nor = up.array.slice()
     for (let i = 0; i < at.count; i++) {
       p.fromBufferAttribute(at, i); n.fromBufferAttribute(up, i).normalize()

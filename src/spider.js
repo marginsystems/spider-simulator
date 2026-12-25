@@ -1,7 +1,7 @@
 // The whole animal is made here: no model file, no animation clips.
 // Units inside this file are millimetres. +Z is forward, +Y is up.
 import * as T from 'three'
-import {grow, furMesh, wind, puff} from './hair.js'
+import {grow, once, furMesh, wind, puff} from './hair.js'
 import {FILLED, crushable, folding, folded, flattened, bendTo, mix, pose as posed, BLOW, LIFTED} from './crushed.js'
 import {lit} from './light.js'
 import {mirror, mirrorGLSL} from './mirror.js'
@@ -49,10 +49,11 @@ function shapeNormal(shape, d, out) {
   return out.dot(d) < 0 ? out.negate() : out
 }
 function skin(shape, material) {
-  const g = new T.SphereGeometry(1, 56, 40), p = g.attributes.position, d = new V(), o = new V()
-  for (let i = 0; i < p.count; i++) { shape(d.fromBufferAttribute(p, i).normalize(), o); p.setXYZ(i, o.x, o.y, o.z) }
-  g.computeVertexNormals()
-  const m = new T.Mesh(g, material); m.castShadow = m.receiveShadow = true
+  const m = new T.Mesh(once(() => {
+    const g = new T.SphereGeometry(1, 56, 40), p = g.attributes.position, d = new V(), o = new V()
+    for (let i = 0; i < p.count; i++) { shape(d.fromBufferAttribute(p, i).normalize(), o); p.setXYZ(i, o.x, o.y, o.z) }
+    g.computeVertexNormals(); return g
+  }), material); m.castShadow = m.receiveShadow = true
   return m
 }
 
@@ -159,7 +160,7 @@ function limb(length, r0, r1, material) {
     const t = i / 14, cap = Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(t * 2 - 1), 7)))
     pts.push(new T.Vector2(Math.max(.001, lerp(r0, r1, t) * (1 + .16 * Math.sin(t * Math.PI)) * cap), t * length))
   }
-  const m = new T.Mesh(new T.LatheGeometry(pts, 14), material)
+  const m = new T.Mesh(once(() => new T.LatheGeometry(pts, 14)), material)
   m.castShadow = m.receiveShadow = true
   return m
 }
@@ -216,7 +217,13 @@ export function createSpider({density = 1, seed = 7} = {}) {
   eyeMat.onBeforeCompile = (prev => function (s, r) {
     prev.call(this, s, r); Object.assign(s.uniforms, mirror)
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLens, vInto;').replace('#include <begin_vertex>', `#include <begin_vertex>
-      vLens = normalize(position); vInto = normalize(position - (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz);`)
+      vLens = normalize(position);
+      #ifdef USE_INSTANCING
+        mat4 lens = modelMatrix * instanceMatrix;
+      #else
+        mat4 lens = modelMatrix;
+      #endif
+      vInto = normalize(position - (inverse(lens) * vec4(cameraPosition, 1.)).xyz);`)
     s.fragmentShader = 'varying vec3 vLens, vInto; uniform vec2 gaze;\n' + s.fragmentShader.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + mirrorGLSL).replace('#include <color_fragment>', `
       #include <color_fragment>
       {
@@ -232,7 +239,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
   const rimMat = lit(new T.MeshStandardMaterial({color: 0x0a0706, roughness: .5}), {bounceScale: 1})
   const RIM = [[.9, .5], [.955, .5], [1.01, .42], [RIMMED, .26], [RIMMED, 0], [.98, -.35]].map(p => new T.Vector2(...p))
   for (const [x, y, z, r, ...axis] of EYES) for (const s of [-1, 1]) {
-    const e = new T.Group(), lens = new T.Mesh(new T.SphereGeometry(r, 40, 28), eyeMat), rim = new T.Mesh(new T.LatheGeometry(RIM.map(p => p.clone().multiplyScalar(r)), 40).rotateX(Math.PI / 2), rimMat)
+    const e = new T.Group(), lens = new T.Mesh(once(() => new T.SphereGeometry(r, 40, 28)), eyeMat), rim = new T.Mesh(once(() => new T.LatheGeometry(RIM.map(p => p.clone().multiplyScalar(r)), 40).rotateX(Math.PI / 2)), rimMat)
     e.position.set(x * s, y, z); e.quaternion.setFromUnitVectors(new V(0, 0, 1), new V(axis[0] * s, axis[1], axis[2]).normalize())
     lens.scale.z = .84; lens.position.z = .15 * r; lens.castShadow = rim.castShadow = rim.receiveShadow = true; e.add(lens, rim); head.add(e)
   }
@@ -243,7 +250,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
   const fangMat = lit(new T.MeshPhysicalMaterial({color: 0x1c0703, roughness: .42}))
   const jaws = []
   for (const s of [-1, 1]) {
-    const jaw = new T.Mesh(jawShape(s), jawMat), fang = new T.Mesh(fangShape(s), fangMat)
+    const jaw = new T.Mesh(once(() => jawShape(s)), jawMat), fang = new T.Mesh(once(() => fangShape(s)), fangMat)
     jaw.position.set(.94 * s, -1.75, 7.35); jaw.rotation.set(-.2, 0, .025 * s)
     for (const m of [jaw, fang]) m.castShadow = m.receiveShadow = true
     jaw.add(fang, furMesh(piece({is: 'jaw'}, jawFur(s, n(420), random)))); head.add(jaw); jaws.push(jaw)
@@ -372,8 +379,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
     // Turning from the results to the notebook, it gets up again rather than being whole from one frame to the next.
     fight(dt, grounded, threat, hurt, beaten); const {threat: rear, pull, shake} = state, lost = smoothstep(state.beaten, 0, 1), alive = 1 - lost, fold = Math.max(curl, pull * .5, lost)
     const back = state.risen; let rise = 0; if (back) { state.risen = Math.max(0, back - dt / .9); rise = state.risen; crush.forEach(f => f(rise)); head.position.set(0, 0, 0); head.scale.setScalar(1).lerp(ghost.r, rise); tail.position.set(0, 0, -1) }
-    root.updateMatrixWorld(true)
-    inverse.copy(root.matrixWorld).invert()
+    root.updateWorldMatrix(true, false); inverse.copy(root.matrixWorld).invert() // whoever calls this moves the parts afterwards
     const v = pace.copy(velocity).transformDirection(inverse).multiplyScalar(velocity.length() * 1000) // mm/s, local
     const speed = v.length()
     // Body lags behind its own acceleration.

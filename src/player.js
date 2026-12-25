@@ -77,9 +77,10 @@ export function createPlayer(bvh, events) {
     s.orientation.setFromRotationMatrix(m.makeBasis(c, smoothUp, forward)); if (s.pitch) s.orientation.multiply(q.setFromAxisAngle(X, -s.pitch)); if (s.roll) s.orientation.multiply(q.setFromAxisAngle(Z, s.roll))
   }
   // How far is it to the first surface in this direction? The surface's normal, turned to face us, goes into `n`.
+  // What lies beyond `far` is not looked at: most of these looks are a few millimetres long, in a kitchen of metres.
   const probe = new V(), n1 = new V()
   function sight(from, dir, far, n) {
-    ray.origin.copy(from); ray.direction.copy(dir); const hit = bvh.raycastFirst(ray, T.DoubleSide)
+    ray.origin.copy(from); ray.direction.copy(dir); const hit = bvh.raycastFirst(ray, T.DoubleSide, 0, far + 1e-6)
     if (!hit || hit.distance > far) return far
     if (n) { n.copy(hit.face.normal); if (n.dot(dir) > 0) n.negate() }
     return hit.distance
