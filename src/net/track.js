@@ -6,8 +6,9 @@ export const LAG = {least: 90, most: 450}, JUMP = .25 // ms; m, further than any
 export const STATE = 16, HUES = 12 // numbers a player sends; colours to pick from
 const {round, abs, hypot, max, min} = Math, clamp = (v, a, b) => max(a, min(b, v))
 
-export function pack({t, at, q, mode, flight, crouch, ready, here, flat, away, over, learning, score, run, caught, colour}) {
-  const flags = MODES.indexOf(mode) | here << 2 | flat << 4 | away << 5 | over << 6 | learning << 7
+// `nerve` is how many hits it still takes, 0 for somebody who cannot be fought: an older version of the game, or one that is out.
+export function pack({t, at, q, mode, flight, crouch, ready, here, flat, away, over, learning, nerve = 0, safe, hurt, beaten, wave, threat, score, run, caught, colour}) {
+  const flags = MODES.indexOf(mode) | here << 2 | flat << 4 | away << 5 | over << 6 | learning << 7 | (nerve & 3) << 8 | safe << 10 | hurt << 11 | beaten << 12 | wave << 13 | threat << 14
   return [((round(t) % WRAP) + WRAP) % WRAP, ...at.map(v => round(v * 1e5)), ...q.map(v => round(v * 1000)), flags, round(clamp(flight, 0, 2) * 100), round(crouch * 100), round(ready * 100), score, run, caught, colour]
 }
 export function unpack(a, now) {
@@ -16,6 +17,7 @@ export function unpack(a, now) {
   if (abs(x) > 4e5 || abs(y) > 4e5 || abs(z) > 4e5 || size < 100) return null
   return {t: stamp + round((now - stamp) / WRAP) * WRAP, at: [x / 1e5, y / 1e5, z / 1e5], q: [qx / size, qy / size, qz / size, qw / size], mode: MODES[flags & 3],
     here: !!(flags & 4), flat: !!(flags & 16), away: !!(flags & 32), over: !!(flags & 64), learning: !!(flags & 128),
+    nerve: flags >> 8 & 3, safe: !!(flags & 1024), hurt: !!(flags & 2048), beaten: !!(flags & 4096), wave: !!(flags & 8192), threat: !!(flags & 16384),
     flight: clamp(flight / 100, 0, 2), crouch: clamp(crouch / 100, 0, 1), ready: clamp(ready / 100, 0, 1), score: max(0, round(score)), run: max(0, round(run)), caught: max(0, round(caught)), colour: clamp(round(colour), 0, HUES)}
 }
 // The short way round between two orientations, straight and then set to length. Fine for steps this small.

@@ -53,16 +53,17 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
     for (const o of fine) o.visible = far < close
     const part = clamp(1 - .8 * smoothstep(far, NEAR, WIDE), .2, 1); geometries.forEach((g, i) => { g.instanceCount = Math.ceil(full[i] * part) })
     if (me.flat && !p.flat) { spider.whole(); fresh = true } me.flat = p.flat // back for another life
-    if (fresh || p.cut || owed > .3 || me.size < 1) { root.updateMatrixWorld(true); spider.plant(ghost.surface); fresh = false }
+    if (me.beaten && !p.beaten) { spider.calm(); fresh = true } me.beaten = !!p.beaten
+    if (fresh || p.cut || owed > .3 || me.size < 1) { root.updateMatrixWorld(true); if (!p.beaten) spider.plant(ghost.surface); fresh = false } // one that lies on its back has no use for the ground
     // The wind in the fur and how far it stands up are shared by every coat. They belong to the player's own spider.
     const air = wind.value.clone(), up = puff.value, ground = p.mode === 'ground' || p.mode === 'push'
     me.hung = p.mode === 'reel' ? me.hung + owed : 0; const climbs = me.hung > CATCH; // it hangs for a moment first
     me.climb += ((climbs ? 1 : 0) - me.climb) * (1 - Math.exp(-owed * (climbs ? 14 : 20)))
-    spider.update(Math.min(.1, owed), {grounded: ground, push: p.mode === 'push', flight: p.flight, near: ground ? 0 : smoothstep(p.flight, .58, .95), velocity: velocity.fromArray(p.vel), surface: ghost.foothold, open: far < close ? ghost.open : null, climb: me.climb, crouch: p.crouch, ready: p.ready, squash: p.flat ? 1 : 0, hold: me.eating ? 1 : 0})
+    spider.update(Math.min(.1, owed), {grounded: ground, push: p.mode === 'push', flight: p.flight, near: ground ? 0 : smoothstep(p.flight, .58, .95), velocity: velocity.fromArray(p.vel), surface: ghost.foothold, open: far < close && !p.beaten ? ghost.open : null, climb: me.climb, crouch: p.crouch, ready: p.ready, squash: p.flat ? 1 : 0, hold: me.eating ? 1 : 0, wave: p.wave ? 1 : 0, threat: p.threat ? 1 : 0, hurt: p.hurt ? 1 : 0, beaten: p.beaten ? 1 : 0})
     wind.value.copy(air); puff.value = up; owed = 0; root.updateMatrixWorld(true); hold()
   }
   // Ready for somebody else, who comes in by growing.
-  function rest() { hide(); if (me.flat) spider.whole(); Object.assign(me, {track: createTrack(), pose: null, flat: false, eating: false, climb: 0, hung: 0, size: 0}) }
+  function rest() { hide(); if (me.flat) spider.whole(); spider.calm(); Object.assign(me, {track: createTrack(), pose: null, flat: false, beaten: false, eating: false, climb: 0, hung: 0, size: 0}) }
   function hide() { me.shown = spider.root.visible = false; fresh = true }
   function hold() { me.mouth.set(0, -3.3, 9.9).applyMatrix4(spider.head.matrixWorld); spider.head.getWorldQuaternion(me.facing) }
   return Object.assign(me, {paint, update, hide, rest})

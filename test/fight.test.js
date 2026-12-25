@@ -1,0 +1,59 @@
+// Fights, between several players over a make-believe relay that takes its time.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createFight, createNerve, passed, MOST, MERCY, HEAL, SAFE, SETTLED, GONE, NOTHING, STRUCK, BEATEN, CLASH, SAVED} from '../src/net/fight.js'
+import {pack, unpack, STATE} from '../src/net/track.js'
+
+function ring(names = ['a', 'b', 'c'], late = 60) {
+  const all = [], post = []; let t = 1e6
+  const k = {all, get t() { return t }, run(ms) { for (const end = t + ms; t < end;) { t += 16; for (let i = 0; i < post.length; i++) if (post[i].at <= t) { const {to, from, text} = post.splice(i--, 1)[0]; to.fight.hear(from, JSON.parse(text), t) } for (const p of all) p.fight.step(t) } }}
+  names.forEach((name, i) => {
+    const p = {id: i + 1, name, at: [i * .05, .005, 0], up: true, leaping: false, saved: false, thrown: [], answered: [], seen: []}
+    p.fight = createFight({mine: () => p, rival: id => { const r = all.find(o => o.id === id); return r && {at: r.at, fights: true} }, send: e => { const text = JSON.stringify(e); assert.ok(text.length < 200); for (const o of all) if (o !== p) post.push({at: t + late, to: o, from: p.id, text}) },
+      thrown: (from, dir, what) => p.thrown.push([from, what, dir]), answered: (id, what, left) => p.answered.push([id, what, left]), seen: (from, to, what) => p.seen.push([from, to, what])})
+    all.push(p)
+  }); return k
+}
+const hit = (k, p, o) => { p.fight.strike(o.id, o.at, [1, 0, 0], k.t); k.run(200) }
+
+test('three hits beat a spider, the one who struck hears of it, and so does everybody else', () => {
+  const k = ring(), [a, b, c] = k.all; for (let n = 0; n < 3; n++) { hit(k, a, b); k.run(MERCY) }
+  assert.deepEqual(b.thrown.map(([from, what]) => [from, what]), [[1, STRUCK], [1, STRUCK], [1, BEATEN]]); assert.ok(Math.abs(Math.hypot(...b.thrown[0][2]) - 1) < 1e-6)
+  assert.deepEqual(a.answered, [[2, STRUCK, 2], [2, STRUCK, 1], [2, BEATEN, 0]]); assert.deepEqual(c.seen, [[1, 2, STRUCK], [1, 2, STRUCK], [1, 2, BEATEN]]); assert.equal(a.fight.waiting, 0)
+  hit(k, a, b); assert.equal(a.answered.at(-1)[1], NOTHING, 'one that is beaten cannot be hit again'); b.fight.nerve.come(k.t); assert.equal(b.fight.nerve.left, MOST)
+})
+test('two hits at once count as one, and a spider that is left alone gets its courage back', () => {
+  const k = ring(), [a, b, c] = k.all; a.fight.strike(2, b.at, [1, 0, 0], k.t); c.fight.strike(2, b.at, [0, 0, 1], k.t); k.run(300); assert.equal(b.fight.nerve.left, 2); assert.deepEqual([a.answered[0][1], c.answered[0][1]], [STRUCK, NOTHING])
+  k.run(HEAL - 1000); assert.equal(b.fight.nerve.left, 2); k.run(1500); assert.equal(b.fight.nerve.left, MOST); k.run(HEAL * 2); assert.equal(b.fight.nerve.left, MOST)
+})
+test('who has just come in is left alone, unless they strike themselves', () => {
+  const k = ring(), [a, b] = k.all; b.fight.nerve.come(k.t); hit(k, a, b); assert.equal(b.fight.nerve.left, MOST); assert.deepEqual(b.thrown, []); assert.equal(a.answered[0][1], NOTHING); k.run(SAFE); hit(k, a, b); assert.equal(b.fight.nerve.left, 2)
+  b.fight.nerve.come(k.t); assert.ok(b.fight.nerve.safe(k.t)); hit(k, b, a); assert.ok(!b.fight.nerve.safe(k.t)); hit(k, a, b); assert.equal(b.fight.nerve.left, 2)
+})
+test('two that meet in mid leap only bounce, and a hit from under the swatter is a favour, even to somebody who is left alone', () => {
+  const k = ring(), [a, b] = k.all; b.leaping = true; hit(k, a, b); assert.deepEqual([b.thrown[0][1], a.answered[0][1], b.fight.nerve.left], [CLASH, CLASH, MOST])
+  b.leaping = false; b.saved = true; b.fight.nerve.come(k.t); hit(k, a, b); assert.deepEqual([b.thrown[1][1], a.answered[1][1], b.fight.nerve.left], [SAVED, SAVED, MOST])
+})
+test('nobody can be hit from afar, while they are away, or by rubbish', () => {
+  const k = ring(), [a, b] = k.all; a.at = [.7, 0, 0]; hit(k, a, b); assert.equal(b.fight.nerve.left, MOST); a.at = [0, .005, 0]; a.fight.strike(2, [.5, 0, .4], [1, 0, 0], k.t); k.run(200); assert.equal(b.fight.nerve.left, MOST)
+  b.up = false; hit(k, a, b); assert.equal(b.fight.nerve.left, MOST); b.up = true
+  for (const e of [{}, {k: 'h'}, {k: 'h', to: 2, n: 1, p: [1, 2], d: [1, 0, 0]}, {k: 'h', to: 2, n: 1, p: ['x', 0, 0], d: [1, 0, 0]}, {k: 'h', to: 2, n: 1.5, p: [500, 50, 0], d: [100, 0, 0]}, {k: 'r', to: 2, n: 1, r: 9, l: 1}, {k: 'r', to: 2, n: 77, r: 2, l: 0}, {k: 'r', to: null, n: 1, r: 1, l: 1}]) b.fight.hear(1, e, k.t)
+  assert.equal(b.fight.nerve.left, MOST); assert.deepEqual(b.answered, []); assert.deepEqual(b.thrown, [])
+})
+test('an answer that never comes is forgotten', () => {
+  const k = ring(['a']), [a] = k.all; a.fight.strike(9, [0, 0, 0], [1, 0, 0], k.t); assert.equal(a.fight.waiting, 1); k.run(GONE + 100); assert.equal(a.fight.waiting, 0)
+})
+test('a fast pounce does not slip past between two pictures', () => {
+  assert.ok(passed([0, 0, 0], [.05, 0, 0], [.025, .004, .003]) < .006); assert.ok(passed([0, 0, 0], [.05, 0, 0], [.09, 0, 0]) > .039); assert.ok(Math.abs(passed([1, 1, 1], [1, 1, 1], [1, 1, 0]) - 1) < 1e-9)
+  const n = createNerve(); n.come(0); assert.equal(n.take(10), NOTHING); assert.equal(n.take(SAFE), STRUCK); assert.equal(n.take(SAFE + 10), NOTHING); n.shift(5e5); assert.equal(n.take(SAFE + 5e5 + 10), NOTHING); assert.equal(n.take(SAFE + 5e5 + MERCY), STRUCK)
+})
+test('what the others need to know about a fight goes along with every place, and an older game is simply not in it', () => {
+  const p = {t: 5000, at: [.1, .005, -.2], q: [0, 0, 0, 1], mode: 'air', flight: .5, crouch: 0, ready: 0, here: true, flat: false, away: false, over: false, learning: false, score: 400, run: 2, caught: 3, colour: 5}, full = {...p, nerve: 2, safe: true, hurt: true, beaten: false, wave: true, threat: false}
+  const got = unpack(pack(full), 5000); assert.equal(pack(full).length, STATE); for (const k of ['mode', 'here', 'flat', 'away', 'over', 'learning', 'nerve', 'safe', 'hurt', 'beaten', 'wave', 'threat']) assert.equal(got[k], full[k], k); assert.equal(unpack(pack({...full, beaten: true, threat: true, nerve: 0}), 5000).beaten, true)
+  const old = unpack(pack(p), 5000); assert.deepEqual([old.nerve, old.safe, old.hurt, old.beaten, old.wave, old.threat], [0, false, false, false, false, false])
+})
+test('whoever won cannot hit the loser again for a while, unless the loser starts it', () => {
+  const k = ring(), [a, b, c] = k.all, beat = (p, o) => { for (let n = 0; n < 3; n++) { hit(k, p, o); k.run(MERCY) } }; beat(a, b); assert.equal(b.thrown.at(-1)[1], BEATEN); b.fight.nerve.come(k.t); k.run(SAFE + 100)
+  hit(k, a, b); assert.equal(b.fight.nerve.left, MOST); hit(k, c, b); assert.equal(b.fight.nerve.left, 2, 'anybody else can'); k.run(MERCY); hit(k, b, a); k.run(MERCY); hit(k, a, b); assert.equal(b.fight.nerve.left, 1, 'they started again')
+  k.run(HEAL * 2 + 1000); beat(a, b); b.fight.nerve.come(k.t); k.run(SETTLED); hit(k, a, b); assert.equal(b.fight.nerve.left, 2)
+})

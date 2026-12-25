@@ -1,4 +1,4 @@
-// Small things in the air: dust in the beams, crumbs under the swatter and the dots of a leap.
+// Small things in the air: dust in the beams, crumbs under the swatter, hairs from a fight and the dots of a leap.
 import * as T from 'three'
 import {G} from './player.js'
 import {screen as hairScreen} from './hair.js'
@@ -24,6 +24,29 @@ export function createCrumbs(scene) {
   const m = new T.Matrix4(), q = new T.Quaternion(), s = new V()
   return {burst(at, floor, amount = 60, power = 1) { let k = 0; for (const c of list) { if (k >= amount) break; if (c.s > .0002) continue; k++; const a = Math.random() * 6.28, r = .035 + Math.random() * .03; c.p.set(at.x + Math.cos(a) * r, floor + .003, at.z + Math.sin(a) * r); c.v.set(Math.cos(a) * (.1 + Math.random() * .35), .15 + Math.random() * .5, Math.sin(a) * (.1 + Math.random() * .35)).multiplyScalar(power); c.s = .0006 + Math.random() * .0016; c.f = floor } },
     update(dt) { for (let i = 0; i < n; i++) { const c = list[i]; if (c.s > .0001) { c.v.y -= 2.4 * dt; c.p.addScaledVector(c.v, dt); if (c.p.y < c.f + c.s) { c.p.y = c.f + c.s; c.v.y *= -.35; c.v.x *= .7; c.v.z *= .7 } c.s *= Math.exp(-dt * .55); c.r += dt * 9 * c.v.length() } else c.s = 0; mesh.setMatrixAt(i, m.compose(c.p, q.setFromAxisAngle(s.set(.5, .7, .5).normalize(), c.r), s.setScalar(Math.max(c.s, 1e-7)))) } mesh.instanceMatrix.needsUpdate = true }}
+}
+// Hairs, knocked off a spider where it is hit. `amount` is how many, `dir` is the way the blow went. They are so light that the air soon stops them.
+export function createTufts(scene) {
+  const n = 160, mesh = new T.InstancedMesh(new T.ConeGeometry(.5, 1, 4), new T.MeshStandardMaterial({roughness: .8}), n), list = [], m = new T.Matrix4(), q = new T.Quaternion(), s = new V(), way = new V(), white = new T.Color(1, 1, 1); let next = 0, busy = false
+  mesh.frustumCulled = false; for (let i = 0; i < n; i++) { mesh.setColorAt(i, white); list.push({p: new V(), v: new V(), axis: new V(0, 1, 0), c: new T.Color(), r: 0, spin: 0, long: 0, life: 0, age: 1}) }
+  mesh.count = 0; scene.add(mesh) // it is always in the scene, so its shader is ready before the first hit
+  return {burst(pos, dir, colour, amount = 30) {
+    way.copy(dir); if (way.lengthSq() > 1e-12) way.normalize(); busy = true
+    for (let i = Math.min(n, Math.round(amount)); i--;) {
+      const h = list[next]; next = (next + 1) % n // the oldest make room
+      h.axis.randomDirection(); h.p.copy(pos).addScaledVector(h.axis, .004 * Math.random()); h.v.copy(way).multiplyScalar(.12 + Math.random() * .4).addScaledVector(h.axis, .05 + Math.random() * .16); h.v.y += .08 + Math.random() * .16
+      h.axis.randomDirection(); h.r = Math.random() * 6.28; h.spin = (Math.random() - .5) * 34; h.long = .0016 + Math.random() * .0014; h.life = .4 + Math.random() * .28; h.age = 0; h.c.setHex(colour).multiplyScalar(.6 + Math.random() * .7)
+    }
+  }, update(dt) {
+    if (!busy) return
+    let k = 0; const air = Math.exp(-dt * 3.5)
+    for (const h of list) {
+      if (h.age >= h.life || (h.age += dt) >= h.life) continue
+      h.v.multiplyScalar(air); h.v.y -= 1.3 * dt; h.p.addScaledVector(h.v, dt); h.r += h.spin * dt; h.spin *= air
+      const size = Math.min(1, (1 - h.age / h.life) * 2.5), wide = .00045 * size; mesh.setMatrixAt(k, m.compose(h.p, q.setFromAxisAngle(h.axis, h.r), s.set(wide, h.long * size, wide))); mesh.setColorAt(k++, h.c)
+    }
+    mesh.count = k; busy = k > 0; mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true
+  }}
 }
 // The path the leap will take, dotted in the air while the spider takes aim.
 export function createArc(scene) {

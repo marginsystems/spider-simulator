@@ -44,3 +44,28 @@ test('leaving the page silences it, and coming back does not', () => {
 test('switched off, the sound card goes to sleep after the fade', async () => {
   audio.toggle(); assert.equal(card.state, 'running', 'cut off before the fade'); await new Promise(r => setTimeout(r, 600)); assert.equal(card.state, 'suspended'); audio.toggle(); assert.equal(card.state, 'running')
 })
+
+// What one call sends to the sound card: every source, and the volume and side it goes through.
+function sent(call) { const from = made.length; call(); const now = made.slice(from), side = now.find(n => n.kind === 'StereoPanner'); return {now, side, loud: side && now.find(n => n.to.includes(side)).gain.value, sources: now.filter(n => n.kind === 'Oscillator' || n.kind === 'BufferSource')} }
+const names = ['strike', 'struck', 'clash', 'beaten', 'bump', 'rescue', 'snap', 'slam', 'land', 'alarm', 'step', 'jump', 'thwip', 'note', 'tick', 'go', 'warn', 'lock', 'swing', 'squash'], master = made.find(n => n.kind === 'Gain')
+test('every sound can come from a place, and then nothing of it goes past that place', () => {
+  for (const name of names) {
+    const {now, side, sources} = sent(() => audio.at(name, new T.Vector3(.2, 0, 0), 1)); assert.ok(sources.length && side.to.includes(master), name)
+    assert.deepEqual(now.filter(n => n !== side && n.to.includes(master)), [], name + ' is also heard at full volume')
+    const plain = sent(() => audio.play(name, 1)); assert.ok(!plain.side && plain.now.some(n => n.to.includes(master)), name + ' as it was')
+  }
+})
+test('it is full at 5 cm, a quarter at 30 cm, gone at 1.2 m, and from the right side', () => {
+  const from = (x, z = 0) => sent(() => audio.at('strike', new T.Vector3(x, 0, z))), near = (a, b) => assert.ok(Math.abs(a - b) < .01, a + ' is not ' + b)
+  near(from(.05).loud, 1); near(from(.3).loud, .25); near(from(0).loud, 1); assert.equal(from(1.21).now.length, 0); let last = 2
+  for (const d of [.05, .1, .3, .6, .9, 1.1]) { const {loud} = from(d); assert.ok(loud < last && loud > 0); last = loud }
+  assert.ok(from(.2).side.pan.value > .5 && from(-.2).side.pan.value < -.5); near(from(0, -.2).side.pan.value, 0); near(from(0).side.pan.value, 0)
+  heard.ear.makeRotationY(Math.PI); assert.ok(from(.2).side.pan.value < -.5); heard.ear.identity()
+})
+test('a hit I take sounds lower than one I land', () => {
+  const pitch = name => { const {sources, now} = sent(() => audio.play(name)); return Math.max(...sources.map(s => s.kind === 'Oscillator' ? s.frequency.value : now.find(n => s.to.includes(n)).frequency.value)) }
+  assert.ok(pitch('struck') < pitch('strike') / 3 && pitch('strike') < pitch('clash'))
+})
+test('while sound is off a place makes none either', () => {
+  audio.toggle(); assert.equal(sent(() => audio.at('strike', new T.Vector3())).now.length, 0); audio.toggle(); assert.equal(sent(() => createAudio().at('strike', new T.Vector3())).now.length, 0, 'before it was ever on')
+})

@@ -11,8 +11,8 @@ import {createFlies} from './flies.js'
 import {createSwatter} from './swatter.js'
 import {createAudio} from './audio.js'
 import {createInput} from './input.js'
-import {$, swap, flow, bump, toast, hint, floater, createLab, createMarks} from './hud.js'
-import {createArc, createCrumbs, createDust} from './effects.js'
+import {$, swap, flow, bump, toast, hint, floater, createLab, createMarks, createNerve, struckFrom, dressTag} from './hud.js'
+import {createArc, createCrumbs, createDust, createTufts} from './effects.js'
 import {screen as hairScreen, turn} from './hair.js'
 import {blockers, field} from './light.js'
 import {createSun} from './sun.js'
@@ -38,7 +38,7 @@ if (TEST) { window.errs = []; for (const k of ['error', 'warn']) { const f = con
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(58, 1, .0035, 14)
 const audio = createAudio(), orbit = createOrbit(), cam = createCamera(camera, orbit)
 const daylight = createSun(), {sun, close, lights} = daylight, wait = createWait()
-let eyesight, lens, world, spider, wardrobe, player, silk, flies, swatter, view, remains, dust, crumbs, arc, tape, net = null // net: only in the open kitchen, see src/net
+let eyesight, lens, world, spider, wardrobe, player, silk, flies, swatter, view, remains, dust, crumbs, tufts, arc, tape, net = null // net: only in the open kitchen, see src/net
 
 // ---------------------------------------------------------------- interface
 const best = key => ({get() { try { return Number(localStorage.getItem(key)) || 0 } catch { return this.v || 0 } }, set(v) { this.v = v; try { localStorage.setItem(key, v) } catch {} }}), store = best('spider-best'), life = best('spider-life') // of a timed hunt, and of a life in the open kitchen
@@ -101,10 +101,10 @@ function menu(kind, a, b, text, label, results) {
     if (results) r.innerHTML = results.map(([k, v], i) => `<div style="--i:${i}"><dt>${k}</dt><dd>${v}</dd></div>`).join('')
   })
 }
-function finish(reason) {
+function finish(reason, by = '') {
   if (game.over) return
   game.over = 1e-6; game.reason = reason; shelve(reason === 'swat'); hint(''); player.calm()
-  if (net && game.walked) { const best = game.score > game.beat; toast(!game.score ? 'Swatted' : best ? `Swatted. Your best life: ${game.score.toLocaleString('en')}` : `Swatted with ${game.score.toLocaleString('en')}`, true, 2400) }
+  if (net && game.walked) { const best = game.score > game.beat, points = game.score.toLocaleString('en'); toast(reason === 'fight' ? best ? `Beaten. Best life: ${points}` : `${by} beat you` : !game.score ? 'Swatted' : best ? `Swatted. Your best life: ${points}` : `Swatted with ${points}`, true, 2400) }
 }
 // On Open Web Arcade the best round goes on the leaderboard. Anywhere else this does nothing.
 const report = checkpoint => { if (game.score && !net) window.OWA?.score?.(game.score, checkpoint ? {unit: 'pts', checkpoint} : {unit: 'pts'}) }
@@ -112,12 +112,16 @@ function results() {
   report(); net?.out()
   const top = !net && game.score > store.get(); if (top) store.set(game.score)
   const swat = game.reason === 'swat'
-  menu('over', ...(swat ? texts.swatted : texts.morning), 'Go again',
+  menu('over', ...(swat ? texts.swatted : game.reason === 'fight' ? ['Beaten', 'fairly', 'Three pounces were too many. Keep moving, and be the one who leaps first.'] : texts.morning), 'Go again',
     [[top ? 'New best' : 'Score', game.score.toLocaleString('en')], ...(top || !store.get() ? [] : [['Best', store.get().toLocaleString('en')]]), [texts.prey[1][0].toUpperCase() + texts.prey[1].slice(1), game.caught], ...(found().size > game.had ? [['New facts', found().size - game.had]] : []), ['Longest', (game.longest * 100).toFixed(1) + ' cm']])
   if (game.fresh) { game.note = NOTES.indexOf(game.fresh); bump($('#have')) }
 }
 // A life in the open kitchen may end by closing the page, so its best is kept as it goes.
 const treasure = () => { if (net && game.score > life.get()) life.set(game.score) }
+// Points that are not for a fly: for a fight, or for a favour.
+function earn(points, p) {
+  if (game.over) return; game.score += points; treasure(); $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); floater(p, '+' + points, camera)
+}
 function caught(p, air, bite) {
   const far = Math.hypot(p.x - player.launch.x, p.z - player.launch.z), {points, record} = take(game, air, far); tape.caught(bite, points); treasure()
   $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); $('#combo').textContent = '×' + game.combo; $('#combo').classList.toggle('on', game.combo > 1); if (game.combo > 1) bump($('#combo'))
@@ -180,7 +184,7 @@ async function enter(room) {
   const mine = ++asked; if (net) { net.leave(); net = null; ({flies, swatter} = own) }
   if (room !== null) {
     const {join} = await import('./net/join.js'); if (mine !== asked) return
-    own = {flies, swatter}; net = join({room, dev: import.meta.env.DEV, game, scene, camera, bvh: world.bvh, player, flies, swatter, caught, toast, audio, exposed: at => exposed(at), coarse, tape, shelf: window.OWA?.ghosts}); ({flies, swatter} = net)
+    own = {flies, swatter}; net = join({room, dev: import.meta.env.DEV, game, scene, camera, bvh: world.bvh, player, flies, swatter, caught, beaten: name => finish('fight', name), earn, tufts, struckFrom, dressTag, toast, hint, audio, exposed: at => exposed(at), coarse, tape, shelf: window.OWA?.ghosts}); ({flies, swatter} = net)
   }
   if (TEST) Object.assign(window, {net, flies, swatter})
 }
@@ -197,7 +201,7 @@ function leap(down) {
 addEventListener('resize', () => { game.still = 0 })
 function sound() { const on = audio.toggle(), b = $('#sound'); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on') }
 const hands = createInput({screen: () => game.screen, orbit, coarse, free: TEST, on: {
-  begin, restart, pause, sound, leap, shut, look: cam.turn, close: closeNotes, leaf: by => page(game.note + by), eyes: v => { game.look = v },
+  begin, restart, pause, sound, leap, shut, look: cam.turn, close: closeNotes, leaf: by => page(game.note + by), eyes: v => { game.look = v }, wave() { if (player.mode === 'ground' && !player.charging) game.wave = 1.8 },
   point(x, y) { watchTo.set(x, y); game.watched = clock }
 }})
 $('#sound').onclick = sound; $('#pause').onclick = pause; $('#play').onclick = begin
@@ -210,7 +214,7 @@ function slacken() {
   silk.leave(player.tie, b, Math.max(0, room), 3)
 }
 const events = {
-  jump: () => { audio.play('jump'); game.idle = 0; game.film = FILM },
+  jump: () => { audio.play('jump'); game.idle = 0; game.wave = 0; game.film = filmed = game.prey?.foe ? DUEL : FILM }, // another spider does not hold still for slow motion
   land: (fell, leapt) => {
     audio.play('land', clamp(fell, .2, 1)); const d = Math.hypot(player.pos.x - player.launch.x, player.pos.z - player.launch.z)
     if (!leapt) return
@@ -221,7 +225,7 @@ const events = {
 }
 // A real pounce is over in about a tenth of a second, so it is shown the way it is
 // studied: through a high-speed camera.
-const FILM = 1 / REMIX.spider.slowMotion, lab = createLab(Math.round(1 / FILM))
+const FILM = 1 / REMIX.spider.slowMotion, DUEL = Math.max(FILM, .5), lab = createLab(() => Math.round(1 / filmed)); let filmed = FILM // how slow this leap is shown, decided when the feet let go
 const swat = {
   lock: () => audio.play('lock'), swing: () => audio.play('swing'),
   hit({hit, saved, close}, p, floor) {
@@ -259,9 +263,9 @@ function rules(dt, real) {
   const pace = hunted(game, dt, player.pos, () => swatter.phase === 'away' && player.mode === 'ground' && player.up.y > .5 && Math.abs(player.pos.x) < .86 && Math.abs(player.pos.z) < .48 && exposed())
   if (pace) { swatter.start(player.pos, pace); audio.play('warn'); toast('Move!', true, 900) }
 }
-// The fly it is looking at. On its way there it still counts.
+// The fly it is looking at, or another spider. On its way there it still counts.
 function target() {
-  const best = sighted(flies.flies, player, cam.yaw, world.bvh); game.prey = best || (player.leaping ? game.prey : null)
+  const foes = net?.foes, best = sighted(foes?.length ? [...flies.flies, ...foes] : flies.flies, player, cam.yaw, world.bvh); game.prey = best || (player.leaping ? game.prey : null)
   return best && at.copy(best.pos)
 }
 // Under a plate or between two books the swatter cannot reach.
@@ -275,7 +279,7 @@ function shadeGround() {
   const close = !flies ? [] : flies.flies.filter(f => f.g.visible && f.held <= 0).sort((p, q) => p.pos.distanceToSquared(player.pos) - q.pos.distanceToSquared(player.pos))
   for (let i = 0; i < 4; i++) close[i] ? set(10 + i, close[i].pos, .0024) : b[10 + i].set(0, -9, 0, 0)
 }
-const marks = createMarks(camera), interfaceMarks = near => marks(near, player, game.screen === 'play' && !game.over, game.screen === 'play' && player.mode === 'ground' && !player.charging && !!target())
+const nerve = createNerve(), marks = createMarks(camera), interfaceMarks = near => marks(near, player, game.screen === 'play' && !game.over, game.screen === 'play' && player.mode === 'ground' && !player.charging && !!target() && !game.prey.foe)
 const quat = new T.Quaternion()
 let tubes = null // the eyes seen through the head, made when that page is first opened
 const spinner = new V(), idleLook = new T.Vector2(), idle = new T.Vector2(), idle0 = new T.Vector2()
@@ -297,7 +301,7 @@ function tick(real) {
   // Left alone, it turns around to see who is playing.
   const curious = playing && !game.over && !game.look && game.idle > 3.2
   if (curious) { tmp.subVectors(camera.position, player.pos); tmp.addScaledVector(player.up, -tmp.dot(player.up)).normalize(); const turn = player.forward.angleTo(tmp); if (turn > .06) { if (turn > 3) tmp.addScaledVector(tmp2.crossVectors(player.up, player.forward), .3); player.forward.lerp(tmp, 1 - Math.exp(-dt * 3.4)).normalize(); player.up && player.update(0, input, cam.yaw) } }
-  const book = game.screen === 'notes', pose = book && NOTES[game.note].pose, intro = game.screen === 'menu' || game.screen === 'loading' || book && NOTES[game.note].id === 'eight', leaf = book && found().has(NOTES[game.note].id) ? NOTES[game.note].id : '', tale = story(leaf, real), wave = leaf === 'wave' ? tale.wave : intro ? (Math.sin(clock * .7) > .55 ? 1 : 0) : curious && game.idle > 4.6 && game.idle % 6 < 2.6 ? 1 : 0
+  const book = game.screen === 'notes', pose = book && NOTES[game.note].pose, intro = game.screen === 'menu' || game.screen === 'loading' || book && NOTES[game.note].id === 'eight', leaf = book && found().has(NOTES[game.note].id) ? NOTES[game.note].id : '', tale = story(leaf, real), hello = game.wave = playing && !game.over && !moving ? Math.max(0, (game.wave || 0) - real) : 0, wave = leaf === 'wave' ? tale.wave : intro ? (Math.sin(clock * .7) > .55 ? 1 : 0) : hello || curious && game.idle > 4.6 && game.idle % 6 < 2.6 ? 1 : 0, lost = game.over && game.reason === 'fight' && game.screen !== 'menu' && !book
   // To look at something a jumping spider turns its whole body, so it does that before the view moves in.
   game.facing = false
   if (playing && game.look && !game.over && player.mode === 'ground') { tmp.set(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)); tmp.addScaledVector(player.up, -tmp.dot(player.up)); if (tmp.lengthSq() > .02) { const off = player.forward.angleTo(tmp.normalize()); game.facing = off < .7; if (off > .02) { if (off > 3) tmp.addScaledVector(tmp2.crossVectors(player.up, player.forward), .3); player.forward.lerp(tmp, 1 - Math.exp(-dt * 11)).normalize(); player.update(0, input, cam.yaw) } } else game.facing = true }
@@ -311,9 +315,10 @@ function tick(real) {
   if (leaf === 'window') tubes ||= createTubes(spider.head); tubes?.update(real, leaf === 'window', mirror.gaze.value)
   idle.lerp(moving || player.charging ? idle0 : looking, 1 - Math.exp(-dt * 15))
   game.pose = damp(game.pose || 0, pose ? 1 : 0, 6, real)
+  game.waves = playing && wave // for the others to see
   spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation)
   const flat = player.squash && (playing || game.screen === 'over' || game.screen === 'pause' || game.screen === 'notes' && NOTES[game.note].id === 'curl') ? 1 : 0; remains?.show(!!flat); if (flat) remains.update(dt)
-  spider.update(dt, {grounded: player.mode === 'ground' || player.mode === 'push', push: player.mode === 'push', flight: player.airTime / Math.max(.02, player.flight), velocity: player.vel, surface: player.foothold, open: player.open, wave, near: player.near, climb: player.haul, curl: tale.curl, reach: tale.reach, twitch: tale.twitch, clean: !wave && !moving && !leaf && (intro || playing) && clock % 11 > 8.4 && (intro || game.idle > 1.5) ? 1 : 0, ready: Math.max(game.pose, tale.ready, player.charging ? smoothstep(player.ready, 0, .16) : 0), squash: flat, since: game.over, hold: flies ? flies.holding() : 0, crouch: clamp(Math.max(player.landing, player.charging ? smoothstep(player.ready, 0, .12) : 0, game.pose, tale.crouch), 0, 1), lookYaw: intro ? clamp(watch.x * .22 * Math.cos(orbit.yaw.x) + Math.sin(orbit.yaw.x) * .3, -.24, .24) : idle.x * .17, lookPitch: intro ? clamp(-.05 + watch.y * .09, -.14, .06) : idle.y * .05})
+  spider.update(dt, {grounded: player.mode === 'ground' || player.mode === 'push', push: player.mode === 'push', flight: player.airTime / Math.max(.02, player.flight), velocity: player.vel, surface: player.foothold, open: player.open, wave, near: player.near, climb: player.haul, curl: tale.curl, reach: tale.reach, twitch: tale.twitch, clean: !wave && !moving && !leaf && (intro || playing) && clock % 11 > 8.4 && (intro || game.idle > 1.5) ? 1 : 0, ready: Math.max(game.pose, tale.ready, player.charging ? smoothstep(player.ready, 0, .16) : 0), squash: flat, beaten: lost ? 1 : 0, hurt: game.hurt > 0 ? 1 : 0, threat: playing && !game.over && !player.charging && game.threat || 0, since: game.over, hold: flies ? flies.holding() : 0, crouch: clamp(Math.max(player.landing, player.charging ? smoothstep(player.ready, 0, .12) : 0, game.pose, tale.crouch), 0, 1), lookYaw: intro ? clamp(watch.x * .22 * Math.cos(orbit.yaw.x) + Math.sin(orbit.yaw.x) * .3, -.24, .24) : idle.x * .17, lookPitch: intro ? clamp(-.05 + watch.y * .09, -.14, .06) : idle.y * .05})
   if (player.mode === 'ground' && moving && playing && clock - wasStep > .055) { wasStep = clock; audio.play('step', clamp(player.vel.length() / .19, 0, 1)) }
   spider.root.updateMatrixWorld(true)
   let hunt = {near: null, nearest: 9}
@@ -323,7 +328,8 @@ function tick(real) {
     if (playing) { coach(real, hunt.nearest); lead(real, hunt); if (!game.over) chat(real, hunt.nearest) }
     swatter.update(dt, player.pos, player.vel, player.mode === 'ground', swat)
     silk.follow(player, spinner.copy(spider.spinneret).applyMatrix4(spider.tail.matrixWorld), tmp.set(0, -2.6, 11).applyMatrix4(spider.root.matrixWorld))
-    silk.update(dt, clock); crumbs.update(dt)
+    silk.update(dt, clock); crumbs.update(dt); tufts.update(dt)
+    if (net && playing) { const {left, most, safe} = net.nerve; nerve(left, most, safe) } else nerve(0, 0, false)
   }
   hairScreen.value.set(...lens.size()) // first, since it may give the camera another shape
   cam.frame(dt, real, seen()); arc?.(real, player, game.screen === 'play'); lab(real, player, game.screen === 'play' && !game.over)
@@ -341,7 +347,7 @@ function tick(real) {
   dust.time.value = clock; dust.open.value = field.settled.value; dust.map.value = sun.shadow.map?.texture; dust.matrix.value.copy(sun.shadow.matrix)
   // From straight behind only the two rear eyes show, and they are small.
   tmp.subVectors(camera.position, player.pos).normalize(); eyesight.update(tmp.dot(player.forward) > -.35)
-  shadeGround(); interfaceMarks(hunt.near); audio.update({fly: hunt.nearest, level: playing ? clamp(game.combo / 5 + (player.charging ? .3 : 0), .15, 1) : 0})
+  shadeGround(); interfaceMarks(game.prey?.foe && (player.charging || player.leaping) ? game.prey : hunt.near); audio.update({fly: hunt.nearest, level: playing ? clamp(game.combo / 5 + (player.charging ? .3 : 0), .15, 1) : 0})
   expose(real, playing)
 }
 function expose(real, playing) {
@@ -408,7 +414,7 @@ async function start() {
   // and everything is drawn once where nobody sees it. Everyone else in the kitchen waits outside until their own shaders are ready.
   world = {...world, ...await coming.shape}; wait.jobs.read = 1
   const bvh = world.bvh, scenery = [world.scene, ...lights], here = new Set(scene.children)
-  const parts = {remains: createRemains(scene), silk: createSilk(scene), flies: createFlies(scene, bvh), swatter: createSwatter(scene, bvh), crumbs: createCrumbs(scene), arc: createArc(scene)}
+  const parts = {remains: createRemains(scene), silk: createSilk(scene), flies: createFlies(scene, bvh), swatter: createSwatter(scene, bvh), crumbs: createCrumbs(scene), tufts: createTufts(scene), arc: createArc(scene)}
   const guests = scene.children.filter(o => !here.has(o)), shown = guests.filter(o => o.visible); for (const o of guests) o.visible = false
   const looks = coming.looks.then(async l => { Object.assign(world, l); await steady(); let since = performance.now(); await l.send(async () => { if (performance.now() - since > 4) { await frame(); since = performance.now() } }, n => { wait.jobs.sent = n }) }); looks.catch(() => {})
   const sky = await coming.sky; await steady(); await sky.fill()
@@ -421,7 +427,7 @@ async function start() {
   await dawn.close(); await steady()
   for (const o of shown) o.visible = true
   world.scene.visible = true; world.show(scene); const dark = room; room = createRoom(renderer, scene, sun, undefined, scenery); dark.dispose(); eyesight.forget()
-  player = createPlayer(bvh, events); player.reset(); tape = createTape(player); view = createView(bvh); ({remains, silk, flies, swatter, crumbs, arc} = parts); flies.reset(START.at)
+  player = createPlayer(bvh, events); player.reset(); tape = createTape(player); view = createView(bvh); ({remains, silk, flies, swatter, crumbs, tufts, arc} = parts); flies.reset(START.at)
   await together.open(); dawn.open(); setScreen('menu'); wait.done()
   // Sharper pictures slide in one by one, slower while somebody plays.
   const rest = ms => new Promise(r => setTimeout(r, ms)); rest(1500).then(() => world.sharpen(async () => { await rest(game.screen === 'play' ? 120 : 30); await frame() })).catch(e => console.info('It stays a little softer:', e.message))

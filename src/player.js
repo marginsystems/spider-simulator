@@ -14,7 +14,7 @@
 import * as T from 'three'
 import {RIDE} from './spider.js'
 import {REMIX} from './remix.config.js'
-const V = T.Vector3, {clamp, lerp} = T.MathUtils, UP = new V(0, 1, 0), X = new V(1, 0, 0)
+const V = T.Vector3, {clamp, lerp} = T.MathUtils, UP = new V(0, 1, 0), X = new V(1, 0, 0), Z = new V(0, 0, 1)
 export const CATCH = .95 // how long it hangs before it climbs, s
 const R = RIDE * .001, WALK = REMIX.spider.walk, SPIN = 9, // m, m/s, how fast it can turn over an edge, rad/s
    AHEAD = new T.Vector2(0, 1), AHEAD_OF = [[0, .0115], [.005, .0125], [.0095, .013]] // height above the middle, how far to look, m
@@ -44,12 +44,13 @@ export function takeoff(x, y) {
 export function createPlayer(bvh, events) {
   const pos = START.at.clone(), vel = new V(), up = new V(0, 1, 0), forward = START.facing.clone(), smoothUp = up.clone()
   const target = {point: new V(), distance: 0}, a = new V(), b = new V(), c = new V(), wish = new V(), right = new V(), q = new T.Quaternion(), m = new T.Matrix4(), before = new V(), ray = new T.Ray()
-  const s = {mode: 'ground', pos, vel, up: smoothUp, forward, rope: null, haul: 0, tie: START.at.clone(), airTime: 0, squash: 0, charging: false, held: false, fire: false, charge: 0, ready: 0, near: 0, prey: false, pushed: 0, speed: 0, angle: 0, flight: 0, pitch: 0, pitchRate: 0, leap: new V(), lift: new V(), aim: new V(), launch: START.at.clone(), safe: START.at.clone(), landing: 0, leaping: false, from: new V(), orientation: new T.Quaternion(), climb: null, loose: 9, rest: 0, push: 0}
+  const s = {mode: 'ground', pos, vel, up: smoothUp, forward, rope: null, haul: 0, tie: START.at.clone(), airTime: 0, squash: 0, charging: false, held: false, fire: false, charge: 0, ready: 0, near: 0, prey: false, pushed: 0, speed: 0, angle: 0, flight: 0, pitch: 0, pitchRate: 0, leap: new V(), lift: new V(), aim: new V(), launch: START.at.clone(), safe: START.at.clone(), landing: 0, leaping: false, from: new V(), orientation: new T.Quaternion(), climb: null, loose: 9, rest: 0, push: 0,
+    crowd: [], touch: 0, thrown: false, down: false, roll: 0, spin: 0} // crowd: the other spiders around, {pos, forward}; touch: how hard it walks into one of them; the rest is for a fight, see knock
   const closest = (p, out) => { bvh.closestPointToPoint(p, target); return out.copy(target.point) }
   const surface = (p, out) => closest(p, out)
 
   function reset() {
-    pos.copy(START.at); vel.set(0, 0, 0); up.copy(UP); smoothUp.copy(UP); forward.copy(START.facing); s.mode = 'ground'; s.rope = null; s.haul = s.squash = s.landing = s.charge = s.ready = s.near = s.pitch = 0; s.charging = s.held = s.fire = s.leaping = false; s.safe.copy(pos); s.launch.copy(pos); s.root = null; s.airTime = 0; s.climb = null; s.loose = 9; settle(1)
+    pos.copy(START.at); vel.set(0, 0, 0); up.copy(UP); smoothUp.copy(UP); forward.copy(START.facing); s.mode = 'ground'; s.rope = null; s.haul = s.squash = s.landing = s.charge = s.ready = s.near = s.pitch = 0; s.charging = s.held = s.fire = s.leaping = false; s.safe.copy(pos); s.launch.copy(pos); s.root = null; s.airTime = 0; s.climb = null; s.loose = 9; s.thrown = s.down = false; s.roll = s.spin = s.touch = 0; settle(1)
   }
   // Which way is "away from the camera" on a surface with this normal?
   function steer(input, yaw, normal, out) {
@@ -73,7 +74,7 @@ export function createPlayer(bvh, events) {
     forward.addScaledVector(smoothUp, -forward.dot(smoothUp))
     if (forward.lengthSq() < 1e-6) forward.crossVectors(right.lengthSq() ? right : UP, smoothUp)
     forward.normalize(); c.crossVectors(smoothUp, forward)
-    s.orientation.setFromRotationMatrix(m.makeBasis(c, smoothUp, forward)); if (s.pitch) s.orientation.multiply(q.setFromAxisAngle(X, -s.pitch))
+    s.orientation.setFromRotationMatrix(m.makeBasis(c, smoothUp, forward)); if (s.pitch) s.orientation.multiply(q.setFromAxisAngle(X, -s.pitch)); if (s.roll) s.orientation.multiply(q.setFromAxisAngle(Z, s.roll))
   }
   // How far is it to the first surface in this direction? The surface's normal, turned to face us, goes into `n`.
   const probe = new V(), n1 = new V()
@@ -200,8 +201,8 @@ export function createPlayer(bvh, events) {
       for (const r of [0, .004, .008, .012, .016, .02, .024]) for (let i = 0; i < (r ? 12 : 1); i++) { probe.set(Math.cos(i * .5236) * r, .009, Math.sin(i * .5236) * r).add(from); n.subVectors(probe, closest(probe, at)); if (n.lengthSq() < 1e-12) continue; n.normalize(); if (n.y < .8) continue; const cost = bumps(at, n) + r * .06; if (cost < least) { least = cost; place.copy(at); back.copy(n) } }
       a.copy(place); up.copy(back)
     }
-    pos.copy(a).addScaledVector(up, R); smoothUp.copy(up); s.pitch = 0; face()
-    vel.set(0, 0, 0); s.mode = 'ground'; s.rope = null; s.haul = 0; s.leaping = false; s.climb = null
+    pos.copy(a).addScaledVector(up, R); smoothUp.copy(up); s.pitch = s.roll = 0; face()
+    vel.set(0, 0, 0); s.mode = 'ground'; s.rope = null; s.haul = 0; s.leaping = s.thrown = false; s.climb = null
   }
   // Where would this launch come down?
   function follow(v, out) {
@@ -252,8 +253,33 @@ export function createPlayer(bvh, events) {
   function land() {
     const fell = -vel.dot(up), leapt = s.leaping
     s.mode = 'ground'; s.root = null; s.leaping = false; s.climb = null; s.loose = 4; s.landing = clamp(fell * 1.1, .15, 1); keep()
-    c.copy(vel).addScaledVector(up, -vel.dot(up)); if (c.lengthSq() > .003) forward.copy(c).normalize()
-    vel.copy(c).clampLength(0, WALK * .5); events.land(fell, leapt); if (s.held) press()
+    c.copy(vel).addScaledVector(up, -vel.dot(up)); if (c.lengthSq() > .003 && !s.thrown) forward.copy(c).normalize()
+    vel.copy(c).clampLength(0, s.thrown ? .3 : WALK * .5); if (s.roll && !s.down) s.roll -= Math.sign(s.roll) * 2 * Math.PI * Math.round(Math.abs(s.roll) / (2 * Math.PI)); s.thrown = false; events.land(fell, leapt); if (s.held) press()
+  }
+  // Hit by another spider: the feet let go and it flies off with the speed `v`, turning over on the way. It comes down on its feet, or
+  // on its back if it is `down` for good.
+  function knock(v, down = false) {
+    if (s.mode === 'reel') return false
+    if (s.mode === 'ground') root(); const off = v.dot(up); vel.copy(v); if (off < .25) vel.addScaledVector(up, .25 - off)
+    s.charging = s.held = s.fire = s.leaping = s.prey = false; s.climb = null; s.mode = 'air'; s.airTime = s.pitch = s.pitchRate = s.near = s.roll = 0; s.flight = Math.max(.06, 2 * vel.y / G); s.thrown = true; s.down = s.down || down
+    s.spin = vel.dot(c.crossVectors(smoothUp, forward)) > 0 ? -1 : 1; return true
+  }
+  // Its own pounce found another spider: it springs back off it and keeps facing it. `n` points away from the other one.
+  function bounce(n) {
+    if (s.mode !== 'air') return; vel.copy(n).setY(0); if (vel.lengthSq() < 1e-6) vel.copy(forward).negate().setY(0); vel.setLength(.26); vel.y = .45
+    s.leaping = s.prey = false; s.airTime = s.spin = 0; s.flight = 2 * vel.y / G; s.thrown = true
+  }
+  // Other spiders are as solid as the furniture, but they give way: whoever walks into one slides along it, and where there is no
+  // room for both they push each other apart. From above a body is an ellipse.
+  const LONG = .0105, WIDE = .0062, half = (f, n) => { const x = f.dot(n); return Math.sqrt(LONG * LONG * x * x + WIDE * WIDE * Math.max(0, 1 - x * x)) }
+  function jostle() {
+    s.touch = 0
+    for (const o of s.crowd) {
+      n1.subVectors(pos, o.pos); const high = n1.dot(up); if (Math.abs(high) > .011) continue
+      n1.addScaledVector(up, -high); let d = n1.length(); if (d > 2 * LONG) continue; if (d < 1e-5) { n1.copy(forward).negate(); d = 1 } else n1.divideScalar(d)
+      const room = half(forward, n1) + half(o.forward, n1) - (d === 1 ? 0 : d); if (room < 0) continue
+      const into = -vel.dot(n1); s.touch = Math.max(s.touch, into / WALK); vel.addScaledVector(n1, Math.max(0, into + Math.min(.16, room * 14)))
+    }
   }
   // Where the thread bends over the edge of the table, if it does. Below the table top there is no straight way back,
   // unless the thread is glued on down there.
@@ -273,7 +299,7 @@ export function createPlayer(bvh, events) {
     for (let i = 1; i < way.length; i++) size.push(size[i - 1] + way[i].distanceTo(way[i - 1]))
     s.rope = {t: 0, way, size, w, x: 0, turns: turns.map(([i, more]) => size[i] + more), poses, off: pos.clone().sub(hang), speed: vel.clone(), turn: s.orientation.clone(), normal: root ? root.up : UP, gap}
     s.rope.slack = Math.max(0, -s.rope.off.dot(w) - gap) // it swings out from behind there, then the wall is in the way
-    s.haul = s.near = 0; s.mode = 'reel'; s.leaping = s.charging = s.fire = false; s.pitch = 0; events.rescue()
+    s.haul = s.near = s.roll = 0; s.mode = 'reel'; s.leaping = s.charging = s.fire = s.thrown = false; s.pitch = 0; events.rescue()
   }
   // It let go somewhere below the table top: it hangs under that very place and goes back there.
   function homeward({at, up: n, forward: f, tie}, w) {
@@ -328,9 +354,10 @@ export function createPlayer(bvh, events) {
       }
       // It slows down where the ground turns faster than it can.
       lie(broad); const lag = smoothUp.angleTo(broad)
+      if (s.down) wish.set(0, 0, 0)
       a.copy(wish).multiplyScalar(s.charging ? 0 : WALK * clamp(1.5 - lag * 1.5, .16, 1))
-      vel.lerp(a, 1 - Math.exp(-dt * (k > .05 ? 13 : 18)))
-      if (k > .05) { c.copy(wish).normalize(); const turn = forward.angleTo(c); if (turn > 3) forward.addScaledVector(right.crossVectors(smoothUp, forward), .1); forward.lerp(c, 1 - Math.exp(-dt * 13)) }
+      vel.lerp(a, 1 - Math.exp(-dt * (k > .05 ? 13 : 18))); if (s.crowd.length && !s.down) jostle(); else s.touch = 0
+      if (k > .05 && !s.down) { c.copy(wish).normalize(); const turn = forward.angleTo(c); if (turn > 3) forward.addScaledVector(right.crossVectors(smoothUp, forward), .1); forward.lerp(c, 1 - Math.exp(-dt * 13)) }
       // Standing still means standing still.
       if (k <= .05 && vel.length() < .006) vel.set(0, 0, 0)
       const travel = vel.length() * dt
@@ -385,9 +412,9 @@ export function createPlayer(bvh, events) {
     if (s.mode !== 'ground') {
       // Belly toward the target through the middle of the flight, then the dragline
       // brakes the pitch and all eight legs come forward to meet the landing [H].
-      const k = clamp(s.airTime / Math.max(.02, s.flight), 0, 1.2); s.near = T.MathUtils.smoothstep(k, .58, .95)
-      const most = s.prey ? .72 : .45; s.pitch += k < .6 ? Math.min(s.pitchRate * dt, Math.max(0, most - s.pitch)) : -s.pitch * (1 - Math.exp(-dt * (s.prey ? 30 : 75)))
-      c.set(vel.x, 0, vel.z); if (c.lengthSq() > .002) forward.lerp(c.normalize(), 1 - Math.exp(-dt * 60)).normalize()
+      const k = clamp(s.airTime / Math.max(.02, s.flight), 0, 1.2); s.near = T.MathUtils.smoothstep(k, .58, .95); if (s.thrown) s.roll = s.spin * Math.PI * (s.down ? 1 : 2) * T.MathUtils.smoothstep(k, 0, .92)
+      const most = s.prey ? .72 : .45; s.pitch += s.thrown ? -s.pitch * (1 - Math.exp(-dt * 40)) : k < .6 ? Math.min(s.pitchRate * dt, Math.max(0, most - s.pitch)) : -s.pitch * (1 - Math.exp(-dt * (s.prey ? 30 : 75)))
+      c.set(vel.x, 0, vel.z); if (c.lengthSq() > .002 && !s.thrown) forward.lerp(c.normalize(), 1 - Math.exp(-dt * 60)).normalize()
       up.lerp(UP, 1 - Math.exp(-dt * 34)).normalize(); settle(1 - Math.exp(-dt * 60))
     }
     // The dragline: a spider that misses the table climbs back up its thread.
@@ -396,6 +423,7 @@ export function createPlayer(bvh, events) {
   function update(dt, input, yaw) {
     const n = Math.max(1, Math.ceil(dt / (s.mode === 'ground' || s.mode === 'reel' ? .0085 : .003))); for (let i = 0; i < n; i++) step(dt / n, input, yaw)
     s.landing *= Math.exp(-dt * 11); if (!s.charging) s.charge *= Math.exp(-dt * 30)
+    if (s.roll && s.mode === 'ground') { const to = s.down ? Math.sign(s.roll) * Math.PI : 0; s.roll += (to - s.roll) * (1 - Math.exp(-dt * 24)); if (Math.abs(s.roll - to) < 1e-3) s.roll = to; face() } // what is left of the turn
   }
-  return Object.assign(s, {update, plan, press, release: let_go, calm, reset, pin, surface, closest, foothold, over, open: free_line})
+  return Object.assign(s, {update, plan, press, release: let_go, calm, reset, pin, knock, bounce, surface, closest, foothold, over, open: free_line})
 }

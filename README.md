@@ -37,6 +37,8 @@ There is nothing to install or build. Without Node.js, `python3 -m http.server 5
 
 On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator) everybody who presses **Play** is in the same kitchen. There is no clock and nobody to invite first: you crawl in, hunt the same flies as everyone else, and the list shows how each life is going. The swatter ends a life, and the next one begins a moment later. The longer you live, the less patience it has with you. If this is your first time, it waits until you have caught a fly, for 40 seconds at most, and one sits right in front of you. **Invite a friend** copies the link, and a link with `?room=any-name` opens a kitchen of your own.
 
+**Fights.** The others are solid, and they can be fought: aim a pounce at one and it flies off. Three hits beat a spider, which ends that life, and a hit is forgotten after a while in peace. A pounce is worth 50 points, winning 300. Knock somebody out from under the swatter instead, and it is worth 250 and does not hurt them. Two that meet in mid leap only bounce. Whoever has just come in is left alone for a moment, and somebody who has yet to catch their first fly is not part of it at all. Even a recorded rival [fights back](src/net/brawler.js) once it is hit. Each spider [settles for itself](src/net/fight.js) whether it was hit, so there is no judge and nothing to wait for.
+
 **Timed hunt** is 75 seconds alone against the alarm clock, for the leaderboard. The download has only this one.
 
 Nobody else in there? Then [recorded lives](src/net/tape.js) of other players hunt along, marked as recordings, until somebody comes in. While there are too few of those, [bots](tools/recorded.mjs) fill in, marked as bots. The flies are live: eat the one a recording is after, and it leaps at nothing and gets no points. For this, Open Web Arcade keeps the newest ones under the name you play with there.
@@ -56,6 +58,8 @@ Stay in one place too long and a red mark appears. Jump clear before the swatter
 | Look | Mouse | Drag |
 | Pounce | Hold Space, let go | Hold Pounce, let go |
 | See through its eyes | Hold E | Hold Eyes |
+| Fight | Pounce at another spider | The same |
+| Wave | Q | |
 | Close a fact | X | Tap the cross |
 | Turn the spider around in the menu | Drag, scroll to come closer | Drag, pinch to come closer |
 | Pause | Escape | Pause button |

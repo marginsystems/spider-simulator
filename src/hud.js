@@ -60,7 +60,7 @@ export function createLab(slowed) {
     if (!live) { state.aimed = false; if (on) swap($('#labTitle'), 'Landed'); return }
     if (!state.aimed) { state.aimed = true; swap($('#why'), JUMPS[state.jumps++ % JUMPS.length]) }
     const v = player.leap.length(), a = player.leaping ? player.angle : Math.asin(clamp(player.leap.y / Math.max(v, 1e-4), -1, 1)), from = player.leaping ? player.launch : player.pos, gap = Math.hypot(player.aim.x - from.x, player.aim.z - from.z)
-    swap($('#labTitle'), player.leaping ? `Slowed ${slowed} times` : player.prey ? 'Locked on' : 'Aiming')
+    swap($('#labTitle'), player.leaping ? `Slowed ${slowed()} times` : player.prey ? 'Locked on' : 'Aiming')
     $('#gap').textContent = `${(gap * 100).toFixed(1)} cm`; $('#speed').textContent = `${v.toFixed(2)} m/s`; $('#angle').textContent = `${Math.round(a * 180 / Math.PI)}°`
     $('#air').textContent = `${Math.round((player.mode === 'air' ? Math.min(player.airTime, player.flight) : player.flight) * 1000)} ms`
     const c = Math.cos(a); $('#path').textContent = c > .2 ? `y = ${Math.tan(a).toFixed(2)}x − ${(G / (2 * v * v * c * c)).toFixed(1)}x²` : ''
@@ -81,4 +81,35 @@ export function createMarks(camera) {
       prey.style.transform = `translate(${(x * 50 + 50) * innerWidth / 100}px,${(50 - y * 50) * innerHeight / 100}px)`; prey.style.setProperty('--r', (off ? r : 0) + 'deg'); prey.style.setProperty('--o', 1)
     } else prey.style.setProperty('--o', 0)
   }
+}
+// The hits a spider can still take, as pips. The ones that are lost stay as empty rings, and only a change moves.
+function pips(box, left, most) {
+  const fresh = box.children.length !== most; if (fresh) box.replaceChildren(...Array.from({length: most}, () => document.createElement('b')))
+  for (let i = 0; i < most; i++) { const e = box.children[i], full = i < left; if (fresh) e.className = full ? '' : 'lost'; else if (full === e.className.startsWith('lost')) e.className = full ? 'back' : 'lost now' }
+}
+// Beside the score. `most` is 0 where nobody fights, and then there is nothing to see.
+export function createNerve() {
+  const el = $('#nerve'); let was = -1, had = -1, calm = false
+  return (left, most, safe) => {
+    left = clamp(left, 0, most); safe = !!safe; if (left === was && most === had && safe === calm) return
+    if (left !== was || most !== had) { el.hidden = !most; pips(el, left, most); el.classList.toggle('hurt', left < most); el.setAttribute('aria-label', `${left} of ${most} hits left`) }
+    if (safe !== calm) el.classList.toggle('safe', safe)
+    was = left; had = most; calm = safe
+  }
+}
+// A red glow at the edge the blow came from. 0 is ahead, which is the top, and positive angles are to the right.
+let glow
+export function struckFrom(angle) {
+  const el = $('#struck'), x = Math.sin(angle), y = -Math.cos(angle), k = 50 / Math.max(Math.abs(x), Math.abs(y)), calm = matchMedia('(prefers-reduced-motion:reduce)').matches
+  el.style.background = `radial-gradient(${(16 + 36 * Math.abs(y)).toFixed(1)}% ${(16 + 36 * Math.abs(x)).toFixed(1)}% at ${(50 + x * k).toFixed(1)}% ${(50 + y * k).toFixed(1)}%,#d8301cd0,#d8301c50 45%,transparent)`
+  glow?.cancel(); glow = el.animate(calm ? [{opacity: .4}, {opacity: .4, offset: .5}, {opacity: 0}] : [{opacity: 0}, {opacity: 1, offset: .12}, {opacity: 0}], {duration: 520, easing: 'ease-out'})
+}
+// What a name tag wears. It is asked every frame, so what it wears is remembered as one number and nothing is touched while that stays.
+const worn = new WeakMap()
+export function dressTag(tag, {left, most, safe, leader}) {
+  left = clamp(left, 0, most); const key = (left < most ? most * 32 + left + 1 : 0) * 4 + (safe ? 2 : 0) + (leader ? 1 : 0); let w = worn.get(tag)
+  if (!w) worn.set(tag, w = {key: 0, pips: null, crown: null}); if (w.key === key) return
+  w.key = key; tag.classList.toggle('safe', !!safe)
+  if (left < most) { if (!w.pips) { w.pips = document.createElement('span'); w.pips.className = 'pips'; tag.append(w.pips) } pips(w.pips, left, most) } else if (w.pips) { w.pips.remove(); w.pips = null }
+  if (leader && !w.crown) { w.crown = document.createElement('span'); w.crown.className = 'crown'; tag.prepend(w.crown) } else if (!leader && w.crown) { w.crown.remove(); w.crown = null }
 }

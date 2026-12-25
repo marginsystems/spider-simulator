@@ -125,12 +125,12 @@ try {
       const $ = s => document.querySelector(s), hits = new Set()
       const put = o => { for (const k in o) { $(k).textContent = o[k] } }
       put({'#points': '1840', '#combo': 'x4', '#labTitle': 'Slowed 10 times', '#gap': '12.3 cm', '#speed': '0.88 m/s', '#angle': '42°', '#air': '120 ms', '#why': why, '#toast': 'Saved by the dragline'})
-      for (const k of ['#combo', '#lab', '#toast']) $(k).classList.add('on'); $('#toast').classList.add('low')
+      $('#nerve').hidden = false; $('#nerve').className = 'pips hurt safe'; $('#nerve').innerHTML = '<b></b><b></b><b class="lost"></b>'; for (const k of ['#combo', '#lab', '#toast']) $(k).classList.add('on'); $('#toast').classList.add('low')
       const words = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect() }, meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
       const look = (card, hint) => {
         $('#card').classList.toggle('on', card); $('#hint').classList.toggle('on', hint)
-        const seen = ['#card', '#hint', '#lab', '#toast', '#eyes', '#leap', '#stick', '#clock', '#score', '#corner', '#rivals'].filter(k => getComputedStyle($(k)).display !== 'none' && getComputedStyle($(k)).opacity !== '0').map(k => [k, $(k).getBoundingClientRect()])
-        if (!card && !seen.some(([k]) => k === '#rivals')) hits.add('#rivals is missing')
+        const seen = ['#card', '#hint', '#lab', '#toast', '#eyes', '#leap', '#stick', '#clock', '#score', '#nerve', '#corner', '#rivals'].filter(k => getComputedStyle($(k)).display !== 'none' && getComputedStyle($(k)).opacity !== '0').map(k => [k, $(k).getBoundingClientRect()])
+        if (!card && !seen.some(([k]) => k === '#rivals')) hits.add('#rivals is missing'); if (!seen.some(([k]) => k === '#nerve')) hits.add('#nerve is missing')
         seen.forEach(([k, a], i) => { if (a.left < -1 || a.right > innerWidth + 1 || a.top < -1 || a.bottom > innerHeight + 1) hits.add(k + ' leaves the screen'); for (const [l, b] of seen.slice(i + 1)) if (meet(a, b)) hits.add(k + ' on ' + l) })
         if (card && matchMedia('(pointer:coarse)').matches) { const {offsetWidth: w, offsetHeight: h} = $('#shut'), {top, left} = getComputedStyle($('#shut'), ':after'), size = [w - 2 * parseFloat(left), h - 2 * parseFloat(top)]; if (!(Math.min(...size) >= 44)) hits.add('#shut is too small for a finger: ' + size) } // as laid out: pressed, it is drawn a little smaller
         if (card) { $('#leap').classList.add('down'); const {opacity, visibility} = getComputedStyle($('#shut').parentElement); if (opacity === '0' && visibility !== 'hidden') hits.add('#shut can be tapped unseen'); $('#leap').classList.remove('down') }
@@ -139,7 +139,8 @@ try {
       for (const arcade of [false, true]) {
         document.body.classList.toggle('arcade', arcade)
         for (const n of notes) { put({'#cardFigure': n.figure, '#cardTitle': n.title, '#cardText': n.text, '#hint': 'Left thumb crawls, right thumb looks'}); look(true, true) }
-        for (const text of ['Close enough. Hold Pounce to crouch', 'Got it! More, before the alarm rings', 'Got it! Now mind the swatter', 'WASD to crawl, mouse to look', 'It heard you run. Hold Shift to creep']) { put({'#hint': text}); look(false, true) }
+        for (const text of ['Close enough. Hold Pounce to crouch', 'Got it! More, before the alarm rings', 'Got it! Now mind the swatter', 'WASD to crawl, mouse to look', 'It heard you run. Hold Shift to creep', 'Pounce on another spider to fight it']) { put({'#hint': text, '#toast': 'You saved Maximilia…'}); look(false, true) }
+        put({'#toast': 'Saved by the dragline'})
       }
       return [...hits]
     }, [NOTES.map(({figure, title, text}) => ({figure, title, text})), JUMPS.reduce((a, b) => b.length > a.length ? b : a)]), [], width + ' by ' + height + (who === desk ? ' with a mouse' : ''))

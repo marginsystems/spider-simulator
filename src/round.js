@@ -25,7 +25,7 @@ export function run(g, dt) {
 }
 // After the end time runs slow and the colour goes. True once it is time for the results.
 export function fade(g, real, dt) {
-  const swat = g.reason === 'swat'; g.over += real
+  const swat = g.reason !== 'time'; g.over += real
   g.slow = damp(g.slow, swat ? g.over < .35 ? .4 : 1 : .25, 6, real); g.grey = damp(g.grey, .75, 2.4, dt)
   return g.over > (swat ? 3.2 : 2.4)
 }

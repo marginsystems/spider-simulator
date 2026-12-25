@@ -4,10 +4,10 @@ import {REMIX} from './remix.config.js'
 // `flies` are the ones that may be heard, `ear` is where the listener is and which way is right.
 export const heard = {flies: [], ear: new Matrix4()}
 export function createAudio() {
-  let ctx, master, music, noise, voices = [], fade, on = false, beat = 0, timer
+  let ctx, master, out, music, noise, voices = [], fade, on = false, beat = 0, timer
   const now = () => ctx.currentTime
   function boot() {
-    ctx = new (window.AudioContext || window.webkitAudioContext)(); master = ctx.createGain(); master.gain.value = 0
+    ctx = new (window.AudioContext || window.webkitAudioContext)(); out = master = ctx.createGain(); master.gain.value = 0
     const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 6; master.connect(lim).connect(ctx.destination)
     const len = ctx.sampleRate * 2; noise = ctx.createBuffer(1, len, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1
     // A small bright room.
@@ -40,10 +40,10 @@ export function createAudio() {
     }
   }
   function env(g, a, peak, d, t = now()) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + d) }
-  function hiss({f0, f1 = f0, d, v, q = 1, type = 'bandpass', a = .002, t = now()}) { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + d); env(g, a, v, d, t); s.connect(f).connect(g).connect(master); g.connect(master.verb); s.start(t, Math.random()); s.stop(t + d + .1) }
-  function tone({f, f1 = f, d, v, type = 'sine', a = .002, t = now(), out = master}) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f1, t + d); env(g, a, v, d, t); o.connect(g).connect(out); if (out === master) g.connect(master.verb); o.start(t); o.stop(t + d + .1) }
+  function hiss({f0, f1 = f0, d, v, q = 1, type = 'bandpass', a = .002, t = now(), to = out}) { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + d); env(g, a, v, d, t); s.connect(f).connect(g).connect(to); if (to === master) g.connect(master.verb); s.start(t, Math.random()); s.stop(t + d + .1) }
+  function tone({f, f1 = f, d, v, type = 'sine', a = .002, t = now(), to = out}) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f1, t + d); env(g, a, v, d, t); o.connect(g).connect(to); if (to === master) g.connect(master.verb); o.start(t); o.stop(t + d + .1) }
   const hz = n => 440 * Math.pow(2, (n - 69) / 12)
-  function pluck(n, t, v) { tone({f: hz(n), d: .34, v, type: 'triangle', t, out: music}); tone({f: hz(n) * 2, d: .12, v: v * .35, t, out: music}) }
+  function pluck(n, t, v) { tone({f: hz(n), d: .34, v, type: 'triangle', t, to: music}); tone({f: hz(n) * 2, d: .12, v: v * .35, t, to: music}) }
   // Tiptoe pizzicato, sixteen bars that never quite settle.
   const {bass, tune, beat: pulse, volume} = REMIX.sound
   let next = 0, energy = 0
@@ -59,12 +59,28 @@ export function createAudio() {
     squash: () => { hiss({f0: 700, f1: 180, d: .2, v: .5, q: .7}); tone({f: 260, f1: 55, d: .5, v: .24, type: 'sawtooth'}) },
     alarm: () => { for (let i = 0; i < 34; i++) { const t = now() + i * .052; tone({f: 2350, d: .06, v: .13, t}); tone({f: 2910, d: .05, v: .1, t: t + .02}) } },
     note: () => { [72, 76, 81].forEach((n, i) => tone({f: hz(n), d: .4, v: .1, type: 'triangle', t: now() + i * .07})) },
-    tick: () => { hiss({f0: 4200, d: .012, v: .22, q: 6}) }, go: () => { tone({f: hz(76), d: .3, v: .13}); tone({f: hz(81), d: .5, v: .13, t: now() + .09}) }
+    tick: () => { hiss({f0: 4200, d: .012, v: .22, q: 6}) }, go: () => { tone({f: hz(76), d: .3, v: .13}); tone({f: hz(81), d: .5, v: .13, t: now() + .09}) },
+    // The fight. A hit of mine is dry and bright, one I take is low and dull, so the two are told apart without looking.
+    strike: () => { hiss({f0: 1700, f1: 900, d: .035, v: .5, q: .8}); tone({f: 230, f1: 95, d: .08, v: .42, type: 'triangle'}); hiss({f0: 4600, f1: 2600, d: .12, v: .11, q: .7, a: .02, t: now() + .025}) },
+    struck: () => { hiss({f0: 420, f1: 150, d: .17, v: .5, q: .5, type: 'lowpass'}); tone({f: 125, f1: 46, d: .26, v: .5}); tone({f: 260, f1: 120, d: .15, v: .2, type: 'triangle'}) }, // the last one is for phones, which cannot play the lowest
+    clash: () => { hiss({f0: 5200, d: .02, v: .4, q: 2}); tone({f: 2700, f1: 2450, d: .08, v: .12, type: 'triangle'}); tone({f: 4050, f1: 3800, d: .05, v: .06}) },
+    beaten: () => { [76, 72, 67].forEach((n, i) => tone({f: hz(n), f1: hz(n - 1), d: .11, v: .15, type: 'triangle', t: now() + i * .085})); tone({f: hz(64), f1: hz(43), d: .34, v: .17, type: 'triangle', t: now() + .255}); hiss({f0: 900, d: .04, v: .16, t: now() + .56}) },
+    bump: v => { tone({f: 190, f1: 115, d: .05, v: .08 * v, type: 'triangle'}); hiss({f0: 800, d: .035, v: .05 * v, q: .7}) },
+    rescue: () => { [67, 74].forEach((n, i) => { tone({f: hz(n), d: .42, v: .13, type: 'triangle', a: .015, t: now() + i * .13}); tone({f: hz(n) / 2, d: .36, v: .06, a: .02, t: now() + i * .13}) }) }
   }
+  // Full up to 5 cm away, a quarter at 30 cm, and it fades out completely between 60 cm and 1.2 m.
+  const reach = d => Math.min(1, (.05 / Math.max(d, .001)) ** (Math.log(4) / Math.log(6))) * Math.min(1, Math.max(0, (1.2 - d) / .6))
   return {
     get on() { return on },
     toggle() { on = !on; if (on && !ctx) boot(); if (on) ctx.resume(); if (ctx) master.gain.setTargetAtTime(on ? volume : 0, now(), .06); clearTimeout(fade); if (!on) fade = setTimeout(rest, 500); return on },
     play(name, ...a) { if (on && ctx.state === 'running') sounds[name](...a) },
+    // The same sound from a place in the kitchen. While it is being made, everything goes through its own volume and side.
+    at(name, pos, ...a) {
+      if (!on || ctx.state !== 'running') return
+      const d = way.setFromMatrixPosition(heard.ear).subVectors(pos, way).length(), loud = reach(d); if (!(loud > 0)) return
+      const g = ctx.createGain(), side = ctx.createStereoPanner(); g.gain.value = loud; side.pan.value = d > 1e-6 ? way.dot(right.setFromMatrixColumn(heard.ear, 0)) / d * .85 * Math.min(1, d / .03) : 0 // right beside the ear it does not jump from one side to the other
+      g.connect(side).connect(master); side.connect(master.verb); out = g; try { sounds[name](...a) } finally { out = master }
+    },
 // `fly` is how far the nearest one is. In the menu there is none, and when the game is paused all is quiet.
     update({fly = 9, level = 0}) { if (!on) return; energy += (level - energy) * .02; hum(fly < 2) }
   }

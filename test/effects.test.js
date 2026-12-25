@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {createArc, createCrumbs} from '../src/effects.js'
+import {createArc, createCrumbs, createTufts} from '../src/effects.js'
 import {G} from '../src/player.js'
 
 const m = new T.Matrix4(), at = (mesh, i) => { mesh.getMatrixAt(i, m); return new T.Vector3().setFromMatrixPosition(m) }
@@ -17,4 +17,16 @@ test('crumbs fly up and never fall through the table', () => {
   const scene = new T.Scene(), crumbs = createCrumbs(scene), mesh = scene.children[0]; crumbs.burst(new T.Vector3(.2, 0, .1), .05); let top = 0
   for (let k = 0; k < 120; k++) { crumbs.update(1 / 60); for (let i = 0; i < 60; i++) { const y = at(mesh, i).y; top = Math.max(top, y); assert.ok(y > .05, 'crumb ' + i + ' at ' + y) } }
   assert.ok(top > .06)
+})
+
+test('hairs fly the way of the blow, fall, and are gone within 0.7 s', () => {
+  const scene = new T.Scene(), tufts = createTufts(scene), mesh = scene.children[0], pos = new T.Vector3(.1, .02, 0), dir = new T.Vector3(3, 0, 0), mean = () => { const c = new T.Vector3(); for (let i = 0; i < mesh.count; i++) c.add(at(mesh, i)); return c.divideScalar(mesh.count) }, tint = new T.Color()
+  tufts.update(1 / 60); assert.equal(mesh.count, 0); tufts.burst(pos, dir, 0x2f8fff, 40); tufts.update(1 / 60); assert.equal(mesh.count, 40); assert.deepEqual([pos.x, dir.x], [.1, 3], 'it changed what it was given')
+  for (let i = 0; i < 40; i++) { mesh.getMatrixAt(i, m); const long = new T.Vector3().setFromMatrixScale(m).y; assert.ok(long >= .00099 && long <= .003, 'a hair of ' + long); mesh.getColorAt(i, tint); assert.ok(tint.b > tint.r) }
+  const first = mean(); for (let i = 0; i < 6; i++) tufts.update(1 / 60); const then = mean(); assert.ok(then.x > first.x + .01 && Math.abs(then.z) < .01, 'they went ' + then.toArray())
+  for (let i = 0; i < 16; i++) tufts.update(1 / 60); assert.ok(mean().y < then.y, 'they do not fall'); for (let i = 0; i < 20; i++) tufts.update(1 / 60); assert.equal(mesh.count, 0)
+})
+test('many hits at once never need more hairs than there are', () => {
+  const scene = new T.Scene(), tufts = createTufts(scene), mesh = scene.children[0]; for (let i = 0; i < 12; i++) tufts.burst(new T.Vector3(), new T.Vector3(), 0xffffff, 40); tufts.update(1 / 60)
+  assert.equal(mesh.count, mesh.instanceMatrix.count); assert.ok(mesh.instanceMatrix.array.every(Number.isFinite)); assert.equal(scene.children.length, 1)
 })
