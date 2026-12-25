@@ -253,3 +253,23 @@ test('who hosts again after a lost connection does not judge by bites from befor
   for (let n = 0; n < 4000 && same < 3; n++) { k.run(50); const i = c.table.flies.findIndex((r, i) => r && r.kind !== CAUGHT && k.t > c.table.round.start + r.t + r.dur + 200 && ate.has(i + '.' + r.v)); if (i < 0) continue; ate.delete(i + '.' + c.table.flies[i].v); same++; c.person.at = c.table.flies[i].home; const {length} = c.won; c.table.bite(i, k.t); k.run(700); assert.equal(c.won.length, length + 1, 'lost to a bite from before'); c.person.at = [9, 0, 9] }
   assert.ok(same > 0)
 })
+// What somebody could send who means harm, or whose game is broken. The host is whoever says so with the highest number, and there is only one kitchen.
+const claims = {
+  'a number nobody can top': (k, a) => ({h: 1e15, n: 1, s: a.table.round.start, f: []}), 'the highest number there is': (k, a) => ({h: 1e6, n: 1, s: a.table.round.start, f: []}),
+  'a kitchen that begins in years': (k, a) => ({h: a.table.term + 5, n: 1, s: k.t + 1e12, f: []}), 'one that began long ago': (k, a) => ({h: a.table.term + 5, n: 1e6, s: 0, f: []}), 'everything at its largest': () => ({h: 1e15, n: 1e15, s: 1e15, f: []}),
+  'flies that never land': (k, a) => ({h: a.table.term + 5, n: 1, s: a.table.round.start, f: a.table.flies.map((r, i) => pack(i, {...r, v: 9e8, kind: FLY, t: 9e8, dur: 9e8}))}),
+  'flies with the highest number': (k, a) => ({h: a.table.term + 5, n: 1, s: a.table.round.start, f: a.table.flies.map((r, i) => pack(i, {...r, v: 1e6}))}), 'a swatter with the highest number': (k, a) => ({h: a.table.term + 5, n: 1, s: a.table.round.start, f: [], w: [1e9, 1, 9e8, 100, 0, 0, 0, 0]})
+}
+for (const [what, bad] of Object.entries(claims)) test('nobody can break the kitchen for the others: ' + what, () => {
+  const k = kitchen(), a = k.join(), b = k.join(), c = k.join(), d = k.join(); start(k); k.run(4000); for (const p of [a, b, c]) p.table.hear(d.id, {k: 'b', ...bad(k, a)}, k.t); k.run(100); k.leave(d); k.run(9000); const e = k.join(); k.run(16_000)
+  assert.equal(k.hosts.length, 1); const [h] = k.hosts; for (const p of k.all.values()) { assert.ok(p.table.running(k.t), 'nothing runs'); assert.deepEqual(p.table.round, h.table.round) }
+  for (const p of k.all.values()) h.table.flies.forEach((r, i) => { assert.ok(r && r.t < k.t - h.table.round.start + 1000 && r.dur < 10_000, 'a fly that never lands'); if (k.t - h.table.round.start - r.t > 700) assert.deepEqual(pack(i, p.table.flies[i]), pack(i, r)) })
+  // The next host takes over as if nothing had happened, and the swatter still comes for everybody to see.
+  k.leave(h); k.run(2500); assert.equal(k.hosts.length, 1); for (const p of k.all.values()) p.person.at = [.2, .005, .1]; k.run(40_000); const seen = [...k.all.values()].map(p => p.table.strike?.n); assert.ok(seen[0] > 0 && seen[0] <= 1e6 && new Set(seen).size === 1, 'swatters ' + seen)
+})
+test('a bad swatter is refused at once, and flies with the highest number do not outlast a lost connection', () => {
+  const k = kitchen(), a = k.join(), b = k.join(), d = k.join(); start(k); k.run(4000); const {start: begun} = a.table.round, say = (p, more) => p.table.hear(d.id, {k: 'b', h: a.table.term + 5, n: 1, s: begun, f: [], ...more}, k.t)
+  const was = a.table.strike; for (const w of [[1e9, 1, 100, 100, 0, 0, 0, 0], [5, 1, 9e8, 100, 0, 0, 0, 0], [0, 1, 100, 100, 0, 0, 0, 0]]) { say(a, {w}); assert.equal(a.table.strike, was) } say(a, {w: [7, 1, k.t - begun + 120, 100, 0, 0, 0, 0]}); assert.equal(a.table.strike.n, 7)
+  say(b, {f: b.table.flies.map((r, i) => pack(i, {...r, v: 1e6}))}); assert.equal(b.table.flies[3].v, 1e6); k.leave(d); k.leave(a); k.leave(b); b.table.arrive(b.id, [], k.t); k.all.set(b.id, b); b.person.at = [.3, .005, 0]; const c = k.join(); k.run(25_000)
+  assert.deepEqual(k.hosts, [b]); b.table.flies.forEach((r, i) => { assert.ok(r.v < 1e3); if (k.t - b.table.round.start - r.t > 700) assert.deepEqual(pack(i, c.table.flies[i]), pack(i, r)) })
+})

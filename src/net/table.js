@@ -19,6 +19,9 @@ const {abs, floor, hypot, max, min, round, sin, sqrt, PI} = Math
 const clamp = (v, a, b) => max(a, min(b, v)), lerp = (a, b, k) => a + (b - a) * k
 const tidy = v => round(v * 1e4) / 1e4, gap = (a, b) => hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 const whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b, FIELDS = 15, WIDE = 30_000
+// Everybody is in one kitchen, so nothing that a single player sends may break it for the others once that player is gone. Numbers that
+// only ever grow have a top far above what is reached in earnest, and start over there. Nothing begins further ahead than this, ms.
+const TOP = 1e6, EARLY = 10_000, next = n => n >= TOP ? 1 : n + 1
 
 export function pack(i, r) { return [i, r.v, r.kind, r.t, r.dur, r.by, ...[...r.from, ...r.home].map(v => round(v * 1e4)), round(r.up[0] * 100), round(r.up[2] * 100), round((r.arch || 0) * 1000) * 2 + (r.fled ? 1 : 0)] }
 export function unpack(a) {
@@ -67,9 +70,11 @@ export function createTable({seat, send, ahead = () => null, cast = () => null, 
   function arrive(me, others, t) {
     const alone = !others.length
     s.me = me; s.host = alone ? me : 0; heard = t; claims.clear(); if (!alone) s.term = 0
-    if (alone) for (let i = 0; i < COUNT; i++) changed.add(i)
+    if (alone) { renumber(); for (let i = 0; i < COUNT; i++) changed.add(i) }
   }
-  function take(t) { s.host = s.me; s.term++; heard = t; claims.clear(); verdicts.clear(); nests.clear(); guides.clear(); ready = max(ready, t + 3000); vacant = t - s.round.start + VACANT; for (let i = 0; i < COUNT; i++) { changed.add(i); care[i].alarm = 0; care[i].wait ||= 2300 + random() * 1200; care[i].stay ||= 7000 + random() * 9000 } }
+  // Whoever becomes the host goes on counting from what is there, so it must leave room to count.
+  const renumber = () => s.flies.forEach((r, i) => { if (r?.v > TOP / 2) s.flies[i] = {...r, v: 1} })
+  function take(t) { s.host = s.me; s.term = min(TOP, s.term + 1); heard = t; renumber(); claims.clear(); verdicts.clear(); nests.clear(); guides.clear(); ready = max(ready, t + 3000); vacant = t - s.round.start + VACANT; for (let i = 0; i < COUNT; i++) { changed.add(i); care[i].alarm = 0; care[i].wait ||= 2300 + random() * 1200; care[i].stay ||= 7000 + random() * 9000 } }
   function elect(t, awake, slept) {
     const here = awake.some(p => p.id === s.me), gone = s.host && !awake.some(p => p.id === s.host); if (hosting()) { if (!here) s.host = 0; return }
     if (here && awake.length === 1) return take(t) // nobody to wait for
@@ -78,12 +83,12 @@ export function createTable({seat, send, ahead = () => null, cast = () => null, 
     // A host that is known and gone is replaced at once. Not having heard from it, or not knowing it yet, takes patience.
     if (!(gone || t - heard > SILENT) || !here) return
     // The next in line takes over. If that one says nothing either, anyone does; of two hosts the later term or the lower id stays.
-    if (min(...awake.filter(p => p.id !== s.host).map(p => p.id)) === s.me || t - heard > SILENT * 2) take(t)
+    if (min(...awake.filter(p => p.id !== s.host).map(p => p.id)) === s.me || t - heard > SILENT * 2) take(t); else if (gone) s.host = 0 // whoever is next speaks up in a moment, and is believed whatever the number
   }
 
   // ---------- the host ----------
   function begin(t, alone, fresh) {
-    s.round = {n: s.round.n + 1, start: round(t)}; s.strike = null; claims.clear(); verdicts.clear(); nests.clear(); guides.clear(); ready = t + 6000; catches = []; blowsDue = []
+    s.round = {n: next(s.round.n), start: round(t)}; s.strike = null; claims.clear(); verdicts.clear(); nests.clear(); guides.clear(); ready = t + 6000; catches = []; blowsDue = []
     for (let i = 0; i < COUNT; i++) s.flies[i] = null
     if (alone) invite(0); else vacant = VACANT
     // What a recorded rival catches early sits there from the start, and so does the first fly of somebody new.
@@ -176,7 +181,7 @@ export function createTable({seat, send, ahead = () => null, cast = () => null, 
       const t = now - s.round.start, speed = pace(b.age), {hover, lock, rest} = swatTimes(speed), start = b.t - SLAM - lock - hover; if (t < start - SPOKEN) continue
       if (t < start - AHEAD) return
       b.done = true; if (!people.some(p => p.id === b.by && p.hunting) || hunters.some(p => p.learning && gap(p.at, b.at) < .25)) continue // not next to somebody who is still learning
-      s.strike = {n: ++blows, who: b.by, t: round(max(start, t)), speed, yaw: round((random() - .5) * 90) / 100, at: b.at.map(tidy), locked: null}; ready = now + AHEAD + hover + lock + rest + 3000; beaten = 0; return
+      s.strike = {n: blows = next(blows), who: b.by, t: round(max(start, t)), speed, yaw: round((random() - .5) * 90) / 100, at: b.at.map(tidy), locked: null}; ready = now + AHEAD + hover + lock + rest + 3000; beaten = 0; return
     }
     let worst = null, most = 1, age = 0
     for (const p of hunters) if (!p.recorded) {
@@ -189,14 +194,14 @@ export function createTable({seat, send, ahead = () => null, cast = () => null, 
     for (const id of nests.keys()) if (!people.some(p => p.id === id)) nests.delete(id)
     if (!worst || now < ready) return
     const speed = pace(age), {hover, lock, rest} = swatTimes(speed)
-    s.strike = {n: ++blows, who: worst.id, t: round(now - s.round.start + AHEAD), speed, yaw: round((random() - .5) * 90) / 100, at: worst.at.map(tidy), locked: null}
+    s.strike = {n: blows = next(blows), who: worst.id, t: round(now - s.round.start + AHEAD), speed, yaw: round((random() - .5) * 90) / 100, at: worst.at.map(tidy), locked: null}
     ready = now + AHEAD + hover + lock + rest + lerp(6000, 3000, clamp(age / 90_000, 0, 1)); nests.get(worst.id).since = now; beaten = 0
   }
 
   // ---------- messages ----------
   const strikeOut = () => { const k = s.strike; return k && [k.n, k.who, k.t, round(k.speed * 100), round(k.yaw * 100), ...k.at.map(v => round(v * 1e4)), ...(k.locked || []).map(v => round(v * 1e4))] }
-  function strikeIn(a) {
-    if (!Array.isArray(a) || a.length !== 8 && a.length !== 11 || !a.every(v => whole(v, -LONGEST, LONGEST)) || !whole(a[3], 50, 300) || a.slice(5).some(v => abs(v) > WIDE)) return
+  function strikeIn(a, at) {
+    if (!Array.isArray(a) || a.length !== 8 && a.length !== 11 || !a.every(v => whole(v, -LONGEST, LONGEST)) || !whole(a[0], 1, TOP) || a[2] > at + EARLY || !whole(a[3], 50, 300) || a.slice(5).some(v => abs(v) > WIDE)) return
     blows = max(blows, a[0]); const locked = a.length === 11 ? a.slice(8).map(v => v / 1e4) : null
     if (s.strike?.n === a[0]) s.strike.locked ||= locked; else s.strike = {n: a[0], who: a[1], t: a[2], speed: a[3] / 100, yaw: a[4] / 100, at: a.slice(5, 8).map(v => v / 1e4), locked}
   }
@@ -212,13 +217,13 @@ export function createTable({seat, send, ahead = () => null, cast = () => null, 
   }
   function hear(from, e, t) {
     if (e.k === 'b') {
-      if (![e.h, e.n, e.s].every(v => whole(v, 0, 1e15)) || !Array.isArray(e.f) || from === s.me) return
+      if (!whole(e.h, 0, TOP) || !whole(e.n, 0, TOP) || !whole(e.s, 0, t + EARLY) || !Array.isArray(e.f) || from === s.me) return
       // Someone who does not know yet that the host changed. Who knows of no host, back from the menu or another tab, believes the first that speaks.
       if (s.host && (e.h < s.term || e.h === s.term && from > s.host)) return
       const anew = e.h !== s.term || from !== s.host; s.host = from; s.term = e.h; heard = t; if (anew) { claims.clear(); changed.clear(); for (let i = 0; i < COUNT; i++) old.add(i) }
       if (e.n !== s.round.n || e.s !== s.round.start) { if (e.n !== s.round.n || abs(e.s - s.round.start) > 1000) { s.flies.fill(null); s.strike = null; verdicts.clear() } s.round = {n: e.n, start: e.s} }
-      for (const a of e.f.slice(0, COUNT)) { const got = unpack(a); if (got && (old.delete(got.i) || !s.flies[got.i] || got.r.v > s.flies[got.i].v)) { s.flies[got.i] = got.r; care[got.i].wait = care[got.i].stay = 0 } }
-      if (e.w) strikeIn(e.w)
+      for (const a of e.f.slice(0, COUNT)) { const got = unpack(a); if (got && got.r.v <= TOP && got.r.dur <= EARLY && got.r.t <= t - e.s + EARLY && (old.delete(got.i) || !s.flies[got.i] || got.r.v > s.flies[got.i].v)) { s.flies[got.i] = got.r; care[got.i].wait = care[got.i].stay = 0 } }
+      if (e.w) strikeIn(e.w, t - e.s)
       guides.clear(); if (Array.isArray(e.g)) for (const g of e.g.slice(0, COUNT)) if (Array.isArray(g) && whole(g[0], 1, 1e15) && whole(g[1], 0, COUNT - 1)) guides.set(g[0], {i: g[1]})
     } else if (e.k === 'c') { if (hosting() && e.n === s.round.n && whole(e.i, 0, COUNT - 1) && whole(e.v, 1, 1e6) && whole(e.t, -LONGEST, LONGEST)) claim(from, e.i, e.v, e.t, t, people)
     } else if (e.k === 'v') { const b = bites.get(e.i); if (e.to === s.me && b && b.v === e.v) end(e.i, b, e.by)
@@ -250,7 +255,7 @@ export function createTable({seat, send, ahead = () => null, cast = () => null, 
     people = crowd; const live = crowd.filter(p => !p.recorded); elect(t, live.filter(p => !p.away), slept)
     if (hosting()) {
       const hunters = crowd.filter(p => p.hunting && !p.away), alone = live.length === 1, mine = hunters.some(p => p.id === s.me)
-      if (s.round.n ? t - s.round.start > STALE : hunters.some(p => !p.recorded)) begin(t, alone && mine, hunters.find(p => p.learning && !p.recorded)) // the first needs somebody who hunts, a new one is due either way
+      if (s.round.n ? t - s.round.start > STALE || s.round.start > t + EARLY : hunters.some(p => !p.recorded)) begin(t, alone && mine, hunters.find(p => p.learning && !p.recorded)) // the first needs somebody who hunts, a new one is due either way
       const at = t - s.round.start; if (!alone || crowd.length > 1) vacant = at + VACANT; else if (mine && at >= vacant && running(t)) invite(at)
       if (running(t)) { judge(at, hunters); replay(at, t, hunters); guide(at, hunters); tend(dt, at, hunters); hunt(t, hunters) }
     }

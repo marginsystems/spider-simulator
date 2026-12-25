@@ -20,7 +20,7 @@ test('a fly and its record go the same way', () => {
   assert.equal(seen.size, 3)
 })
 test('a caught fly comes back from the room, and one with no way out stays and tries again', () => {
-  let blocked = false; const asked = [], calm = {home: [.2, .004, .1], up: [0, 1, 0]}, k = createTable({send() {}, seat(i, how) { asked.push(how); return how === 'place' ? {...calm, home: [i * .09 - .8, .004, .1]} : blocked ? null : {...calm, from: how === 'arrive' ? [1.3, .4, 0] : undefined, time: 1, arch: .12} }})
+  let blocked = false, dice = 7; const asked = [], calm = {home: [.2, .004, .1], up: [0, 1, 0]}, k = createTable({random: () => (dice = dice * 16807 % 2147483647) / 2147483647, send() {}, seat(i, how) { asked.push(how); return how === 'place' ? {...calm, home: [i * .09 - .8, .004, .1]} : blocked ? null : {...calm, from: how === 'arrive' ? [1.3, .4, 0] : undefined, time: 1, arch: .12} }})
   const me = {id: 1, life: 1, hunting: true, at: [9, 0, 9], speed: 0, air: true, level: 1}; let t = 1e6; const run = ms => { for (const end = t + ms; t < end;) k.step(t += 16, [me]) }
   k.arrive(1, [], t); run(4000); assert.deepEqual([...new Set(asked)], ['place']); me.at = k.flies[3].home; k.bite(3, t); run(200); assert.equal(k.flies[3].kind, CAUGHT); me.at = [9, 0, 9]
   blocked = true; asked.length = 0; run(5000); assert.equal(k.flies[3].kind, CAUGHT); assert.ok(asked.includes('arrive')); assert.ok(asked.length < 60, 'it does not ask every frame: ' + asked.length)
