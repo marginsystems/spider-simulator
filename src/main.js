@@ -1,4 +1,5 @@
 import './style.css'
+import './collection.css'
 import * as T from 'three'
 import {createLens} from './lens.js'
 import {loadLevel, loadWorld} from './world.js'
@@ -23,6 +24,7 @@ import {createRoom} from './room.js'
 import {createMirror, mirror} from './mirror.js'
 import {NOTES, found, find, told} from './notes.js'
 import {coat, createWardrobe} from './coats.js'
+import {createCollection} from './collection.js'
 import {createTubes, glance, story} from './show.js'
 import {createOrbit} from './orbit.js'
 import {blank, take, run, fade, hunted, ROUND, DODGE} from './round.js'
@@ -45,12 +47,19 @@ const best = key => ({get() { try { return Number(localStorage.getItem(key)) || 
 
 // ---------------------------------------------------------------- state
 const game = {screen: 'loading', note: 0, nest: new V(), ...blank()}
+const collection = createCollection({game, screen: setScreen, pause, notes: found(), best: Math.max(store.get(), life.get())})
+const trials = collection.book
 const watch = new T.Vector2(), watchTo = new T.Vector2(), gaze = new T.Vector2(), gazeTo = new T.Vector2(), movers = Array.from({length: 8}, () => new T.Vector3())
 const input = new T.Vector2()
 let clock = 0, last = 0, wasStep = 0
 const tmp = new V(), tmp2 = new V(), spin = new V(), at = new V()
 
-function setScreen(name) { if (name !== game.screen && game.screen !== 'loading') { orbit.home(); cam.settle = 0 } game.screen = name; document.body.dataset.screen = name; $('#hud').inert = name !== 'play'; $('#menu').inert = name === 'play' || name === 'notes'; $('#notes').inert = name !== 'notes' }
+function setScreen(name) {
+  if (name !== game.screen && game.screen !== 'loading') { orbit.home(); cam.settle = cam.side = 0 }
+  game.screen = name; document.body.dataset.screen = name
+  $('#hud').inert = name !== 'play'; $('#menu').inert = ['play', 'notes', 'coats'].includes(name)
+  $('#notes').inert = name !== 'notes'; $('#closet').inert = name !== 'coats'
+}
 function begin() {
   if (wait.failed) { location.reload(); return }
   if (!flies || game.screen === 'play') return
@@ -78,7 +87,11 @@ function coach(real, nearest) {
   game.lesson += real
   if (game.caught) { game.lesson = 0; lessons.pass(); hint(net ? 'Got it! Now mind the swatter' : 'Got it! More, before the alarm rings', 4200); return }
   if (player.charging) game.stage = 3
-  else if (player.mode === 'ground') game.stage = game.walked < .05 ? 0 : nearest < (game.stage === 2 ? .15 : .11) ? 2 : 1
+  else if (player.mode === 'ground') {
+    // Leave room to react to the tip. At 11 cm even a full jump on level ground can fall short.
+    const ready = nearest <= (game.stage === 2 ? .10 : .09) && sighted(flies.flies, player, cam.yaw, world.bvh)
+    game.stage = game.walked < .05 ? 0 : ready ? 2 : 1
+  }
   else return
   game.scared = Math.max(0, (game.scared || 0) - real)
   if (game.scared && game.stage < 3 && game.stage) hint(coarse ? 'It heard you. Push gently' : 'It heard you run. Hold Shift to creep', 0)
@@ -120,11 +133,12 @@ function results() {
 const treasure = () => { if (net && game.score > life.get()) life.set(game.score) }
 // Points that are not for a fly: for a fight, or for a favour.
 function earn(points, p) {
-  if (game.over) return; game.score += points; treasure(); $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); floater(p, '+' + points, camera)
+  if (game.over) return; game.score += points; treasure(); trials.score(game.score); $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); floater(p, '+' + points, camera)
 }
 function caught(p, air, bite) {
   const far = Math.hypot(p.x - player.launch.x, p.z - player.launch.z), {points, record} = take(game, air, far); tape.caught(bite, points); treasure()
-  $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); $('#combo').textContent = '×' + game.combo; $('#combo').classList.toggle('on', game.combo > 1); if (game.combo > 1) bump($('#combo'))
+  trials.catch(game, air)
+  $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); $('#combo').textContent = '×' + game.combo; $('#combo').style.setProperty('--left', 1); $('#combo').classList.add('on'); bump($('#combo'))
   floater(p, '+' + points, camera); audio.play('snap', game.combo); if (air) learn('ruler')
   if (record) toast(`Longest yet: ${(far * 100).toFixed(1)} cm`); else if (game.combo === 5) toast('Feast')
   if (game.caught === 8) learn('many')
@@ -141,7 +155,7 @@ const quiet = () => performance.now() > readAt && !player.charging && player.mod
 const reading = () => game.lesson && game.walked < .05 && !game.longest && !game.over
 function learn(id) {
   const n = !reading() && find(id); if (!n) return
-  game.fresh = n; count(); cards.push(n); if (!cardTimer) nextCard()
+  game.fresh = n; count(); trials.find(found()); cards.push(n); if (!cardTimer) nextCard()
 }
 function nextCard() {
   cardTimer = 0; if (up) return
@@ -184,7 +198,7 @@ async function enter(room) {
   const mine = ++asked; if (net) { net.leave(); net = null; ({flies, swatter} = own) }
   if (room !== null) {
     const {join} = await import('./net/join.js'); if (mine !== asked) return
-    own = {flies, swatter}; net = join({room, dev: import.meta.env.DEV, game, scene, camera, bvh: world.bvh, player, flies, swatter, caught, beaten: name => finish('fight', name), earn, tufts, struckFrom, dressTag, toast, hint, audio, exposed: at => exposed(at), coarse, tape, shelf: window.OWA?.ghosts}); ({flies, swatter} = net)
+    own = {flies, swatter}; net = join({room, dev: import.meta.env.DEV, game, scene, camera, bvh: world.bvh, player, flies, swatter, caught, beaten: name => finish('fight', name), earn, onBeat: trials.win, tufts, struckFrom, dressTag, toast, hint, audio, exposed: at => exposed(at), coarse, tape, shelf: window.OWA?.ghosts}); ({flies, swatter} = net)
   }
   if (TEST) Object.assign(window, {net, flies, swatter})
 }
@@ -202,6 +216,7 @@ function leap(down) {
 addEventListener('resize', () => { game.still = 0 })
 function sound() { const on = audio.toggle(), b = $('#sound'); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on') }
 const hands = createInput({screen: () => game.screen, orbit, coarse, free: TEST, on: {
+  coats: collection.toggle, browse: collection.browse,
   begin, restart, pause, sound, leap, shut, look: cam.turn, close: closeNotes, leaf: by => page(game.note + by), eyes: v => { game.look = v }, wave() { if (player.mode === 'ground' && !player.charging) game.wave = 1.8 },
   point(x, y) { watchTo.set(x, y); game.watched = clock }
 }})
@@ -219,7 +234,7 @@ const events = {
   land: (fell, leapt) => {
     audio.play('land', clamp(fell, .2, 1)); const d = Math.hypot(player.pos.x - player.launch.x, player.pos.z - player.launch.z)
     if (!leapt) return
-    if (game.screen === 'play' && !game.over && player.launch.distanceTo(player.pos) > .008) { game.longest = Math.max(game.longest, d); learn('pump'); if (player.launch.y - player.pos.y > .035) learn('brake'); if (d > .05) learn('push') }
+    if (game.screen === 'play' && !game.over && player.launch.distanceTo(player.pos) > .008) { game.longest = Math.max(game.longest, d); trials.land(d); learn('pump'); if (player.launch.y - player.pos.y > .035) learn('brake'); if (d > .05) learn('push') }
     slacken() },
   back: slacken,
   rescue: () => { toast('Saved by the dragline'); if (found().has('line') && ++game.falls) learn('hang'); learn('line'); audio.play('thwip'); game.combo = 0; $('#combo').classList.remove('on') }
@@ -233,7 +248,7 @@ const swat = {
     audio.play('slam'); crumbs.burst(p, floor); const d = p.distanceTo(player.pos); game.shake = Math.max(game.shake, clamp(1.15 - d * 1.6, .25, 1))
     if (hit && !game.over) { finish('swat'); learn(found().has('curl') ? 'blue' : 'curl'); player.squash = 1; player.pin(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.root.updateMatrixWorld(true); remains.leave(spider.root.matrixWorld, player.closest, -RIDE); audio.play('squash') }
     else if (saved && !game.over) { toast('Under cover'); learn('nest') }
-    else if (close && !game.over) { game.score += DODGE; treasure(); $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); toast('Close one +' + DODGE); learn('hear') }
+    else if (close && !game.over) { game.score += DODGE; treasure(); trials.dodge(game.score); $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); toast('Close one +' + DODGE); learn('hear') }
   }
 }
 function control(dt) {
@@ -254,10 +269,16 @@ function rules(dt, real) {
   if (net && !tape.on) shelve()
   const {lapsed, ticked, shown, late, out} = run(game, dt)
   if (lapsed) $('#combo').classList.remove('on')
+  if (game.combo) $('#combo').style.setProperty('--left', (game.comboTime / REMIX.round.comboSeconds).toFixed(2))
   if (ticked) { $('#time').textContent = shown; if (late) audio.play('tick'); $('#clock').classList.toggle('late', late) }
   $('#ring').style.strokeDashoffset = 1 - Math.max(0, game.time / ROUND)
   if (out) { learn('sleep'); finish('time'); audio.play('alarm'); toast('Alarm!', true, 1700); return }
-  if (player.mode === 'ground') { game.walked += player.vel.length() * dt; if (player.up.y < -.6 && player.vel.length() > .03) learn('grip') }
+  if (player.mode === 'ground') {
+    const inverted = player.up.y < -.6 && player.vel.length() > .03
+    game.walked += player.vel.length() * dt
+    trials.climb(player.up.y > .6 ? player.pos.y : 0, inverted)
+    if (inverted) learn('grip')
+  }
   if (player.mode === 'ground' && player.up.y > .6 && player.pos.y > .1) learn('high')
   if (game.elapsed > 40 && !game.sent) { game.sent = true; report(true) }
   if (game.look && (game.seen += real) > 1.2) learn('window')
@@ -289,6 +310,7 @@ function tick(real) {
   net?.step(real); together.step(real)
   if (game.screen === 'pause' && !net) {
     // Time stands still. The lens only finishes its move, then rests.
+    wardrobe.wear(game.coat); wardrobe.update(real)
     audio.update({}); if ((game.still += real) < 2.5) { cam.frame(0, real, seen()); arc?.(real, player, game.screen === 'play'); interfaceMarks(null); expose(real, false) }
     return
   }
@@ -308,7 +330,8 @@ function tick(real) {
   if (playing && game.look && !game.over && player.mode === 'ground') { tmp.set(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)); tmp.addScaledVector(player.up, -tmp.dot(player.up)); if (tmp.lengthSq() > .02) { const off = player.forward.angleTo(tmp.normalize()); game.facing = off < .7; if (off > .02) { if (off > 3) tmp.addScaledVector(tmp2.crossVectors(player.up, player.forward), .3); player.forward.lerp(tmp, 1 - Math.exp(-dt * 11)).normalize(); player.update(0, input, cam.yaw) } } else game.facing = true }
   // Close to another kind of spider for a moment: its page comes. On that page the player's own spider wears the coat.
   const kin = playing && !game.lesson && !game.over && net ? net.beside(player.pos) : 0; game.met = kin && kin === game.kin ? game.met + real : 0; game.kin = kin; if (game.met > .4) learn(coat(kin).id)
-  wardrobe.wear(book && NOTES[game.note].coat || REMIX.spider.coat); wardrobe.update(real)
+  wardrobe.wear(game.screen === 'coats' ? collection.preview : book && NOTES[game.note].coat || game.coat); wardrobe.update(real)
+  collection.update(real)
   if (curious && game.idle > 4) learn('eight'); if (curious && wave && game.idle > 6.6) learn('wave')
   // In the menu it looks at the pointer, and around the room when nothing moves.
   const alone = game.watched === undefined || clock - game.watched > 4, looking = glance(real, idleLook); if (alone) watchTo.set(looking.x * .9, -.1 + looking.y * .3)
@@ -323,7 +346,8 @@ function tick(real) {
   if (player.mode === 'ground' && moving && playing && clock - wasStep > .055) { wasStep = clock; audio.play('step', clamp(player.vel.length() / .19, 0, 1)) }
   spider.root.updateMatrixWorld(true)
   let hunt = {near: null, nearest: 9}
-  if (flies) { // the rest of the kitchen has arrived
+  // During a solo close-up the camera and fur still move. The hunt stays paused, even mid-swat.
+  if (flies && (net || game.screen !== 'coats' && game.screen !== 'notes')) {
     hunt = flies.update(dt, clock, playing && !game.over ? player.pos : spinner.set(0, -9, 0), {airborne: player.mode === 'air', speed: player.vel.length(), mouth: tmp.set(0, -3.3, 9.9).applyMatrix4(spider.head.matrixWorld), quat: spider.head.getWorldQuaternion(quat)}, (p, f) => caught(p, player.mode === 'air' && player.leaping, tape.bite(f)), () => { game.scared = 2.6; if (!game.lesson) learn('fly'); if (!game.spooked++ && !game.lesson) hint(`Running scares ${texts.prey[1]}. ` + (coarse ? 'Push gently' : 'Hold Shift to creep closer')) })
     const guide = playing && game.lesson && net?.guide; if (guide?.alive && guide.trip >= 1 && hunt.nearest > .1) hunt = {near: guide, nearest: guide.pos.distanceTo(player.pos)} // the arrow, the hint and the view all mean this one
     if (playing) { coach(real, hunt.nearest); lead(real, hunt); if (!game.over) chat(real, hunt.nearest) }
@@ -430,7 +454,7 @@ async function start() {
   for (const o of shown) o.visible = true
   world.scene.visible = true; world.show(scene); const dark = room; room = createRoom(renderer, scene, sun, undefined, scenery); dark.dispose(); eyesight.forget()
   player = createPlayer(bvh, events); player.reset(); tape = createTape(player); view = createView(bvh); ({remains, silk, flies, swatter, crumbs, tufts, arc} = parts); flies.reset(START.at)
-  await together.open(); dawn.open(); setScreen('menu'); wait.done()
+  await together.open(); dawn.open(); setScreen('menu'); wait.done(); $('#collection').disabled = false
   // Sharper pictures slide in one by one, slower while somebody plays.
   const rest = ms => new Promise(r => setTimeout(r, ms)); rest(1500).then(() => world.sharpen(async () => { await rest(game.screen === 'play' ? 120 : 30); await frame() })).catch(e => console.info('It stays a little softer:', e.message))
   if (TEST) Object.assign(window, {net, view, orbit, audio, game, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close, wardrobe})

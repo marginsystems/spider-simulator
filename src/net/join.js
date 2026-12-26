@@ -30,13 +30,30 @@ const make = (scene, bvh, coarse) => createRival({scene, bvh, id: 40 + made++, t
 // else, and the picture does not stand still for it when somebody comes in.
 export function first(scene, bvh, coarse) { if (!made) { const b = make(scene, bvh, coarse); b.rest(); pool.push(b) } }
 
-export function join({room, dev, game, scene, camera, bvh, player, flies: own, swatter: tool, caught, beaten, earn, tufts, struckFrom, dressTag, toast, hint, audio, exposed, coarse, tape, shelf}) {
+function pick(worn, fits = () => true) {
+  const free = COLOURS.map((_, i) => i + 1).filter(n => !worn.includes(n) && fits(n))
+  return free[Math.floor(Math.random() * free.length)]
+}
+// Two players may choose the same coat. An automatic colour gives way to either of them, or to an earlier automatic pick.
+export function roomColour(me, chosen, colour, all) {
+  if (chosen) return chosen
+  if (colour && !all.some(r => r.colour === colour && (r.state?.chosen || r.id < me))) return colour
+  return pick(all.map(r => r.colour)) || colour || 1
+}
+// A recorded rival prefers an unseen species. If the player wears the last one, let them meet a twin.
+export function guestColour(colour, all, notes) {
+  const worn = all.map(r => r.colour), unseen = n => !notes.has(coat(n).id)
+  return pick([colour, ...worn], unseen) || pick(worn, unseen) || pick([colour, ...worn]) || 1
+}
+
+export function join({room, dev, game, scene, camera, bvh, player, flies: own, swatter: tool, caught, beaten, earn, onBeat, tufts, struckFrom, dressTag, toast, hint, audio, exposed, coarse, tape, shelf}) {
   const rivals = new Map(), leaving = new Set(), names = new Map(), people = [], frustum = new T.Frustum(), m4 = new T.Matrix4(), v = new V(), list = document.createElement('ul'), css = n => '#' + shade(n).toString(16).padStart(6, '0')
   list.id = 'rivals'; document.body.append(list); camera.layers.enable(LAYER)
   const run = {life: 0, entered: false} // how often this player has come in, and whether it is in or only in the menu
   const seat = new V(9, 9, 9)
   const ends = new AbortController()
-  let me = 1, colour = 1, sent = 0, status = 'connecting', board = '', seated = false, moving = 0, clearing = 0, shown = 0, now = 0, due = 0
+  const equipped = () => Number.isInteger(game.coat) && game.coat > 0 && game.coat <= COLOURS.length ? game.coat : 0
+  let me = 1, chosen = equipped(), colour = chosen || 1, sent = 0, status = 'connecting', board = '', seated = false, moving = 0, clearing = 0, shown = 0, now = 0, due = 0
   const clock = createClock(Date.now() - performance.now()), here = () => clock.at(performance.now())
 
   const table = createTable({
@@ -57,8 +74,10 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
     tag.style.setProperty('--c', css(colour)); document.querySelector('#shade').after(tag); return tag // behind the buttons and the menu
   }
   function hear(id, state, known) {
-    const r = rivals.get(id), p = unpack(state, here()); if (!r || !p) return; r.state = p
-    if (p.colour !== r.colour) { r.colour = p.colour; r.body?.paint(p.colour); r.tag?.style.setProperty('--c', css(p.colour)); dress() }
+    const r = rivals.get(id), p = unpack(state, here()); if (!r || !p) return
+    const changed = p.colour !== r.colour || p.chosen !== r.state?.chosen; r.state = p
+    if (p.colour !== r.colour) { r.colour = p.colour; r.body?.paint(p.colour); r.tag?.style.setProperty('--c', css(p.colour)) }
+    if (changed && !known) dress() // on welcome, pick once after everybody is here
     if (p.here && !r.here && run.entered && !known) toast(`${r.name} is here`)
     else if (!p.here && r.here && run.entered) toast(`${r.name} left`, true)
     r.here = p.here; if (p.here) r.body?.track.push(p, here())
@@ -81,11 +100,9 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
     }
     for (const r of leaving) { r.grown -= real / SHRINK; if (r.grown <= 0) drop(r); else r.body.size = smoothstep(r.grown, 0, 1) }
   }
-  function pick(worn, rather = () => true) { const free = COLOURS.map((_, i) => i + 1).filter(n => !worn.includes(n)), best = free.filter(rather), from = best.length ? best : free; return from[Math.floor(Math.random() * from.length)] || 1 }
-  // Everyone has a coat of their own. If two pick the same one at once, whoever came later picks again.
   function dress() {
-    const all = [...rivals.values()]; if (colour && !all.some(r => r.colour === colour && r.id < me)) return
-    colour = pick(all.map(r => r.colour)); sent = 0
+    const choice = equipped(), next = roomColour(me, choice, chosen === choice ? colour : 0, [...rivals.values()])
+    if (chosen !== choice || colour !== next) { chosen = choice; colour = next; sent = 0 }
   }
   // A page in the background takes no steps, so it is told right away that it cannot host.
   function arrive(ids, t) { table.arrive(me, ids, t); if (document.hidden) table.step(t, crowd()) }
@@ -121,7 +138,7 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
       const id = GUEST + guests.length, last = round.steps.at(-1); round.used = 1 + now; used.push(round); taken.push(round.name); names.set(id, round.name)
       // Everyone starts at the same place, so this one may have to begin next to it.
       const [x, , z] = round.steps[0].at, clash = (x, z) => at.some(p => Math.hypot(p[0] - x, p[1] - z) < APART), place = clash(x, z) && (coarse ? [AHEAD, ...PLACES] : PLACES).map(p => [START.at.x + p[0], START.at.z + p[1]]).find(p => !clash(...p)), steps = place ? aside(round.steps, [place[0] - x, place[1] - z], round.catches[0].t) : round.steps
-      at.push([steps[0].at[0], steps[0].at[2]]); const hue = pick([colour, ...[...rivals.values()].map(r => r.colour)], n => !found().has(coat(n).id)) // first those the player has not met
+      at.push([steps[0].at[0], steps[0].at[2]]); const hue = guestColour(colour, [...rivals.values()], found())
       const g = {id, recorded: true, bot: !!round.bot, name: round.name, colour: hue, body: lend(hue), tag: label(round.name, hue, note(round)), grown: 0, flat: null, fell: 0, out: false, nerve: createNerve(), brawl: null, calm: 0, hurt: 0, end: from + last.t, state: {here: true, away: false, over: false, flat: false, at: steps[0].at, q: steps[0].q, score: 0, caught: 0}}
       g.body.track = createReel(steps, () => table.round.start + from); guests.push(g); rivals.set(id, g)
       cast.catches.push(...round.catches.map(c => ({...c, by: id}))); if (round.swatted) cast.blows.push({by: id, t: last.t, at: last.at})
@@ -154,7 +171,7 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
   function share(t) {
     const p = player
     wire.state(pack({t: clock.set ? t : 0, at: p.pos.toArray(), q: p.orientation.toArray(), ...posture(p),
-      here: clock.set && run.entered, flat: !!p.squash && !!game.over, away: document.hidden, over: !playing(), learning: learning(), nerve: run.entered ? fight.nerve.left : 0, safe: fight.nerve.safe(t), hurt: game.hurt > 0, beaten: !!game.over && game.reason === 'fight', wave: !!game.waves, threat: game.threat > 0, score: game.score, run: run.life, caught: game.caught, colour}))
+      here: clock.set && run.entered, chosen, flat: !!p.squash && !!game.over, away: document.hidden, over: !playing(), learning: learning(), nerve: run.entered ? fight.nerve.left : 0, safe: fight.nerve.safe(t), hurt: game.hurt > 0, beaten: !!game.over && game.reason === 'fight', wave: !!game.waves, threat: game.threat > 0, score: game.score, run: run.life, caught: game.caught, colour}))
     sent = t
   }
   // Whoever is only in the menu is not here, and whoever has not been heard from yet is not either.
@@ -226,7 +243,7 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
     // What came of this player's own pounce.
     answered(id, what) {
       const r = rivals.get(id), name = called(id), at = r?.body?.pos || player.pos
-      if (what === STRUCK) earn(HIT, at); else if (what === BEATEN) { earn(BEAT, at); audio.at('beaten', at); toast(`You beat ${name}`) } else if (what === SAVED) { earn(RESCUE, at); audio.play('rescue'); toast(`You saved ${name}`) } else if (what === CLASH) audio.play('clash')
+      if (what === STRUCK) earn(HIT, at); else if (what === BEATEN) { earn(BEAT, at); audio.at('beaten', at); toast(`You beat ${name}`); if (!game.over) onBeat?.() } else if (what === SAVED) { earn(RESCUE, at); audio.play('rescue'); toast(`You saved ${name}`) } else if (what === CLASH) audio.play('clash')
     },
     // Two others.
     seen(from, to, what) {
@@ -291,6 +308,7 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
 
   // Once a frame, before the game does anything.
   function step(real) {
+    if (chosen !== equipped()) dress()
     const t = now = here(); act(real, t); embody(real); grow(real, t); table.step(t, crowd()); follow(); meetings(real, t)
     if (t - sent >= (run.entered && game.screen === 'play' ? SEND : IDLE)) share(t)
     frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const dots = camera.projectionMatrix.elements[5] * hairScreen.value.y / 2; let hairs = 0

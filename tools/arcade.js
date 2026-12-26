@@ -14,4 +14,11 @@ export function arcade(recordings) {
     close() { this.readyState = 3; clearInterval(this.beat) }
   }
   window.friend = (state, id = '2', name = 'Friend') => { if (!state) { if (friends.delete(id)) table.tell({t: 'leave', id}); return } const known = friends.has(id); friends.set(id, {name, state}); if (!known) table.tell({t: 'join', player: {id, name, state}}) }
+  // Inspect the same state a second browser would receive.
+  const send = window.WebSocket.prototype.send
+  window.WebSocket.prototype.send = function (text) {
+    const m = JSON.parse(text)
+    if (m.t === 'state') window.shared = m.s
+    else send.call(this, text)
+  }
 }

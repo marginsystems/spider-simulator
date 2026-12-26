@@ -149,7 +149,8 @@ The name has to begin with `light:`, or it looks for baked light and stays black
 
 - **Interface**: colours and type are at the top of `src/style.css` (`--butter`, `--paper`, `--ink`, `--jam`), the page is `index.html`. Its words in double braces come from the config. The hints are in `coach()` in `src/main.js`.
 - **Picture**: blur, sunbeams, bloom and grain are in `src/lens.js`, the wood under the menu in `src/stage.js`. These are shaders, so their numbers stay there.
-- **Sun and sky**: `public/data/level.json` has the direction of the sun, its strength and the strength of the sky. The bounced light is baked for the sun we have, so small changes look best. The sky outside is `public/data/sky.webp`, and `public/data/phone/sky.webp` on phones.
+- **Sun and sky** settings live in `public/data/level.json`. The bounced light is baked for the sun we have, so small changes look best. Every device uses the same 4096 × 2048 panorama in `public/data/sky.webp`.
+- **Coats** use the markings in `src/coats.js`, the small illustrations in `src/swatch.js` and the goals in `src/trials.js`. Keep coat numbers in sync across those three files.
 - **Sound**: everything is synthesised in `src/audio.js`. `sounds` has one line for each effect, made of `hiss()` and `tone()`. There are no audio files.
 - **Rules**: `src/round.js` has the clock, the score and the swatter's patience. It knows nothing of the page and is easy to test.
 

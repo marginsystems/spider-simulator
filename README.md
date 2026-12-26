@@ -45,9 +45,17 @@ Nobody else in there? Then [recorded lives](src/net/tape.js) of other players hu
 
 One of the players [settles who caught what](src/net/table.js). The [server](src/net/wire.js) only passes messages on, and when that player leaves, the next one takes over.
 
+## Wear a different coat
+
+Catch your first fly to earn the zebra spider's stripes. Open **Coats** to try on all twelve species. Drag to turn the spider, then choose **Wear coat** to keep an earned one. The other players see it too.
+
+Pick **Track goal** to keep one challenge in view. All twelve count as you play. Try walking upside down, landing five jumps or making three catches in midair. A duel win earns the fighting spider, and so does a score of 1,500 in one life. You can earn the whole collection alone.
+
+Your coats, best attempts and chosen goal stay with your save across lives. They never change your reach, speed or score.
+
 ## How to hunt
 
-Get within about 10 cm of a fly. Walk the last stretch slowly, because running scares it. Hold Space to crouch: dots show the path of the leap. Let go to pounce. Catches in quick succession build a combo, and each one wins back three seconds.
+Get within about 9 cm of a fly. Walk the last stretch slowly, because running scares it. Hold Space to crouch and follow the dots that show the path of the leap. Let go to pounce. Catch another fly before the gold line under the multiplier runs out to build a combo. In a timed hunt each catch also wins back three seconds.
 
 Stay in one place too long and a red mark appears. Jump clear before the swatter lands, or get under something: it stops at the highest thing below it.
 
@@ -60,6 +68,7 @@ Stay in one place too long and a red mark appears. Jump clear before the swatter
 | See through its eyes | Hold E | Hold Eyes |
 | Fight | Pounce at another spider | The same |
 | Wave | Q | |
+| Browse coats | C, then arrow keys | Pause, then Coats |
 | Close a fact | X | Tap the cross |
 | Turn the spider around in the menu | Drag, scroll to come closer | Drag, pinch to come closer |
 | Pause | Escape | Pause button |
@@ -154,8 +163,8 @@ Make it your own: tell your agent "remix this game, but make the flies cats". [R
 | Fur and shadows that hold still | [Each frame is blended with the ones before it](src/steady.js). Points on the spider are followed as its legs and head move, so nothing smears. |
 | Tiny scale | [Bokeh, sunbeams and bloom](src/lens.js). The lens holds the spider and its prey sharp together. |
 | Sound | [Synthesised in the browser](src/audio.js). There are no audio files. |
-| Phones | [The same kitchen with smaller pictures](src/phone.js), 19 MB instead of 58. They are [cut from the full textures](tools/split.mjs), not compressed again. A computer always gets the full version; `?phone=1` shows the other one there. |
-| Loading | The [shapes come first](src/world.js), so everything can be made ready while the small pictures are on their way. A phone opens after 11 MB, a computer after 23. The [larger sizes](src/ktx.js) are added while the game runs. |
+| Phones | [The same kitchen with smaller textures](src/phone.js), under 20 MB of scene data. Both paths use the full 4096 × 2048 [Garden Nook](https://polyhaven.com/a/garden_nook) panorama and request 4× MSAA. Use `?phone=1` to try the phone version on a computer. |
+| Loading | The [shapes come first](src/world.js), so everything can be made ready while the small pictures are on their way. A phone opens after about 12 MB, a computer after 23. The [larger sizes](src/ktx.js) are added while the game runs. |
 
 The scene can be rebuilt from its Poly Haven sources. Each `scan.json` in `assets-src/` lists the original file URLs. Download them beside it, run `tools/sky.py`, then `blender -b --factory-startup -P blender/bake.py -- 4096 224`, `node tools/pack.mjs` and `node tools/split.mjs`.
 

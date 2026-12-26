@@ -11,6 +11,18 @@
 <body data-screen="loading">
 <canvas id="world" aria-label="{{name}} game view"></canvas>
 <div id="shade"></div>
+<button id="collection" aria-label="Coats" disabled><span id="worn"></span>Coats <b id="owned"></b></button>
+<section id="closet" aria-label="Spider coats" inert>
+  <div id="coatInfo" aria-live="polite">
+    <div id="coatHeading"><p id="coatCount"></p><h2 id="species"></h2></div>
+    <p id="latin"></p>
+    <div id="trial"><strong id="task"></strong><b id="progress"></b></div>
+    <div id="threadBar"><i></i></div>
+    <p id="tip"></p>
+  </div>
+  <div id="swatches" role="group" aria-label="Preview a coat"></div>
+  <div id="pick"><button id="choose"></button><button id="original">Original</button><button id="return">Back</button></div>
+</section>
 <div id="corner"><button id="sound" aria-label="Turn sound on" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4Z" fill="currentColor"/><path class="wave" d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.8a7.5 7.5 0 0 1 0 10.4"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg></button><button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12" stroke-width="3"/></svg></button></div>
 <main id="menu">
   <h1><span id="titleA">{{titleA}}</span><em id="titleB">{{titleB}}</em></h1>
@@ -30,6 +42,7 @@
   <div id="turn"><button id="prev" aria-label="Previous note"><svg viewBox="0 0 24 24"><path d="M14.5 6 8.5 12l6 6"/></svg></button><div id="marks" role="tablist" aria-label="Field notes"></div><button id="next" aria-label="Next note"><svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></button><button id="back"><span>Back</span></button></div>
 </section>
 <section id="hud" inert>
+  <div id="tracker" role="status" hidden><span></span><div><strong></strong><small></small></div></div>
   <div id="struck"></div>
   <div id="score"><b id="points">0</b><span id="combo"></span><div id="nerve" class="pips" role="img" hidden></div></div>
   <div id="clock"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle id="ring" cx="18" cy="18" r="15" pathLength="1"/></svg><b id="time">{{seconds}}</b></div>

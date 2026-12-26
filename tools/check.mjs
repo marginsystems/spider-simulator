@@ -10,6 +10,7 @@ import {encode} from '../src/net/tape.js'
 import {arcade} from './arcade.js'
 import {kitchen} from './beginner.mjs'
 import {play} from './recorded.mjs'
+import {checkCoats, fitCoats} from './check-coats.mjs'
 
 const server = await preview({preview: {port: 5197}, logLevel: 'warn'}), url = server.resolvedUrls.local[0]
 const browser = await chromium.launch({...(process.env.CHROME ? {executablePath: process.env.CHROME} : {channel: 'chrome'}), args: ['--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']})
@@ -27,6 +28,8 @@ const drawn = async page => { const n = await page.evaluate(() => window.draws);
 const expected = what => { for (let i = bad.length; i--;) if (what.test(bad[i])) bad.splice(i, 1) } // errors a check caused itself
 const step = name => console.log('ok  ' + name)
 try {
+  await checkCoats(await open(), url)
+  step('a catch earns a coat, which stays on through a reload alongside a separate goal')
   const page = await open(); let cut = 0, arrive; const held = new Promise(r => { arrive = r })
   await page.route('**/data/pictures-3.*', async r => { await held; await r.continue() })
   // The sky is refused once on the way, as a bad connection would.
@@ -62,7 +65,9 @@ try {
   // Through an invitation or not: Play is the open kitchen. The timed hunt is one press away, and so is the way back, also from the pause.
   const guest = await open(); await guest.addInitScript(() => { window.OWA = {realtime: {session: () => new Promise(() => {})}} })
   await guest.goto(url + '?room=tea', {waitUntil: 'commit'}); await at(guest, 'menu'); const says = p => p.evaluate(() => ['#label', '#story', '#company', '#togetherLabel'].map(k => document.querySelector(k).textContent)), clock = p => p.evaluate(() => getComputedStyle(document.querySelector('#clock')).display !== 'none')
-  assert.deepEqual(await says(guest), ['Play', STORY, 'Opening the kitchen', 'Timed hunt']); await guest.click('#together'); await at(guest, 'play'); assert.equal(await clock(guest), true); await guest.waitForFunction(() => +document.querySelector('#time').textContent < 75, null, {timeout: 60000})
+  assert.deepEqual(await says(guest), ['Play', STORY, 'Opening the kitchen', 'Timed hunt']); await guest.click('#together'); await at(guest, 'play'); assert.equal(await clock(guest), true)
+  // The first hunt waits 40 game seconds. Slow software rendering advances at most 50 ms per frame.
+  await guest.waitForFunction(() => +document.querySelector('#time').textContent < 75, null, {timeout: 180000, polling: 100})
   await guest.keyboard.press('KeyP'); await at(guest, 'pause'); assert.equal((await says(guest))[3], 'Open kitchen'); assert.equal(await guest.evaluate(() => document.querySelector('#again').hidden), false)
   await guest.click('#together'); await at(guest, 'play'); assert.equal(await clock(guest), false, 'no clock in the open kitchen'); await guest.keyboard.press('KeyP'); await at(guest, 'pause'); assert.equal(await guest.evaluate(() => document.querySelector('#again').hidden), true); await guest.keyboard.press('KeyR'); await guest.waitForTimeout(300); assert.equal(await guest.evaluate(() => document.body.dataset.screen), 'pause', 'R starts over in the open kitchen'); step('Play is the open kitchen, and the timed hunt is one press away'); await guest.close()
   // Nobody else there: two recorded rounds hunt along and really catch flies. Under the swatter a life ends and the next one begins, without a menu.
@@ -106,8 +111,10 @@ try {
       const x = this.getExtension('WEBGL_lose_context'); this.canvas.addEventListener('webglcontextlost', () => setTimeout(() => x.restoreContext(), 100), {once: true}); this.canvas.addEventListener('webglcontextrestored', () => { window.resets++ }); x.loseContext()
     }
   })
-  await pocket.goto(url, {waitUntil: 'commit'}); await at(pocket, 'menu'); await pocket.tap('#play'); await at(pocket, 'play'); await drawn(pocket)
-  assert.ok(asked.includes('/data/pictures-1.0.bin') && asked.includes('/data/phone/light.webp') && !asked.some(p => /pictures-3|^\/data\/(light|sky)/.test(p))); assert.equal(await pocket.evaluate(() => window.resets), 1); step('a phone plays, with the phone files alone, after a graphics reset while loading')
+  await pocket.goto(url, {waitUntil: 'commit'}); await at(pocket, 'menu')
+  await fitCoats(pocket); step('all the coat controls fit on phones')
+  await pocket.tap('#play'); await at(pocket, 'play'); await drawn(pocket)
+  assert.ok(asked.includes('/data/pictures-1.0.bin') && asked.includes('/data/phone/light.webp') && asked.includes('/data/sky.webp') && !asked.some(p => /pictures-3|^\/data\/(light|phone\/sky)/.test(p))); assert.equal(await pocket.evaluate(() => window.resets), 1); step('a phone plays with the shared sky after a graphics reset while loading')
   const thumb = kind => pocket.evaluate(kind => { const l = document.querySelector('#leap'); l.setPointerCapture = () => {}; l.dispatchEvent(new PointerEvent(kind, {pointerId: 6, bubbles: true})) }, kind)
   await thumb('pointerdown'); await pocket.waitForTimeout(500); await thumb('lostpointercapture'); await pocket.waitForFunction(() => document.querySelector('#card.on') && getComputedStyle(document.querySelector('#card')).opacity === '1', null, {timeout: 30000}); await pocket.tap('#shut'); assert.equal((await fact(pocket))[1], false); step('a tap on the cross closes a fact')
   // Everything a round can show at once, with the longest texts, on phones held both ways. The arcade adds its own class.
@@ -159,7 +166,7 @@ try {
         document.body.dataset.screen = screen; $('#rivals').className = ''; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = screen !== 'pause' || !alone; $('#table').hidden = false; $('#invite').hidden = alone
         put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '36/36', '#togetherLabel': alone ? 'Open kitchen' : 'Timed hunt', '#inviteLabel': 'Invite a friend', '#company': company}); $('#results').classList.toggle('show', results.length > 0)
         $('#results').innerHTML = results.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
-        look(screen, ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#together', '#invite', '#company', '#keys', '#maker', '#corner', '#rivals', '#card'])
+        look(screen, ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#together', '#invite', '#company', '#keys', '#maker', '#corner', '#collection', '#rivals', '#card'])
       }
       const fits = innerWidth >= 900 && innerHeight >= 481 || innerWidth < innerHeight && innerHeight >= 720, facts = (...how) => { $('#card').classList.add('on'); for (const n of notes) { put({'#cardFigure': n.figure, '#cardTitle': n.title, '#cardText': n.text}); menu(...how) } if ((getComputedStyle($('#card')).opacity === '1') !== fits) hits.add('the fact in: ' + how[0]); $('#card').classList.remove('on') }
       $('#card').classList.remove('on')

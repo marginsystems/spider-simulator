@@ -23,6 +23,11 @@ test('the full version is the full version', () => {
   assert.deepEqual(files(LOOKS.full), ['kitchen.glb', 'pictures-1.bin', 'pictures-2.bin', 'light.webp', 'sky.webp', 'probes.bin']); assert.deepEqual(more(LOOKS.full), ['pictures-3.bin'])
 })
 test('a phone needs less than 12 MB before the curtains open, and less than 20 in all', () => {
+  assert.equal(LOOKS.phone.samples, 4)
+  assert.ok(files(LOOKS.phone).includes('sky.webp'))
+  const sky = readFileSync('public/data/sky.webp')
+  assert.equal(sky.toString('ascii', 12, 16), 'VP8 ')
+  assert.deepEqual([26, 28].map(at => sky.readUInt16LE(at) & 16383), [4096, 2048])
   const mb = list => list.reduce((n, f) => n + statSync('public/data/' + f).size, 0) / 1e6, look = LOOKS.phone
   assert.ok(mb(files(look)) < 12, mb(files(look)).toFixed(1) + ' MB'); assert.ok(mb([...files(look), ...more(look)]) < 20)
 })

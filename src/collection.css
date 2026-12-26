@@ -1,0 +1,127 @@
+/* The swatches belong to the same field guide as the close-up of the living animal. */
+#collection, #closet button {
+  border:0; color:var(--paper); cursor:pointer; font:700 15px/1 Barlow,sans-serif;
+  background:#24140d80; border-radius:7px; transition:background .2s,transform .3s var(--spring)
+}
+#collection:hover, #closet button:hover:enabled {background:#644731b8}
+#collection:focus-visible, #closet button:focus-visible {outline:2px solid var(--paper);outline-offset:3px}
+#collection {
+  display:none; position:fixed; right:calc(max(16px,env(safe-area-inset-right)) + 34px);
+  top:max(16px,env(safe-area-inset-top)); align-items:center; gap:6px; height:28px;
+  padding:0 9px 0 4px; backdrop-filter:blur(10px); z-index:5
+}
+:is([data-screen=menu],[data-screen=pause],[data-screen=over]) #collection:enabled {display:flex}
+#collection b {color:var(--butter);font-variant-numeric:tabular-nums}
+#collection.new {box-shadow:inset 0 0 0 1px var(--butter);background:#4b260ccc}
+#collection.new::before {content:"";position:absolute;right:-1px;top:-2px;background:var(--butter);width:8px;height:8px;border-radius:50%}
+#collection svg {display:block;width:24px;height:24px}
+#collection::after {content:"";position:absolute;inset:-8px -2px}
+body:not([data-screen=play]) #pause {display:none}
+[data-screen=coats] :is(#menu,#maker) {transform:translate(-40px,-50%);opacity:0;pointer-events:none}
+[data-screen=coats] #shade {background:linear-gradient(90deg,#140a05ed,#140a05a8 32%,transparent 67%)}
+#closet {
+  position:fixed; left:var(--pad); top:50%; width:min(415px,43vw);
+  transform:translate(-26px,-50%); opacity:0; pointer-events:none;
+  text-shadow:0 2px 12px #16080599; transition:opacity .24s,transform .55s var(--spring)
+}
+[data-screen=coats] #closet {transform:translateY(-50%);opacity:1;pointer-events:auto}
+#coatCount {font-size:14px;letter-spacing:.09em;text-transform:uppercase;color:#fff2d4d9;font-weight:700}
+#species {font:800 clamp(32px,3.65vw,58px)/1.02 Fraunces,serif;color:var(--butter);letter-spacing:-.045em;margin:.18em 0 .1em -.025em;text-wrap:balance}
+/* Reserve the second line so a longer species name never moves the next button under a finger. */
+@media(min-height:541px) and (min-aspect-ratio:1/1) {
+  #coatHeading {min-height:calc(22px + 2.32 * clamp(32px,3.65vw,58px));display:flex;flex-direction:column;justify-content:flex-end}
+}
+#latin {font:italic 600 clamp(17px,1.5vw,22px)/1.2 Fraunces,serif}
+#trial {margin-top:24px;display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:19px}
+#progress {color:var(--butter);white-space:nowrap;font-size:15px;font-variant-numeric:tabular-nums}
+#threadBar {margin:7px 0;background:#fff1d73b;border-radius:3px}
+#threadBar i {display:block;border-radius:3px;background:var(--butter);height:4px;transform-origin:left;transition:transform .35s}
+#tip {font-size:16px;line-height:1.2;color:#fff8eddb;min-height:2.4em}
+#swatches {display:grid;grid-template-columns:repeat(6,1fr);gap:7px;margin:10px 0 20px}
+#swatches button {
+  position:relative;padding:5px;aspect-ratio:1;min-width:0;width:100%;
+  background:#341d12b0;box-shadow:inset 0 0 0 1px #fff4d640;backdrop-filter:blur(9px)
+}
+#swatches svg {display:block;width:100%;height:100%;filter:drop-shadow(0 2px 2px #150a0799)}
+#swatches button.locked svg {opacity:.78}
+#swatches button[aria-pressed=true] {box-shadow:inset 0 0 0 2px var(--butter);background:#865a3990}
+#swatches button:after {position:absolute;content:"✓";right:1px;bottom:1px;color:#302013;background:#fff0d5;font:700 11px/14px system-ui;text-align:center;width:14px;height:14px;border-radius:50%}
+#swatches .locked:after {display:none}
+#swatches .equipped:after {background:var(--butter);content:"★"}
+#swatches .tracked:after {display:block;content:"";width:7px;height:7px;bottom:4px;right:4px;background:var(--butter)}
+#pick {display:flex;gap:7px}
+#pick button {height:37px;padding:0 14px;background:#fff6e61c;backdrop-filter:blur(12px)}
+#pick #choose {background:var(--butter);color:var(--ink);min-width:7em}
+#pick #choose:hover:enabled {background:var(--paper)}
+#pick #choose:disabled {cursor:default;background:#ffdb96ba}
+#combo {position:relative;min-width:30px}
+@media(max-width:480px){#combo {min-width:0}}
+#combo:before,#combo:after {content:"";position:absolute;left:0;top:100%;width:100%;height:3px;border-radius:3px;background:#26140a80}
+#combo:after {background:var(--butter);transform-origin:left;transform:scaleX(var(--left,1));transition:transform .1s linear}
+#tracker:not([hidden]) {
+  position:absolute;display:flex;align-items:center;gap:8px;left:max(24px,env(safe-area-inset-left));top:calc(26px + clamp(34px,3.6vw,54px));
+  background:#160b06a1;padding:6px 11px 6px 5px;border-radius:8px;backdrop-filter:blur(9px);
+  font:500 15px/1.15 Barlow,sans-serif;transition:opacity .2s
+}
+.arcade #tracker {margin-top:36px}
+#tracker svg {display:block;width:34px;height:34px}
+#tracker small {display:block;margin-top:3px;color:var(--butter);font-size:13px;font-variant-numeric:tabular-nums}
+#tracker.won {box-shadow:inset 0 0 0 1px #ffda8b80;animation:rise .6s var(--spring)}
+@media(pointer:coarse),(max-height:620px),(max-width:890px) {
+  #tracker:not([hidden]) {top:auto;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);font-size:14px;white-space:nowrap;animation:none}
+  #tracker small {font-size:12px}
+  body:has(#lab.on) #tracker {opacity:0}
+}
+@media(max-aspect-ratio:1/1) {
+  [data-screen=coats] #shade {background:linear-gradient(0deg,#140a05fa,#140a05b0 43%,transparent 78%)}
+  #closet {top:auto;bottom:max(24px,env(safe-area-inset-bottom));left:50%;width:min(415px,calc(100vw - 2 * var(--pad)));transform:translate(-50%,30px)}
+  [data-screen=coats] #closet {transform:translateX(-50%)}
+  #tracker:not([hidden]) {bottom:max(194px,calc(env(safe-area-inset-bottom) + 158px))}
+  body:has(#toast.on) #tracker {opacity:0}
+}
+@media(max-width:990px),(max-height:540px) {
+  #species {font-size:clamp(25px,3.45vw,36px)}
+  #trial {margin-top:15px;font-size:17px}
+  #tip {font-size:15px}
+  #swatches {gap:5px;margin:6px 0 12px}
+  #swatches button {padding:3px}
+  #pick button {padding:0 10px}
+}
+@media(max-height:420px),(max-height:680px) and (max-aspect-ratio:1/1) {
+  #closet {width:min(310px,calc(100vw - 32px))}
+  #coatCount {font-size:12px}
+  #trial {margin-top:8px;font-size:16px}
+  #threadBar {margin:4px 0}
+  #tip {font-size:14px}
+  #latin {font-size:14px}
+  #swatches {margin:5px 0 9px}
+  #pick button {height:32px}
+}
+@media(max-height:420px) and (min-aspect-ratio:1/1) {
+  #closet {left:18px}
+  #collection b {display:none}
+  #tracker:not([hidden]) {bottom:76px}
+  body:has(#hint.on,#toast.on) #tracker {opacity:0}
+}
+@media(max-height:330px) {
+  #closet {width:min(278px,calc(100vw - 32px))}
+  #coatCount,#latin,#threadBar {display:none}
+  #trial {margin-top:3px;font-size:14px}
+  #species {font-size:21px}
+  #tip {font-size:13px}
+  #swatches {gap:3px}
+  #pick button {font-size:14px;height:27px}
+  #tracker:not([hidden]) {display:none}
+}
+@media(max-width:480px) and (max-height:420px) {
+  #collection {right:48px;padding:0 3px;font-size:0;gap:0}
+  #closet {left:12px;width:245px}
+  [data-screen=coats] #closet {transform:translateY(-50%)}
+  #closet #species {font-size:18px}
+  #swatches {gap:3px}
+  #pick {gap:4px}
+  #pick button {padding:0 7px}
+}
+@media(prefers-reduced-motion:reduce) {
+  #closet,#tracker,#threadBar i {animation:none;transition:none}
+}

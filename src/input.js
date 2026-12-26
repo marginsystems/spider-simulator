@@ -13,11 +13,17 @@ export function createInput({screen, orbit, coarse, free, on}) {
     keys.add(e.code)
     if (e.code === 'KeyM') on.sound()
     else if (e.code === 'KeyX') on.shut()
+    else if (e.code === 'KeyC' && !e.ctrlKey && !e.metaKey && !e.altKey) on.coats()
+    else if (screen() === 'coats') {
+      const by = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -6, ArrowDown: 6}[e.code]
+      if (by) on.browse(by)
+      else if (e.code === 'Escape') on.coats()
+    }
     else if (screen() === 'notes') { if (e.code === 'ArrowLeft') on.leaf(-1); else if (e.code === 'ArrowRight') on.leaf(1); else if (e.code === 'Escape') on.close() }
     else if (screen() === 'play') { if (e.code === 'Space') on.leap(true); else if (e.code === 'KeyE') on.eyes(1); else if (e.code === 'KeyQ') on.wave(); else if (e.code === 'Escape' || e.code === 'KeyP') on.pause() }
     else if (screen() === 'pause' && e.code === 'KeyR') on.restart()
     else if ((screen() === 'menu' || screen() === 'loading') && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) orbit.push(e.code === 'ArrowLeft' ? -2.4 : 2.4)
-    else if ((e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyR' && screen() === 'over') && !$('#play').disabled && document.activeElement !== $('#play') && !document.activeElement?.matches('#sound,#open,#again,#together,#invite,#shut')) on.begin()
+    else if ((e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyR' && screen() === 'over') && !$('#play').disabled && document.activeElement !== $('#play') && !document.activeElement?.matches('#sound,#open,#again,#together,#invite,#shut,#collection')) on.begin()
   })
   addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space') on.leap(false); if (e.code === 'KeyE') on.eyes(0) })
   { const b = $('#eyes'), hold = down => { b.classList.toggle('down', down); on.eyes(down ? 1 : 0) }; b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); hold(true) }); b.addEventListener('lostpointercapture', () => hold(false)) }
@@ -29,7 +35,7 @@ export function createInput({screen, orbit, coarse, free, on}) {
   document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && screen() === 'play' && !coarse && !free) on.pause() })
   addEventListener('pointermove', e => { on.point(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); if (screen() !== 'play') return; if (document.pointerLockElement) on.look(e.movementX, e.movementY, .0023); else if (dragging && dragging.id === e.pointerId) { on.look(e.clientX - dragging.x, e.clientY - dragging.y, coarse ? .006 : .004); dragging.x = e.clientX; dragging.y = e.clientY } })
   // In the menu and the notebook a drag anywhere but on a button turns the animal.
-  const lobby = () => ['menu', 'loading', 'notes', 'over'].includes(screen())
+  const lobby = () => ['menu', 'loading', 'notes', 'coats', 'over'].includes(screen())
   addEventListener('pointerdown', e => { if (!lobby() || e.button || e.target.closest?.('button,a')) return; orbit.grab(e); document.body.classList.add('turning') })
   addEventListener('pointermove', e => orbit.move(e))
   for (const k of ['pointerup', 'pointercancel']) addEventListener(k, e => { orbit.drop(e); if (!orbit.held()) document.body.classList.remove('turning') })

@@ -28,7 +28,7 @@ async function main(from) {
   })
   await io.write('public/data/kitchen.glb', doc)
   steps.forEach((s, i) => writeFileSync(`public/data/pictures-${i + 1}.bin`, pack(s)))
-  for (const [name, w, h, q] of [['light', 2048, 2048, 92], ['sky', 2048, 1024, 90]]) execFileSync('cwebp', ['-quiet', '-q', q, '-m', '6', '-resize', w, h, `public/data/${name}.webp`, '-o', `public/data/phone/${name}.webp`].map(String))
-  for (const f of ['kitchen.glb', 'pictures-1.bin', 'pictures-2.bin', 'pictures-3.bin', 'phone/light.webp', 'phone/sky.webp']) console.log(f, (statSync('public/data/' + f).size / 1048576).toFixed(2), 'MB')
+  execFileSync('cwebp', ['-quiet', '-q', '92', '-m', '6', '-resize', '2048', '2048', 'public/data/light.webp', '-o', 'public/data/phone/light.webp'])
+  for (const f of ['kitchen.glb', 'pictures-1.bin', 'pictures-2.bin', 'pictures-3.bin', 'phone/light.webp', 'sky.webp']) console.log(f, (statSync('public/data/' + f).size / 1048576).toFixed(2), 'MB')
 }
 if (import.meta.url === pathToFileURL(process.argv[1]).href) await main(process.argv[2] ?? 'assets-src/kitchen.glb')

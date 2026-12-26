@@ -3,12 +3,14 @@
 // every side of the cube that nothing ever reads, together 139 MB.
 import * as T from 'three'
 import {unpack} from './pictures.js'
+import {PHONE} from './phone.js'
 export function createSky(renderer, file) {
   let cube, resets = 0, full = -1; renderer.domElement.addEventListener('webglcontextrestored', () => { resets++ })
   // Once at the start, and again after every graphics reset.
   return {get texture() { return cube.texture }, async fill() {
     const turn = resets; if (full === turn) return
-    const b = await unpack(file); cube ||= new T.WebGLCubeRenderTarget(b.height, {depthBuffer: false})
+    // The same 4096-wide panorama everywhere. Four 90° faces span its full width on phones.
+    const b = await unpack(file); cube ||= new T.WebGLCubeRenderTarget(PHONE ? b.width / 4 : b.height, {depthBuffer: false})
     // Bitmaps cannot be flipped on upload, a canvas can.
     const canvas = document.createElement('canvas'); canvas.width = b.width; canvas.height = b.height; canvas.getContext('2d').drawImage(b, 0, 0); b.close()
     const panorama = Object.assign(new T.CanvasTexture(canvas), {mapping: T.EquirectangularReflectionMapping, colorSpace: T.SRGBColorSpace})

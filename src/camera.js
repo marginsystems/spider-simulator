@@ -30,9 +30,10 @@ export function createCamera(camera, orbit) {
     // A new screen glides into place. After that the view follows the hand exactly.
     cam.settle = Math.min(1, (cam.settle || 0) + real * .7); const glide = rate => lerp(1 - Math.exp(-real * rate), 1, smoothstep(cam.settle, .45, 1))
     if (game.screen !== 'play') orbit.step(real, -.2, 1.15, game.screen === 'menu' || game.screen === 'loading')
-    if (game.screen === 'notes') {
+    if (game.screen === 'notes' || game.screen === 'coats') {
       // The notebook: the camera walks around the animal to whatever the page is about.
-      const [turn, height, away, z, y] = NOTES[game.note].shot, turned = Math.atan2(player.forward.x, player.forward.z) + turn + Math.sin(clock * .3) * .07 + orbit.yaw.x, d = away * .001 * (portrait ? 1.35 : 1.1) * (1 - orbit.zoom.x * .3), rise = Math.asin(clamp(height / Math.hypot(height, away), -1, 1)) + orbit.pitch.x
+      const fitting = game.screen === 'coats'
+      const [turn, height, away, z, y] = fitting ? [1.98, 32, 45, -1, 0] : NOTES[game.note].shot, turned = Math.atan2(player.forward.x, player.forward.z) + turn + Math.sin(clock * .3) * .07 + orbit.yaw.x, d = away * .001 * (portrait ? 1.35 : 1.1) * (1 - orbit.zoom.x * .3), rise = Math.asin(clamp(height / Math.hypot(height, away), -1, 1)) + orbit.pitch.x
       at.copy(player.pos).addScaledVector(player.forward, z * .001); at.y += y * .001
       // Paused beside a plate, that place may be inside the plate. Then it looks from the nearest open side.
       const seat = (n, out) => { const a = turned + SIDES[n][0], b = Math.min(1.3, rise + SIDES[n][1]); return out.set(at.x + Math.sin(a) * Math.cos(b) * d, Math.max(player.pos.y - RIDE * .001 + .003, at.y + Math.sin(b) * d), at.z + Math.cos(a) * Math.cos(b) * d) }
@@ -42,7 +43,7 @@ export function createCamera(camera, orbit) {
       const k = glide(4.2)
       swing(tmp, k, player.pos)
       tmp.subVectors(at, cam.pos).normalize(); tmp2.set(-tmp.z, 0, tmp.x); tmp.copy(at).addScaledVector(tmp2, portrait ? 0 : -d * .26); if (portrait) tmp.y -= d * .22
-      cam.look.lerp(tmp, k); camera.position.copy(cam.pos); camera.lookAt(cam.look); cam.fov = damp(cam.fov, portrait ? 52 : 40, 5, real); focus(real, depth(at) - .005, depth(at) + .003, 1); cam.blend = 0
+      cam.look.lerp(tmp, k); camera.position.copy(cam.pos); camera.lookAt(cam.look); cam.fov = damp(cam.fov, portrait ? 52 : 40, 5, real); focus(real, depth(at) - (fitting ? .013 : .005), depth(at) + (fitting ? .013 : .003), 1); cam.blend = 0
     } else if (game.screen === 'menu' || game.screen === 'loading') {
       // Portrait shot: the spider looks at whoever is holding the screen, who can turn it around.
       const t = clock * .16, calm = 1 - smoothstep(Math.abs(orbit.yaw.x) + Math.abs(orbit.pitch.x), .1, .7), a = Math.atan2(player.forward.x, player.forward.z) + .1 + Math.sin(t) * .1 * calm + orbit.yaw.x
