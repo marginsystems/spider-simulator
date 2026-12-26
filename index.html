@@ -11,7 +11,10 @@
 <body data-screen="loading">
 <canvas id="world" aria-label="{{name}} game view"></canvas>
 <div id="shade"></div>
-<button id="collection" aria-label="Coats" disabled><span id="worn"></span>Coats <b id="owned"></b></button>
+<div id="extras">
+  <button id="tips" aria-pressed="true" title="Show hints, field note pop-ups and jump facts" disabled><span>Tips<span> &amp; notes</span></span><i aria-hidden="true"></i></button>
+  <button id="collection" aria-label="Coats" disabled><span id="worn"></span>Coats <b id="owned"></b></button>
+</div>
 <section id="closet" aria-label="Spider coats" inert>
   <div id="coatInfo" aria-live="polite">
     <div id="coatHeading"><p id="coatCount"></p><h2 id="species"></h2></div>

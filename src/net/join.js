@@ -274,7 +274,7 @@ export function join({room, dev, game, scene, camera, bvh, player, flies: own, s
   }
   let bumped = 0, told = false; try { told = localStorage.getItem('spider-fought') === '1' } catch {}
   // Said once: the others are not only there to look at.
-  function nearby() { if (told || player.mode !== 'ground') return; told = true; try { localStorage.setItem('spider-fought', '1') } catch {} hint('Pounce on another spider to fight it', 6000) }
+  function nearby() { if (told || game.tips === false || player.mode !== 'ground') return; told = true; try { localStorage.setItem('spider-fought', '1') } catch {} hint('Pounce on another spider to fight it', 6000) }
   // The pounce found somebody.
   function land(r, t) {
     dir.copy(player.vel).setY(0); if (dir.lengthSq() < 1e-4) dir.subVectors(r.body.pos, player.pos).setY(0); dir.normalize(); const way = dir.toArray()

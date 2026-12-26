@@ -55,7 +55,7 @@ export function createLab(slowed) {
   const el = $('#lab'), state = {jumps: 0, labTime: 0}
   return (real, player, playing) => {
     const live = playing && (player.charging || player.leaping)
-    state.labTime = live ? 1.8 : Math.max(0, state.labTime - real); const on = playing && state.labTime > 0
+    state.labTime = live ? 1.8 : playing ? Math.max(0, state.labTime - real) : 0; const on = state.labTime > 0
     if (on !== state.labOn) { state.labOn = on; el.classList.toggle('on', on) }
     if (!live) { state.aimed = false; if (on) swap($('#labTitle'), 'Landed'); return }
     if (!state.aimed) { state.aimed = true; swap($('#why'), JUMPS[state.jumps++ % JUMPS.length]) }

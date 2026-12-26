@@ -55,6 +55,8 @@ Your coats, best attempts and chosen goal stay with your save across lives. They
 
 ## How to hunt
 
+For a quieter hunt, turn off **Tips & notes** on the start, pause or results screen. This hides pop-up facts, hints and the jump lesson on phones and computers. The game remembers your choice in this browser. You still earn discoveries and can open **Field notes** whenever you like.
+
 Get within about 9 cm of a fly. Walk the last stretch slowly, because running scares it. Hold Space to crouch and follow the dots that show the path of the leap. Let go to pounce. Catch another fly before the gold line under the multiplier runs out to build a combo. In a timed hunt each catch also wins back three seconds.
 
 Stay in one place too long and a red mark appears. Jump clear before the swatter lands, or get under something: it stops at the highest thing below it.

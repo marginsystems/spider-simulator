@@ -1,21 +1,28 @@
 /* The swatches belong to the same field guide as the close-up of the living animal. */
-#collection, #closet button {
+#extras button, #closet button {
   border:0; color:var(--paper); cursor:pointer; font:700 15px/1 Barlow,sans-serif;
   background:#24140d80; border-radius:7px; transition:background .2s,transform .3s var(--spring)
 }
-#collection:hover, #closet button:hover:enabled {background:#644731b8}
-#collection:focus-visible, #closet button:focus-visible {outline:2px solid var(--paper);outline-offset:3px}
-#collection {
+#extras button:hover, #closet button:hover:enabled {background:#644731b8}
+#extras button:focus-visible, #closet button:focus-visible {outline:2px solid var(--paper);outline-offset:3px}
+#extras {
   display:none; position:fixed; right:calc(max(16px,env(safe-area-inset-right)) + 34px);
-  top:max(16px,env(safe-area-inset-top)); align-items:center; gap:6px; height:28px;
-  padding:0 9px 0 4px; backdrop-filter:blur(10px); z-index:5
+  top:max(16px,env(safe-area-inset-top)); gap:6px; z-index:5
 }
-:is([data-screen=menu],[data-screen=pause],[data-screen=over]) #collection:enabled {display:flex}
+:is([data-screen=menu],[data-screen=pause],[data-screen=over]) #extras {display:flex}
+#extras button {position:relative;display:flex;align-items:center;gap:6px;height:28px;padding:0 9px;backdrop-filter:blur(10px)}
+#extras button::after {content:"";position:absolute;inset:-8px -2px}
+#extras #collection {padding-left:4px}
+#tips i {width:25px;height:14px;border-radius:8px;background:#ffffff52;padding:2px}
+#tips i::before {content:"";display:block;width:10px;height:10px;border-radius:50%;background:var(--paper)}
+#tips[aria-pressed=true] i {background:var(--butter)}
+#tips[aria-pressed=true] i::before {transform:translateX(11px);background:#381e12}
+.quiet :is(#lab,#hint,#card),.quiet[data-screen=over] #story,.quiet[data-screen=pause] #story {display:none}
+.quiet .round h1 {margin-bottom:12px}
 #collection b {color:var(--butter);font-variant-numeric:tabular-nums}
 #collection.new {box-shadow:inset 0 0 0 1px var(--butter);background:#4b260ccc}
 #collection.new::before {content:"";position:absolute;right:-1px;top:-2px;background:var(--butter);width:8px;height:8px;border-radius:50%}
 #collection svg {display:block;width:24px;height:24px}
-#collection::after {content:"";position:absolute;inset:-8px -2px}
 body:not([data-screen=play]) #pause {display:none}
 [data-screen=coats] :is(#menu,#maker) {transform:translate(-40px,-50%);opacity:0;pointer-events:none}
 [data-screen=coats] #shade {background:linear-gradient(90deg,#140a05ed,#140a05a8 32%,transparent 67%)}
@@ -114,13 +121,19 @@ body:not([data-screen=play]) #pause {display:none}
   #tracker:not([hidden]) {display:none}
 }
 @media(max-width:480px) and (max-height:420px) {
-  #collection {right:48px;padding:0 3px;font-size:0;gap:0}
+  #extras #collection {padding:0 3px;font-size:0;gap:0}
+  #tips span span {display:none}
+  #extras #tips {font-size:13px;gap:4px;padding:0 5px}
+  #menu h1 {font-size:min(6vw,28px);min-height:32px}
   #closet {left:12px;width:245px}
   [data-screen=coats] #closet {transform:translateY(-50%)}
   #closet #species {font-size:18px}
   #swatches {gap:3px}
   #pick {gap:4px}
   #pick button {padding:0 7px}
+}
+@media(max-height:225px) and (max-width:480px) {
+  #keys {margin-top:5px}
 }
 @media(prefers-reduced-motion:reduce) {
   #closet,#tracker,#threadBar i {animation:none;transition:none}

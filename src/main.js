@@ -12,7 +12,7 @@ import {createFlies} from './flies.js'
 import {createSwatter} from './swatter.js'
 import {createAudio} from './audio.js'
 import {createInput} from './input.js'
-import {$, swap, flow, bump, toast, hint, floater, createLab, createMarks, createNerve, struckFrom, dressTag} from './hud.js'
+import {$, swap, flow, bump, toast, hint as showHint, floater, createLab, createMarks, createNerve, struckFrom, dressTag} from './hud.js'
 import {createArc, createCrumbs, createDust, createTufts} from './effects.js'
 import {screen as hairScreen, turn} from './hair.js'
 import {blockers, field} from './light.js'
@@ -147,6 +147,25 @@ function caught(p, air, bite) {
 // ---------------------------------------------------------------- learning
 const count = () => { $('#have').textContent = found().size + '/' + NOTES.length }
 const cards = []; let up = null, cardTimer = 0, readAt = 0 // the one on screen
+// This preference only controls what pops up. The first hunt's grace period and discoveries still count.
+const tips = $('#tips')
+game.tips = true
+try { game.tips = localStorage.getItem('spider-tips') !== 'off' } catch {}
+function showPreference() {
+  tips.setAttribute('aria-pressed', game.tips)
+  document.body.classList.toggle('quiet', !game.tips)
+}
+showPreference()
+tips.onclick = () => {
+  game.tips = !game.tips
+  showPreference()
+  if (!game.tips) {
+    hint(''); shut(); clearTimeout(cardTimer); cardTimer = cards.length = 0
+    lab(0, player, false)
+  }
+  try { localStorage.setItem('spider-tips', game.tips ? 'on' : 'off') } catch {}
+}
+function hint(text, ms) { if (game.tips || !text) showHint(text, ms) }
 // A card is for a quiet moment: some seconds after the last one, and not while it aims, leaps or has to run. It stays
 // until the player closes it, also in the pause and after the round. What does not get its turn is in the notebook all the same.
 const PAUSE = 12000
@@ -155,7 +174,9 @@ const quiet = () => performance.now() > readAt && !player.charging && player.mod
 const reading = () => game.lesson && game.walked < .05 && !game.longest && !game.over
 function learn(id) {
   const n = !reading() && find(id); if (!n) return
-  game.fresh = n; count(); trials.find(found()); cards.push(n); if (!cardTimer) nextCard()
+  count(); trials.find(found())
+  if (!game.tips) return
+  game.fresh = n; cards.push(n); if (!cardTimer) nextCard()
 }
 function nextCard() {
   cardTimer = 0; if (up) return
@@ -178,7 +199,7 @@ function chat(dt, nearest) {
   if ((game.calm += dt) < (game.told ? 22 : 9)) return
   const fresh = NOTES.filter(n => n.quiet && !found().has(n.id)); game.calm = 0
   if (fresh.length) { game.told++; learn(fresh[Math.floor(Math.random() * fresh.length)].id); return }
-  if (game.told) return
+  if (game.told || !game.tips) return
   const old = NOTES.filter(n => found().has(n.id) && !again.has(n.id)); if (!old.length) { again.clear(); return }
   const n = old[Math.floor(Math.random() * old.length)]; game.told++; again.add(n.id); cards.push(n); nextCard()
 }
@@ -357,7 +378,7 @@ function tick(real) {
     if (net && playing) { const {left, most, safe} = net.nerve; nerve(left, most, safe) } else nerve(0, 0, false)
   }
   hairScreen.value.set(...lens.size()) // first, since it may give the camera another shape
-  cam.frame(dt, real, seen()); arc?.(real, player, game.screen === 'play'); lab(real, player, game.screen === 'play' && !game.over)
+  cam.frame(dt, real, seen()); arc?.(real, player, game.screen === 'play'); lab(real, player, playing && !game.over && game.tips)
   if (cam.first > .002) {
     // The retinas wander, then settle on the nearest fly in view.
     gazeTo.set(Math.sin(clock * 1.3) * .22, Math.sin(clock * 2.1) * .07); if (hunt.near) { tmp.copy(hunt.near.pos).applyMatrix4(camera.matrixWorldInverse); if (tmp.z < 0) { const x = Math.atan(tmp.x / -tmp.z), y = Math.atan(tmp.y / -tmp.z); if (Math.abs(x) < .45 && Math.abs(y) < .35 && clock % 5 > 1.2) gazeTo.set(x, y) } }
@@ -454,7 +475,7 @@ async function start() {
   for (const o of shown) o.visible = true
   world.scene.visible = true; world.show(scene); const dark = room; room = createRoom(renderer, scene, sun, undefined, scenery); dark.dispose(); eyesight.forget()
   player = createPlayer(bvh, events); player.reset(); tape = createTape(player); view = createView(bvh); ({remains, silk, flies, swatter, crumbs, tufts, arc} = parts); flies.reset(START.at)
-  await together.open(); dawn.open(); setScreen('menu'); wait.done(); $('#collection').disabled = false
+  await together.open(); dawn.open(); setScreen('menu'); wait.done(); $('#collection').disabled = tips.disabled = false
   // Sharper pictures slide in one by one, slower while somebody plays.
   const rest = ms => new Promise(r => setTimeout(r, ms)); rest(1500).then(() => world.sharpen(async () => { await rest(game.screen === 'play' ? 120 : 30); await frame() })).catch(e => console.info('It stays a little softer:', e.message))
   if (TEST) Object.assign(window, {net, view, orbit, audio, game, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close, wardrobe})

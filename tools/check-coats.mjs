@@ -21,16 +21,16 @@ export async function checkCoats(page, url) {
   assert.equal(await page.textContent('#choose'), 'Tracking')
   await page.keyboard.press('Escape')
   await at('menu')
-  // Keep this keyboard-only approach reproducible. The beginner suite covers random fly positions.
-  await page.evaluate(() => {
+  // Seed at the start of the round. Menu animation can consume random numbers while Playwright waits to click.
+  await page.locator('#play').evaluate(button => button.addEventListener('click', () => {
     let seed = 5945
     Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647
-  })
+  }, {once: true, capture: true}))
   await page.click('#play')
   await at('play')
   await page.keyboard.down('Shift')
   await page.keyboard.down('KeyW')
-  await page.waitForFunction(() => document.querySelector('#hint.on')?.textContent.startsWith('Close enough'), null, {polling: 20})
+  await page.waitForFunction(() => document.querySelector('#prey.close') && document.querySelector('#hint.on')?.textContent.startsWith('Close enough'))
   await page.keyboard.down('Space')
   await page.keyboard.up('KeyW')
   await page.keyboard.up('Shift')

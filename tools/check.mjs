@@ -61,7 +61,33 @@ try {
   const unlucky = await open(); let missing = 1; await unlucky.route('**/data/kitchen.1.glb', r => missing-- > 0 ? r.fulfill({status: 404}) : r.continue())
   await unlucky.goto(url, {waitUntil: 'commit'}); await unlucky.waitForFunction(() => document.querySelector('#label').textContent === 'Try again' && !document.querySelector('#play').disabled, null, {timeout: 60000})
   expected(/404.*\/data\/kitchen\.1\.glb/)
-  await unlucky.click('#play'); await at(unlucky, 'menu'); step('tries again when the kitchen did not arrive'); await unlucky.close()
+  await unlucky.click('#play'); await at(unlucky, 'menu'); step('tries again when the kitchen did not arrive')
+  // A quiet hunt still has an aiming mark and earns field notes. Check what is actually visible on both sides of a leap.
+  const tips = () => unlucky.getAttribute('#tips', 'aria-pressed')
+  assert.equal(await tips(), 'true')
+  await unlucky.click('#tips'); assert.equal(await tips(), 'false')
+  await unlucky.reload({waitUntil: 'commit'}); await at(unlucky, 'menu')
+  assert.equal(await tips(), 'false')
+  await unlucky.addStyleTag({content: '#hud,#lab,#card,#hint{transition:none!important}'})
+  const panels = () => unlucky.evaluate(() => [...document.querySelectorAll('#lab,#card,#hint')].filter(e => e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})).map(e => e.id))
+  await unlucky.click('#play'); await at(unlucky, 'play')
+  await unlucky.keyboard.down('Space')
+  await unlucky.waitForFunction(() => document.querySelector('#reticle').style.getPropertyValue('--o') === '1')
+  await drawn(unlucky); assert.deepEqual(await panels(), [])
+  await unlucky.keyboard.up('Space')
+  await unlucky.waitForFunction(() => parseInt(document.querySelector('#have').textContent, 10) > 0)
+  await drawn(unlucky); assert.deepEqual(await panels(), [])
+  await unlucky.keyboard.press('KeyP'); await at(unlucky, 'pause')
+  await unlucky.click('#open'); await at(unlucky, 'notes')
+  const jump = NOTES.findIndex(n => n.id === 'pump')
+  await unlucky.click(`#marks button.have:nth-child(${jump + 1})`)
+  await unlucky.waitForFunction(title => document.querySelector('#fact').textContent === title, NOTES[jump].title)
+  await unlucky.click('#back'); await at(unlucky, 'pause')
+  await unlucky.click('#tips'); assert.equal(await tips(), 'true')
+  await unlucky.click('#play'); await at(unlucky, 'play'); await unlucky.keyboard.down('Space')
+  await unlucky.waitForSelector('#lab.on'); assert.ok((await panels()).includes('lab'))
+  await unlucky.keyboard.up('Space'); await unlucky.close()
+  step('tips stay off after a reload, discoveries stay in the notebook, and tips can return at pause')
   // Through an invitation or not: Play is the open kitchen. The timed hunt is one press away, and so is the way back, also from the pause.
   const guest = await open(); await guest.addInitScript(() => { window.OWA = {realtime: {session: () => new Promise(() => {})}} })
   await guest.goto(url + '?room=tea', {waitUntil: 'commit'}); await at(guest, 'menu'); const says = p => p.evaluate(() => ['#label', '#story', '#company', '#togetherLabel'].map(k => document.querySelector(k).textContent)), clock = p => p.evaluate(() => getComputedStyle(document.querySelector('#clock')).display !== 'none')
@@ -166,7 +192,11 @@ try {
         document.body.dataset.screen = screen; $('#rivals').className = ''; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = screen !== 'pause' || !alone; $('#table').hidden = false; $('#invite').hidden = alone
         put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '36/36', '#togetherLabel': alone ? 'Open kitchen' : 'Timed hunt', '#inviteLabel': 'Invite a friend', '#company': company}); $('#results').classList.toggle('show', results.length > 0)
         $('#results').innerHTML = results.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
-        look(screen, ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#together', '#invite', '#company', '#keys', '#maker', '#corner', '#collection', '#rivals', '#card'])
+        const parts = ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#together', '#invite', '#company', '#keys', '#maker', '#corner', '#collection', '#tips', '#rivals', '#card']
+        look(screen, parts)
+        if (!$('#card').classList.contains('on')) {
+          document.body.classList.add('quiet'); look(screen + ' without tips', parts); document.body.classList.remove('quiet')
+        }
       }
       const fits = innerWidth >= 900 && innerHeight >= 481 || innerWidth < innerHeight && innerHeight >= 720, facts = (...how) => { $('#card').classList.add('on'); for (const n of notes) { put({'#cardFigure': n.figure, '#cardTitle': n.title, '#cardText': n.text}); menu(...how) } if ((getComputedStyle($('#card')).opacity === '1') !== fits) hits.add('the fact in: ' + how[0]); $('#card').classList.remove('on') }
       $('#card').classList.remove('on')
