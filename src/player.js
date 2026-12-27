@@ -270,17 +270,37 @@ export function createPlayer(bvh, events) {
     if (s.mode !== 'air') return; vel.copy(n).setY(0); if (vel.lengthSq() < 1e-6) vel.copy(forward).negate().setY(0); vel.setLength(.26); vel.y = .45
     s.leaping = s.prey = false; s.airTime = s.spin = 0; s.flight = 2 * vel.y / G; s.thrown = true
   }
-  // Other spiders are as solid as the furniture, but they give way: whoever walks into one slides along it, and where there is no
-  // room for both they push each other apart. From above a body is an ellipse.
-  const LONG = .0105, WIDE = .0062, half = (f, n) => { const x = f.dot(n); return Math.sqrt(LONG * LONG * x * x + WIDE * WIDE * Math.max(0, 1 - x * x)) }
-  function jostle() {
-    s.touch = 0
+  // An ellipse on the surface the spider is walking on. Keep a little room for the knees.
+  const LONG = .011, WIDE = .0075, half = (f, n) => { const x = f.dot(n); return Math.sqrt(LONG * LONG * x * x + WIDE * WIDE * Math.max(0, 1 - x * x)) }
+  const stride = new V(), recent = new V()
+  function jostle(dt) {
+    stride.copy(vel)
     for (const o of s.crowd) {
       n1.subVectors(pos, o.pos); const high = n1.dot(up); if (Math.abs(high) > .011) continue
-      n1.addScaledVector(up, -high); let d = n1.length(); if (d > 2 * LONG) continue; if (d < 1e-5) { n1.copy(forward).negate(); d = 1 } else n1.divideScalar(d)
-      const room = half(forward, n1) + half(o.forward, n1) - (d === 1 ? 0 : d); if (room < 0) continue
-      const into = -vel.dot(n1); s.touch = Math.max(s.touch, into / WALK); vel.addScaledVector(n1, Math.max(0, into + Math.min(.16, room * 14)))
+      n1.addScaledVector(up, -high); const d = n1.length()
+      if (d > 1e-6) n1.divideScalar(d)
+      // Two at exactly the same spot may even face the same way. Their seat numbers break the tie.
+      else n1.copy(Math.abs(up.x) < .9 ? X : Z).projectOnPlane(up).normalize().multiplyScalar(o.side || 1)
+      const width = half(forward, n1) + half(o.forward, n1)
+      let gap = d - width
+      // The other player is drawn a little behind their latest position. A fresh approach can stop
+      // our next step early, but only the visible body can push us. Ignore jumps and opposite sides.
+      if (gap > 0 && o.fresh && o.latest && stride.dot(n1) < 0) {
+        recent.fromArray(o.latest)
+        if (recent.distanceToSquared(o.pos) < .04 ** 2 && free_line(pos, recent)) {
+          recent.subVectors(pos, recent)
+          if (Math.abs(recent.dot(up)) <= .011 && recent.dot(n1) > 0) gap = Math.min(gap, Math.max(0, recent.projectOnPlane(up).length() - width))
+        }
+      }
+      const advance = -stride.dot(n1)
+      if (advance * dt <= gap || !free_line(pos, o.pos)) continue
+      // Stop at contact. Resolve prior overlap through the normal surface steps, without imparting
+      // a launch velocity or cancelling tangential movement. Limit how fast late arrivals move us.
+      stride.addScaledVector(n1, Math.min(advance - gap / dt, Math.max(0, advance) + .3))
+      const into = -vel.dot(n1)
+      if (into > 0) { s.touch = Math.max(s.touch, into / WALK); vel.addScaledVector(n1, into) }
     }
+    return stride
   }
   // Where the thread bends over the edge of the table, if it does. Below the table top there is no straight way back,
   // unless the thread is glued on down there.
@@ -357,15 +377,16 @@ export function createPlayer(bvh, events) {
       lie(broad); const lag = smoothUp.angleTo(broad)
       if (s.down) wish.set(0, 0, 0)
       a.copy(wish).multiplyScalar(s.charging ? 0 : WALK * clamp(1.5 - lag * 1.5, .16, 1))
-      vel.lerp(a, 1 - Math.exp(-dt * (k > .05 ? 13 : 18))); if (s.crowd.length && !s.down) jostle(); else s.touch = 0
+      vel.lerp(a, 1 - Math.exp(-dt * (k > .05 ? 13 : 18)))
       if (k > .05 && !s.down) { c.copy(wish).normalize(); const turn = forward.angleTo(c); if (turn > 3) forward.addScaledVector(right.crossVectors(smoothUp, forward), .1); forward.lerp(c, 1 - Math.exp(-dt * 13)) }
       // Standing still means standing still.
       if (k <= .05 && vel.length() < .006) vel.set(0, 0, 0)
-      const travel = vel.length() * dt
+      const motion = s.crowd.length && !s.down && dt > 0 ? jostle(dt) : vel
+      const travel = motion.length() * dt
       if (travel > 0 || s.loose > 0) {
         const n = Math.max(1, Math.ceil(travel / .0007)); s.loose = Math.max(0, s.loose - 1)
         for (let i = 0; i < n; i++) {
-          before.copy(pos); pos.addScaledVector(vel, dt / n)
+          before.copy(pos); pos.addScaledVector(motion, dt / n)
           // Each step is far shorter than the ride height, so the centre never
           // crosses a surface and the closest point always lies underfoot.
           for (let k = 0; k < 3; k++) {
@@ -404,6 +425,8 @@ export function createPlayer(bvh, events) {
     const n = Math.max(1, Math.ceil(vel.length() * dt / .003)), h = dt / n
     for (let i = 0; i < n; i++) {
       before.copy(pos); vel.y -= G * h; vel.clampLength(0, 2.4); pos.addScaledVector(vel, h); guard(before)
+      // A pounce can graze another spider and land in the same frame. A rebound replaces that landing.
+      if (s.leaping && !s.thrown && 'flight' in events) { events.flight?.(before, pos); if (s.thrown) continue }
       closest(pos, a); b.subVectors(pos, a); const d = b.length()
       if (d < R && s.airTime > .012) {
         b.multiplyScalar(1 / Math.max(d, 1e-6)); pos.copy(a).addScaledVector(b, R); if (b.dot(vel) > 0 && d > 1e-4) continue
@@ -422,6 +445,7 @@ export function createPlayer(bvh, events) {
     if (pos.y < -.22 || Math.abs(pos.x) > 1.6 || pos.z > 1.2) dragline()
   }
   function update(dt, input, yaw) {
+    if (dt > 0) s.touch = 0
     const n = Math.max(1, Math.ceil(dt / (s.mode === 'ground' || s.mode === 'reel' ? .0085 : .003))); for (let i = 0; i < n; i++) step(dt / n, input, yaw)
     s.landing *= Math.exp(-dt * 11); if (!s.charging) s.charge *= Math.exp(-dt * 30)
     if (s.roll && s.mode === 'ground') { const to = s.down ? Math.sign(s.roll) * Math.PI : 0; s.roll += (to - s.roll) * (1 - Math.exp(-dt * 24)); if (Math.abs(s.roll - to) < 1e-3) s.roll = to; face() } // what is left of the turn

@@ -58,6 +58,7 @@ export function createTrials({storage = () => localStorage, notes = new Set(), b
   }
   return {
     value, earned, focus,
+    get catches() { return stats.catches },
     get worn() { return worn },
     get total() { return trials.filter(done).length },
     wear(n) { if (earned(n)) { worn = n; save() } },

@@ -4,7 +4,7 @@ import {roomOf, OPEN} from './net/wire.js'
 
 // The link for a friend. Everybody is in the same kitchen, so it only names a room if this is one of its own.
 export const link = room => { const name = roomOf(room); return 'https://openwebarcade.com/games/spider-simulator' + (name === OPEN ? '' : '?room=' + name) }
-export const STORY = 'One kitchen, open to everybody.\nHunt flies. Mind the swatter.'
+export const STORY = 'One kitchen, open to everybody.\nHunt flies. Pounce on rivals. Level up.'
 const OVER = {none: 'Only on Open Web Arcade', full: 'It is full right now', elsewhere: 'Open in another tab', refused: 'It could not be reached'}
 // Who is there, in a few words. `net` is null for who hunts alone.
 export function company(net) {

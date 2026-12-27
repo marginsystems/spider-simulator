@@ -162,7 +162,7 @@ try {
       const words = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect() }, meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
       const look = (card, hint) => {
         $('#card').classList.toggle('on', card); $('#hint').classList.toggle('on', hint)
-        const seen = ['#card', '#hint', '#lab', '#toast', '#eyes', '#leap', '#stick', '#clock', '#score', '#nerve', '#corner', '#rivals'].filter(k => getComputedStyle($(k)).display !== 'none' && getComputedStyle($(k)).opacity !== '0').map(k => [k, $(k).getBoundingClientRect()])
+        const seen = ['#card', '#hint', '#lab', '#toast', '#eyes', '#leap', '#stick', '#clock', '#score', '#level', '#nerve', '#corner', '#rivals'].filter(k => getComputedStyle($(k)).display !== 'none' && getComputedStyle($(k)).opacity !== '0').map(k => [k, $(k).getBoundingClientRect()])
         if (!card && !seen.some(([k]) => k === '#rivals')) hits.add('#rivals is missing'); if (!seen.some(([k]) => k === '#nerve')) hits.add('#nerve is missing')
         seen.forEach(([k, a], i) => { if (a.left < -1 || a.right > innerWidth + 1 || a.top < -1 || a.bottom > innerHeight + 1) hits.add(k + ' leaves the screen'); for (const [l, b] of seen.slice(i + 1)) if (meet(a, b)) hits.add(k + ' on ' + l) })
         if (card && matchMedia('(pointer:coarse)').matches) { const {offsetWidth: w, offsetHeight: h} = $('#shut'), {top, left} = getComputedStyle($('#shut'), ':after'), size = [w - 2 * parseFloat(left), h - 2 * parseFloat(top)]; if (!(Math.min(...size) >= 44)) hits.add('#shut is too small for a finger: ' + size) } // as laid out: pressed, it is drawn a little smaller
@@ -192,7 +192,7 @@ try {
         document.body.dataset.screen = screen; $('#rivals').className = ''; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = screen !== 'pause' || !alone; $('#table').hidden = false; $('#invite').hidden = alone
         put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '36/36', '#togetherLabel': alone ? 'Open kitchen' : 'Timed hunt', '#inviteLabel': 'Invite a friend', '#company': company}); $('#results').classList.toggle('show', results.length > 0)
         $('#results').innerHTML = results.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
-        const parts = ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#together', '#invite', '#company', '#keys', '#maker', '#corner', '#collection', '#tips', '#rivals', '#card']
+        const parts = ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#together', '#invite', '#company', '#keys', '#maker', '#corner', '#collection', '#skills', '#tips', '#rivals', '#card']
         look(screen, parts)
         if (!$('#card').classList.contains('on')) {
           document.body.classList.add('quiet'); look(screen + ' without tips', parts); document.body.classList.remove('quiet')

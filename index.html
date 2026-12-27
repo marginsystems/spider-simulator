@@ -12,9 +12,19 @@
 <canvas id="world" aria-label="{{name}} game view"></canvas>
 <div id="shade"></div>
 <div id="extras">
-  <button id="tips" aria-pressed="true" title="Show hints, field note pop-ups and jump facts" disabled><span>Tips<span> &amp; notes</span></span><i aria-hidden="true"></i></button>
+  <button id="tips" aria-label="Tips &amp; notes" aria-pressed="true" title="Show hints, field note pop-ups and jump facts" disabled><span>Tips<span> &amp; notes</span></span><i aria-hidden="true"></i></button>
+  <button id="skills" title="Spider skills (K)" disabled>Skills <b></b></button>
   <button id="collection" aria-label="Coats" disabled><span id="worn"></span>Coats <b id="owned"></b></button>
 </div>
+<dialog id="training" aria-labelledby="skillsTitle">
+  <header><h2 id="skillsTitle">Spider skills</h2><b id="rank"></b></header>
+  <div id="xpBar"><i></i></div>
+  <div id="tally"><span id="experience"></span><strong id="unused" role="status" aria-label="Available skill points"></strong></div>
+  <div id="traits"></div>
+  <div id="duels"><p><strong>Peaceful mode</strong><br>Stay in the kitchen. Skip fights.</p><button id="peace" aria-label="Peaceful mode" aria-pressed="false"></button></div>
+  <p id="trainingGuide">Catch flies for 10 XP, or 15 in midair. Pounce on a rival for 50 points and 5 XP. A third hit wins 300 points and 25 XP. Your level stays with you across lives and coats.</p>
+  <footer><button id="refund">Reset skills</button><button id="skillsBack" autofocus>Back</button></footer>
+</dialog>
 <section id="closet" aria-label="Spider coats" inert>
   <div id="coatInfo" aria-live="polite">
     <div id="coatHeading"><p id="coatCount"></p><h2 id="species"></h2></div>
@@ -48,6 +58,9 @@
   <div id="tracker" role="status" hidden><span></span><div><strong></strong><small></small></div></div>
   <div id="struck"></div>
   <div id="score"><b id="points">0</b><span id="combo"></span><div id="nerve" class="pips" role="img" hidden></div></div>
+  <div id="level" aria-label="Spider level"><strong></strong><i></i></div>
+  <div id="signals" role="group" aria-label="Emotes"></div>
+  <div id="mySignal" role="status" aria-label="Your emote"></div>
   <div id="clock"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle id="ring" cx="18" cy="18" r="15" pathLength="1"/></svg><b id="time">{{seconds}}</b></div>
   <div id="toast" role="status"></div><div id="hint"></div>
   <div id="reticle"></div><div id="prey"><i></i></div>

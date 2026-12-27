@@ -1,5 +1,8 @@
 import './style.css'
 import './collection.css'
+import './social.css'
+import {createTraining} from './training.js'
+import {createSignals} from './signals.js'
 import * as T from 'three'
 import {createLens} from './lens.js'
 import {loadLevel, loadWorld} from './world.js'
@@ -49,6 +52,8 @@ const best = key => ({get() { try { return Number(localStorage.getItem(key)) || 
 const game = {screen: 'loading', note: 0, nest: new V(), ...blank()}
 const collection = createCollection({game, screen: setScreen, pause, notes: found(), best: Math.max(store.get(), life.get())})
 const trials = collection.book
+const training = createTraining({game, pause, catches: trials.catches}), {skills} = training
+const signals = createSignals(game, () => !!net)
 const watch = new T.Vector2(), watchTo = new T.Vector2(), gaze = new T.Vector2(), gazeTo = new T.Vector2(), movers = Array.from({length: 8}, () => new T.Vector3())
 const input = new T.Vector2()
 let clock = 0, last = 0, wasStep = 0
@@ -138,6 +143,7 @@ function earn(points, p) {
 function caught(p, air, bite) {
   const far = Math.hypot(p.x - player.launch.x, p.z - player.launch.z), {points, record} = take(game, air, far); tape.caught(bite, points); treasure()
   trials.catch(game, air)
+  skills.gain(air ? 'air' : 'fly')
   $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); $('#combo').textContent = '×' + game.combo; $('#combo').style.setProperty('--left', 1); $('#combo').classList.add('on'); bump($('#combo'))
   floater(p, '+' + points, camera); audio.play('snap', game.combo); if (air) learn('ruler')
   if (record) toast(`Longest yet: ${(far * 100).toFixed(1)} cm`); else if (game.combo === 5) toast('Feast')
@@ -219,7 +225,7 @@ async function enter(room) {
   const mine = ++asked; if (net) { net.leave(); net = null; ({flies, swatter} = own) }
   if (room !== null) {
     const {join} = await import('./net/join.js'); if (mine !== asked) return
-    own = {flies, swatter}; net = join({room, dev: import.meta.env.DEV, game, scene, camera, bvh: world.bvh, player, flies, swatter, caught, beaten: name => finish('fight', name), earn, onBeat: trials.win, tufts, struckFrom, dressTag, toast, hint, audio, exposed: at => exposed(at), coarse, tape, shelf: window.OWA?.ghosts}); ({flies, swatter} = net)
+    own = {flies, swatter}; net = join({room, skills, dev: import.meta.env.DEV, game, scene, camera, bvh: world.bvh, player, flies, swatter, caught, beaten: name => finish('fight', name), earn, onBeat: trials.win, tufts, struckFrom, dressTag, toast, hint, audio, exposed: at => exposed(at), coarse, tape, shelf: window.OWA?.ghosts}); ({flies, swatter} = net)
   }
   if (TEST) Object.assign(window, {net, flies, swatter})
 }
@@ -236,9 +242,9 @@ function leap(down) {
 }
 addEventListener('resize', () => { game.still = 0 })
 function sound() { const on = audio.toggle(), b = $('#sound'); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on') }
-const hands = createInput({screen: () => game.screen, orbit, coarse, free: TEST, on: {
-  coats: collection.toggle, browse: collection.browse,
-  begin, restart, pause, sound, leap, shut, look: cam.turn, close: closeNotes, leaf: by => page(game.note + by), eyes: v => { game.look = v }, wave() { if (player.mode === 'ground' && !player.charging) game.wave = 1.8 },
+const hands = createInput({screen: () => training.open ? 'skills' : game.screen, orbit, coarse, free: TEST, on: {
+  coats: collection.toggle, browse: collection.browse, skills: training.toggle, signal: signals.send,
+  begin, restart, pause, sound, leap, shut, look: cam.turn, close: closeNotes, leaf: by => page(game.note + by), eyes: v => { game.look = v },
   point(x, y) { watchTo.set(x, y); game.watched = clock }
 }})
 $('#sound').onclick = sound; $('#pause').onclick = pause; $('#play').onclick = begin
@@ -251,6 +257,7 @@ function slacken() {
   silk.leave(player.tie, b, Math.max(0, room), 3)
 }
 const events = {
+  flight: (before, pos) => net?.flight(before, pos),
   jump: () => { audio.play('jump'); game.idle = 0; game.wave = 0; game.film = filmed = game.prey?.foe ? DUEL : FILM }, // another spider does not hold still for slow motion
   land: (fell, leapt) => {
     audio.play('land', clamp(fell, .2, 1)); const d = Math.hypot(player.pos.x - player.launch.x, player.pos.z - player.launch.z)
@@ -328,7 +335,7 @@ let tubes = null // the eyes seen through the head, made when that page is first
 const spinner = new V(), idleLook = new T.Vector2(), idle = new T.Vector2(), idle0 = new T.Vector2()
 const seen = () => ({game, player, spider, view, bvh: world.bvh, clock})
 function tick(real) {
-  net?.step(real); together.step(real)
+  signals.update(); net?.step(real); together.step(real)
   if (game.screen === 'pause' && !net) {
     // Time stands still. The lens only finishes its move, then rests.
     wardrobe.wear(game.coat); wardrobe.update(real)
@@ -475,7 +482,7 @@ async function start() {
   for (const o of shown) o.visible = true
   world.scene.visible = true; world.show(scene); const dark = room; room = createRoom(renderer, scene, sun, undefined, scenery); dark.dispose(); eyesight.forget()
   player = createPlayer(bvh, events); player.reset(); tape = createTape(player); view = createView(bvh); ({remains, silk, flies, swatter, crumbs, tufts, arc} = parts); flies.reset(START.at)
-  await together.open(); dawn.open(); setScreen('menu'); wait.done(); $('#collection').disabled = tips.disabled = false
+  await together.open(); dawn.open(); setScreen('menu'); wait.done(); $('#skills').disabled = $('#collection').disabled = tips.disabled = false
   // Sharper pictures slide in one by one, slower while somebody plays.
   const rest = ms => new Promise(r => setTimeout(r, ms)); rest(1500).then(() => world.sharpen(async () => { await rest(game.screen === 'play' ? 120 : 30); await frame() })).catch(e => console.info('It stays a little softer:', e.message))
   if (TEST) Object.assign(window, {net, view, orbit, audio, game, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close, wardrobe})

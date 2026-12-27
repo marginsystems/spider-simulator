@@ -37,7 +37,11 @@ There is nothing to install or build. Without Node.js, `python3 -m http.server 5
 
 On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator) everybody who presses **Play** is in the same kitchen. There is no clock and nobody to invite first: you crawl in, hunt the same flies as everyone else, and the list shows how each life is going. The swatter ends a life, and the next one begins a moment later. The longer you live, the less patience it has with you. If this is your first time, it waits until you have caught a fly, for 40 seconds at most, and one sits right in front of you. **Invite a friend** copies the link, and a link with `?room=any-name` opens a kitchen of your own.
 
-**Fights.** The others are solid, and they can be fought: aim a pounce at one and it flies off. Three hits beat a spider, which ends that life, and a hit is forgotten after a while in peace. A pounce is worth 50 points, winning 300. Knock somebody out from under the swatter instead, and it is worth 250 and does not hurt them. Two that meet in mid leap only bounce. Whoever has just come in is left alone for a moment, and somebody who has yet to catch their first fly is not part of it at all. Even a recorded rival [fights back](src/net/brawler.js) once it is hit. Each spider [settles for itself](src/net/fight.js) whether it was hit, so there is no judge and nothing to wait for.
+**Fights.** The others are solid, and they can be fought: aim a pounce at one and it flies off. Three hits beat a spider, which ends that life, and a hit is forgotten after a while in peace. A pounce is worth 50 points, winning 300. Knock somebody out from under the swatter instead, and it is worth 250 and does not hurt them. Two that meet in mid leap only bounce. A new spider gets a head start. After a hit you have 1.5 seconds to get away. After losing, you get eight seconds of protection and the winner must leave you alone for 30 seconds unless you attack them first. Even a recorded rival [fights back](src/net/brawler.js) once it is hit. Each spider [settles for itself](src/net/fight.js) whether it was hit, so there is no judge and nothing to wait for.
+
+**Skills.** Your first fly earns a level. A catch gives 10 XP, or 15 in midair. Confirmed hits give 5 XP, wins 25 and rescues 20. Open **Skills** in the menu or press **K** to spend a point at each new level. Each rank of Pounce adds 8% to the horizontal push, Grip reduces it by 10%, and Mend takes a second off the nine seconds to recover one hit. Each has three ranks. You can reassign points for free. Level 10 takes 900 XP. Your level, skills and peaceful setting stay in this browser across lives and coats. Existing catches in your coat collection count toward your first levels.
+
+**Peaceful mode.** Switch it on in Skills to hunt and bump shoulders in the same kitchen without hitting anyone or getting hit. Other players see “Peaceful” beside your name. You can always send a wave, a heart, a duel invitation or a “Good game” with the four icons. A duel invitation is just an emote. It never changes anyone’s settings.
 
 **Timed hunt** is 75 seconds alone against the alarm clock, for the leaderboard. The download has only this one.
 
@@ -69,7 +73,8 @@ Stay in one place too long and a red mark appears. Jump clear before the swatter
 | Pounce | Hold Space, let go | Hold Pounce, let go |
 | See through its eyes | Hold E | Hold Eyes |
 | Fight | Pounce at another spider | The same |
-| Wave | Q | |
+| Emotes | 1–4, or Q to wave | Tap an emote above the table |
+| Skills and peaceful mode | K | Pause, then Skills |
 | Browse coats | C, then arrow keys | Pause, then Coats |
 | Close a fact | X | Tap the cross |
 | Turn the spider around in the menu | Drag, scroll to come closer | Drag, pinch to come closer |
