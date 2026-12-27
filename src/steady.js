@@ -54,15 +54,18 @@ export function createSteady(pass, frame, common, camera, coc, zfn) {
     gl_FragColor=vec4(joined(mix(sum,h,k)),mix(own,clamp(old.a,low,high),k));
   }`)
   const plain = new T.Matrix4(), clean = new T.Matrix4()
+  let disposed = false
   return {
     texture: () => now.texture,
     forget() { count = 0 },
-    resize(w, h) { now.setSize(w, h); past.setSize(w, h); count = 0 },
+    resize(w, h) { if (disposed) return; now.setSize(w, h); past.setSize(w, h); count = 0 },
     nudge(w, h) {
+      if (disposed) return
       const [x, y] = HALTON[turn = (turn + 1) % 16]; clean.copy(camera.projectionMatrix); plain.multiplyMatrices(clean, camera.matrixWorldInverse)
       camera.projectionMatrix.elements[8] -= x * 2 / w; camera.projectionMatrix.elements[9] -= y * 2 / h; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); uniforms.nudge.value.set(x, y)
     },
     blend(draw, animal) {
+      if (disposed) return
       uniforms.inverse.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse); uniforms.view.value.copy(plain)
       if (!count) uniforms.before.value.copy(plain)
       const solid = animal?.solid || []; uniforms.parts.value = solid.length
@@ -74,6 +77,14 @@ export function createSteady(pass, frame, common, camera, coc, zfn) {
       const next = past; past = now; now = next
       uniforms.past.value = past.texture; uniforms.keep.value = Math.min(.93, count / (count + 1)); draw(material, now); count++
       uniforms.before.value.copy(plain); camera.projectionMatrix.copy(clean); camera.projectionMatrixInverse.copy(clean).invert()
+    },
+    dispose() {
+      if (disposed) return
+      disposed = true
+      now.dispose()
+      past.dispose()
+      material.dispose()
+      uniforms.past.value = null
     }
   }
 }

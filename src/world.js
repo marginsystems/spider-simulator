@@ -17,21 +17,76 @@ export const loadLevel = async () => JSON.parse(new TextDecoder().decode(await g
 // Long jobs are cut into pieces, so the spider keeps moving while they are done.
 const breathe = () => new Promise(r => setTimeout(r))
 
+export function createWorldDisposer({atlas, ktx, meshopt = MeshoptDecoder, getSky, getBuilt, getProbes, onCleanup} = {}) {
+  let disposed = false, ktxDisposed = false
+  const disposeKtx = () => { if (ktxDisposed) return; ktxDisposed = true; ktx?.dispose?.() }
+  const disposeMeshopt = () => { try { meshopt?.useWorkers?.(0) } catch {} }
+  function dispose() {
+    if (disposed) return
+    disposed = true
+    onCleanup?.()
+    getSky?.()?.dispose?.()
+    const built = getBuilt?.()
+    built?.bvh?.geometry?.dispose?.()
+    if (built?.pictures) for (const tex of built.pictures.keys()) tex?.dispose?.()
+    for (const tex of getProbes?.() || []) tex?.dispose?.()
+    atlas?.dispose?.()
+    disposeKtx()
+    disposeMeshopt()
+  }
+  return {get disposed() { return disposed }, dispose, disposeKtx, disposeMeshopt}
+}
+
 // The kitchen comes in parts, each as a promise. `shape` is everything but the pictures, so it can be made ready while
 // those are still on their way. It is not in the scene yet: the caller decides when. `looks` is the pictures and the light.
 // `sky` comes by itself, a little earlier.
 export function loadWorld(level, renderer, onProgress, onWait) {
-  let bytes = 0; const late = new Set(), atlas = new T.Texture()
+  let bytes = 0, built = null, skyRef = null, dressed = null
+  const late = new Set(), atlas = new T.Texture()
   Object.assign(atlas, {flipY: false, colorSpace: T.SRGBColorSpace, channel: 1, anisotropy: 4})
   // The texture decoder is asked for now, not when it is needed. If that fails, reading the textures says so.
   const ktx = new KTX2Loader().setTranscoderPath(at('basis/')).detectSupport(renderer); ktx.init().catch(() => {})
+  const own = createWorldDisposer({
+    atlas,
+    ktx,
+    getSky: () => skyRef,
+    getBuilt: () => built,
+    getProbes: () => dressed?.probes,
+    onCleanup: () => dressed?.cleanup?.()
+  })
   // The shapes have the line to themselves until they are nearly here: they are what the most work is waiting for.
   const [first, ...others] = files(LOOK); let near; const nearly = new Promise(r => { near = r }), limit = .85 * __SIZES__[first]
-  const load = n => (PARTS.test(n) ? getPieces : get)(at('data/' + n), {whole: __SIZES__[n], onBytes: b => { onProgress(bytes += b); if (bytes > limit) near() }, onWait: w => { late[w ? 'add' : 'delete'](n); onWait(late.size > 0) }})
-  const glb = load(first), rest = others.map(n => nearly.then(() => load(n))), shape = glb.then(file => build(level, renderer, atlas, file)); glb.then(near, near)
-  const sky = rest.at(-2).then(b => createSky(renderer, new Blob([b], {type: 'image/webp'})))
-  const looks = Promise.all([shape, sky, ...rest]).then(parts => dress(level, renderer, atlas, ktx, ...parts)); looks.catch(() => ktx.dispose())
-  for (const p of [shape, sky]) p.catch(() => {}); return {shape, sky, looks}
+  const load = n => (PARTS.test(n) ? getPieces : get)(at('data/' + n), {whole: __SIZES__[n], onBytes: b => { if (own.disposed) return; onProgress(bytes += b); if (bytes > limit) near() }, onWait: w => { if (own.disposed) return; late[w ? 'add' : 'delete'](n); onWait(late.size > 0) }})
+  const glb = load(first), rest = others.map(n => nearly.then(() => load(n)))
+  const shape = glb.then(async file => {
+    if (own.disposed) return null
+    const out = await build(level, renderer, atlas, file)
+    built = out
+    if (own.disposed) {
+      out.bvh?.geometry?.dispose?.()
+      for (const tex of out.pictures.keys()) tex.dispose?.()
+      own.disposeMeshopt()
+      return null
+    }
+    return {...out, dispose: own.dispose}
+  })
+  glb.then(near, near)
+  const sky = rest.at(-2).then(b => {
+    const s = createSky(renderer, new Blob([b], {type: 'image/webp'}))
+    skyRef = s
+    if (own.disposed) s.dispose()
+    return s
+  })
+  const looks = Promise.all([shape, sky, ...rest]).then(parts => {
+    if (own.disposed || !parts[0]) return {sky: parts[1], async send() { return false }, async sharpen() {}, show() {}, dispose: own.dispose}
+    const out = dress(level, renderer, atlas, ktx, own, ...parts)
+    dressed = out
+    if (own.disposed) out.cleanup()
+    return out.api
+  })
+  looks.catch(() => own.disposeKtx())
+  for (const p of [shape, sky]) p.catch(() => {})
+  return {shape, sky, looks, dispose: own.dispose}
 }
 
 async function build(level, renderer, atlas, glb) {
@@ -82,25 +137,48 @@ async function build(level, renderer, atlas, glb) {
   return {level, bvh, settled, scene: kitchen, pictures, bulbs, anchors: level.bulbs.map(a => new T.Vector3(...a)), sunDir: new T.Vector3(...level.sun).normalize()}
 }
 
-async function dress(level, renderer, atlas, ktx, {scene: kitchen, pictures}, sky, ...parts) {
-  const [light, , probes] = parts.splice(-3), lightFile = new Blob([light], {type: 'image/webp'}); setProbes(probes, level.probes)
+function dress(level, renderer, atlas, ktx, own, {scene: kitchen, pictures}, sky, ...parts) {
+  const [light, , probesData] = parts.splice(-3), lightFile = new Blob([light], {type: 'image/webp'}), probes = setProbes(probesData, level.probes)
   // What there is of each picture: the small one, and the larger sizes that have arrived since.
   const steps = [], add = file => { const blob = new Blob([file]), places = where(file); steps.push(n => blob.slice(...places[n]).arrayBuffer()); return places.map(([from, to]) => to - from) }
   parts.forEach(add); const file = n => { const have = steps.slice(); return {async arrayBuffer() { let whole = await have[0](n); for (const step of have.slice(1)) whole = taller(whole, await step(n)); return whole.buffer ?? whole } } }
   const decode = async buffer => new Promise((done, fail) => ktx.parse(buffer, done, fail))
   const list = [...pictures].map(([t, n]) => Object.assign(packed(t, file(n), decode), {number: n})), send = createPictures([plain(atlas, lightFile), ...list], t => renderer.initTexture(t))
+  let shownScene = null
   // The decoder starts new workers when it is needed again.
-  const all = async (...how) => { let over = true; try { over = await send(...how) } finally { if (over) ktx.workerPool.dispose() } return over }
-  return {sky,
+  const all = async (...how) => {
+    if (own.disposed) return false
+    let over = true
+    try { over = await send(...how) } finally { if (over && !own.disposed) ktx.workerPool.dispose() }
+    return over && !own.disposed
+  }
+  function cleanup() {
+    steps.length = 0
+    list.length = 0
+    if (shownScene && shownScene.background === sky.texture) shownScene.background = null
+    shownScene = null
+  }
+  const api = {
+    sky,
+    dispose: own.dispose,
     // Sends every picture to the graphics card, the first time and after a reset.
-    async send(pause, tell) { if (await all(pause, tell)) await sky.fill() },
+    async send(pause, tell) { if (own.disposed) return false; if (await all(pause, tell) && !own.disposed) await sky.fill() },
     // Then the larger sizes come, while the game already runs. If they do not, it stays as it is.
     async sharpen(pause) {
       for (const f of more(LOOK)) {
-        const size = add(await getPieces(at('data/' + f), {whole: __SIZES__[f]})), larger = list.filter(p => size[p.number]).sort((a, b) => size[b.number] - size[a.number])
+        if (own.disposed) return
+        const fetched = await getPieces(at('data/' + f), {whole: __SIZES__[f]})
+        if (own.disposed) return
+        const size = add(fetched), larger = list.filter(p => size[p.number]).sort((a, b) => size[b.number] - size[a.number])
         for (const p of larger) p.file = file(p.number)
         await all(pause, undefined, larger)
       }
     },
-    show(scene) { scene.background = sky.texture; scene.userData.sky = 6 * level.skyStrength * .55; scene.backgroundIntensity = 0; scene.backgroundRotation.y = Math.PI + level.skyYaw; scene.add(kitchen) }}
+    show(scene) {
+      if (own.disposed) return
+      shownScene = scene
+      scene.background = sky.texture; scene.userData.sky = 6 * level.skyStrength * .55; scene.backgroundIntensity = 0; scene.backgroundRotation.y = Math.PI + level.skyYaw; scene.add(kitchen)
+    }
+  }
+  return {probes, cleanup, api}
 }

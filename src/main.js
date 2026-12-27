@@ -15,7 +15,8 @@ import {createFlies} from './flies.js'
 import {createSwatter} from './swatter.js'
 import {createAudio} from './audio.js'
 import {createInput} from './input.js'
-import {$, swap, flow, bump, toast, hint as showHint, floater, createLab, createMarks, createNerve, struckFrom, dressTag} from './hud.js'
+import {$, swap, flow, bump, toast, hint as showHint, floater, createLab, createMarks, createNerve, struckFrom, dressTag, clearHudTimers} from './hud.js'
+import {createLifecycle, disposeScene, releaseRenderer} from './lifecycle.js'
 import {createArc, createCrumbs, createDust, createTufts} from './effects.js'
 import {screen as hairScreen, turn} from './hair.js'
 import {blockers, field} from './light.js'
@@ -43,7 +44,7 @@ if (TEST) { window.errs = []; for (const k of ['error', 'warn']) { const f = con
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(58, 1, .0035, 14)
 const audio = createAudio(), orbit = createOrbit(), cam = createCamera(camera, orbit)
 const daylight = createSun(), {sun, close, lights} = daylight, wait = createWait()
-let eyesight, lens, world, spider, wardrobe, player, silk, flies, swatter, view, remains, dust, crumbs, tufts, arc, tape, net = null // net: only in the open kitchen, see src/net
+let eyesight, lens, world, sky, coming, ground, spider, wardrobe, player, silk, flies, swatter, view, remains, dust, crumbs, tufts, arc, tape, net = null // net: only in the open kitchen, see src/net
 
 // ---------------------------------------------------------------- interface
 const best = key => ({get() { try { return Number(localStorage.getItem(key)) || 0 } catch { return this.v || 0 } }, set(v) { this.v = v; try { localStorage.setItem(key, v) } catch {} }}), store = best('spider-best'), life = best('spider-life') // of a timed hunt, and of a life in the open kitchen
@@ -56,7 +57,7 @@ const training = createTraining({game, pause, catches: trials.catches}), {skills
 const signals = createSignals(game, () => !!net)
 const watch = new T.Vector2(), watchTo = new T.Vector2(), gaze = new T.Vector2(), gazeTo = new T.Vector2(), movers = Array.from({length: 8}, () => new T.Vector3())
 const input = new T.Vector2()
-let clock = 0, last = 0, wasStep = 0
+let clock = 0, wasStep = 0
 const tmp = new V(), tmp2 = new V(), spin = new V(), at = new V()
 
 function setScreen(name) {
@@ -74,7 +75,6 @@ function begin() {
 // What is written down of a life goes on the shelf when it ends, or when the player leaves and may not come back.
 function shelve(swatted) { if (game.kept) return; game.kept = true; keep(window.OWA?.ghosts, tape.end(swatted)) }
 const leaving = () => { if (tape?.enough && !game.over) shelve() }
-document.addEventListener('visibilitychange', () => { if (document.hidden) leaving() })
 function fresh() {
   leaving()
   player.reset(); const first = flies.reset(null, {from: START.at, look: START.look, shy: lessons.done() ? REMIX.flies.shy : REMIX.flies.shyFirst}), ahead = first ? first.pos.clone().sub(START.at) : START.look
@@ -240,7 +240,8 @@ function leap(down) {
   if (game.screen !== 'play' || game.over) return
   if (down) { player.press(); if (!game.lesson) hint('') } else player.release()
 }
-addEventListener('resize', () => { game.still = 0 })
+const onResize = () => { game.still = 0 }
+addEventListener('resize', onResize)
 function sound() { const on = audio.toggle(), b = $('#sound'); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on') }
 const hands = createInput({screen: () => training.open ? 'skills' : game.screen, orbit, coarse, free: TEST, on: {
   coats: collection.toggle, browse: collection.browse, skills: training.toggle, signal: signals.send,
@@ -417,23 +418,56 @@ function adapt(real) {
   iris = damp(iris, open, shade ? 1.6 : 3, real); return EXPOSURE * iris
 }
 // A graphics reset wipes every picture on the card. The game waits, then takes them again and fades back in.
-let room = null, lost = false
-const frame = () => new Promise(r => requestAnimationFrame(r)), steady = async () => { while (lost) await frame() } // nothing may be drawn before the pictures are back
+let room = null, tornDown = false, sharpenTimer = 0
+const lifecycle = createLifecycle({
+  onFrame: loop,
+  onHide: leaving,
+  onDispose: disposeAll
+})
+const frame = () => lifecycle.disposed ? Promise.resolve() : new Promise(r => requestAnimationFrame(r))
+const steady = async () => { while (lifecycle.lost && !lifecycle.disposed) await frame() } // nothing may be drawn before the pictures are back
 function survive(canvas) {
-  let given = 0, turn = 0
-  canvas.addEventListener('webglcontextlost', () => { lost = true; turn++; clearTimeout(given); given = setTimeout(() => { if (lost) stuck('The graphics card stopped and did not come back.') }, 6000) })
-  canvas.addEventListener('webglcontextrestored', async () => {
-    clearTimeout(given); const mine = ++turn
-    try { await world.send?.() } catch (e) { console.error(e); if (mine === turn) stuck('The pictures of the kitchen did not come back.'); return }
-    if (mine !== turn) return // it happened again meanwhile
-    lost = false; cam.dawn = game.still = 0; eyesight?.forget(); lens.forget(); room?.picture() // picture last: if it fails, the round still goes on
+  lifecycle.watchContext(canvas, {
+    restore: () => world?.send?.(),
+    onRestored() {
+      cam.dawn = game.still = 0; eyesight?.forget(); lens.forget(); room?.picture() // picture last: if it fails, the round still goes on
+    },
+    onStuck: stuck
   })
+}
+function disposeAll() {
+  if (tornDown) return
+  tornDown = true
+  clearTimeout(cardTimer); cardTimer = 0; cards.length = 0
+  clearTimeout(sharpenTimer); sharpenTimer = 0
+  clearHudTimers()
+  removeEventListener('resize', onResize)
+  leaving()
+  lifecycle.dispose()
+  if (net) { try { net.leave() } catch {} net = null }
+  try { hands.dispose() } catch {}
+  try { together.dispose() } catch {}
+  try { training.dispose() } catch {}
+  try { wait.dispose() } catch {}
+  try { room?.dispose() } catch {}
+  room = null
+  try { eyesight?.dispose() } catch {}
+  eyesight = null
+  try { sky?.dispose() } catch {}
+  sky = null
+  try { world?.dispose?.() } catch {}
+  try { coming?.dispose?.() } catch {}
+  try { ground?.geometry?.dispose?.() } catch {}
+  ground = null
+  try { lens?.dispose() } catch {}
+  try { audio.dispose() } catch {}
+  try { disposeScene(scene) } catch {}
+  releaseRenderer(lens?.renderer)
 }
 // One bad frame must not end the game: the next is asked for first. Half a second of nothing else is told to the player.
 let faults = 0, awake = false // the spider can be drawn
-function loop(now) {
-  requestAnimationFrame(loop); const ms = now - last; last = now
-  if (window.__manual || lost || faults > 30) return
+function loop(ms) {
+  if (window.__manual || lifecycle.lost || lifecycle.disposed || faults > 30) return
   try {
     if (game.screen === 'loading') wait.step(Math.min(.1, ms / 1000))
     if (!awake) return
@@ -442,7 +476,7 @@ function loop(now) {
   } catch (e) { console.error(e); if (++faults > 30) stuck('Something went wrong in the kitchen.') }
 }
 function stuck(why) {
-  if (wait.failed) return
+  if (wait.failed || lifecycle.disposed) return
   if (game.screen !== 'over') { report(); if (!net && game.score > store.get()) store.set(game.score) }
   wait.fail(); $('#go').classList.add('up')
   menu('over', 'Stuck', 'still', why + ' Your best score is safe.', 'Load again')
@@ -450,46 +484,59 @@ function stuck(why) {
 
 let dawn = null
 async function start() {
-  requestAnimationFrame(t => { last = t; loop(t) })
   lens = createLens($('#world'), scene, camera, sun); survive($('#world'))
+  lifecycle.scheduleFrame()
   const {renderer} = lens, level = await loadLevel(), total = files(LOOK).reduce((sum, f) => sum + __SIZES__[f], 0)
+  if (lifecycle.disposed) return
   // First the spider, alone, on a level bit of nothing.
-  world = {bvh: levelGround(), sunDir: new V(...level.sun).normalize()}
+  ground = levelGround()
+  world = {bvh: ground, sunDir: new V(...level.sun).normalize()}
   daylight.rise(world.sunDir, level.sunEnergy, LOOK); const stage = createStage(scene, START.at); scene.add(...lights)
-  const coming = loadWorld(level, renderer, n => { wait.bytes = Math.min(1, n / total) }, late => { wait.late = late })
+  coming = loadWorld(level, renderer, n => { wait.bytes = Math.min(1, n / total) }, late => { wait.late = late })
   const others = able ? import('./net/join.js').catch(() => null) : null // if it does not come, enter() asks again and says so
   room = createRoom(renderer, scene, sun)
   spider = createSpider({density: Number(query.get('fur')) || (coarse ? .45 : 1) * REMIX.spider.fur}); scene.add(spider.root); wardrobe = createWardrobe(spider); eyesight = createMirror(renderer, scene, spider, sun)
   player = createPlayer(world.bvh, events); player.reset(); tape = createTape(player); view = createView(world.bvh); dust = createDust(scene); dawn = createDawn(scene, sun, stage)
   spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.whole(); spider.plant(player.surface)
-  await lens.warm(scene); awake = true
+  await lens.warm(scene); if (lifecycle.disposed) return; awake = true
 
   // Then the kitchen, built out of sight. Its shapes come first. While the pictures are on their way, all shaders are built
   // and everything is drawn once where nobody sees it. Everyone else in the kitchen waits outside until their own shaders are ready.
-  world = {...world, ...await coming.shape}; wait.jobs.read = 1
+  const shape = await coming.shape; if (lifecycle.disposed || !shape) return
+  world = {...world, ...shape}; wait.jobs.read = 1
   const bvh = world.bvh, scenery = [world.scene, ...lights], here = new Set(scene.children)
   const parts = {remains: createRemains(scene), silk: createSilk(scene), flies: createFlies(scene, bvh), swatter: createSwatter(scene, bvh), crumbs: createCrumbs(scene), tufts: createTufts(scene), arc: createArc(scene)}; (await others)?.first(scene, bvh, coarse)
+  if (lifecycle.disposed) return
   const guests = scene.children.filter(o => !here.has(o)), shown = guests.filter(o => o.visible); for (const o of guests) o.visible = false
-  const looks = coming.looks.then(async l => { Object.assign(world, l); await steady(); let since = performance.now(); await l.send(async () => { if (performance.now() - since > 4) { await frame(); since = performance.now() } }, n => { wait.jobs.sent = n }) }); looks.catch(() => {})
-  const sky = await coming.sky; await steady(); await sky.fill()
+  const looks = coming.looks.then(async l => {
+    if (lifecycle.disposed) return
+    Object.assign(world, l); await steady(); if (lifecycle.disposed) return
+    let since = performance.now()
+    await l.send(async () => { if (lifecycle.disposed) return; if (performance.now() - since > 4) { await frame(); since = performance.now() } }, n => { wait.jobs.sent = n })
+  }); looks.catch(() => {})
+  sky = await coming.sky; if (lifecycle.disposed) return; await steady(); if (lifecycle.disposed) return; await sky.fill(); if (lifecycle.disposed) return
   const pause = async () => { await frame(); await steady() }, drawn = roots => { const list = []; for (const r of roots) r.traverse(o => { if (o.isMesh || o.isLine || o.isPoints) list.push(o) }); return list }
   world.scene.visible = false; scene.add(world.scene)
-  await lens.warm(scene, n => { wait.jobs.shaders = n }, pause)
+  await lens.warm(scene, n => { wait.jobs.shaders = n }, pause); if (lifecycle.disposed) return
   const kitchen = drawn([world.scene]), company = drawn(guests), all = kitchen.length + company.length; let done = 0; const tell = () => { wait.jobs.tried = ++done / all }
-  await lens.rehearse(kitchen, lights, sky.texture, pause, {tell}); await lens.rehearse(company, lights, sky.texture, pause, {tell, shadows: true})
-  await looks; await steady()
-  await dawn.close(); await steady()
+  await lens.rehearse(kitchen, lights, sky.texture, pause, {tell}); if (lifecycle.disposed) return
+  await lens.rehearse(company, lights, sky.texture, pause, {tell, shadows: true}); if (lifecycle.disposed) return
+  await looks; await steady(); if (lifecycle.disposed) return
+  await dawn.close(); await steady(); if (lifecycle.disposed) return
   for (const o of shown) o.visible = true
   world.scene.visible = true; world.show(scene); const dark = room; room = createRoom(renderer, scene, sun, undefined, scenery); dark.dispose(); eyesight.forget()
   player = createPlayer(bvh, events); player.reset(); tape = createTape(player); view = createView(bvh); ({remains, silk, flies, swatter, crumbs, tufts, arc} = parts); flies.reset(START.at)
-  await together.open(); dawn.open(); setScreen('menu'); wait.done(); $('#skills').disabled = $('#collection').disabled = tips.disabled = false
+  ground?.geometry?.dispose?.(); ground = null
+  await together.open(); if (lifecycle.disposed) return; dawn.open(); setScreen('menu'); wait.done(); $('#skills').disabled = $('#collection').disabled = tips.disabled = false
   // Sharper pictures slide in one by one, slower while somebody plays.
-  const rest = ms => new Promise(r => setTimeout(r, ms)); rest(1500).then(() => world.sharpen(async () => { await rest(game.screen === 'play' ? 120 : 30); await frame() })).catch(e => console.info('It stays a little softer:', e.message))
-  if (TEST) Object.assign(window, {net, view, orbit, audio, game, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close, wardrobe})
+  const rest = ms => new Promise(r => { if (lifecycle.disposed) return r(); sharpenTimer = setTimeout(() => { sharpenTimer = 0; r() }, ms) })
+  rest(1500).then(() => { if (!lifecycle.disposed) return world.sharpen(async () => { await rest(game.screen === 'play' ? 120 : 30); if (!lifecycle.disposed) await frame() }) }).catch(e => { if (!lifecycle.disposed) console.info('It stays a little softer:', e.message) })
+  if (TEST) Object.assign(window, {net, view, orbit, audio, game, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close, wardrobe, lifecycle, disposeAll})
   if (TEST) window.setClock = v => { clock = v; wasStep = 0 }
   if (TEST) window.shot = (p, l, fov = 60, focus = .1, ev = EXPOSURE, ap = 1) => { window.__manual = 1; camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(...l); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); lens.render({time: 1, near: focus - .005, far: focus + .005, aperture: ap, exposure: ev}) }
 }
 start().catch(e => {
+  if (lifecycle.disposed) return
   console.error(e); wait.fail(); $('#play').onclick = () => location.reload()
   flow($('#menu'), () => { swap($('#label'), 'Try again'); swap($('#story'), 'The kitchen did not arrive. This game needs WebGL 2 and a working connection.') })
 })

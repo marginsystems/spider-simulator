@@ -4,9 +4,10 @@ import {REMIX} from './remix.config.js'
 // `flies` are the ones that may be heard, `ear` is where the listener is and which way is right.
 export const heard = {flies: [], ear: new Matrix4()}
 export function createAudio() {
-  let ctx, master, out, music, noise, voices = [], fade, on = false, beat = 0, timer
+  let ctx, master, out, music, noise, voices = [], fade, on = false, beat = 0, timer, disposed = false
   const now = () => ctx.currentTime
   function boot() {
+    if (disposed) return
     ctx = new (window.AudioContext || window.webkitAudioContext)(); out = master = ctx.createGain(); master.gain.value = 0
     const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 6; master.connect(lim).connect(ctx.destination)
     const len = ctx.sampleRate * 2; noise = ctx.createBuffer(1, len, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1
@@ -18,7 +19,7 @@ export function createAudio() {
     schedule(); document.addEventListener('visibilitychange', rest)
   }
   // Out of sight it is silent, and the sound card may sleep. This also wakes it after a phone call, which stops it for good on a phone.
-  function rest() { if (on && !document.hidden) ctx.resume(); else ctx.suspend() }
+  function rest() { if (disposed || !ctx) return; if (on && !document.hidden) ctx.resume(); else ctx.suspend() }
   // A fly hums with its wings, about 200 beats a second, so one that sits makes no sound at all.
   function voice() {
     const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), side = ctx.createStereoPanner()
@@ -72,16 +73,43 @@ export function createAudio() {
   const reach = d => Math.min(1, (.05 / Math.max(d, .001)) ** (Math.log(4) / Math.log(6))) * Math.min(1, Math.max(0, (1.2 - d) / .6))
   return {
     get on() { return on },
-    toggle() { on = !on; if (on && !ctx) boot(); if (on) ctx.resume(); if (ctx) master.gain.setTargetAtTime(on ? volume : 0, now(), .06); clearTimeout(fade); if (!on) fade = setTimeout(rest, 500); return on },
-    play(name, ...a) { if (on && ctx.state === 'running') sounds[name](...a) },
+    toggle() {
+      if (disposed) return false
+      on = !on; if (on && !ctx) boot(); if (on && ctx) ctx.resume(); if (ctx) master.gain.setTargetAtTime(on ? volume : 0, now(), .06); clearTimeout(fade); if (!on) fade = setTimeout(rest, 500); return on
+    },
+    play(name, ...a) { if (!disposed && on && ctx?.state === 'running') sounds[name](...a) },
     // The same sound from a place in the kitchen. While it is being made, everything goes through its own volume and side.
     at(name, pos, ...a) {
-      if (!on || ctx.state !== 'running') return
+      if (disposed || !on || ctx?.state !== 'running') return
       const d = way.setFromMatrixPosition(heard.ear).subVectors(pos, way).length(), loud = reach(d); if (!(loud > 0)) return
       const g = ctx.createGain(), side = ctx.createStereoPanner(); g.gain.value = loud; side.pan.value = d > 1e-6 ? way.dot(right.setFromMatrixColumn(heard.ear, 0)) / d * .85 * Math.min(1, d / .03) : 0 // right beside the ear it does not jump from one side to the other
       g.connect(side).connect(master); side.connect(master.verb); out = g; try { sounds[name](...a) } finally { out = master }
     },
 // `fly` is how far the nearest one is. In the menu there is none, and when the game is paused all is quiet.
-    update({fly = 9, level = 0}) { if (!on) return; energy += (level - energy) * .02; hum(fly < 2) }
+    update({fly = 9, level = 0}) { if (disposed || !on || !ctx) return; energy += (level - energy) * .02; hum(fly < 2) },
+    dispose() {
+      if (disposed) return
+      disposed = true
+      on = false
+      clearInterval(timer); timer = undefined
+      clearTimeout(fade); fade = undefined
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', rest)
+      for (const v of voices) {
+        v.fly = null
+        try { v.o.stop() } catch {}
+        try { v.o2.stop() } catch {}
+        try { v.o.disconnect?.() } catch {}
+        try { v.o2.disconnect?.() } catch {}
+        try { v.f.disconnect?.() } catch {}
+        try { v.g.disconnect?.() } catch {}
+        try { v.side.disconnect?.() } catch {}
+      }
+      voices = []
+      if (ctx) {
+        const current = ctx
+        ctx = master = out = music = noise = undefined
+        try { current.close?.()?.catch?.(() => {}) } catch {}
+      }
+    }
   }
 }

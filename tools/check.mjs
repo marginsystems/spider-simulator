@@ -49,6 +49,7 @@ try {
   await page.keyboard.press('KeyP'); await at(page, 'pause'); await page.click('#open'); await at(page, 'notes'); await page.waitForFunction(t => document.querySelector('#fact').textContent === t && !document.querySelector('#card.on'), said, {timeout: 5000}); await page.click('#back'); await at(page, 'pause'); await page.keyboard.press('Enter'); await at(page, 'play'); step('a fact stays until it is closed, and the notebook opens at it')
   await page.keyboard.down('Space'); await page.waitForFunction(() => document.querySelector('#leap.down'), null, {timeout: 10000})
   await page.evaluate(() => { Object.defineProperty(document, 'hidden', {value: true, configurable: true}); document.dispatchEvent(new Event('visibilitychange')) }); await at(page, 'pause'); await page.waitForFunction(() => !document.querySelector('#leap.down'), null, {timeout: 5000}); await page.keyboard.up('Space'); step('holds still out of sight, and lets go')
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', {value: false, configurable: true}); document.dispatchEvent(new Event('visibilitychange')) })
   // Twice, the second one before the pictures are back from the first. The larger pictures arrive right in the middle of it.
   await page.exposeFunction('arrive', () => arrive())
   await page.evaluate(async () => {

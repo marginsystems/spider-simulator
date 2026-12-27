@@ -7,16 +7,16 @@ import {createSteady, squeeze} from './steady.js'
 import {batches, compileView, drawables, drawBatch} from './warmup.js'
 
 const full = 'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}'
-const passes = []
-const pass = (uniforms, fragmentShader) => passes[passes.push(new T.ShaderMaterial({uniforms, vertexShader: full, fragmentShader: 'varying vec2 vUv;\n' + fragmentShader, depthTest: false, depthWrite: false, toneMapped: false})) - 1]
 const u = value => ({value})
 
-export function createLens(canvas, scene, camera, sun) {
-  const renderer = new T.WebGLRenderer({canvas, powerPreference: 'high-performance', alpha: false, antialias: false})
+export function createLens(canvas, scene, camera, sun, {renderer: injectedRenderer, win = globalThis} = {}) {
+  const passes = []
+  const pass = (uniforms, fragmentShader) => passes[passes.push(new T.ShaderMaterial({uniforms, vertexShader: full, fragmentShader: 'varying vec2 vUv;\n' + fragmentShader, depthTest: false, depthWrite: false, toneMapped: false})) - 1]
+  const renderer = injectedRenderer || new T.WebGLRenderer({canvas, powerPreference: 'high-performance', alpha: false, antialias: false})
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.toneMapping = T.NoToneMapping
   renderer.info.autoReset = false
   const half = {type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false, stencilBuffer: false}
-  const frame = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: Number(new URLSearchParams(location.search).get('aa')) || LOOK.samples, depthTexture: new T.DepthTexture(4, 4, T.UnsignedIntType)})
+  const frame = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: Number(new URLSearchParams(win.location?.search ?? '').get('aa')) || LOOK.samples, depthTexture: new T.DepthTexture(4, 4, T.UnsignedIntType)})
   const beams = new T.WebGLRenderTarget(4, 4, half), beams2 = beams.clone(), pre = new T.WebGLRenderTarget(4, 4, half), rough = pre.clone(), bokeh = pre.clone()
   const mips = Array.from({length: 5}, () => new T.WebGLRenderTarget(4, 4, half)), ups = Array.from({length: 4}, () => new T.WebGLRenderTarget(4, 4, half))
   const near = camera.near, far = camera.far
@@ -119,9 +119,10 @@ export function createLens(canvas, scene, camera, sun) {
   quad.frustumCulled = false; post.add(quad)
   const draw = (material, target) => { quad.material = material; renderer.setRenderTarget(target); renderer.render(post, flat) }
   // A new size empties the canvas. So it only takes it on right before it draws, or the player would see it black.
-  let W = 0, H = 0, quality = 1, stale = false
+  let W = 0, H = 0, quality = 1, stale = false, disposed = false, warmTimer = 0
   function resize() {
-    const dpr = Math.min(devicePixelRatio || 1, LOOK.dpr) * quality, w = Math.max(2, Math.round(innerWidth * dpr)), h = Math.max(2, Math.round(innerHeight * dpr))
+    if (disposed) return
+    const dpr = Math.min(win.devicePixelRatio || 1, LOOK.dpr) * quality, w = Math.max(2, Math.round((win.innerWidth || 640) * dpr)), h = Math.max(2, Math.round((win.innerHeight || 360) * dpr))
     if (w === W && h === H) return
     W = w; H = h; renderer.setSize(w, h, false); frame.setSize(w, h); steady.resize(w, h)
     const hw = w >> 1, hh = h >> 1
@@ -130,9 +131,11 @@ export function createLens(canvas, scene, camera, sun) {
     common.pixel.value.set(1 / w, 1 / h); mBokeh.uniforms.ratio.value = h / w
     camera.aspect = w / h; camera.updateProjectionMatrix()
   }
-  const fit = () => { if (stale) { stale = false; resize() } }
-  resize(); addEventListener('resize', () => { stale = true })
+  const fit = () => { if (stale && !disposed) { stale = false; resize() } }
+  const onResize = () => { stale = true }
+  resize(); win.addEventListener?.('resize', onResize)
   function render({time, near, far, aperture = 1, speed = 0, fade = 0, exposure = 1, grey = 0, eyes = 0, gaze = null, movers = null, animal = null, mist = 1}) {
+    if (disposed) return
     fit()
     renderer.info.reset()
     common.time.value = time; common.sharp.value.set(near, far); common.aperture.value = aperture
@@ -157,23 +160,33 @@ export function createLens(canvas, scene, camera, sun) {
   // Asked for one by one while drawing, they hold everything up for many seconds on a first visit.
   // With `pause` they are handed over a few per frame, so what is already on screen keeps moving.
   async function warm(things, onPart = () => {}, pause = null) {
+    if (disposed) return
     const had = new Set(renderer.info.programs), into = (t, job) => {
       const was = renderer.getRenderTarget(); renderer.setRenderTarget(t)
       try { job() } finally { renderer.setRenderTarget(was) }
     }
-    const compile = object => into(frame, () => renderer.compile(object, camera, scene))
+    const compile = object => { if (!disposed) into(frame, () => renderer.compile(object, camera, scene)) }
     if (pause) await batches(drawables(things), pause, batch => compile(compileView(batch)))
     else compile(things)
+    if (disposed) return
     const kinds = new T.Group(), end = new T.Group(); for (const m of passes) (m === mEnd ? end : kinds).add(new T.Mesh(quad.geometry, m))
     into(frame, () => renderer.compile(kinds, flat)); into(null, () => renderer.compile(end, flat))
-    for (;;) { const list = renderer.info.programs.filter(p => !had.has(p)), done = list.filter(p => p.isReady()).length; onPart(list.length ? done / list.length : 1); if (done === list.length) return; await new Promise(r => setTimeout(r, 30)) }
+    for (;;) {
+      if (disposed) return
+      const list = renderer.info.programs.filter(p => !had.has(p)), done = list.filter(p => p.isReady()).length
+      onPart(list.length ? done / list.length : 1)
+      if (done === list.length) return
+      await new Promise(r => { warmTimer = setTimeout(() => { warmTimer = 0; r() }, 30) })
+    }
   }
   // Pay the first draw cost off screen, sharing the scene and shadow passes within each batch.
   async function rehearse(things, lights, sky, pause, {tell = () => {}, shadows = false} = {}) {
+    if (disposed) return
     const eye = camera.clone(), spot = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: frame.samples}), plain = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType})
     eye.layers.set(5)
     try {
       await batches(things, pause, batch => {
+        if (disposed) return
         drawBatch(renderer, scene, eye, lights, sky, spot, plain, batch, shadows)
         for (let i = 0; i < batch.length; i++) tell()
       })
@@ -181,7 +194,19 @@ export function createLens(canvas, scene, camera, sun) {
   }
   // Hold the frame rate by moving resolution in small steps.
   const pace = createPace()
-  function adapt(ms) { const q = pace(ms); if (q !== quality) { quality = q; stale = true } }
+  function adapt(ms) { if (disposed) return; const q = pace(ms); if (q !== quality) { quality = q; stale = true } }
+  function dispose() {
+    if (disposed) return
+    disposed = true
+    clearTimeout(warmTimer); warmTimer = 0
+    win.removeEventListener?.('resize', onResize)
+    steady.dispose()
+    frame.depthTexture?.dispose()
+    frame.dispose()
+    for (const t of [beams, beams2, pre, rough, bokeh, ...mips, ...ups]) t.dispose()
+    for (const m of [mBeam, mSoft, mPre, mBokeh, mFill, mDown, mUp, mEnd]) m.dispose()
+    quad.geometry.dispose()
+  }
   // The size is asked for on the way to a render(), so a new one is taken on here already.
-  return {renderer, render, adapt, warm, rehearse, forget: steady.forget, size: () => { fit(); return [W, H] }, quality: () => quality}
+  return {renderer, render, adapt, warm, rehearse, forget: steady.forget, size: () => { fit(); return [W, H] }, quality: () => quality, dispose}
 }

@@ -3,7 +3,7 @@ import {MathUtils} from 'three'
 import {$, swap} from './hud.js'
 
 export function createWait() {
-  let shown = 0, number = -1, words = ''
+  let shown = 0, number = -1, words = '', upTimer = 0
   const button = () => { $('#go').classList.add('ready'); $('#play').disabled = false }
   return {
     failed: false,
@@ -20,8 +20,9 @@ export function createWait() {
       if (number !== n) { number = n; $('#percent').textContent = n + '%'; $('#wait').setAttribute('aria-valuenow', n) }
       const say = this.late ? 'Slow connection, still trying' : this.bytes < .999 ? 'Laying the table' : 'Opening the curtains'; if (say !== words) swap($('#stage'), words = say)
     },
-    done() { button(); $('#open').disabled = false; setTimeout(() => $('#go').classList.add('up'), 700) },
+    done() { button(); $('#open').disabled = false; clearTimeout(upTimer); upTimer = setTimeout(() => { upTimer = 0; $('#go').classList.add('up') }, 700) },
     // From here the button loads the page again.
-    fail() { this.failed = true; button() }
+    fail() { this.failed = true; button() },
+    dispose() { clearTimeout(upTimer); upTimer = 0 }
   }
 }

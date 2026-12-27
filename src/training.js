@@ -57,7 +57,8 @@ export function createTraining({game, pause, catches}) {
   opener.onclick = $('#skillsBack').onclick = toggle
   $('#refund').onclick = skills.refund
   $('#peace').onclick = () => skills.peaceful(!skills.peace)
-  addEventListener('storage', () => skills.refresh())
+  const onStorage = () => skills.refresh()
+  addEventListener('storage', onStorage)
   draw()
-  return {skills, toggle, get open() { return panel.open }}
+  return {skills, toggle, dispose() { removeEventListener('storage', onStorage) }, get open() { return panel.open }}
 }

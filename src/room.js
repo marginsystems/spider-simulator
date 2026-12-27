@@ -15,9 +15,10 @@ function film(renderer, scene) {
 
 // `fixed` is what never moves: the room and its lights.
 export function createRoom(renderer, scene, sun, shoot = film, fixed = scene.children) {
-  const room = new Set(fixed); let shot = null
+  const room = new Set(fixed); let shot = null, disposed = false
   sun.shadow.autoUpdate = false
   function picture() {
+    if (disposed) return
     const moving = scene.children.filter(o => o.visible && !room.has(o)), old = shot
     for (const o of moving) o.visible = false
     // Reflections are turned down to nothing, not taken off: without them every shader of the kitchen would be built once more, just for this.
@@ -26,5 +27,15 @@ export function createRoom(renderer, scene, sun, shoot = film, fixed = scene.chi
     old?.dispose()
   }
   picture()
-  return {picture, dispose() { shot?.dispose(); shot = null }}
+  return {
+    picture,
+    dispose() {
+      if (disposed) return
+      disposed = true
+      const current = shot
+      shot = null
+      if (current && scene.environment === current.texture) scene.environment = null
+      current?.dispose()
+    }
+  }
 }

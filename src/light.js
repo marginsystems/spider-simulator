@@ -89,12 +89,17 @@ export function setProbes(buffer, grid) {
     t.needsUpdate = true
     return t
   }
-  field.probeA.value = volume(0)
-  field.probeB.value = volume(size)
+  const prevA = field.probeA.value, prevB = field.probeB.value
+  const a = volume(0), b = volume(size)
+  field.probeA.value = a
+  field.probeB.value = b
+  prevA?.dispose?.()
+  prevB?.dispose?.()
   field.probeOrigin.value.fromArray(grid.origin)
   field.probeStep.value.fromArray(grid.spacing)
   field.probeCount.value.fromArray(grid.counts)
   field.probeRange.value = grid.range
+  return [a, b]
 }
 export const probeGLSL = `
 #define FILL .34

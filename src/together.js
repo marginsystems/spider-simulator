@@ -50,6 +50,7 @@ export function createTogether({room, able, screen, net, change, start}) {
   return {
     draw,
     open: async () => { if (able) await go(true) },
+    dispose() { clearTimeout(copied); copied = 0 },
     // Looks now and then. A kitchen that is gone for good is left when nobody is hunting in it, and Play is the timed hunt again.
     step(real) {
       if (!able || (last += real) < .4 || busy || screen() === 'play' || screen() === 'pause' || screen() === 'loading') return; last = 0
