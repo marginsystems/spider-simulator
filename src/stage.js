@@ -39,7 +39,7 @@ export function levelGround() {
 // How far the morning has come. `load` is what has arrived, 0 to 1; `open` starts the kitchen fading in.
 // The reflections go out for a moment in between, because they are swapped for those of the kitchen.
 export function createDawn(scene, sun, stage) {
-  let light = 0, settled = 0, glint = 1, phase = 'dark', shut = null
+  let light = 0, settled = 0, glint = 1, phase = 'dark', shut = null, closingAt = 0
   const full = sun.intensity
   field.settled.value = 0; sun.shadow.intensity = 0
   function apply() {
@@ -50,12 +50,13 @@ export function createDawn(scene, sun, stage) {
   apply()
   return {
     get settled() { return settled }, get done() { return phase === 'day' },
-    close() { phase = 'close'; return new Promise(r => { shut = r }) },
+    close() { phase = 'close'; closingAt = performance.now(); return new Promise(r => { shut = r }) },
     open() { phase = 'open' },
     step(dt, load) {
       if (phase === 'day') return
       light = phase === 'dark' ? damp(light, clamp(load, 0, 1), 1.6, dt) : Math.min(1, light + dt * 1.2)
-      if (phase === 'close') { glint = Math.max(0, glint - dt / .28); if (!glint) { shut?.(); shut = null } }
+      // The 280 ms loading fade runs in real time, even when a slow frame hits the simulation's dt cap.
+      if (phase === 'close') { glint = Math.max(0, 1 - (performance.now() - closingAt) / 280); if (!glint) { shut?.(); shut = null } }
       if (phase === 'open') { settled = Math.min(1, settled + dt / 2.1); glint = Math.min(1, glint + dt / .9); if (settled === 1 && light === 1) { phase = 'day'; stage.remove() } }
       apply()
     }
