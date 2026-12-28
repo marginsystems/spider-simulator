@@ -1,7 +1,7 @@
 {
  "title": "Spider Simulator",
  "summary": "Hunt flies or pounce on rivals in a shared kitchen. Master 15 coats, earn titles and take on a new daily hunt with your spider.",
- "description": "You are two centimetres long, and breakfast is the size of a city. Crawl over apples, teacups and books. Creep close to a fly, crouch and pounce. Your first catch earns a zebra spider’s stripes. Open My spider to see your daily hunt, master 15 coats and earn titles to wear in the open kitchen. Win a live fight to earn Duelist. Finish daily hunts for Moonveil and Sun crown, even in peaceful mode. Hunt alongside other players or invite a friend. Pounce on another spider to score a hit. Three hits win a fight. Catch flies to level up, then put points into Pounce, Grip or Mend. Wave, send a heart or challenge a rival with an emote. Switch on peaceful mode in Skills to skip fights and stay in the shared kitchen. For a solo run, race the alarm in a 75-second timed hunt. Every leap uses real gravity and measurements of jumping spiders. Look through eight eyes, walk upside down, climb a safety thread and discover 36 field notes. When the swatter’s red mark appears, jump clear!",
+ "description": "You are two centimetres long, and breakfast is the size of a city. Creep up on a fly, crouch and pounce. Your first catch earns a zebra spider’s stripes. Invite a friend and follow the arrows on the score list to find each other. Three hits win a fight and refill your HP. Take cover behind the apple or jump to meet a pounce. Watch your HP, win streak and K/D for this visit. Swats count as deaths! Crawl over the glowing shell to block one swat. The shell moves every 30 seconds and each spider can collect it once per stop. Open My spider for daily hunts, coats and titles. Spend skill points on Pounce, Grip or Mend. After level 10, earn a star every 500 XP. Switch on peaceful mode in Skills to hunt alongside others without fighting, or race the alarm in a 75-second solo hunt. Look through eight eyes, walk upside down and discover 36 field notes. Play as a guest with a local save or sign in on Open Web Arcade for automatic save sync.",
  "developer": "Margin Systems",
  "developer_url": "https://github.com/marginsystems",
  "engine": "three-js",
@@ -9,6 +9,6 @@
  "license": "mit",
  "source_url": "https://github.com/marginsystems/spider-simulator",
  "license_url": "https://github.com/marginsystems/spider-simulator/blob/main/LICENSE",
- "controls": "WASD or arrows to crawl, Shift to stalk, mouse to look. Hold Space, then release to pounce. Hold E for spider vision. 1–4 for emotes, Q to wave, J for My spider and daily hunts, K for Skills and peaceful mode, C for Coats, Escape to pause, Enter to start, M for sound. On mobile use the stick, drag to look, tap emotes, hold Pounce or Eyes, and pause for My spider, Skills and Coats.",
+ "controls": "WASD or arrows to crawl, Shift to stalk, mouse to look. Hold Space, release to pounce. Hold E for spider vision. Crawl over a shell to arm a shield. 1–4 for emotes, Q to wave, J for My spider, K for Skills and peaceful mode, C for Coats, Esc to pause, Enter to start, M for sound. On mobile use the stick, drag to look, tap emotes, hold Pounce or Eyes and pause to open the menus.",
  "cover": "cover.jpg"
 }

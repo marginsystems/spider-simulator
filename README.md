@@ -35,11 +35,21 @@ There is nothing to install or build. Without Node.js, `python3 -m http.server 5
 
 ## One open kitchen
 
-On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator) everybody who presses **Play** is in the same kitchen. There is no clock and nobody to invite first: you crawl in, hunt the same flies as everyone else, and the list shows how each life is going. The swatter ends a life, and the next one begins a moment later. The longer you live, the less patience it has with you. If this is your first time, it waits until you have caught a fly, for 40 seconds at most, and one sits right in front of you. **Invite a friend** copies the link, and a link with `?room=any-name` opens a kitchen of your own.
+On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator), press **Play** to hunt the same flies as everyone else, with no clock. **Invite a friend** copies the link. A link with `?room=any-name` opens a kitchen of your own.
 
-**Fights.** The others are solid, and they can be fought: aim a pounce at one and it flies off. Three hits beat a spider, which ends that life, and a hit is forgotten after a while in peace. A pounce is worth 50 points, winning 300. Knock somebody out from under the swatter instead, and it is worth 250 and does not hurt them. Two that meet in mid leap only bounce. A new spider gets a head start. A shield marks a protected rival. After a hit you have 1.5 seconds to get away. After losing, you get eight seconds of protection and the winner must leave you alone for 30 seconds unless you attack them first. Even a recorded rival [fights back](src/net/brawler.js) once it is hit. Each spider [settles for itself](src/net/fight.js) whether it was hit, so there is no judge and nothing to wait for.
+**Find a friend.** The score list shows how each life is going. Turn until the arrow beside a live player points up, then crawl forward. Double arrows point directly above or below you. Wider screens also show the distance in centimetres.
 
-**Skills.** Your first fly earns a level. A catch gives 10 XP, or 15 in midair. Confirmed hits give 5 XP, wins 25 and rescues 20. Open **Skills** in the menu or press **K** to spend a point at each new level. Each rank of Pounce adds 8% to the horizontal push, Grip reduces it by 10%, and Mend takes a second off the nine seconds to recover one hit. Each has three ranks. You can reassign points for free. Level 10 takes 900 XP. Your level, skills and peaceful setting stay in this browser across lives and coats. Existing catches in your coat collection count toward your first levels.
+**Fights.** Aim a pounce at another spider to knock it back. Each hit takes 1 HP. Three hits without healing win the fight. A hit earns 50 points. A knockout earns 300 and refills your HP. Knock somebody out from under the swatter for 250 points and they escape unharmed. Even a recorded rival [fights back](src/net/brawler.js) once hit.
+
+**Defence.** Duck behind the apple to break a rival’s line of sight or jump into a pounce to bounce apart. Each spider [checks incoming hits](src/net/fight.js) against its view of the kitchen. A shield beside a rival’s name marks temporary protection. After a hit you have 1.5 seconds to get away. After losing, you get eight seconds of protection and the winner must leave you alone for 30 seconds unless you attack them first.
+
+**Keep score.** The three bars beside your score show your HP. **K/D** counts your knockouts and deaths in this room session. Getting swatted counts as a death. A flame marks a streak of two or more wins in one life.
+
+**Beat the swatter.** The longer you live, the less patience it has with you. On your first visit it waits up to 40 seconds for you to catch the fly in front of you. Crawl over the glowing turquoise and gold shell near the apple to arm a shield. It absorbs one swat automatically, even in peaceful mode. Pounces still do full damage. The shell moves every 30 seconds. Each player can take one per drop and carry one at a time. When a life ends, the next begins a moment later.
+
+**Skills.** Your first fly earns a level. A catch gives 10 XP, or 15 in midair. Confirmed hits give 5 XP, wins 25 and rescues 20. Open **Skills** in the menu or press **K** to spend a point at each new level. Each rank of Pounce adds 8% to the horizontal push, Grip reduces it by 10%, and Mend takes a second off the nine seconds to recover one hit. Each has three ranks. You can reassign points for free. Existing catches in your coat collection count toward your first levels.
+
+**Stars.** Level 10 takes 900 XP. Every 500 XP after that earns a star. Stars are for show and give no extra skill points. Your level badge shows other players up to three stars. **Skills** shows your full count and the XP left to your next level or star.
 
 **Peaceful mode.** Switch it on in Skills to hunt and bump shoulders in the same kitchen without hitting anyone or getting hit. Other players see “Peaceful” beside your name. You can always send a wave, a heart, a duel invitation or a “Good game” with the four icons. A duel invitation is just an emote. It never changes anyone’s settings.
 
@@ -55,9 +65,11 @@ One of the players [settles who caught what](src/net/table.js). The [server](src
 
 Open **My spider** or press **J**. Your journal keeps catches, hits, wins, rescues and completed daily hunts across lives. A winning hit counts once. Choose an earned title to show above your name in the kitchen. Select it again to take it off. Bots and recordings count for practice and most titles. **Duelist** takes a win against a live player.
 
-Each day at 00:00 UTC a new hunt opens. Complete either the hunting or jumping task, or the listed number of hits and rescues. Both routes award the same 25 bonus XP up to level 10, once a day. You can finish every day in peaceful mode. Miss a day and you keep everything you earned.
+Each day at 00:00 UTC a new hunt opens. Complete either the hunting or jumping task, or the listed number of hits and rescues. Both routes award the same 25 bonus XP once a day, even after level 10. You can finish every day in peaceful mode. Miss a day and you keep everything you earned.
 
-Every coat, even the original, has its own mastery. Make ten catches, hits or rescues while wearing it to master it. Master three coats for the **Shapeshifter** title. Your record, titles and coat mastery keep growing at max level, without adding combat power. They stay in this browser. The journal credits the catches remembered by older saves.
+Every coat, even the original, has its own mastery. Make ten catches, hits or rescues while wearing it to master it. Master three coats for the **Shapeshifter** title. The journal credits the catches remembered by older saves.
+
+**Saves.** You can play as a guest. Progress saves in this browser, so clearing site data can erase a guest save. Sign in on Open Web Arcade for automatic save sync across devices. The download saves locally. When the kitchen supplies a name, **My spider** shows your guest name or account handle. It cannot confirm whether a sync has finished.
 
 ## Wear a different coat
 
@@ -85,13 +97,14 @@ Stay in one place too long and a red mark appears. Jump clear before the swatter
 | Pounce | Hold Space, let go | Hold Pounce, let go |
 | See through its eyes | Hold E | Hold Eyes |
 | Fight | Pounce at another spider | The same |
+| Collect a shield | Crawl over the glowing shell | The same |
 | Emotes | 1–4, or Q to wave | Tap an emote above the table |
 | Skills and peaceful mode | K | Pause, then Skills |
 | My spider and daily hunt | J | Pause, then My spider |
 | Browse coats | C, then arrow keys | Pause, then Coats |
 | Close a fact | X | Tap the cross |
 | Turn the spider around in the menu | Drag, scroll to come closer | Drag, pinch to come closer |
-| Pause | Escape | Pause button |
+| Pause | Escape or P | Pause button |
 | Sound | M | Speaker button |
 
 The game starts muted.

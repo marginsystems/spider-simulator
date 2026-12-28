@@ -87,14 +87,37 @@ function pips(box, left, most) {
   const fresh = box.children.length !== most; if (fresh) box.replaceChildren(...Array.from({length: most}, () => document.createElement('b')))
   for (let i = 0; i < most; i++) { const e = box.children[i], full = i < left; if (fresh) e.className = full ? '' : 'lost'; else if (full === e.className.startsWith('lost')) e.className = full ? 'back' : 'lost now' }
 }
-// Beside the score. `most` is 0 where nobody fights, and then there is nothing to see.
+// The shield can still protect a peaceful player. Session stats belong to combat only.
 export function createNerve() {
-  const el = $('#nerve'); let was = -1, had = -1, calm = false
-  return (left, most, safe) => {
-    left = clamp(left, 0, most); safe = !!safe; if (left === was && most === had && safe === calm) return
-    if (left !== was || most !== had) { el.hidden = !most; pips(el, left, most); el.classList.toggle('hurt', left < most); el.setAttribute('aria-label', `${left} of ${most} hits left`) }
-    if (safe !== calm) el.classList.toggle('safe', safe)
-    was = left; had = most; calm = safe
+  const el = $('#nerve'), bar = $('#hpBar')
+  let last
+  return state => {
+    if (!state?.most && !state?.shield) {
+      if (last) { el.hidden = true; last = null }
+      return
+    }
+    const {most, safe, wins = 0, deaths = 0, streak = 0, shield} = state
+    const left = clamp(state.left, 0, most)
+    if (last && left === last.left && most === last.most && safe === last.safe && shield === last.shield &&
+        wins === last.wins && deaths === last.deaths && streak === last.streak) return
+    if (!last) el.hidden = false
+    if (most && (left !== last?.left || most !== last?.most)) {
+      pips(bar, left, most)
+      $('#hpValue').textContent = left + '/' + most
+      el.classList.toggle('critical', left <= 1)
+    }
+    if (wins !== last?.wins || deaths !== last?.deaths) $('#kd').textContent = wins + '/' + deaths
+    if (streak !== last?.streak) {
+      $('#winStreak').hidden = streak < 2
+      $('#streakCount').textContent = streak
+    }
+    el.classList.toggle('peace', !most)
+    el.classList.toggle('armed', !!shield)
+    el.classList.toggle('safe', !!safe && !!most)
+    const combat = most ? left + ' of ' + most + ' HP' + (safe ? ', protected' : '') +
+      '. This session, ' + wins + ' KOs, ' + deaths + ' deaths.' + (streak > 1 ? ' Win streak of ' + streak + '.' : '') : ''
+    el.setAttribute('aria-label', shield ? (combat ? combat + ' ' : '') + 'Shield ready.' : combat)
+    last = {left, most, safe, wins, deaths, streak, shield}
   }
 }
 // A red glow at the edge the blow came from. 0 is ahead, which is the top, and positive angles are to the right.

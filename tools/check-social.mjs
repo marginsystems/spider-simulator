@@ -88,6 +88,29 @@ async function lineUp() {
   }))
 }
 
+// Fern stays 6.8 cm due north of Pip. Turning left puts her to the right
+// of the camera. The roster must update even when nobody scores or moves.
+async function checkBearing(desk) {
+  for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2, 0]) {
+    await desk.evaluate(angle => {
+      cam.yaw = angle
+      cam.free = 5
+      game.idle = 0
+      view.reset()
+    }, yaw)
+    await desk.waitForFunction(expected => {
+      const row = [...document.querySelectorAll('#rivals li')].find(li => li.textContent.includes('Fern'))
+      const arrow = row?.querySelector('.bearing'), range = row?.querySelector('.range')
+      const visible = el => el?.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})
+      if (!visible(arrow) || !visible(range)) return false
+      const angle = arrow.style.transform.match(/^rotate\((.+)rad\)$/)
+      const cm = range.textContent.trim().match(/^(\d+(?:\.\d+)?)\s*cm$/i)
+      return angle && Math.cos(Number(angle[1]) - expected) > .99 && cm && Math.abs(Number(cm[1]) - 6.8) <= .5
+    }, yaw)
+  }
+  console.log('Rival arrow points ahead, right, behind, left and ahead again at 7 cm')
+}
+
 try {
   await server.listen()
   browser = await chromium.launch({...chrome, args, headless: !windows})
@@ -101,6 +124,7 @@ try {
   await both(p => p.click('#play'))
   await both(p => p.waitForFunction(() => net.here === 1 && net.rivals.get(3 - net.me)?.body?.shown && game.screen === 'play'))
   await lineUp()
+  await checkBearing(desk)
   await desk.keyboard.down('KeyW')
   const distance = await desk.evaluate(() => new Promise(resolve => {
     let frames = 0, gap = Infinity, touch = 0
@@ -144,7 +168,8 @@ try {
   await both(p => p.waitForFunction(() => player.mode === 'ground'))
   await desk.keyboard.press('KeyJ')
   await desk.waitForSelector('#journal[open]')
-  await phone.waitForFunction(() => net.rivals.get(1).tag.dataset.badge === 'Paused' && document.querySelector('#rivals').textContent.includes('Pippaused'))
+  await phone.waitForFunction(() => net.rivals.get(1).tag.dataset.badge === 'Paused' &&
+    [...document.querySelectorAll('#rivals li')].some(li => li.textContent.includes('Pip') && li.textContent.includes('paused')))
   assert.equal(await desk.textContent('#records div:nth-child(2) b'), '1')
   await desk.click('#titles button:first-child')
   assert.equal(await desk.getAttribute('#titles button:first-child', 'aria-pressed'), 'true')
@@ -183,11 +208,14 @@ try {
     return !r.state.signal && !r.state.threat && !r.tag.querySelector('.signal')
   })
   console.log('Duel display reached the second client and cleared with the emote')
+  const peerArrows = phone.locator('#rivals li .bearing')
+  assert.equal(await peerArrows.count(), 1)
   await desk.evaluate(() => {
     Object.defineProperty(document, 'hidden', {value: true, configurable: true})
     document.dispatchEvent(new Event('visibilitychange'))
   })
   await phone.waitForFunction(() => net.here === 0 && !net.rivals.get(1).body && !document.querySelector('#rivals').textContent.includes('Pip') && net.table.hosting())
+  assert.equal(await peerArrows.count(), 0, 'a sleeping peer leaves no direction marker')
   await desk.evaluate(() => {
     delete document.hidden
     document.dispatchEvent(new Event('visibilitychange'))
@@ -195,6 +223,8 @@ try {
   await desk.waitForSelector('body[data-screen=pause]')
   await desk.click('#play')
   await phone.waitForFunction(() => net.here === 1 && net.rivals.get(1).body?.shown && document.querySelector('#rivals').textContent.includes('Pip'))
+  await peerArrows.first().waitFor({state: 'attached'})
+  assert.equal(await peerArrows.count(), 1, 'exactly one direction marker returns on resume')
   console.log('The sleeping host leaves the scoreboard, hands off the kitchen and returns on resume')
   await desk.reload({waitUntil: 'commit'})
   await desk.waitForSelector('#mySpider:enabled', {timeout: 120000})
@@ -206,7 +236,7 @@ try {
 } catch (e) {
   console.error('Browser errors', errors, 'Hit events', hits)
   console.error(await both(p => p.evaluate(() => window.net && ({
-    here: net.here, me: net.me, nerve: net.nerve, screen: game.screen, pos: player.pos.toArray(), mode: player.mode, yaw: cam.yaw,
+    board: document.querySelector('#rivals')?.outerHTML, away: net.run.away, here: net.here, me: net.me, nerve: net.nerve, screen: game.screen, pos: player.pos.toArray(), mode: player.mode, yaw: cam.yaw,
     score: game.score, foes: net.foes.map(f => f.foe), target: game.prey?.foe, tags: [...document.querySelectorAll('.tag')].map(el => el.outerHTML)
   })).catch(() => null)))
   throw e

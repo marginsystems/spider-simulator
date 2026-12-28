@@ -41,7 +41,9 @@ export function createProfile({game, pause, skills, trials}) {
     $('#identity').textContent = (n ? coat(n).name : 'Original coat') + ' · ' + (rank === mastery ? 'Mastered' : rank + '/' + mastery + ' mastery')
     $('#records').innerHTML = counters.map(([k, label]) => '<div><b>' + stats[k].toLocaleString('en') + '</b>' + label + '</div>').join('')
     $('#huntName').textContent = d.name
-    $('#bonus').textContent = d.complete ? 'Complete ✓' : max ? 'Daily hunt' : '+' + XP.daily + ' XP'
+    $('#bonus b').textContent = d.complete ? 'Complete ✓' : '+' + XP.daily + ' XP'
+    $('#bonus small').textContent = max ? skills.toStar + ' XP to ★' + (skills.stars + 1)
+      : (levels[skills.level] - skills.xp) + ' XP to Lv ' + (skills.level + 1)
     const row = (label, value, goal) => '<div><span>' + label + '</span><b>' + value + ' / ' + goal + '</b></div><progress aria-label="' + label + '" max="' + goal + '" value="' + value + '"></progress>'
     $('#routes').innerHTML = row(d.task, d.progress, d.goal) + (solo ? '' : row('Or score hits or rescues', d.spar, d.hits))
     const next = [3, 10, 30].find(k => k > stats.days)
@@ -55,7 +57,8 @@ export function createProfile({game, pause, skills, trials}) {
       b.setAttribute('aria-pressed', t.id === book.title)
       b.querySelector('small').textContent = t.task + (have ? ' ✓' : t.goal > 1 ? ' · ' + stats[t.key] + '/' + t.goal : '')
     })
-    $('#journalFoot').textContent = 'Master a coat with 10 catches, hits or rescues while wearing it. ' + (book.saved ? 'Saved in this browser.' : 'Storage unavailable. Progress may be lost on reload.')
+    const save = window.OWA ? 'Saved locally. Open Web Arcade can sync progress when signed in.' : 'Saved in this browser.'
+    $('#journalFoot').textContent = 'Master a coat with ' + mastery + ' catches, hits or rescues while wearing it. ' + (book.saved ? save : 'Storage unavailable. Progress may be lost on reload.')
   }
   function refresh() { book.refresh(); draw() }
   function toggle() {
@@ -70,13 +73,13 @@ export function createProfile({game, pause, skills, trials}) {
   function record(kind, live) {
     const {completed, unlocked, mastered} = book.record(kind, game.coat, live)
     if (kind !== 'long') skills.gain(kind)
-    const before = skills.xp
+    const before = skills.totalXP
     if (completed) skills.gain('daily')
     trials.progress(book.stats)
     draw()
     if (!completed && !unlocked.length && !mastered) return
     button.classList.add('new')
-    const msg = completed ? 'Daily hunt ✓' + (skills.xp > before ? ' +' + (skills.xp - before) + ' XP' : '')
+    const msg = completed ? 'Daily hunt ✓' + (skills.totalXP > before ? ' +' + (skills.totalXP - before) + ' XP' : '')
       : unlocked.length ? 'New title · ' + unlocked[0].name : 'Coat mastered!'
     const flash = document.createElement('span')
     flash.textContent = msg

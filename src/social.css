@@ -109,6 +109,11 @@ body.quiet .tag.target:before {display:none}
 @media(max-height:330px) and (min-aspect-ratio:1/1) {
   #level {top:46px}
 }
+/* At the smallest landscape size the compact roster starts at 46 px.
+   Keep the full touch targets and leave four pixels between the two. */
+@media(max-width:480px) and (max-height:330px) and (pointer:coarse) {
+  .world[data-screen=play] #signals {top:4px}
+}
 @media(max-width:560px) and (max-height:420px) {
   #skills b {display:none}
   #extras #tips {font-size:0;gap:0}

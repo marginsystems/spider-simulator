@@ -1,7 +1,7 @@
 // A round, written down while somebody plays it, so it can hunt again at a table where nobody else is. A recording is
 // where the spider was, and which flies it caught and how those sat or flew. Open Web Arcade keeps it, see `keep`.
 // It comes back over the network, so everything in it is checked before it is used. Nothing here knows about three.js.
-import {amid, posture} from './track.js'
+import {createPath, posture} from './track.js'
 
 export const REV = 1 // of the table and the way a spider moves on it: another number, and older recordings are never asked for
 export const LONG = 75_000, SHORT = 20_000, FEW = 3 // ms a recording lasts at most and at least; flies it needs
@@ -109,8 +109,8 @@ export function aside(steps, by, until = Infinity) {
   return steps.map(s => { gone += hypot(s.at[0] - last.at[0], s.at[2] - last.at[2]); last = s; const u = min(1, max(gone / .1, s.t / end)), k = 1 - u * u * (3 - 2 * u); return k ? {...s, at: [s.at[0] + by[0] * k, s.at[1], s.at[2] + by[1] * k]} : s })
 }
 // The same handle as the track of a live rival. `start()` is when the round began. After its end it stays where it is.
-export function createReel(steps, start) {
-  let i = 1; const list = steps.map(s => ({...s, here: true}))
+export function createReel(steps, start, open) {
+  let i = 1; const list = steps.map(s => ({...s, here: true})), sample = createPath(open)
   return {list,
-    at(now) { now -= start(); if (i > 1 && list[i - 1].t > now) i = 1; while (i < list.length - 1 && list[i].t <= now) i++; return amid(list[i - 1], list[i], now) }}
+    at(now) { now -= start(); if (i > 1 && list[i - 1].t > now) i = 1; while (i < list.length - 1 && list[i].t <= now) i++; return sample(list[i - 1], list[i], now) }}
 }

@@ -17,7 +17,7 @@
 <div id="shade"></div>
 <div id="extras">
   <button id="tips" aria-label="Tips &amp; notes" aria-pressed="true" title="Show hints, field note pop-ups and jump facts" disabled><span>Tips<span> &amp; notes</span></span><i aria-hidden="true"></i></button>
-  <button id="skills" title="Spider skills (K)" disabled>Skills <b></b></button>
+  <button id="skills" title="Spider skills (K)" disabled><span>Skills <b></b></span><small></small></button>
   <button id="collection" aria-label="Coats" disabled><span id="worn"></span>Coats <b id="owned"></b></button>
 </div>
 <dialog id="training" aria-labelledby="skillsTitle">
@@ -26,18 +26,18 @@
   <div id="tally"><span id="experience"></span><strong id="unused" role="status" aria-label="Available skill points"></strong></div>
   <div id="traits"></div>
   <div id="duels"><p><strong>Peaceful mode</strong><br>Stay in the kitchen. Skip fights.</p><button id="peace" aria-label="Peaceful mode" aria-pressed="false"></button></div>
-  <p id="trainingGuide">Catch flies for 10 XP, or 15 in midair. Pounce on a rival for 50 points and 5 XP. A third hit wins 300 points and 25 XP. Your level stays with you across lives and coats.</p>
+  <p id="trainingGuide">Catch flies for 10 XP, or 15 in midair. A hit earns 50 points and 5 XP. A knockout earns 300 points, 25 XP and full HP. Grab a glowing shell to block one swat. <span></span></p>
   <footer><button id="refund">Reset skills</button><button id="skillsBack" autofocus>Back</button></footer>
 </dialog>
 <dialog id="journal" aria-labelledby="journalHeading">
   <header>
     <div id="portrait"></div>
-    <div><h2 id="journalHeading">My spider</h2><p id="identity"></p></div>
+    <div><h2 id="journalHeading">My spider</h2><p id="journalAccount"></p><p id="identity"></p></div>
     <button id="journalBack" autofocus>Back</button>
   </header>
   <div id="records"></div>
   <section id="today">
-    <div><h3 id="huntName"></h3><b id="bonus"></b></div>
+    <div><h3 id="huntName"></h3><div id="bonus"><b></b><small></small></div></div>
     <div id="routes"></div>
     <p id="prize"></p>
   </section>
@@ -81,7 +81,16 @@
 <section id="hud" inert>
   <div id="tracker" role="status" hidden><span></span><div><strong></strong><small></small></div></div>
   <div id="struck"></div>
-  <div id="score"><b id="points">0</b><span id="combo"></span><div id="nerve" class="pips" role="img" hidden></div></div>
+  <div id="score">
+    <b id="points">0</b><span id="combo"></span>
+    <div id="nerve" role="img" hidden>
+      <div id="health">HP <strong id="hpValue"></strong><div id="hpBar"></div></div>
+      <div id="guard"><svg viewBox="0 0 20 22" aria-hidden="true"><path d="M10 1 2 4v6q0 6 8 11 8-5 8-11V4Z"/><path d="m6 10 3 3 5-6"/></svg><span>Shield</span></div>
+      <div id="outcomes">K/D <strong id="kd"></strong>
+        <span id="winStreak" hidden><svg viewBox="0 0 16 20" aria-hidden="true"><path d="M7 0c5 2 7 7 6 10l2-2c3 7-2 12-7 12S-2 15 2 8l2 3c0-4 5-6 3-11Z"/></svg><strong id="streakCount"></strong></span>
+      </div>
+    </div>
+  </div>
   <div id="level" aria-label="Spider level"><strong></strong><i></i></div>
   <div id="signals" role="group" aria-label="Emotes"></div>
   <div id="mySignal" role="status" aria-label="Your emote"></div>

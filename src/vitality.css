@@ -1,0 +1,57 @@
+/* Leave the score room to grow without moving the health bar on each catch. */
+#score:has(#nerve:not([hidden])) {min-width:2.8em}
+#nerve:not([hidden]) {
+  position:absolute;left:calc(100% + 12px);top:50%;transform:translateY(-50%);display:grid;
+  grid-template-columns:1fr auto;align-items:center;gap:3px 0;width:max-content;min-width:132px;
+  background:#27150cd9;box-shadow:inset 0 0 0 1px #ffdfa133;border-radius:8px;padding:5px 9px;
+  font:700 14px/1 Barlow,sans-serif;letter-spacing:0;font-variant-numeric:tabular-nums;
+  white-space:nowrap;text-shadow:none;color:var(--butter)
+}
+#nerve.safe {box-shadow:inset 0 0 0 1.5px #b4eaff}
+#health,#outcomes,#guard,#winStreak:not([hidden]) {display:flex;align-items:center;gap:5px}
+#hpValue,#kd {color:var(--paper)}
+#hpBar {display:flex;flex:1;gap:2px;min-width:31px}
+#hpBar b {height:7px;flex:1;border-radius:2px;background:#83e3bd;transition:background .2s}
+#nerve.critical #hpBar b:not(.lost) {background:#ff8f61}
+#nerve #hpBar .lost {background:#fff3e32b;box-shadow:inset 0 0 0 1px #ffdcb43d}
+#guard {color:var(--butter);margin-left:5px}
+#guard svg {width:14px;height:15px;fill:currentColor}
+#guard path+path {stroke:var(--ink);fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:2}
+#outcomes {grid-column:1/-1;font-size:13px;color:#e6ccb1}
+#winStreak:not([hidden]) {margin-left:auto;padding-left:4px;gap:3px;color:var(--butter)}
+#winStreak svg {width:11px;height:13px;fill:currentColor}
+#nerve:not(.armed) #guard,#nerve:not(.peace) #guard span,#nerve.peace :is(#health,#outcomes) {display:none}
+#nerve.peace:not([hidden]) {min-width:0}
+#nerve.peace #guard {margin:0}
+@media(max-width:900px),(max-height:480px) {
+  #nerve:not([hidden]) {min-width:108px;left:calc(100% + 8px);padding:4px 6px;font-size:13px}
+  #health,#outcomes {gap:3px}
+  #outcomes {font-size:12px}
+}
+/* In portrait the score, health and level share the line below the emotes. */
+@media(max-width:600px) and (max-aspect-ratio:1/1) {
+  #score:has(#nerve:not([hidden])) ~ #level span {position:fixed;left:50%;right:auto;top:auto;bottom:max(150px,calc(114px + env(safe-area-inset-bottom)));transform:translateX(-50%)}
+}
+@media(max-width:480px) and (max-aspect-ratio:1/1) {
+  #score:has(#nerve:not([hidden])) {left:max(12px,env(safe-area-inset-left));font-size:clamp(20px,6vw,26px);min-width:calc(50vw - 74px);height:36px;flex-direction:column;justify-content:center;gap:0}
+  #score:has(#nerve:not([hidden])) #combo {font-size:13px;line-height:1}
+  #score:has(#nerve:not([hidden])) #combo:not(.on) {display:none}
+  #score:has(#nerve:not([hidden])) ~ #level {font-size:12px;right:max(12px,env(safe-area-inset-right))}
+}
+/* In short landscapes the leap panel sits beside the stick. Stack health
+   under the score, leaving the centre clear for emote buttons. */
+@media(max-width:900px) and (max-height:385px) and (min-aspect-ratio:1/1) and (pointer:coarse) {
+  #score:has(#nerve:not([hidden])) {left:max(14px,env(safe-area-inset-left));font-size:24px;gap:6px}
+  #score:has(#nerve:not([hidden])) #combo {font-size:16px}
+  #nerve:not([hidden]) {left:0;top:calc(100% + 6px);transform:none}
+  #score:has(#nerve:not([hidden])) ~ #level {top:92px;left:max(14px,env(safe-area-inset-left))}
+}
+@media(max-width:480px) and (max-height:330px) and (pointer:coarse) {
+  #score:has(#nerve:not([hidden])) {left:9px;font-size:18px;gap:4px}
+  .arcade #score:has(#nerve:not([hidden])) {top:8px}
+  #score:has(#nerve:not([hidden])) #combo {font-size:13px}
+  #nerve:not([hidden]) {top:calc(100% + 3px);padding:3px 5px;gap:1px 0;min-width:102px;font-size:12px}
+  #score:has(#nerve:not([hidden])) ~ #level {top:53px;left:123px;margin-top:0}
+  body:has(#card.on) #score:has(#nerve:not([hidden])) ~ #level {display:none}
+}
+@media(prefers-reduced-motion:reduce) {#hpBar b {transition:none}}

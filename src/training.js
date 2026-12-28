@@ -1,4 +1,4 @@
-import {createSkills, levels, traits} from './skills.js'
+import {createSkills, levels, starXP, traits} from './skills.js'
 import {$} from './hud.js'
 
 const labels = {
@@ -17,16 +17,23 @@ export function createTraining({game, pause, catches}) {
     $('#traits').append(b)
     return b
   })
-  function draw(up) {
-    const {xp, level, free, peace, ranks} = skills, next = levels[level], start = levels[level - 1]
-    const amount = next ? (xp - start) / (next - start) : 1
+  function draw(up, star) {
+    const {xp, level, free, peace, ranks, stars, toStar} = skills, next = levels[level], start = levels[level - 1]
+    const amount = next ? (xp - start) / (next - start) : 1 - toStar / starXP
+    const goal = next ? (next - xp) + ' XP to Lv ' + (level + 1) : toStar + ' XP to next star'
+    const rank = level + (stars ? ' ★' + stars : '')
     const fill = 'scaleX(' + amount + ')'
     $('#xpBar i').style.transform = $('#level i').style.transform = fill
-    $('#level strong').textContent = 'Lv ' + level + (free ? ' +' : '')
-    $('#skills b').textContent = free ? '+' + free : 'Lv ' + level
+    $('#level strong').textContent = 'Lv ' + rank + (free ? ' +' : '')
+    $('#skills b').textContent = 'Lv ' + rank + (free ? ' +' + free : '')
+    $('#skills small').textContent = goal
+    opener.style.setProperty('--progress', amount * 100 + '%')
+    opener.title = 'Spider skills (K) · Level ' + rank + ' · ' + goal
     opener.classList.toggle('new', !!free)
-    $('#rank').textContent = 'Level ' + level
-    $('#experience').textContent = next ? xp + ' / ' + next + ' XP' : xp + ' XP · Max level'
+    $('#rank').textContent = 'Level ' + rank
+    $('#experience').textContent = next ? xp + ' / ' + next + ' XP' : goal
+    $('#trainingGuide span').textContent = next ? 'Your level stays with you across lives and coats.'
+      : 'You have ' + skills.totalXP.toLocaleString('en') + ' XP. Every ' + starXP + ' XP after level ' + level + ' earns a star to show other players.'
     $('#unused').textContent = free + ' skill point' + (free === 1 ? '' : 's')
     $('#peace').textContent = peace ? 'On' : 'Off'
     $('#peace').setAttribute('aria-pressed', peace)
@@ -39,9 +46,10 @@ export function createTraining({game, pause, catches}) {
       b.disabled = !free || n === 3
       b.setAttribute('aria-label', labels[k][0] + ', rank ' + n + ' of 3. ' + labels[k][1])
     }
-    if (up && game.screen === 'play') {
+    if ((up || star) && game.screen === 'play') {
       const flash = document.createElement('span')
-      flash.textContent = 'Level ' + level + ' · +1 skill point'
+      flash.textContent = star ? '★ Star ' + stars + ' earned!' : 'Level ' + level + ' · +1 skill point'
+      flash.setAttribute('role', 'status')
       meter.querySelector('span')?.remove()
       meter.append(flash)
       flash.onanimationend = () => flash.remove()

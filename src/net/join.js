@@ -17,6 +17,10 @@ import {seats} from './seats.js'
 import {createFight, createNerve, passed, AFTER, SAFE, MOST, MERCY, NEAR, HIT, BEAT, RESCUE, STRUCK, BEATEN, CLASH, SAVED} from './fight.js'
 import {impact} from '../skills.js'
 import {showSignal} from '../signals.js'
+import {bearing, point} from './bearing.js'
+import {createSession} from './session.js'
+import {createSupply} from './supply.js'
+import {createShell} from './shell.js'
 import {createBrawler} from './brawler.js'
 
 const V = T.Vector3, UP = new V(0, 1, 0), NOWHERE = new V(0, -9, 0), {smoothstep} = T.MathUtils
@@ -49,11 +53,13 @@ export function guestColour(colour, all, notes) {
   return pick([colour, ...worn], unseen) || pick(worn, unseen) || pick([colour, ...worn]) || 1
 }
 
-export function join({room, dev, game, scene, camera, bvh, player, skills, flies: own, swatter: tool, caught, beaten, earn, onBeat, record, tufts, struckFrom, dressTag, toast, hint, audio, exposed, coarse, tape, shelf}) {
+export function join({room, spider, dev, game, scene, camera, bvh, player, skills, flies: own, swatter: tool, caught, beaten, earn, onBeat, record, tufts, struckFrom, dressTag, toast, hint, audio, exposed, coarse, tape, shelf}) {
   const rivals = new Map(), leaving = new Set(), names = new Map(), people = [], frustum = new T.Frustum(), m4 = new T.Matrix4(), v = new V(), list = document.createElement('ul'), css = n => '#' + shade(n).toString(16).padStart(6, '0')
   list.id = 'rivals'; document.body.append(list); camera.layers.enable(LAYER)
   const run = {life: 0, entered: false, away: document.hidden} // how often this player has come in, and whether it is in or only in the menu
   const seat = new V(9, 9, 9)
+  const start = new V(), end = new V()
+  const open = (a, b) => player.open(start.fromArray(a), end.fromArray(b))
   const ends = new AbortController()
   const equipped = () => Number.isInteger(game.coat) && game.coat > 0 && game.coat <= COLOURS.length ? game.coat : 0
   let me = 1, chosen = equipped(), colour = chosen || 1, sent = 0, status = 'connecting', board = '', seated = false, moving = 0, clearing = 0, shown = 0, now = 0, due = 0
@@ -99,7 +105,7 @@ export function join({room, dev, game, scene, camera, bvh, player, skills, flies
   }
   // Whoever goes shrinks out of sight, name first, unless the picture has no time for that.
   function part(id, instantly) { const r = rivals.get(id); if (!r) return; rivals.delete(id); fight.forget(id, r.recorded); if (r.body && !instantly) leaving.add(r); else drop(r) }
-  function drop(r) { r.tag?.remove(); if (r.body) { r.body.rest(); pool.push(r.body) } r.tag = r.body = null; leaving.delete(r) }
+  function drop(r) { r.shell?.dispose(); r.shell = null; r.tag?.remove(); if (r.body) { r.body.rest(); pool.push(r.body) } r.tag = r.body = null; leaving.delete(r) }
   const live = () => [...rivals.values()].filter(r => !r.recorded), others = () => live().filter(r => r.here), clear = () => { for (const r of live()) part(r.id, true) }
   // Whoever has just come in gets a body. One after the other, so the picture never waits for a whole crowd.
   function embody(real) {
@@ -155,7 +161,7 @@ export function join({room, dev, game, scene, camera, bvh, player, skills, flies
       const [x, , z] = round.steps[0].at, clash = (x, z) => at.some(p => Math.hypot(p[0] - x, p[1] - z) < APART), place = clash(x, z) && (coarse ? [AHEAD, ...PLACES] : PLACES).map(p => [START.at.x + p[0], START.at.z + p[1]]).find(p => !clash(...p)), steps = place ? aside(round.steps, [place[0] - x, place[1] - z], round.catches[0].t) : round.steps
       at.push([steps[0].at[0], steps[0].at[2]]); const hue = guestColour(colour, [...rivals.values()], found())
       const g = {id, recorded: true, bot: !!round.bot, name: round.name, colour: hue, body: lend(hue), tag: label(round.name, hue, note(round)), grown: 0, flat: null, fell: 0, out: false, nerve: createNerve(), brawl: null, calm: 0, hurt: 0, end: from + last.t, state: {here: true, away: false, over: false, flat: false, at: steps[0].at, q: steps[0].q, score: 0, caught: 0}}
-      g.body.track = createReel(steps, () => table.round.start + from); guests.push(g); rivals.set(id, g)
+      g.body.track = createReel(steps, () => table.round.start + from, open); guests.push(g); rivals.set(id, g)
       cast.catches.push(...round.catches.map(c => ({...c, by: id}))); if (round.swatted) cast.blows.push({by: id, t: last.t, at: last.at})
     }
     return cast
@@ -176,9 +182,10 @@ export function join({room, dev, game, scene, camera, bvh, player, skills, flies
   }
 
   const SAY = {none: ['The shared kitchen is only on Open Web Arcade. Hunting alone', true], full: ['The kitchen is full. Hunting alone', true], elsewhere: ['You are in the kitchen in another tab', true], refused: ['The kitchen could not be reached. Hunting alone', true], offline: ['Connection lost. Hunting alone for now', true]}
-  const wire = createWire({world: worldOf(room), session: () => ticket(window, {dev}), clock, on: {message, status(name, detail) {
+  function identity(text) { document.querySelector('#journalAccount').textContent = text }
+  const wire = createWire({world: worldOf(room), session: () => ticket(window, {dev}), clock, on: {message, identity, status(name, detail) {
     const back = status === 'offline'; if (name === 'connecting' || name === status) return; status = name
-    if (name !== 'online') { clear(); arrive([], here()); if (run.entered) toast(...SAY[name], 2600) } // the menu says it in its own words
+    if (name !== 'online') { identity(''); clear(); arrive([], here()); if (run.entered) toast(...SAY[name], 2600) } // the menu says it in its own words
     else if (run.entered && back) toast('Back in the kitchen'); else if (/~\d+$/.test(detail)) toast('That kitchen was full. This is the next one', false, 2600)
   }}})
 
@@ -192,7 +199,7 @@ export function join({room, dev, game, scene, camera, bvh, player, skills, flies
     const p = player
     wire.state(pack({t: clock.set ? t : 0, at: p.pos.toArray(), q: p.orientation.toArray(), ...posture(p),
       here: clock.set && run.entered, chosen, flat: !!p.squash && !!game.over, away: run.away, over: !playing(), learning: learning(), nerve: run.entered && !skills.peace ? fight.nerve.left : 0, safe: fight.nerve.safe(t) || beginner() || skills.peace,
-      title: game.title, level: skills.level, spring: skills.ranks.spring, signal: playing() ? game.signal : 0, hurt: game.hurt > 0, beaten: !!game.over && game.reason === 'fight', wave: !!game.waves, threat: game.threat > 0, score: game.score, run: run.life, caught: game.caught, colour}))
+      title: game.title, shield: session.shield, stars: skills.stars, level: skills.level, spring: skills.ranks.spring, signal: playing() ? game.signal : 0, hurt: game.hurt > 0, beaten: !!game.over && game.reason === 'fight', wave: !!game.waves, threat: game.threat > 0, score: game.score, run: run.life, caught: game.caught, colour}))
     sent = t
   }
   // Whoever is only in the menu is not here, and whoever has not been heard from yet is not either.
@@ -216,7 +223,7 @@ export function join({room, dev, game, scene, camera, bvh, player, skills, flies
     }
     seat.copy(player.pos)
   }
-  function enter() { run.entered = true; run.life++; fight.reset(); sit(); sent = 0; fight.nerve.come(here(), lost ? AFTER : SAFE); lost = false; if (SAY[status]) toast(...SAY[status], 2600) } // the menu has no room for it
+  function enter() { session.start(); run.entered = true; run.life++; fight.reset(); sit(); sent = 0; fight.nerve.come(here(), lost ? AFTER : SAFE); lost = false; if (SAY[status]) toast(...SAY[status], 2600) } // the menu has no room for it
   // The kitchen goes on for everybody, so nothing slows it down, the clock of the timed hunt stands still, and the swatter is called by the host.
   function follow() { if (run.entered) { game.time = ROUND; game.slow = 1; game.onTable = 0 } }
   // While hunting the list has another place on a phone, so it fades out, moves and comes back.
@@ -228,16 +235,36 @@ export function join({room, dev, game, scene, camera, bvh, player, skills, flies
   const rows = new Map()
   const listed = r => r.recorded ? !r.out : r.here
   const paused = r => !r.recorded && r.state.over && !r.state.flat && !r.state.beaten
+  const peaceful = r => r.state.level && !r.state.nerve && !r.state.beaten && !r.state.over
+  const eye = new V()
+  function afterFrame(real) {
+    shell.update(real, spider.tail, session.shield, run.entered && !game.over)
+    camera.getWorldDirection(eye)
+    const show = playing() && run.entered && !run.away
+    for (const [id, row] of rows) {
+      const r = rivals.get(id)
+      if (!id || r?.recorded) continue
+      const p = r?.state
+      const track = show && r?.here && !p.over && !p.flat && !p.beaten && r.body?.shown
+      point(row, track ? bearing(eye, player.pos, r.body.pos) : null)
+    }
+  }
   function standings() {
     settle()
-    const all = [...(run.entered ? [{id: 0, me: true, name: 'You', colour, score: game.score}] : []), ...[...rivals.values()].filter(listed).map(r => ({id: r.id, name: r.name, recorded: !!r.recorded, note: r.recorded ? note(r) : paused(r) ? 'paused' : '', colour: r.colour, score: r.state.score}))].sort((a, b) => b.score - a.score)
+    const all = [...(run.entered ? [{id: 0, me: true, name: 'You', colour, score: game.score}] : []), ...[...rivals.values()].filter(listed).map(r => ({id: r.id, name: r.name, recorded: !!r.recorded, note: r.recorded ? note(r) : paused(r) ? 'paused' : peaceful(r) ? 'peaceful' : '', colour: r.colour, score: r.state.score}))].sort((a, b) => b.score - a.score)
     const top = all.length < (run.entered ? 2 : 1) ? [] : all.slice(0, ROWS); if (top.length && run.entered && !top.some(r => r.me)) top[ROWS - 1] = all.find(r => r.me)
     const text = JSON.stringify(top); if (text === board) return; board = text
     list.classList.toggle('bare', !top.length); clearTimeout(clearing); if (!top.length) { clearing = setTimeout(() => { list.replaceChildren(); rows.clear() }, 320); return }
     const was = new Map([...rows].map(([id, li]) => [id, li.offsetTop]))
     for (const [id, li] of rows) if (!top.some(r => r.id === id)) { li.remove(); rows.delete(id) }
     for (const r of top) {
-      let li = rows.get(r.id); const fresh = !li; if (fresh) { li = document.createElement('li'); li.append(document.createElement('i'), document.createElement('span'), document.createElement('small'), document.createElement('b')); rows.set(r.id, li) }
+      let li = rows.get(r.id); const fresh = !li
+      if (fresh) {
+        li = document.createElement('li')
+        const range = document.createElement('span'); range.className = 'range'; range.hidden = true
+        li.append(document.createElement('i'), document.createElement('span'), document.createElement('small'), range, document.createElement('b'))
+        rows.set(r.id, li)
+      }
       li.children[0].style.setProperty('--c', css(r.colour)); li.children[1].textContent = r.name; li.children[2].textContent = r.note || ''; li.children[2].hidden = !r.note; li.lastChild.textContent = r.score.toLocaleString('en'); li.className = (r.me ? 'me' : '') + (r.recorded ? ' recorded' : '')
       list.append(li); if (fresh && was.size) li.animate([{opacity: 0}, {}], {duration: 300, easing: 'ease-out'})
     }
@@ -256,8 +283,9 @@ export function join({room, dev, game, scene, camera, bvh, player, skills, flies
     return r.here && p.nerve > 0 && !p.over && !p.away && (p.level || !p.learning) && !p.safe && !fight.spared(r.id, now)
   }
   const fight = createFight({
+    open,
     mine: () => ({id: me, at: player.pos.toArray(), up: ready() && player.mode !== 'reel', leaping: player.leaping && player.mode === 'air', saved: under()}),
-    rival: id => { const r = rivals.get(id); return r?.here && r.state && !r.state.away ? {at: r.state.at, fights: r.state.nerve > 0 && !r.state.over && (r.state.level || !r.state.learning)} : null },
+    rival: id => { const r = rivals.get(id); return r?.here && r.state && !r.state.away ? {at: r.state.at, t: r.state.t, fights: r.state.mode !== 'reel' && r.state.nerve > 0 && !r.state.over && (r.state.level || !r.state.learning)} : null },
     send: e => wire.event(e),
     // This player was hit, from this direction.
     thrown(from, way, what) {
@@ -274,12 +302,14 @@ export function join({room, dev, game, scene, camera, bvh, player, skills, flies
     },
     // What came of this player's own pounce.
     answered(id, what, left) {
+      if (what === BEATEN && run.entered) session.win()
       if (game.over || !run.entered || skills.peace) return
       const r = rivals.get(id), name = called(id), at = r?.body?.pos || player.pos
       if (what === STRUCK) {
         earn(HIT, at); record('hit', !!r && !r.recorded); toast(`${name} · ${left} left  +${HIT}`)
       } else if (what === BEATEN) {
-        earn(BEAT, at); record('win', !!r && !r.recorded); audio.at('beaten', at); toast(`Beat ${name} +${BEAT}`); onBeat?.()
+        sent = 0
+        earn(BEAT, at); record('win', !!r && !r.recorded); audio.at('beaten', at); toast(`Beat ${name} +${BEAT} · Full HP`); onBeat?.()
       } else if (what === SAVED) {
         earn(RESCUE, at); record('rescue', !!r && !r.recorded); audio.play('rescue'); toast(`Saved ${name} +${RESCUE}`)
       } else if (what === CLASH) { audio.play('clash'); toast('Clash!') }
@@ -291,7 +321,9 @@ export function join({room, dev, game, scene, camera, bvh, player, skills, flies
       if (what === BEATEN && run.entered) toast(`${called(from)} beat ${called(to)}`, true)
     }
   })
-  // Everyone near is solid, and whoever can be fought can be aimed at: a little ahead of them if they are on their way.
+  const session = createSession(fight.nerve), supply = createSupply({scene, bvh}), shell = createShell(scene)
+
+  // Aim a little ahead of rivals that are already on their way.
   function meetings(real, t) {
     const hunting = playing() && run.entered, solid = []; foes = []; let close = THREAT
     // Compute both kinds of display before sharing the pose with other players.
@@ -377,18 +409,25 @@ export function join({room, dev, game, scene, camera, bvh, player, skills, flies
     if (run.away && !document.hidden && playing()) { run.away = false; sent = 0 }
     for (const r of rivals.values()) if (!r.recorded && r.here && !present(r.state, t)) withdraw(r)
     act(real, t); embody(real); grow(real, t); table.step(t, crowd()); follow(); meetings(real, t)
+    const active = table.running(t) && playing() && run.entered && !run.away
+    if (supply.step(t - table.round.start, active, player, session.shield)) {
+      session.equip(); sent = 0; audio.play('rescue')
+      toast('Bionic shell · Blocks one swat', true, 2300)
+    }
     if (t - sent >= (run.entered && game.screen === 'play' ? SEND : IDLE)) share(t)
     frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const dots = camera.projectionMatrix.elements[5] * hairScreen.value.y / 2; let hairs = 0
     for (const r of [...rivals.values(), ...leaving]) if (r.body) {
       r.body.eating = table.flies.some(f => f?.kind === CAUGHT && f.by === r.id && t - table.round.start - f.t < 1500); r.body.update(real, t, frustum, camera.position, dots, space); if (r.body.drawn.visible) hairs += r.body.worn
+      if (r.state.shield && !r.shell) r.shell = createShell(scene, LAYER)
+      r.shell?.update(real, r.body.spider.tail, r.state.shield, r.body.drawn.visible && !r.state.beaten && !r.state.flat)
       v.copy(r.body.pos).addScaledVector(UP, .013).project(camera); const near = r.body.shown && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && ['play', 'pause', 'over'].includes(game.screen) && r.grown > .9
       if (r.grown > .9 && r.body.shown) listen(r, real)
       if (!r.tag) continue
-      const peaceful = r.state.level && !r.state.nerve && !r.state.beaten && !r.state.over
       const target = near && playing() && game.prey?.foe === r.id && fights(r) && ready()
       r.tag.classList.toggle('target', !!target)
       const title = titles[r.state.title - 1]
-      const badge = paused(r) ? 'Paused' : peaceful ? 'Peaceful' : r.state.level ? 'Lv ' + r.state.level : ''
+      const stars = r.state.level === 10 ? '★'.repeat(r.state.stars || 0) : ''
+      const badge = paused(r) ? 'Paused' : peaceful(r) ? 'Peaceful' : r.state.level ? 'Lv ' + r.state.level + (stars ? ' ' + stars : '') : ''
       const honor = title && !target && !r.state.over ? title.name : ''
       if (r.tag.dataset.title !== honor) r.tag.dataset.title = honor
       if (r.tag.dataset.badge !== badge) r.tag.dataset.badge = badge
@@ -466,15 +505,16 @@ export function join({room, dev, game, scene, camera, bvh, player, skills, flies
   wire.connect()
   // Leaves the kitchen: everything of it goes, and the flies and the swatter are the player's own again.
   function leave() {
-    player.crowd = foes = []; game.threat = game.hurt = 0; wire.close(); ends.abort(); clearTimeout(moving); clearTimeout(clearing); for (const id of [...rivals.keys()]) part(id, true); for (const r of [...leaving]) drop(r); list.classList.add('off'); setTimeout(() => list.remove(), 350)
+    shell.dispose(); supply.dispose()
+    player.crowd = foes = []; game.threat = game.hurt = 0; identity(''); wire.close(); ends.abort(); clearTimeout(moving); clearTimeout(clearing); for (const id of [...rivals.keys()]) part(id, true); for (const r of [...leaving]) drop(r); list.classList.add('off'); setTimeout(() => list.remove(), 350)
     tool.reset(); for (const f of own.flies) f.wait = 0; own.reset(START.at)
   }
   const along = () => others().length ? [] : guests.length ? guests : [...tapes].sort((a, b) => a.used - b.used).slice(0, most)
-  return {step, flight, leave, flies, swatter, table, wire, rivals, run, get me() { return me }, get status() { return status },
+  return {step, afterFrame, flight, died: session.died, absorb: session.absorb, supply, leave, flies, swatter, table, wire, rivals, run, get me() { return me }, get status() { return status },
     // The kind of spider that is right next to this one and in the picture, 1 to 12, or 0.
     beside(at) { let best = MEET, kind = 0; for (const r of rivals.values()) if (r.body?.shown && r.body.colour <= SPECIES.length && r.body.size > .9 && !r.state?.flat && !r.state?.beaten) { const d = r.body.pos.distanceTo(at); if (d < best && (v.copy(r.body.pos).project(camera), v.z < 1 && Math.abs(v.x) < .85 && Math.abs(v.y) < .85)) { best = d; kind = r.body.colour } } return kind },
     // Whoever could be pounced on, where they will be by then: the same handles as a fly. And how many hits this player still takes.
-    get foes() { return foes }, get nerve() { return {left: fight.nerve.left, most: skills.peace ? 0 : MOST, safe: fight.nerve.safe(now) || beginner()} },
+    get foes() { return foes }, get nerve() { return session.read(skills.peace ? 0 : MOST, fight.nerve.safe(now) || beginner()) },
     // The fly that sits there for somebody new.
     get guide() { return own.flies[table.guiding(me)] },
     // This player goes back to where it only looks.

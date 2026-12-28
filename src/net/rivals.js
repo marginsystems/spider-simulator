@@ -49,7 +49,9 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
   }
   // What is drawn is `drawn`. The spider itself stays out of the scene and only moves.
   const drawn = fuse(spider, mould, hairs); drawn.group.traverse(o => { o.layers.set(LAYER) }); scene.add(drawn.group)
-  const me = {id, name, colour: -1, spider, drawn: drawn.group, hairs, track: createTrack(), pose: null, pos: ghost.pos, mouth: new V(), facing: new T.Quaternion(), shown: false, worn: 0, eating: false, climb: 0, hung: 0, size: 1}, whole = spider.root.scale.x
+  const start = new V(), end = new V()
+  const open = (a, b) => ghost.open(start.fromArray(a), end.fromArray(b))
+  const me = {id, name, colour: -1, spider, drawn: drawn.group, hairs, track: createTrack(open), pose: null, pos: ghost.pos, mouth: new V(), facing: new T.Quaternion(), shown: false, worn: 0, eating: false, climb: 0, hung: 0, size: 1}, whole = spider.root.scale.x
   function paint(n) {
     if (n === me.colour) return; me.colour = n; const kind = me.kind = coat(n), [skin, rough, metal] = kind.skin
     hairs.forEach((g, i) => { const {tint} = g.attributes; if (!dye(kind, g, tint.array)) tint.array.set(first[i]); tint.needsUpdate = true })
@@ -77,7 +79,7 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
     wind.value.copy(air); puff.value = up; owed = 0; root.updateMatrixWorld(true); drawn.pose(); hold()
   }
   // Ready for somebody else, who comes in by growing.
-  function rest() { hide(); if (me.flat) spider.whole(); drawn.squash(false); spider.calm(); Object.assign(me, {track: createTrack(), pose: null, flat: false, beaten: false, eating: false, climb: 0, hung: 0, size: 0}) }
+  function rest() { hide(); if (me.flat) spider.whole(); drawn.squash(false); spider.calm(); Object.assign(me, {track: createTrack(open), pose: null, flat: false, beaten: false, eating: false, climb: 0, hung: 0, size: 0}) }
   function hide() { me.shown = spider.root.visible = drawn.group.visible = false; fresh = true }
   function hold() { me.mouth.set(0, -3.3, 9.9).applyMatrix4(spider.head.matrixWorld); spider.head.getWorldQuaternion(me.facing) }
   hide(); return Object.assign(me, {paint, update, hide, rest})

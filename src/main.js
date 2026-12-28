@@ -2,6 +2,7 @@ import './style.css'
 import './collection.css'
 import './social.css'
 import './profile.css'
+import './vitality.css'
 import {createProfile} from './profile.js'
 import {createTraining} from './training.js'
 import {createSignals} from './signals.js'
@@ -125,6 +126,7 @@ function menu(kind, a, b, text, label, results) {
 }
 function finish(reason, by = '') {
   if (game.over) return
+  net?.died()
   game.over = 1e-6; game.reason = reason; shelve(reason === 'swat'); hint(''); player.calm()
   if (net && game.walked) { const best = game.score > game.beat, points = game.score.toLocaleString('en'); toast(reason === 'fight' ? best ? `Beaten. Best life: ${points}` : `${by} beat you` : !game.score ? 'Swatted' : best ? `Swatted. Your best life: ${points}` : `Swatted with ${points}`, true, 2400) }
 }
@@ -229,7 +231,7 @@ async function enter(room) {
   const mine = ++asked; if (net) { net.leave(); net = null; ({flies, swatter} = own) }
   if (room !== null) {
     const {join} = await import('./net/join.js'); if (mine !== asked) return
-    own = {flies, swatter}; net = join({room, skills, dev: import.meta.env.DEV, game, scene, camera, bvh: world.bvh, player, flies, swatter, caught, beaten: name => finish('fight', name), earn, record, onBeat: trials.win, tufts, struckFrom, dressTag, toast, hint, audio, exposed: at => exposed(at), coarse, tape, shelf: window.OWA?.ghosts}); ({flies, swatter} = net)
+    own = {flies, swatter}; net = join({room, skills, spider, dev: import.meta.env.DEV, game, scene, camera, bvh: world.bvh, player, flies, swatter, caught, beaten: name => finish('fight', name), earn, record, onBeat: trials.win, tufts, struckFrom, dressTag, toast, hint, audio, exposed: at => exposed(at), coarse, tape, shelf: window.OWA?.ghosts}); ({flies, swatter} = net)
   }
   if (TEST) Object.assign(window, {net, flies, swatter})
 }
@@ -279,6 +281,10 @@ const swat = {
   lock: () => audio.play('lock'), swing: () => audio.play('swing'),
   hit({hit, saved, close}, p, floor) {
     audio.play('slam'); crumbs.burst(p, floor); const d = p.distanceTo(player.pos); game.shake = Math.max(game.shake, clamp(1.15 - d * 1.6, .25, 1))
+    if (hit && !game.over && net?.absorb()) {
+      toast('Shell broke · Swat blocked', true, 1900); audio.play('clash')
+      return
+    }
     if (hit && !game.over) { finish('swat'); learn(found().has('curl') ? 'blue' : 'curl'); player.squash = 1; player.pin(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.root.updateMatrixWorld(true); remains.leave(spider.root.matrixWorld, player.closest, -RIDE); audio.play('squash') }
     else if (saved && !game.over) { toast('Under cover'); learn('nest') }
     else if (close && !game.over) { game.score += DODGE; treasure(); trials.dodge(game.score); $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); toast('Close one +' + DODGE); learn('hear') }
@@ -387,10 +393,10 @@ function tick(real) {
     swatter.update(dt, player.pos, player.vel, player.mode === 'ground', swat)
     silk.follow(player, spinner.copy(spider.spinneret).applyMatrix4(spider.tail.matrixWorld), tmp.set(0, -2.6, 11).applyMatrix4(spider.root.matrixWorld))
     silk.update(dt, clock); crumbs.update(dt); tufts.update(dt)
-    if (net && playing) { const {left, most, safe} = net.nerve; nerve(left, most, safe) } else nerve(0, 0, false)
+    nerve(net && playing ? net.nerve : null)
   }
   hairScreen.value.set(...lens.size()) // first, since it may give the camera another shape
-  cam.frame(dt, real, seen()); arc?.(real, player, game.screen === 'play'); lab(real, player, playing && !game.over && game.tips)
+  cam.frame(dt, real, seen()); net?.afterFrame(real); arc?.(real, player, game.screen === 'play'); lab(real, player, playing && !game.over && game.tips)
   if (cam.first > .002) {
     // The retinas wander, then settle on the nearest fly in view.
     gazeTo.set(Math.sin(clock * 1.3) * .22, Math.sin(clock * 2.1) * .07); if (hunt.near) { tmp.copy(hunt.near.pos).applyMatrix4(camera.matrixWorldInverse); if (tmp.z < 0) { const x = Math.atan(tmp.x / -tmp.z), y = Math.atan(tmp.y / -tmp.z); if (Math.abs(x) < .45 && Math.abs(y) < .35 && clock % 5 > 1.2) gazeTo.set(x, y) } }

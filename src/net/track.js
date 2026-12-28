@@ -11,11 +11,11 @@ export const STATE = 16, HUES = 15 // numbers a player sends; colours to pick fr
 const {round, abs, hypot, max, min} = Math, clamp = (v, a, b) => max(a, min(b, v))
 
 // `nerve` is how many hits it still takes, 0 for somebody who cannot be fought: an older version of the game, or one that is out.
-// The high bits carry an emote, level and pounce strength, then a title ID. Keep the low bits and the
+// The high bits carry an emote, level and pounce strength, then a title ID, up to three stars and the shell. Keep the low bits and the
 // 16-number message usable by older clients. Level zero identifies their snapshots.
-export function pack({t, at, q, mode, flight, crouch, ready, here, chosen, flat, away, over, learning, nerve = 0, safe, hurt, beaten, wave, threat, score, run, caught, colour, signal = 0, level = 0, spring = 0, title = 0}) {
+export function pack({t, at, q, mode, flight, crouch, ready, here, chosen, flat, away, over, learning, nerve = 0, safe, hurt, beaten, wave, threat, score, run, caught, colour, signal = 0, level = 0, spring = 0, title = 0, stars = 0, shield = false}) {
   const flags = MODES.indexOf(mode) | here << 2 | !!chosen << 3 | flat << 4 | away << 5 | over << 6 | learning << 7 | (nerve & 3) << 8 | safe << 10 | hurt << 11 | beaten << 12 | wave << 13 | threat << 14
-    | (signal & 7) << 15 | (level & 15) << 18 | (spring & 3) << 22 | (title & 15) << 24
+    | (signal & 7) << 15 | (level & 15) << 18 | (spring & 3) << 22 | (title & 15) << 24 | clamp(stars, 0, 3) << 28 | shield << 30
   return [((round(t) % WRAP) + WRAP) % WRAP, ...at.map(v => round(v * 1e5)), ...q.map(v => round(v * 1000)), flags, round(clamp(flight, 0, 2) * 100), round(crouch * 100), round(ready * 100), score, run, caught, colour]
 }
 export function unpack(a, now) {
@@ -25,7 +25,7 @@ export function unpack(a, now) {
   return {t: stamp + round((now - stamp) / WRAP) * WRAP, at: [x / 1e5, y / 1e5, z / 1e5], q: [qx / size, qy / size, qz / size, qw / size], mode: MODES[flags & 3],
     here: !!(flags & 4), chosen: !!(flags & 8), flat: !!(flags & 16), away: !!(flags & 32), over: !!(flags & 64), learning: !!(flags & 128),
     nerve: flags >> 8 & 3, safe: !!(flags & 1024), hurt: !!(flags & 2048), beaten: !!(flags & 4096), wave: !!(flags & 8192), threat: !!(flags & 16384),
-    signal: (flags >> 15 & 7) <= 4 ? flags >> 15 & 7 : 0, level: min(10, flags >> 18 & 15), spring: flags >> 22 & 3, title: flags >> 24 & 15,
+    signal: (flags >> 15 & 7) <= 4 ? flags >> 15 & 7 : 0, level: min(10, flags >> 18 & 15), spring: flags >> 22 & 3, title: flags >> 24 & 15, stars: flags >> 28 & 3, shield: !!(flags & (1 << 30)),
     flight: clamp(flight / 100, 0, 2), crouch: clamp(crouch / 100, 0, 1), ready: clamp(ready / 100, 0, 1), score: max(0, round(score)), run: max(0, round(run)), caught: max(0, round(caught)), colour: clamp(round(colour), 0, HUES)}
 }
 // The short way round between two orientations, straight and then set to length. Fine for steps this small.
@@ -43,8 +43,33 @@ export function amid(a, b, t) {
   return {...a, at: a.at.map((v, n) => v + (b.at[n] - v) * k), q: between(a.q, b.q, k), flight: a.mode === b.mode ? max(a.flight, mix('flight')) : a.flight, crouch: mix('crouch'), ready: mix('ready'), score: b.score, caught: b.caught, run: b.run, vel, speed: early ? 0 : far / span, cut: false}
 }
 
-export function createTrack() {
-  const list = []; let lag = 160
+// Two real positions can be on opposite sides of a curved object after a gap.
+// Test the straight shortcut once per segment. If it crosses the kitchen mesh,
+// hold the first pose until the second is due, then replant the feet there.
+export function createPath(open) {
+  if (!open) return amid
+  let from, to, blocked, held, cutAt
+  return (a, b, t) => {
+    if (from !== a || to !== b) {
+      from = a; to = b
+      blocked = a && (a.run !== b.run || !open(a.at, b.at))
+    }
+    // The simulation and the mesh may both read a recording in one frame.
+    if (!a) held = null
+    if (held && t >= held.t) { cutAt = t; held = null }
+    const cut = t === cutAt
+    if (blocked && t < b.t) {
+      held = b
+      return {...a, vel: [0, 0, 0], speed: 0, cut}
+    }
+    const pose = amid(a, b, t)
+    if (cut) pose.cut = true
+    return pose
+  }
+}
+
+export function createTrack(open) {
+  const list = [], sample = createPath(open); let lag = 160
   return {list, get lag() { return lag }, get newest() { return list.at(-1) },
     push(p, now) {
       const last = list.at(-1); if (last && p.t <= last.t) return
@@ -55,6 +80,6 @@ export function createTrack() {
     at(now) {
       if (!list.length) return null
       const t = now - lag; let i = list.length - 1; while (i > 0 && list[i - 1].t > t) i--
-      return amid(list[i - 1], list[i], t)
+      return sample(list[i - 1], list[i], t)
     }}
 }

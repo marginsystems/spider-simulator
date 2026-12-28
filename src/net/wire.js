@@ -51,6 +51,21 @@ export async function ticket(win, {dev = false} = {}) {
   })
 }
 
+// Display only, after the room accepts the ticket. No account IDs or tokens
+// are copied into the game save. Older relays may supply no display name.
+export function roomName(token) {
+  try {
+    const [kind, body] = token.split('.')
+    if (kind !== 'owa1' || !body || body.length > 4096) return ''
+    const bytes = atob(body.replace(/-/g, '+').replace(/_/g, '/'))
+    const {game, name, sub} = JSON.parse(new TextDecoder().decode(Uint8Array.from(bytes, c => c.charCodeAt(0))))
+    if (game !== GAME || typeof name !== 'string' || typeof sub !== 'string') return ''
+    const handle = name.trim().slice(0, 24)
+    if (!handle) return ''
+    return sub.startsWith('u:') ? 'Playing as ' + handle : sub.startsWith('g:') ? 'Guest · ' + handle : ''
+  } catch { return '' }
+}
+
 // on: {status(name, detail), message(m, now)}. Status is connecting, online, offline, or for good: none, full, elsewhere, refused.
 export function createWire({world, session, on, open = url => new WebSocket(url), clock = createClock(), now = () => performance.now()}) {
   let socket = null, tries = 0, over = false, timer = 0; const sent = []
@@ -63,7 +78,7 @@ export function createWire({world, session, on, open = url => new WebSocket(url)
     mine.onmessage = e => {
       if (socket !== mine || typeof e.data !== 'string') return; const m = read(e.data); if (!m) return
       if (m.t === 'error') { code = m.code; return }
-      if (m.t === 'welcome') { tries = 0; clock.forget(); on.status('online', m.room) }
+      if (m.t === 'welcome') { tries = 0; clock.forget(); on.status('online', m.room); on.identity?.(roomName(pass.ticket)) }
       if (m.t === 'snap') m.jump = clock.hear(m.time, now())
       on.message(m, now())
     }

@@ -13,7 +13,10 @@ import {play} from './recorded.mjs'
 import {checkCoats, fitCoats} from './check-coats.mjs'
 
 const server = await preview({preview: {port: 5197}, logLevel: 'warn'}), url = server.resolvedUrls.local[0]
-const browser = await chromium.launch({...(process.env.CHROME ? {executablePath: process.env.CHROME} : {channel: 'chrome'}), args: ['--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']})
+const browser = await chromium.launch({...(process.env.CHROME ? {executablePath: process.env.CHROME} : {channel: 'chrome'}), args: ['--mute-audio', '--enable-automation', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']})
+const session = await browser.newBrowserCDPSession()
+assert.ok((await session.send('Browser.getBrowserCommandLine')).arguments.includes('--mute-audio'))
+await session.detach()
 const bad = []
 async function open(phone) {
   const page = await (await browser.newContext({viewport: {width: 844, height: 390}, isMobile: phone, hasTouch: phone})).newPage()
@@ -100,7 +103,10 @@ try {
   // Nobody else there: two recorded rounds hunt along and really catch flies. Under the swatter a life ends and the next one begins, without a menu.
   const bvh = await kitchen(), rounds = [1, 2, 3, 4, 5].map(n => play(bvh, n)).filter(Boolean).slice(0, 2).map(encode); assert.equal(rounds.length, 2)
   const lonely = await open(); await lonely.addInitScript(arcade, rounds); await lonely.addInitScript(() => localStorage.setItem('spider-taught', '1')); await lonely.goto(url, {waitUntil: 'commit'}); await at(lonely, 'menu')
-  await lonely.waitForFunction(() => document.querySelector('#company').textContent === '2 recorded rivals', null, {timeout: 30000}); await lonely.waitForTimeout(3000); await lonely.click('#play'); await at(lonely, 'play'); await lonely.keyboard.down('KeyS'); await lonely.waitForTimeout(150); await lonely.keyboard.up('KeyS') // back, into the open: ahead is the apple, and beside that it is safe
+  await lonely.waitForFunction(() => document.querySelector('#company').textContent === '2 recorded rivals', null, {timeout: 30000}); await lonely.waitForTimeout(3000); await lonely.click('#play'); await at(lonely, 'play'); // Walk into the open. Wait for a real step even on a slow renderer.
+  await lonely.keyboard.down('KeyS')
+  await lonely.waitForFunction(() => window.shared?.[3] >= 36000)
+  await lonely.keyboard.up('KeyS')
   // Written down as it happens. In its next life it leaps, so that one counts as well.
   await lonely.evaluate(() => {
     const story = window.story = [], $ = s => document.querySelector(s), key = type => dispatchEvent(new KeyboardEvent(type, {code: 'Space', bubbles: true})); let next = 0
@@ -108,6 +114,9 @@ try {
     setInterval(() => { const dead = story.includes('swatted'); if (!dead && $('#toast').textContent.startsWith('Swatted')) story.push('swatted'); if (dead && !story.includes('leap')) { if ($('#lab').classList.contains('on')) story.push('leap'); else if (performance.now() > next) { next = performance.now() + 1500; key('keyup'); key('keydown') } } }, 100)
   })
   await lonely.waitForFunction(() => [...document.querySelectorAll('#rivals .recorded b')].some(b => b.textContent !== '0'), null, {timeout: 60000, polling: 100})
+  // Keep the real health segments the game created for the layout checks below.
+  await lonely.waitForSelector('#nerve:not([hidden]) #hpBar b:nth-child(3)')
+  const vitality = await lonely.innerHTML('#nerve')
   assert.deepEqual(await lonely.evaluate(() => [document.querySelectorAll('#rivals li').length, [...document.querySelectorAll('#rivals .recorded')].map(e => e.querySelector('span').textContent + ' ' + e.querySelector('small').textContent).sort(), document.querySelectorAll('.tag.recorded').length]), [3, ['Guest-17D1 recorded', 'Mara recorded'], 2]); step('recorded rivals hunt in an empty kitchen')
   await lonely.waitForFunction(() => window.story.includes('leap'), null, {timeout: 120000, polling: 100}); assert.deepEqual(await lonely.evaluate(() => window.story), ['swatted', 'leap']); step('the swatter ends a life, and the next one begins by itself')
   await lonely.evaluate(() => {
@@ -121,7 +130,7 @@ try {
   await lonely.waitForSelector('#rivals li.recorded')
   step('a hidden tab loses its score row and body and gives practice rivals their places back')
   await lonely.evaluate(() => { window.flags = 4 })
-  await lonely.waitForFunction(() => !document.querySelector('.recorded') && document.querySelector('#rivals').textContent.includes('Friend4,400'))
+  await lonely.waitForFunction(() => !document.querySelector('.recorded') && [...document.querySelectorAll('#rivals li')].some(li => li.querySelector('.bearing') && li.textContent.includes('Friend') && li.querySelector('b').textContent === '4,400'))
   await lonely.evaluate(() => clearInterval(window.sending))
   await lonely.waitForFunction(() => !document.querySelector('#rivals').textContent.includes('Friend') && !document.querySelector('.tag:not(.recorded)'))
   step('a returning player keeps their score, then expires even if the relay repeats the last pose')
@@ -169,29 +178,45 @@ try {
   })
   for (const [width, height, who = pocket] of [[390, 800], [375, 553], [320, 568], [844, 390], [820, 280], [734, 283], [667, 331], [568, 320], [366, 229], [390, 844, desk], [540, 960, desk], [760, 900, desk]]) {
     await who.setViewportSize({width, height})
-    assert.deepEqual(await who.evaluate(([notes, why]) => {
+    assert.deepEqual(await who.evaluate(([notes, why, vitality]) => {
       const $ = s => document.querySelector(s), hits = new Set()
       const put = o => { for (const k in o) { $(k).textContent = o[k] } }
       put({'#points': '1840', '#combo': 'x4', '#labTitle': 'Slowed 10 times', '#gap': '12.3 cm', '#speed': '0.88 m/s', '#angle': '42°', '#air': '120 ms', '#why': why, '#toast': 'Saved by the dragline'})
-      $('#nerve').hidden = false; $('#nerve').className = 'pips hurt safe'; $('#nerve').innerHTML = '<b></b><b></b><b class="lost"></b>'; for (const k of ['#combo', '#lab', '#toast']) $(k).classList.add('on'); $('#toast').classList.add('low')
+      $('#nerve').innerHTML = vitality
+      $('#nerve').className = 'safe armed'
+      $('#hpBar').lastElementChild.className = 'lost'
+      $('#winStreak').hidden = false
+      put({'#hpValue': '2/3', '#kd': '21/12', '#streakCount': '12'})
+      for (const k of ['#combo', '#lab', '#toast']) $(k).classList.add('on')
+      $('#toast').classList.add('low')
       const words = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect() }, meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
       const look = (card, hint) => {
         $('#card').classList.toggle('on', card); $('#hint').classList.toggle('on', hint)
-        const seen = ['#card', '#hint', '#lab', '#toast', '#eyes', '#leap', '#stick', '#clock', '#score', '#level', '#nerve', '#corner', '#rivals'].filter(k => getComputedStyle($(k)).display !== 'none' && getComputedStyle($(k)).opacity !== '0').map(k => [k, $(k).getBoundingClientRect()])
-        if (!card && !seen.some(([k]) => k === '#rivals')) hits.add('#rivals is missing'); if (!seen.some(([k]) => k === '#nerve')) hits.add('#nerve is missing')
+        const seen = ['#card', '#hint', '#lab', '#toast', '#eyes', '#leap', '#stick', '#clock', '#score', '#level', '#nerve', '#signals', '#corner', '#rivals'].filter(k => getComputedStyle($(k)).display !== 'none' && getComputedStyle($(k)).opacity !== '0').map(k => [k, $(k).getBoundingClientRect()])
+        if (!card && !seen.some(([k]) => k === '#rivals')) hits.add('#rivals is missing')
+        if (document.body.classList.contains('world')) {
+          for (const part of ['#nerve', '#hpValue', '#hpBar b', '#guard', '#kd', '#winStreak', '#signals']) {
+            const r = $(part).getBoundingClientRect()
+            if (!r.width || !r.height) hits.add(part + ' is missing')
+          }
+        }
         seen.forEach(([k, a], i) => { if (a.left < -1 || a.right > innerWidth + 1 || a.top < -1 || a.bottom > innerHeight + 1) hits.add(k + ' leaves the screen'); for (const [l, b] of seen.slice(i + 1)) if (meet(a, b)) hits.add(k + ' on ' + l) })
         if (card && matchMedia('(pointer:coarse)').matches) { const {offsetWidth: w, offsetHeight: h} = $('#shut'), {top, left} = getComputedStyle($('#shut'), ':after'), size = [w - 2 * parseFloat(left), h - 2 * parseFloat(top)]; if (!(Math.min(...size) >= 44)) hits.add('#shut is too small for a finger: ' + size) } // as laid out: pressed, it is drawn a little smaller
         if (card) { $('#leap').classList.add('down'); const {opacity, visibility} = getComputedStyle($('#shut').parentElement); if (opacity === '0' && visibility !== 'hidden') hits.add('#shut can be tapped unseen'); $('#leap').classList.remove('down') }
         if (card) for (const k of ['#cardFigure', '#cardTitle', '#cardText']) if (meet($('#shut').getBoundingClientRect(), words($(k)))) hits.add('#shut on ' + k)
       }
-      for (const arcade of [false, true]) {
+      for (const world of [false, true]) for (const arcade of [false, true]) {
+        document.body.classList.toggle('world', world)
+        $('#nerve').hidden = !world
         document.body.classList.toggle('arcade', arcade)
         for (const n of notes) { put({'#cardFigure': n.figure, '#cardTitle': n.title, '#cardText': n.text, '#hint': 'Left thumb crawls, right thumb looks'}); look(true, true) }
         for (const text of ['Close enough. Hold Pounce to crouch', 'Got it! More, before the alarm rings', 'Got it! Now mind the swatter', 'WASD to crawl, mouse to look', 'It heard you run. Hold Shift to creep', 'Pounce on another spider to fight it']) { put({'#hint': text, '#toast': 'You saved Maximilia…'}); look(false, true) }
         put({'#toast': 'Saved by the dragline'})
       }
+      document.body.classList.remove('world')
+      $('#nerve').hidden = true
       return [...hits]
-    }, [NOTES.map(({figure, title, text}) => ({figure, title, text})), JUMPS.reduce((a, b) => b.length > a.length ? b : a)]), [], width + ' by ' + height + (who === desk ? ' with a mouse' : ''))
+    }, [NOTES.map(({figure, title, text}) => ({figure, title, text})), JUMPS.reduce((a, b) => b.length > a.length ? b : a), vitality]), [], width + ' by ' + height + (who === desk ? ' with a mouse' : ''))
   }
   // The menu, a round's end, the pause and the notebook, the same way. Text counts as wide as its words.
   for (const [width, height, who = pocket] of [[390, 800], [375, 553], [320, 568], [844, 390], [734, 283], [667, 331], [568, 320], [366, 229], [340, 213], [390, 844, desk], [540, 960, desk], [760, 900, desk]]) {

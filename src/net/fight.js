@@ -8,6 +8,7 @@ export const HIT = 50, BEAT = 300, RESCUE = 250 // points
 export const NEAR = .021, FAR = .16, GONE = 2500 // m: how near a pounce has to come, how far off a claim may be, and ms until nobody waits for an answer any more
 export const NOTHING = 0, STRUCK = 1, BEATEN = 2, CLASH = 3, SAVED = 4 // what came of it
 const CROSSING = 350 // ms for the other half of a head-on collision to arrive
+const LAST_POSE = 1000 // ms, allow a burst of missing snapshots before ignoring a strike
 
 const {hypot, round, max, min} = Math, whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b, WIDE = 30_000
 const gap = (a, b) => hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), three = a => Array.isArray(a) && a.length === 3 && a.every(n => whole(n, -WIDE, WIDE))
@@ -32,10 +33,11 @@ export function createNerve() {
 // How near did it come on the way from a to b?
 export function passed(a, b, p) { const d = b.map((v, i) => v - a[i]), l = d[0] ** 2 + d[1] ** 2 + d[2] ** 2, k = l ? max(0, min(1, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1] + (p[2] - a[2]) * d[2]) / l)) : 0; return gap(a.map((v, i) => v + d[i] * k), p) }
 
-// mine() is this player now: {id, at, up: may it be hit at all, leaping, saved: would the swatter get it right here}. rival(id) is another one: {at, fights} or nothing.
+// mine() is this player now: {id, at, up: may it be hit at all, leaping, saved: would the swatter get it right here}. rival(id) is another one: {at, t, fights} or nothing.
+// open(from, to) tests the line between the two players against the kitchen on this machine.
 // send(e) reaches everyone else. thrown(from, dir, what) is told that this player was hit, answered(id, what, left) what became of its own pounce,
 // and seen(from, to, what) what two others did.
-export function createFight({mine, rival, send, thrown = () => {}, answered = () => {}, seen = () => {}}) {
+export function createFight({mine, rival, send, open = () => true, thrown = () => {}, answered = () => {}, seen = () => {}}) {
   const nerve = createNerve(), waiting = new Map(), received = new Map(); let n = 0
   // Both ends remember a win. The loser refuses more hits, the winner no longer aims at that loser.
   const settled = new Map(), spared = new Map()
@@ -57,14 +59,22 @@ export function createFight({mine, rival, send, thrown = () => {}, answered = ()
   }
   function hear(from, e, t) {
     if (e.k === 'h') {
-      if (e.to !== mine().id || !whole(e.n, 1, 1e9) || !three(e.p) || !three(e.d)) return
-      const r = rival(from); if (!r?.fights || gap(r.at, mine().at) > FAR * 2) return
+      const m = mine()
+      if (e.to !== m.id || !whole(e.n, 1, 1e9) || !three(e.p) || !three(e.d)) return
+      const r = rival(from); if (!r?.fights) return
       // One answer per strike, including a packet repeated after the mercy period.
       if ((received.get(from) || 0) >= e.n) return
       received.set(from, e.n)
-      const l = hypot(...e.d) || 1, what = suffer(from, e.p.map(v => v / 1e4), e.d.map(v => v / l), t); send({k: 'r', to: from, n: e.n, r: what, l: nerve.left})
+      // The point in a hit message is the attacker's view of our position. Check the
+      // attacker's last pose independently, before any damage, rescue or truce changes.
+      const at = e.p.map(v => v / 1e4), l = hypot(...e.d) || 1
+      const plausible = (r.t === undefined || Math.abs(t - r.t) <= LAST_POSE)
+        && gap(r.at, at) <= FAR && gap(r.at, m.at) <= FAR && open(r.at, m.at)
+      const what = plausible ? suffer(from, at, e.d.map(v => v / l), t) : NOTHING
+      send({k: 'r', to: from, n: e.n, r: what, l: nerve.left})
     } else if (e.k === 'r') {
       if (!whole(e.r, NOTHING, SAVED) || !whole(e.l, 0, MOST) || !whole(e.to, 1, 1e15)) return
+      if (e.r === BEATEN && e.l !== 0 || e.r === STRUCK && (!e.l || e.l === MOST)) return
       if (e.to !== mine().id) { if (e.r) seen(e.to, from, e.r); return }
       const w = waiting.get(e.n); if (w?.id !== from) return
       waiting.delete(e.n)

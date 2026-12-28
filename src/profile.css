@@ -1,3 +1,19 @@
+#extras #skills {white-space:nowrap;font-variant-numeric:tabular-nums}
+#skills small {font-size:13px;font-weight:500}
+#skills::before {content:"";position:absolute;left:6px;right:6px;bottom:1px;height:2px;border-radius:2px;background:linear-gradient(to right,var(--butter) var(--progress),#fff2dc38 var(--progress))}
+@media(max-width:970px) {
+  #extras #skills {flex-direction:column;justify-content:center;gap:0;padding:0 6px 2px;font-size:13px}
+  #skills small {font-size:12px}
+}
+@media(max-height:330px) and (max-width:740px) {
+  #tips span span {display:none}
+}
+@media(max-height:330px) and (max-width:640px) {
+  #extras #tips {font-size:0;gap:0;padding:0 5px}
+}
+@media(max-height:420px) and (max-width:560px) {
+  #skills small {display:none}
+}
 #mySpider,#dailyHint,#journal button {cursor:pointer;font:700 15px/1 Barlow,sans-serif;color:var(--paper);border:none}
 #mySpider {display:flex;align-items:center;gap:5px;white-space:nowrap;border-radius:5px;background:#321e11ab;box-shadow:inset 0 0 0 1px #ffdc9070;padding:0 9px;height:28px}
 #mySpider svg,#titles svg {width:18px;color:var(--butter);stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
@@ -15,6 +31,9 @@
 #journal h2,#journal h3 {font:800 32px/1.1 Fraunces,serif;letter-spacing:-.04em}
 #journal h3 {font-size:22px}
 #journal p {font-size:14px;color:#f4e0c6}
+#journal header,#journal header>div {min-width:0}
+#journal #journalAccount {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700;color:var(--butter)}
+#journalAccount:empty {display:none}
 #journal button {background:#ffebd211;min-height:42px;border-radius:9px}
 #journal #journalBack {margin-left:auto;background:var(--butter);color:var(--ink);padding:0 17px}
 #portrait {flex:none;width:56px;border-radius:50%;background:#11070466;box-shadow:inset 0 0 0 1px #ffc7716b;padding:3px}
@@ -25,6 +44,8 @@
 #records b {display:block;font-size:21px;color:var(--paper);font-variant-numeric:tabular-nums}
 #today {background:#10080475;border-radius:13px;padding:14px 16px;border:1px solid #ffdc9036}
 #today b,#titleCount {color:var(--butter)}
+#bonus {text-align:right;font-variant-numeric:tabular-nums}
+#bonus small {display:block;font-size:13px}
 #routes div {margin:9px 0 5px}
 #routes progress {display:block;width:100%;height:4px;appearance:none;border:none;border-radius:4px;overflow:hidden;accent-color:var(--butter);background:#fff2dc24}
 #routes progress::-webkit-progress-bar {background:none}
