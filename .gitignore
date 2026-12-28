@@ -1,6 +1,7 @@
 node_modules
 dist
 dist-*
+spider-simulator-*.zip
 assets-src
 .claude
 *.blend

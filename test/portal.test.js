@@ -2,9 +2,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {PORTAL, crazygames, follow, y8, Y8_SCRIPT} from '../src/portal.js'
+import {PORTAL, crazygames, follow, y8, CRAZYGAMES_SCRIPT, Y8_SCRIPT} from '../src/portal.js'
 import {createStill} from '../src/net/still.js'
-import {PORTALS, corner, outside, portalOf} from '../tools/portal.mjs'
+import {PORTALS, corner, outside, portalOf, unlinked} from '../tools/portal.mjs'
 
 test('the normal build is none of them, and an unknown name stops the build', () => {
   assert.equal(PORTAL, ''); assert.equal(portalOf(undefined), ''); assert.equal(portalOf('itch'), 'itch')
@@ -23,16 +23,19 @@ test('a host hears once that the game is loaded, and only when playing begins or
   assert.deepEqual(said, ['ready', true, false, true, false])
 })
 const settle = () => new Promise(r => setTimeout(r))
+// A page whose scripts arrive when the test says so.
+const page = extra => { const scripts = []; return {scripts, document: {createElement: () => ({}), head: {append: s => scripts.push(s)}}, ...extra} }
 test('CrazyGames hears everything in order, also what was said before its SDK was ready', async () => {
   const said = [], game = Object.fromEntries(['loadingStart', 'loadingStop', 'gameplayStart', 'gameplayStop'].map(k => [k, () => said.push(k)]))
-  const host = crazygames({CrazyGames: {SDK: {init: async () => {}, environment: 'crazygames', game}}})
-  host.ready(); assert.deepEqual(said, []); await settle(); host.playing(true); host.playing(false)
+  const win = page(), host = crazygames(win); assert.deepEqual(win.scripts.map(s => [s.src, s.async]), [[CRAZYGAMES_SCRIPT, true]])
+  host.ready(); await settle(); assert.deepEqual(said, [])
+  win.CrazyGames = {SDK: {init: async () => {}, environment: 'crazygames', game}}; win.scripts[0].onload(); await settle(); host.playing(true); host.playing(false)
   assert.deepEqual(said, ['loadingStart', 'loadingStop', 'gameplayStart', 'gameplayStop'])
 })
 test('the game goes on when that SDK is blocked, fails or runs somewhere else', async () => {
   let called = 0; const game = {gameplayStart() { called++ }}, warn = console.warn; console.warn = () => {}
   for (const win of [{}, {CrazyGames: {SDK: {init: async () => { throw new Error('no') }, game}}}, {CrazyGames: {SDK: {init: async () => {}, environment: 'disabled', game}}}]) {
-    const host = crazygames(win); host.ready(); await settle(); host.playing(true)
+    const at = page(win), host = crazygames(at); if (at.CrazyGames) at.scripts[0].onload(); host.ready(); await settle(); host.playing(true)
   }
   console.warn = warn; assert.equal(called, 0)
 })
@@ -42,8 +45,9 @@ test('Y8 gets its app id once its script is there', () => {
   assert.deepEqual(added, [Y8_SCRIPT]); assert.ok(PORTALS.y8.own.includes(Y8_SCRIPT)); ears['y8sdk.ready'](); assert.deepEqual(got, [{appId: 'abc', autoLogin: false}])
 })
 test('the corner leads to the arcade where links are allowed, and is empty elsewhere', () => {
-  const page = readFileSync('index.html', 'utf8')
-  assert.match(corner(page, 'itch'), /<a id="maker" href="https:\/\/openwebarcade\.com\/games\/spider-simulator\?utm_source=itch\.io/)
-  for (const name of ['gamepix', 'crazygames', 'y8']) assert.deepEqual(outside(corner(page, name), PORTALS[name].own), [], name)
+  const html = readFileSync('index.html', 'utf8')
+  assert.match(corner(html, 'itch'), /<a id="maker" href="https:\/\/openwebarcade\.com\/games\/spider-simulator\?utm_source=itch\.io/)
+  for (const name of ['gamepix', 'crazygames', 'y8']) assert.deepEqual(outside(corner(html, name), PORTALS[name].own), [], name)
   assert.deepEqual(outside('a "https://example.com/x" http://www.w3.org/2000/svg'), ['https://example.com/x'])
+  const credits = unlinked(readFileSync('public/credits.txt', 'utf8')); assert.deepEqual(outside(credits), []); assert.match(credits, /Alarm Clock 01 by Yann Kervran/)
 })

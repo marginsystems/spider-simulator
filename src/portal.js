@@ -8,20 +8,24 @@ export const HOME = 'https://openwebarcade.com/games/spider-simulator'
 
 // Their SDK says when it is ready, and wants to know when somebody is playing. The game never waits for it: an ad
 // blocker may keep it out.
+export const CRAZYGAMES_SCRIPT = 'https://sdk.crazygames.com/crazygames-sdk-v3.js', Y8_SCRIPT = 'https://cdn.y8.com/minimal-sdk/2-0/y8.min.js'
+function fetchScript(win, src, onload = null) { const script = win.document.createElement('script'); script.src = src; script.async = true; script.onload = onload; win.document.head.append(script) }
 export function crazygames(win) {
-  const sdk = win.CrazyGames?.SDK, said = []
+  const said = []
   let game = null
   const say = name => { if (game) try { game[name]?.() } catch (e) { console.warn('CrazyGames:', e) } else said.push(name) }
-  Promise.resolve().then(() => sdk?.init()).then(() => {
-    if (['crazygames', 'local'].includes(sdk?.environment)) { game = sdk.game; said.splice(0).forEach(say) }
-  }).catch(e => console.warn('CrazyGames:', e))
+  fetchScript(win, CRAZYGAMES_SCRIPT, async () => {
+    try {
+      const sdk = win.CrazyGames.SDK; await sdk.init()
+      if (['crazygames', 'local'].includes(sdk.environment)) { game = sdk.game; said.splice(0).forEach(say) }
+    } catch (e) { console.warn('CrazyGames:', e) }
+  })
   say('loadingStart')
   return {ready: () => say('loadingStop'), playing: yes => say(yes ? 'gameplayStart' : 'gameplayStop')}
 }
-export const Y8_SCRIPT = 'https://cdn.y8.com/minimal-sdk/2-0/y8.min.js'
 export function y8(win, appId) {
   win.addEventListener('y8sdk.ready', () => { try { win.y8.sdk().init({appId, autoLogin: false}) } catch (e) { console.warn('Y8:', e) } }, {once: true})
-  const script = win.document.createElement('script'); script.src = Y8_SCRIPT; script.async = true; win.document.head.append(script)
+  fetchScript(win, Y8_SCRIPT)
   return {ready() {}, playing() {}}
 }
 
