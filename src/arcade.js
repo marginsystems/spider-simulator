@@ -4,14 +4,27 @@ const arcade = new Set(['https://openwebarcade.com', 'https://spider-simulator.o
 const local = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
 const sku = 'supporter'
 
-export function createArcade(win, onOwnership) {
-  const doc = win.document, panel = doc.querySelector('#support'), buy = panel.querySelector('button')
-  const copy = panel.querySelector('p'), prompt = doc.querySelector('#guestSave')
+export function createArcade(win, {onOwnership, onPreview, say = (el, text) => { el.textContent = text }} = {}) {
+  const doc = win.document, panel = doc.querySelector('#support'), copy = panel.querySelector('p')
+  const wear = doc.querySelector('#tryBadge'), buy = doc.querySelector('#getBadge'), prompt = doc.querySelector('#guestSave')
   const save = doc.querySelector('#saveSpider'), skip = doc.querySelector('#skipSave')
   const end = new AbortController(), {signal} = end
-  let request, timer, eligible = false, shown = false, played = false
+  let request, timer, eligible = false, shown = false, played = false, owned = false, trying = false
   const post = message => win.parent.postMessage(message, '*')
   const guest = (action, reason) => post({owa: 'save-spider', action, ...(reason && {reason})})
+  // Nobody watches a closed row, so only an open one changes its words in motion.
+  const tell = text => panel.hidden ? copy.textContent = text : say(copy, text)
+  const offer = () => owned ? 'Badge active. Other players see it above your name.'
+    : trying ? 'Only you can see this preview. Buy it once to show it in multiplayer. Cosmetic only.'
+    : 'Show this badge above your name in multiplayer. One-time purchase, cosmetic only.'
+  // The badge on your own spider, on this screen only. The room never hears of it.
+  function preview(on) {
+    if (on === trying) return
+    trying = on
+    wear.setAttribute('aria-pressed', on)
+    onPreview?.(on)
+    if (!owned) tell(offer())
+  }
   function purchase(action) {
     clearTimeout(timer)
     request = {owa: 'game-purchase', id: win.crypto.getRandomValues(new Uint32Array(4)).join('-'), action, sku}
@@ -23,15 +36,18 @@ export function createArcade(win, onOwnership) {
     clearTimeout(timer)
     buy.disabled = false
     if (result?.ok === true && typeof result.owned === 'boolean') {
+      owned = result.owned
+      onOwnership?.(owned)
+      if (owned) preview(false) // the real one is on
+      tell(offer())
+      wear.hidden = buy.hidden = owned
       panel.hidden = false
-      buy.hidden = result.owned
-      copy.textContent = result.owned
-        ? 'Badge active. Other players see it above your name.'
-        : 'Show this badge above your name in multiplayer. One-time purchase, cosmetic only.'
-      onOwnership?.(result.owned)
     } else if (request.action === 'checkout') {
-      copy.textContent = 'Checkout couldn’t open. Try again in a moment.'
-    } else panel.hidden = true
+      tell('Checkout couldn’t open. Try again in a moment.')
+    } else {
+      preview(false)
+      panel.hidden = true
+    }
     request = null
   }
   win.addEventListener('message', e => {
@@ -42,6 +58,7 @@ export function createArcade(win, onOwnership) {
     if (request && data?.owa === 'game-purchase' && data.id === request.id && data.sku === sku) finish(data)
   }, {signal})
   buy.addEventListener('click', () => purchase('checkout'), {signal})
+  wear.addEventListener('click', () => preview(!trying), {signal})
   guest('status')
 
   // The pointer can still be locked during the brief multiplayer death
@@ -59,7 +76,11 @@ export function createArcade(win, onOwnership) {
     if (e.code === 'KeyL') close()
   }, {signal})
   return {
-    status() { if (request?.action !== 'checkout') purchase('status') },
+    // My spider opens: without a preview from the last time.
+    status() {
+      preview(false)
+      if (request?.action !== 'checkout') purchase('status')
+    },
     update(game) {
       if (shown && prompt.hidden) return
       if (game.screen === 'play') played = true

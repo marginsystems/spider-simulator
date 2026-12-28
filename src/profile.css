@@ -66,11 +66,14 @@
 /* The arcade answers a moment later. The row opens up instead of pushing the rest down between two frames. */
 #support {display:grid;grid-template-rows:1fr;margin-top:14px;transition:grid-template-rows .5s var(--spring),margin .5s var(--spring),opacity .3s,visibility .3s}
 #support[hidden] {grid-template-rows:0fr;margin-top:0;opacity:0;visibility:hidden}
-#support>div {min-height:0;overflow:hidden;display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px}
+#support>div {min-height:0;overflow:hidden;display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:6px}
 #support .supporter {justify-self:start}
-#support p {grid-column:1;font-size:13px;line-height:1.25;text-wrap:pretty}
-#journal #support button {grid-area:1/2/span 2/auto;color:var(--butter)}
-#journal #support button:disabled {cursor:wait;opacity:.65}
+#support p {grid-column:1/-1;font-size:13px;line-height:1.25;min-height:2.5em}
+#journal #support button {transition:background .25s,color .25s,opacity .25s,visibility .25s,transform .5s var(--spring)}
+#journal #support button[hidden] {display:block;opacity:0;visibility:hidden}
+#journal #getBadge {color:var(--butter)}
+#journal #getBadge:disabled {cursor:wait;opacity:.65}
+#journal #tryBadge[aria-pressed=true] {text-shadow:none}
 .supporter {display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:4px;background:linear-gradient(#ffe9ac,#ffc567);color:#421b09;box-shadow:0 1px 4px #14090288;font:700 13px/1 Barlow,sans-serif;text-shadow:none}
 .supporter svg {width:12px;color:#a62416}
 /* Keep the name, earned title, emotes and pounce cue in their own lanes. */
@@ -104,8 +107,9 @@
 #journal #titles button {position:relative;overflow:hidden;display:flex;align-items:center;gap:8px;height:40px;text-align:left;text-shadow:none;background:#3a2416b8}
 #journal #titles button:hover:enabled {background:#644731d9}
 #journal #titles button:disabled {cursor:default;background:#24140d80;color:#f4e0c6b8}
-#journal #titles button[aria-pressed=true] {background:var(--butter);color:var(--ink)}
-#journal #titles button[aria-pressed=true]:hover:enabled {background:var(--paper)}
+#journal :is(#titles button,#tryBadge)[aria-pressed=true],#journal :is(#titles button,#tryBadge)[aria-pressed=true]:hover:enabled {background:var(--butter);color:var(--ink)}
+/* A finger leaves no mouse behind on what it pressed. */
+@media(hover:hover) {#journal :is(#titles button,#tryBadge)[aria-pressed=true]:hover:enabled {background:var(--paper)}}
 #titles svg {flex:none;transition:color .25s}
 #titles button:disabled svg {color:#d9bf9b99}
 #titles span {flex:1;min-width:0}
@@ -121,6 +125,10 @@
 #nameplate.tag:before {font-size:16px}
 #nameplate.on {opacity:1;transition-delay:.25s}
 @starting-style {#nameplate.on {opacity:0}}
+/* The badge springs up from the name, and moves over for a title. */
+#nameplate .supporter {transform-origin:0 100%;opacity:0;scale:.6;translate:0 8px;transition:opacity .2s,scale .5s var(--spring),translate .5s var(--spring),bottom .5s var(--spring)}
+#nameplate.badged .supporter {opacity:1;scale:1;translate:none}
+#nameplate[data-title]:not([data-title=""]) .supporter {bottom:calc(100% + 23px)}
 @media(pointer:coarse) {#mySpider {height:32px;position:relative}
   #mySpider:after {content:'';position:absolute;inset:-6px -2px}}
 @media(max-width:440px) {
@@ -166,13 +174,21 @@
   #journal {top:36px;max-height:calc(100dvh - 40px)}
   #journal header {margin-bottom:4px}
   #journal h2 {font-size:21px}
-  #nameplate {font-size:13px}
+  #nameplate,#nameplate.tag:before {font-size:13px}
+  #nameplate .supporter {font-size:11px}
+  #nameplate[data-title]:not([data-title=""]) .supporter {bottom:calc(100% + 18px)}
 }
 @media(max-width:480px) and (min-aspect-ratio:1/1) {
   #journal {width:52vw}
   #journal header {gap:4px}
   #journal h2 {font-size:19px}
   #journal header button {font-size:13px;padding:0 6px}
+}
+/* A narrow column: the badge gets a line of its own above its two buttons. */
+@container (max-width:325px) {
+  #support>div {grid-template-columns:auto 1fr}
+  #support .supporter {grid-column:1/-1}
+  #support button {justify-self:start}
 }
 /* A narrow column: one title in a row, so none is cut off. */
 @container (max-width:300px) {
@@ -183,11 +199,10 @@
   #who {flex-direction:column;white-space:normal}
   #journalAccount:not(:empty)+#standing::before {content:none}
   #identity {font-size:16px}
-  #support>div {grid-template-columns:1fr}
-  #journal #support button {grid-area:auto;justify-self:start}
+  #journal #support button {padding:0 6px;font-size:13px}
 }
 @media(pointer:coarse) {
-  #journal header button {height:32px;position:relative}
+  #journal :is(header,#support) button {height:32px;position:relative}
   #journal header button::after {content:"";position:absolute;inset:-6px -3px}
 }
-@media(prefers-reduced-motion:reduce) {#journal,#support,.bar i {transition:opacity .24s,visibility .3s}}
+@media(prefers-reduced-motion:reduce) {#journal,#support,#nameplate .supporter,.bar i {transition:opacity .24s,visibility .3s}}

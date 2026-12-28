@@ -3,19 +3,20 @@ import assert from 'node:assert/strict'
 import {createArcade} from '../src/arcade.js'
 import {createWire, read} from '../src/net/wire.js'
 
-function page() {
-  const panel = new EventTarget(), buy = new EventTarget(), prompt = new EventTarget(), save = new EventTarget(), skip = new EventTarget()
+function page(badge) {
+  const panel = new EventTarget(), buy = new EventTarget(), wear = new EventTarget(), prompt = new EventTarget(), save = new EventTarget(), skip = new EventTarget()
   const out = [], copy = {}, win = new EventTarget()
   panel.hidden = prompt.hidden = true
-  panel.querySelector = selector => selector === 'button' ? buy : copy
-  win.document = {querySelector: selector => ({'#support': panel, '#guestSave': prompt, '#saveSpider': save, '#skipSave': skip})[selector]}
+  wear.setAttribute = (name, value) => { wear[name] = value }
+  panel.querySelector = () => copy
+  win.document = {querySelector: selector => ({'#support': panel, '#tryBadge': wear, '#getBadge': buy, '#guestSave': prompt, '#saveSpider': save, '#skipSave': skip})[selector]}
   win.location = {origin: 'https://play.openwebarcade.com'}
   win.parent = {postMessage: data => out.push(data)}
   win.crypto = crypto
-  const api = createArcade(win)
+  const api = createArcade(win, badge)
   const reply = (data, origin = 'https://openwebarcade.com', source = win.parent) =>
     win.dispatchEvent(Object.assign(new Event('message'), {data, source, origin}))
-  return {api, reply, win, out, panel, prompt, buy, copy, save, skip}
+  return {api, reply, win, out, panel, prompt, wear, buy, copy, save, skip}
 }
 
 test('only a matching arcade reply exposes checkout and ownership stays with the arcade', t => {
@@ -46,6 +47,50 @@ test('only a matching arcade reply exposes checkout and ownership stays with the
   assert.match(copy.textContent, /active/)
   api.status()
   reply({...out.at(-1), ok: false})
+  assert.equal(panel.hidden, true)
+})
+
+test('a preview shows the badge here only, and never counts as owning it', t => {
+  const seen = [], {api, reply, out, wear, buy, copy, panel} = page({onOwnership: on => seen.push('owned ' + on), onPreview: on => seen.push('preview ' + on)})
+  t.after(api.dispose)
+  const press = b => b.dispatchEvent(new Event('click'))
+  const answer = extra => reply({...out.at(-1), ok: true, owned: false, ...extra})
+  api.status()
+  answer()
+  const asked = out.length
+  press(wear)
+  assert.deepEqual(seen.splice(0), ['owned false', 'preview true'])
+  assert.equal(wear['aria-pressed'], true)
+  assert.match(copy.textContent, /^Only you can see this preview/)
+  press(wear)
+  assert.deepEqual(seen.splice(0), ['preview false'])
+  assert.match(copy.textContent, /^Show this badge/)
+  assert.equal(out.length, asked, 'nothing about a preview leaves the game')
+
+  press(wear)
+  api.status() // My spider opens again: it starts without one.
+  assert.deepEqual(seen.splice(0), ['preview true', 'preview false'])
+  answer()
+  press(wear)
+  press(buy)
+  answer({ok: false})
+  assert.match(copy.textContent, /Try again/)
+  assert.equal(wear['aria-pressed'], true)
+  press(buy)
+  seen.length = 0
+  answer({owned: true})
+  assert.deepEqual(seen.splice(0), ['owned true', 'preview false'], 'the real badge takes over without a gap')
+  assert.equal(wear.hidden && buy.hidden, true)
+  assert.match(copy.textContent, /^Badge active/)
+
+  answer() // an answer nobody waits for
+  assert.deepEqual(seen, [])
+  api.status()
+  answer()
+  api.status()
+  press(wear)
+  answer({ok: false})
+  assert.equal(seen.at(-1), 'preview false', 'no offer, no preview')
   assert.equal(panel.hidden, true)
 })
 

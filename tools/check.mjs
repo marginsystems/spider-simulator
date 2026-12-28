@@ -11,7 +11,7 @@ import {arcade} from './arcade.js'
 import {kitchen} from './beginner.mjs'
 import {play} from './recorded.mjs'
 import {checkCoats, fitCoats} from './check-coats.mjs'
-import {checkSpider, fitSpider} from './check-spider.mjs'
+import {checkBadge, checkSpider, fitSpider} from './check-spider.mjs'
 
 const server = await preview({preview: {port: 5197}, logLevel: 'warn'}), url = server.resolvedUrls.local[0]
 const browser = await chromium.launch({...(process.env.CHROME ? {executablePath: process.env.CHROME} : {channel: 'chrome'}), args: ['--mute-audio', '--enable-automation', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']})
@@ -33,6 +33,7 @@ const expected = what => { for (let i = bad.length; i--;) if (what.test(bad[i]))
 const step = name => console.log('ok  ' + name)
 try {
   await checkSpider(await open(), url); step('My spider opens beside the animal, hands over to Coats and gives the menu back')
+  await checkBadge(await open(), url); step('the Supporter badge can be tried on before it is bought')
   await checkCoats(await open(), url)
   step('a catch earns a coat, which stays on through a reload alongside a separate goal')
   const page = await open(); let cut = 0, arrive; const held = new Promise(r => { arrive = r })

@@ -36,8 +36,12 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
   const book = createJournal({catches: trials.catches, air: trials.air, coats: COATS.length + 1})
   const button = $('#mySpider'), hint = $('#dailyHint'), back = $('#journalBack')
   const plate = createNameplate($('#journalAccount'))
-  const owns = owned => { plate.supporter(owned); onOwnership?.(owned) }
-  const arcade = REMIX.openKitchen && window.OWA?.realtime && window !== window.parent ? createArcade(window, owns) : null
+  const badge = {
+    say: swap,
+    onOwnership: owned => { plate.supporter(owned); onOwnership?.(owned) },
+    onPreview: on => { plate.preview(on); if (on) game.cheer = 1.7 } // it waves, to show off the badge
+  }
+  const arcade = REMIX.openKitchen && window.OWA?.realtime && window !== window.parent ? createArcade(window, badge) : null
   let from = 'menu', opener = null, worn = -1
   const isOpen = () => game.screen === 'spider'
   // How much of the window the words leave to the animal. Offsets, because they ignore the slide into view.
