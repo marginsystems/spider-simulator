@@ -1,6 +1,6 @@
 {
   "name": "spider-simulator",
-  "version": "1.24.1",
+  "version": "1.25.1",
   "private": true,
   "description": "A jumping spider, a breakfast table and a flyswatter. Third-person Three.js browser game.",
   "license": "MIT",
@@ -12,6 +12,7 @@
     "preview": "vite preview --port 5198",
     "test": "node --test test/*.test.js",
     "check": "node tools/check.mjs",
+    "check:rooms": "node tools/check-rooms.mjs",
     "check:portal": "node tools/check-portal.mjs"
   },
   "dependencies": {

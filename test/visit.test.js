@@ -46,6 +46,8 @@ test('fights, other players, menus and the speed of the picture are counted', ()
   v.state.net.nerve.wins = 2; v.state.net.here = 1; v.wait(1)
   const {steps, n, mode} = v.read()
   assert.deepEqual([n.wins, n.rivals, n.coats, n.journal, n.skills, mode, 'hit' in steps, 'win' in steps, 'fps' in n], [2, 2, 1, 1, 1, 'kitchen', true, true, false])
+  // A kitchen opened again starts its own count, and its first win is one more.
+  v.state.net = {here: 1, nerve: {wins: 0}}; v.wait(1); v.state.net.nerve.wins = 1; v.wait(1); assert.equal(v.read().n.wins, 3)
   for (let i = 0; i < 400; i++) v.frame(25)
   assert.equal(v.read().n.fps, 40)
   v.state.skills.level = 3; v.wait(175)
