@@ -8,14 +8,16 @@ export const roomOf = room => { const name = String(room ?? '').toLowerCase().re
 // Its name on the server. The -w keeps a page that is still open with the old game, with its rounds and its clock, away from this one.
 export const worldOf = room => { const name = roomOf(room); return name === OPEN ? OPEN : name + '-w' }
 const isObject = v => typeof v === 'object' && v !== null && !Array.isArray(v), number = id => typeof id === 'string' && /^[0-9a-z]{1,8}$/.test(id) ? parseInt(id, 36) : 0
-const player = p => isObject(p) && number(p.id) ? {id: number(p.id), name: String(p.name ?? '').slice(0, 24) || 'Spider', state: Array.isArray(p.state) ? p.state : []} : null
+// Only the relay can add this flag. Profiles, events and snapshots are player-controlled.
+const player = p => isObject(p) && number(p.id) ? {id: number(p.id), name: String(p.name ?? '').slice(0, 24) || 'Spider', supporter: p.supporter === true, state: Array.isArray(p.state) ? p.state : []} : null
 
 // A message the game can use, or null.
 export function read(text) {
   let m; try { m = JSON.parse(text) } catch { return null }
   if (!isObject(m)) return null
   switch (m.t) {
-    case 'welcome': return number(m.id) ? {t: m.t, id: number(m.id), room: String(m.room ?? ''), players: (Array.isArray(m.players) ? m.players : []).map(player).filter(Boolean)} : null
+    case 'welcome': return number(m.id) ? {t: m.t, id: number(m.id), room: String(m.room ?? ''), cosmetics: m.cosmetics === true, supporter: m.supporter === true, players: (Array.isArray(m.players) ? m.players : []).map(player).filter(Boolean)} : null
+    case 'cosmetics': return number(m.id) && typeof m.supporter === 'boolean' ? {t: m.t, id: number(m.id), supporter: m.supporter} : null
     case 'join': { const p = player(m.player); return p && {t: m.t, player: p} }
     case 'leave': return number(m.id) ? {t: m.t, id: number(m.id)} : null
     case 'event': return number(m.from) && isObject(m.e) ? {t: m.t, from: number(m.from), e: m.e} : null
@@ -69,31 +71,57 @@ export function roomName(token) {
 // on: {status(name, detail), message(m, now)}. Status is connecting, online, offline, or for good: none, full, elsewhere, refused.
 export function createWire({world, session, on, open = url => new WebSocket(url), clock = createClock(), now = () => performance.now()}) {
   let socket = null, tries = 0, over = false, timer = 0; const sent = []
+  let renewal = 0, check = null
   const write = m => { if (socket?.readyState !== 1) return false; socket.send(JSON.stringify(m)); return true }
   async function connect() {
     on.status('connecting'); const pass = await session(); if (over) return
     if (!pass) { if (tries) return later(); over = true; return on.status('none') }
     const mine = socket = open(pass.server); let code = ''
+    // A badge expires with its five-minute ticket. Renew without rejoining the room.
+    // Old relays close on unknown messages, so wait for explicit support.
+    let supporter = false, refresh = 0
+    async function renew() {
+      if (socket !== mine || mine.readyState !== 1) return
+      const attempt = ++refresh
+      const fresh = await session().catch(() => null)
+      if (socket !== mine || mine.readyState !== 1 || attempt !== refresh) return
+      const valid = fresh && fresh.server === pass.server
+      if (valid) write({t: 'cosmetics', ticket: fresh.ticket})
+      if (supporter) renewal = setTimeout(renew, valid ? 180000 : 30000)
+    }
     mine.onopen = () => write({t: 'hello', v: 1, ticket: pass.ticket, world, profile: {}})
     mine.onmessage = e => {
       if (socket !== mine || typeof e.data !== 'string') return; const m = read(e.data); if (!m) return
       if (m.t === 'error') { code = m.code; return }
+      if (m.t === 'welcome' && m.cosmetics) {
+        supporter = m.supporter
+        if (supporter) renewal = setTimeout(renew, 180000)
+        // A webhook can arrive after joining. A status change only requests
+        // another signed ticket. The relay never takes our word for ownership.
+        check = owned => {
+          if (owned === supporter) return
+          supporter = owned
+          clearTimeout(renewal)
+          renew()
+        }
+      }
       if (m.t === 'welcome') { tries = 0; clock.forget(); on.status('online', m.room); on.identity?.(roomName(pass.ticket)) }
       if (m.t === 'snap') m.jump = clock.hear(m.time, now())
       on.message(m, now())
     }
     mine.onclose = e => {
-      if (socket !== mine) return; socket = null; if (over) return
+      if (socket !== mine) return; clearTimeout(renewal); check = socket = null; if (over) return
       if (FINAL.includes(e.code) || code === 'full' || code === 'version') { over = true; on.status(e.code === REPLACED ? 'elsewhere' : code === 'full' || e.code === 4503 ? 'full' : 'refused'); return }
       on.status('offline'); later()
     }
   }
   const later = () => { clearTimeout(timer); timer = setTimeout(connect, AGAIN[Math.min(tries++, AGAIN.length - 1)]) }
   return {clock, connect, write, get online() { return socket?.readyState === 1 },
+    refreshSupporter(owned) { check?.(owned) },
     state: s => write({t: 'state', s}),
     // The server drops what goes over its limit without a word, so it is kept under it here. What is held back is sent again anyway.
     event(e) { const t = now(); while (sent.length && sent[0] <= t - 1000) sent.shift(); if (sent.length >= EVENTS || !write({t: 'event', e})) return false; sent.push(t); return true },
     // Leaves the table for now. A page that comes back finds its way in again by itself.
     leave() { socket?.close() },
-    close() { over = true; clearTimeout(timer); socket?.close(); socket = null }}
+    close() { over = true; clearTimeout(timer); clearTimeout(renewal); socket?.close(); check = socket = null }}
 }

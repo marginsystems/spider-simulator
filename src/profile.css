@@ -42,6 +42,35 @@
 #records div {flex:1;border-left:1px solid #f1ddbe30}
 #records div:first-child {border:none}
 #records b {display:block;font-size:21px;color:var(--paper);font-variant-numeric:tabular-nums}
+#support:not([hidden]) {display:flex;align-items:center;gap:12px;background:#ffd98a0c;border:1px solid #ffd98a44;border-radius:13px;margin-bottom:12px;padding:12px 14px}
+#support p {margin-top:5px}
+#journal #support button {color:var(--butter);box-shadow:inset 0 0 0 1px #ffd98a88;padding:0 12px;white-space:nowrap}
+#journal #support button:disabled {cursor:wait;opacity:.65}
+.supporter {display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:10px;background:linear-gradient(#ffe9ac,#ffc567);color:#421b09;box-shadow:0 1px 4px #14090288,inset 0 0 0 1px #fff3c7a6;font:700 13px/1 Barlow,sans-serif;text-shadow:none}
+.supporter svg {width:12px;color:#a62416}
+/* Keep the name, earned title, emotes and pounce cue in their own lanes. */
+.tag .supporter {position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%);font-size:12px}
+.tag[data-title]:not([data-title=""]):not(.target):not(:has(.signal)) .supporter {bottom:calc(100% + 18px)}
+.tag:has(.supporter) .signal {bottom:calc(100% + 30px)}
+#guestSave {position:fixed;z-index:6;bottom:max(12vh,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(350px,94vw);padding:16px 18px;border:1px solid #eac28a80;border-radius:16px;background:linear-gradient(135deg,#51321cf7,#21110bf7);box-shadow:0 8px 36px #12060366}
+#guestTitle {font:800 23px/1.1 Fraunces,serif;letter-spacing:-.04em}
+#guestSave p {font:500 15px/1.2 Barlow,sans-serif;color:#f4e0c6;margin:6px 0 12px}
+#guestSave div,#guestSave button {display:flex;align-items:center;justify-content:center;gap:6px}
+#guestSave button {cursor:pointer;flex:auto;min-height:42px;border:none;border-radius:9px;color:var(--paper);background:#fff3d915;font:700 15px/1 Barlow,sans-serif}
+#guestSave button:hover {filter:brightness(1.15)}
+#guestSave button:focus-visible {outline:2px solid var(--butter);outline-offset:2px}
+#guestSave #saveSpider {background:var(--butter);color:var(--ink)}
+#guestSave kbd {font:700 12px Barlow,sans-serif;border:1px solid;border-radius:4px;padding:0 4px;opacity:.7}
+@media(pointer:coarse) {#guestSave kbd {display:none}}
+@media(max-width:430px) {
+  #support:not([hidden]) {padding:10px;gap:8px;flex-wrap:wrap}
+  #journal #support button {width:100%}
+}
+@media(max-height:480px) {
+  #guestSave {bottom:8px;padding:10px 14px}
+  #guestTitle {font-size:19px}
+  #guestSave p {font-size:14px;margin:4px 0 8px}
+}
 #today {background:#10080475;border-radius:13px;padding:14px 16px;border:1px solid #ffdc9036}
 #today b,#titleCount {color:var(--butter)}
 #bonus {text-align:right;font-variant-numeric:tabular-nums}

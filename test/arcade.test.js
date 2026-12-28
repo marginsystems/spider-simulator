@@ -1,0 +1,145 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createArcade} from '../src/arcade.js'
+import {createWire, read} from '../src/net/wire.js'
+
+function page() {
+  const panel = new EventTarget(), buy = new EventTarget(), prompt = new EventTarget(), save = new EventTarget(), skip = new EventTarget()
+  const out = [], copy = {}, win = new EventTarget()
+  panel.hidden = prompt.hidden = true
+  panel.querySelector = selector => selector === 'button' ? buy : copy
+  win.document = {querySelector: selector => ({'#support': panel, '#guestSave': prompt, '#saveSpider': save, '#skipSave': skip})[selector]}
+  win.location = {origin: 'https://play.openwebarcade.com'}
+  win.parent = {postMessage: data => out.push(data)}
+  win.crypto = crypto
+  const api = createArcade(win)
+  const reply = (data, origin = 'https://openwebarcade.com', source = win.parent) =>
+    win.dispatchEvent(Object.assign(new Event('message'), {data, source, origin}))
+  return {api, reply, win, out, panel, prompt, buy, copy, save, skip}
+}
+
+test('only a matching arcade reply exposes checkout and ownership stays with the arcade', t => {
+  const {api, reply, out, panel, buy, copy} = page()
+  t.after(api.dispose)
+  api.status()
+  const ask = out.at(-1), answer = {...ask, ok: true, owned: false}
+  assert.equal(ask.action, 'status')
+  assert.equal(ask.sku, 'supporter')
+  reply(answer, 'https://invalid.example')
+  reply(answer, 'https://openwebarcade.com', {})
+  reply({...answer, id: 'other'})
+  reply({...answer, sku: 'other'})
+  assert.equal(panel.hidden, true)
+  reply(answer)
+  assert.equal(panel.hidden || buy.hidden || buy.disabled, false)
+  buy.dispatchEvent(new Event('click'))
+  assert.equal(out.at(-1).action, 'checkout')
+  assert.equal(buy.disabled, true)
+  const pending = out.at(-1)
+  api.status() // Closing and reopening My spider during checkout must preserve the request ID.
+  assert.equal(out.at(-1), pending)
+  reply({...pending, ok: false})
+  assert.match(copy.textContent, /Try again/)
+  api.status()
+  reply({...out.at(-1), ok: true, owned: true}, 'https://spider-simulator.openwebarcade.com')
+  assert.equal(buy.hidden, true)
+  assert.match(copy.textContent, /active/)
+  api.status()
+  reply({...out.at(-1), ok: false})
+  assert.equal(panel.hidden, true)
+})
+
+const death = {screen: 'play', over: 0.1, reason: 'swat'}
+test('guests see the save prompt once, between lives, with no change to the game', () => {
+  const {api, reply, win, out, prompt} = page()
+  assert.equal(out[0].action, 'status')
+  api.update({screen: 'menu'})
+  reply({owa: 'save-spider', eligible: false})
+  api.update(death)
+  assert.equal(prompt.hidden, true)
+  reply({owa: 'save-spider', eligible: true})
+  for (const state of [{screen: 'play'}, {screen: 'pause'}, {...death, reason: 'time'}]) {
+    api.update(state)
+    assert.equal(prompt.hidden, true)
+  }
+  win.document.hidden = true
+  api.update(death)
+  assert.equal(prompt.hidden, true)
+  win.document.hidden = false
+  api.update(Object.freeze(death))
+  api.update(death)
+  assert.equal(prompt.hidden, false)
+  assert.deepEqual(out[1], {owa: 'save-spider', action: 'shown', reason: 'death'})
+  api.update({screen: 'over'})
+  assert.equal(prompt.hidden, false)
+  api.update({screen: 'play', over: 0})
+  assert.equal(prompt.hidden, true)
+  api.update(death)
+  api.update({screen: 'menu'})
+  assert.equal(prompt.hidden, true)
+  assert.equal(out.length, 2)
+  api.dispose()
+})
+
+test('save and dismiss are explicit and only available while the guest prompt is visible', () => {
+  for (const action of ['save', 'skip', 'shortcut']) {
+    const {api, reply, out, win, save, skip, prompt} = page()
+    reply({owa: 'save-spider', eligible: true})
+    const press = () => win.dispatchEvent(Object.assign(new Event('keydown'), {code: 'KeyG'}))
+    press()
+    api.update({screen: 'play'})
+    api.update(action === 'shortcut' ? {...death, reason: 'fight'} : {screen: 'menu'})
+    assert.equal(out[1].reason, action === 'shortcut' ? 'death' : 'exit')
+    if (action === 'shortcut') press()
+    else (action === 'save' ? save : skip).dispatchEvent(new Event('click'))
+    assert.equal(prompt.hidden, true)
+    press()
+    assert.equal(out.filter(m => m.action === 'signup').length, action === 'skip' ? 0 : 1)
+    api.dispose()
+  }
+})
+
+test('only relay fields can put a supporter badge over a name', () => {
+  const parse = m => read(JSON.stringify(m))
+  const players = [{id: 'a', supporter: true}, {id: 'b', profile: {supporter: true}}, {id: 'c', supporter: 'true'}]
+  assert.deepEqual(parse({t: 'welcome', id: '1', players}).players.map(p => p.supporter), [true, false, false])
+  assert.equal(parse({t: 'join', player: players[0]}).player.supporter, true)
+  assert.equal(parse({t: 'event', from: '1', e: {t: 'cosmetics', supporter: true}}).t, 'event')
+  for (const supporter of [1, 'true', null]) assert.equal(parse({t: 'cosmetics', id: 'a', supporter}), null)
+  for (const supporter of [true, false]) assert.deepEqual(parse({t: 'cosmetics', id: 'a', supporter}), {t: 'cosmetics', id: 10, supporter})
+})
+
+test('only supporters on capable relays renew with a fresh signed ticket', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']})
+  for (const state of [{supporter: true}, {cosmetics: true}, {supporter: true, cosmetics: true}]) {
+    let count = 0
+    const sent = [], socket = {readyState: 1, send: text => sent.push(JSON.parse(text)), close() {}}
+    const wire = createWire({world: 'x', session: async () => ({server: 'wss://local', ticket: 'pass' + ++count}),
+      open: () => socket, on: {status() {}, message() {}}})
+    await wire.connect()
+    socket.onmessage({data: JSON.stringify({t: 'welcome', id: '1', ...state})})
+    t.mock.timers.tick(180000)
+    await Promise.resolve()
+    await Promise.resolve()
+    assert.deepEqual(sent, state.supporter && state.cosmetics ? [{t: 'cosmetics', ticket: 'pass2'}] : [])
+    wire.close()
+    t.mock.timers.tick(180000)
+    assert.equal(count, sent.length + 1)
+  }
+})
+
+test('a changed profile status requests a signed ticket without advertising a client claim', async () => {
+  const sent = [], socket = {readyState: 1, send: text => sent.push(JSON.parse(text)), close() {}}
+  let n = 0
+  const wire = createWire({world: 'x', session: async () => ({server: 'wss://local', ticket: 'pass' + ++n}),
+    open: () => socket, on: {status() {}, message() {}}})
+  await wire.connect()
+  socket.onmessage({data: JSON.stringify({t: 'welcome', id: '1', cosmetics: true})})
+  for (const value of [true, true, false]) {
+    wire.refreshSupporter(value)
+    await Promise.resolve()
+    await Promise.resolve()
+  }
+  wire.close()
+  assert.deepEqual(sent, [{t: 'cosmetics', ticket: 'pass2'}, {t: 'cosmetics', ticket: 'pass3'}])
+})

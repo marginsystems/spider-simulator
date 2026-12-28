@@ -57,7 +57,7 @@ const game = {screen: 'loading', note: 0, nest: new V(), ...blank()}
 const collection = createCollection({game, screen: setScreen, pause, notes: found(), best: Math.max(store.get(), life.get())})
 const trials = collection.book
 const training = createTraining({game, pause, catches: trials.catches}), {skills} = training
-const profile = createProfile({game, pause, skills, trials})
+const profile = createProfile({game, pause, skills, trials, onOwnership: owned => net?.wire.refreshSupporter(owned)})
 const record = profile.record
 const signals = createSignals(game, () => !!net)
 const watch = new T.Vector2(), watchTo = new T.Vector2(), gaze = new T.Vector2(), gazeTo = new T.Vector2(), movers = Array.from({length: 8}, () => new T.Vector3())
@@ -412,6 +412,7 @@ function tick(real) {
   // From straight behind only the two rear eyes show, and they are small.
   tmp.subVectors(camera.position, player.pos).normalize(); eyesight.update(tmp.dot(player.forward) > -.35)
   shadeGround(); interfaceMarks(game.prey?.foe && (player.charging || player.leaping) ? game.prey : hunt.near); audio.update({fly: hunt.nearest, level: playing ? clamp(game.combo / 5 + (player.charging ? .3 : 0), .15, 1) : 0})
+  profile.update()
   expose(real, playing)
 }
 function expose(real, playing) {

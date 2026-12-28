@@ -36,6 +36,13 @@
     <button id="journalBack" autofocus>Back</button>
   </header>
   <div id="records"></div>
+  <section id="support" hidden>
+    <div>
+      <span class="supporter"><svg aria-hidden="true" viewBox="0 0 20 18"><path fill="currentColor" d="M10 17C7 14 1 10 1 5.5a5 5 0 0 1 9-3 5 5 0 0 1 9 3C19 10 13 14 10 17Z"/></svg>Supporter</span>
+      <p role="status" aria-label="Supporter badge status">Checking badge…</p>
+    </div>
+    <button>Get badge · $4.99</button>
+  </section>
   <section id="today">
     <div><h3 id="huntName"></h3><div id="bonus"><b></b><small></small></div></div>
     <div id="routes"></div>
@@ -102,6 +109,14 @@
   <div id="stick"><i></i></div><button id="leap" aria-label="Hold to crouch, let go to pounce">Pounce</button>
 </section>
 <aside id="card" role="status"><b id="cardFigure"></b><div><strong id="cardTitle"></strong><p id="cardText"></p></div><small id="kept">Kept in your Field notes</small><button id="shut" aria-label="Close this fact"><kbd>X</kbd><span>Close</span><svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg></button></aside>
+<aside id="guestSave" aria-labelledby="guestTitle" hidden>
+  <h2 id="guestTitle">Don’t lose your spider</h2>
+  <p>Your level and skins stay in this browser. Keep them with a free Open Web Arcade account.</p>
+  <div>
+    <button id="saveSpider"><svg viewBox="0 0 64 64" width="20" height="20" aria-hidden="true"><rect width="64" height="64" rx="8" fill="#101010"/><path d="M17 19 7 32l10 13h6.5l-10-13 10-13zM47 19l10 13-10 13h-6.5l10-13-10-13z" fill="#d92b26" fill-opacity=".55"/><path d="M25 18v28l18-14z" fill="#d92b26"/></svg>Save my spider <kbd>G</kbd></button>
+    <button id="skipSave">Not now <kbd>L</kbd></button>
+  </div>
+</aside>
 <div id="floaters"></div>
 <script type="module" src="/src/main.js"></script>
 </body></html>

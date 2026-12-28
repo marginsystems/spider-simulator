@@ -4,6 +4,7 @@ import {swatch} from './swatch.js'
 import {createJournal, mastery, titles} from './journal.js'
 import {levels, XP} from './skills.js'
 import {REMIX} from './remix.config.js'
+import {createArcade} from './arcade.js'
 
 const counters = [['catches', 'Catches'], ['hits', 'Hits'], ['wins', 'Wins'], ['rescues', 'Rescues'], ['days', 'Daily hunts']]
 const emblems = [
@@ -16,9 +17,10 @@ const emblems = [
   'M12 2l9 6-9 5-9-5Zm-9 11 9 5 9-5M3 17l9 5 9-5',
   'M12 2l3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1Z'
 ]
-export function createProfile({game, pause, skills, trials}) {
+export function createProfile({game, pause, skills, trials, onOwnership}) {
   const book = createJournal({catches: trials.catches, air: trials.air, coats: COATS.length + 1})
   const panel = $('#journal'), button = $('#mySpider'), hint = $('#dailyHint')
+  const arcade = REMIX.openKitchen && window.OWA?.realtime && window !== window.parent ? createArcade(window, onOwnership) : null
   game.mastery = book.training
   const choices = titles.map(t => {
     const b = document.createElement('button')
@@ -67,6 +69,7 @@ export function createProfile({game, pause, skills, trials}) {
     if (button.disabled || !['menu', 'pause', 'over'].includes(game.screen)) return
     button.classList.remove('new')
     panel.showModal()
+    arcade?.status()
     refresh()
     panel.scrollTop = 0
   }
@@ -98,5 +101,6 @@ export function createProfile({game, pause, skills, trials}) {
   trials.progress(book.stats)
   draw()
   return {toggle, record, refresh, get open() { return panel.open },
-    dispose() { clearInterval(timer); removeEventListener('storage', refresh) }}
+    update() { arcade?.update(game) },
+    dispose() { arcade?.dispose(); clearInterval(timer); removeEventListener('storage', refresh) }}
 }

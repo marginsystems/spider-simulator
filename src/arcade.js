@@ -1,0 +1,76 @@
+// The arcade owns account state and checkout. No receipts, user IDs or
+// entitlement flags are stored alongside the spider's local progress.
+const arcade = new Set(['https://openwebarcade.com', 'https://spider-simulator.openwebarcade.com'])
+const local = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
+const sku = 'supporter'
+
+export function createArcade(win, onOwnership) {
+  const doc = win.document, panel = doc.querySelector('#support'), buy = panel.querySelector('button')
+  const copy = panel.querySelector('p'), prompt = doc.querySelector('#guestSave')
+  const save = doc.querySelector('#saveSpider'), skip = doc.querySelector('#skipSave')
+  const end = new AbortController(), {signal} = end
+  let request, timer, eligible = false, shown = false, played = false
+  const post = message => win.parent.postMessage(message, '*')
+  const guest = (action, reason) => post({owa: 'save-spider', action, ...(reason && {reason})})
+  function purchase(action) {
+    clearTimeout(timer)
+    request = {owa: 'game-purchase', id: win.crypto.getRandomValues(new Uint32Array(4)).join('-'), action, sku}
+    buy.disabled = true
+    timer = setTimeout(() => finish(null), 8000)
+    post(request)
+  }
+  function finish(result) {
+    clearTimeout(timer)
+    buy.disabled = false
+    if (result?.ok === true && typeof result.owned === 'boolean') {
+      panel.hidden = false
+      buy.hidden = result.owned
+      copy.textContent = result.owned
+        ? 'Badge active. Other players see it above your name.'
+        : 'Show this badge above your name in multiplayer. One-time purchase, cosmetic only.'
+      onOwnership?.(result.owned)
+    } else if (request.action === 'checkout') {
+      copy.textContent = 'Checkout couldn’t open. Try again in a moment.'
+    } else panel.hidden = true
+    request = null
+  }
+  win.addEventListener('message', e => {
+    if (e.source !== win.parent) return
+    if (!arcade.has(e.origin) && !(local.test(win.location.origin) && local.test(e.origin))) return
+    const data = e.data
+    if (data?.owa === 'save-spider' && typeof data.eligible === 'boolean') eligible = data.eligible
+    if (request && data?.owa === 'game-purchase' && data.id === request.id && data.sku === sku) finish(data)
+  }, {signal})
+  buy.addEventListener('click', () => purchase('checkout'), {signal})
+  guest('status')
+
+  // The pointer can still be locked during the brief multiplayer death
+  // animation. Leave it alone and offer keyboard actions.
+  function close() { prompt.hidden = true }
+  function signup() { if (!prompt.hidden) { close(); guest('signup') } }
+  save.addEventListener('click', signup, {signal})
+  skip.addEventListener('click', close, {signal})
+  prompt.addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter') e.stopPropagation() }, {signal})
+  win.addEventListener('keydown', e => {
+    if (prompt.hidden || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return
+    if (e.code === 'KeyG') signup()
+    if (e.code === 'KeyL') close()
+  }, {signal})
+  return {
+    status() { if (request?.action !== 'checkout') purchase('status') },
+    update(game) {
+      if (shown && prompt.hidden) return
+      if (game.screen === 'play') played = true
+      const died = game.screen === 'play' && game.over && (game.reason === 'swat' || game.reason === 'fight')
+      const exiting = played && game.screen === 'menu'
+      // The same offer stays open on the results screen, but never across a respawn.
+      if (!prompt.hidden && game.screen === 'over') return
+      if (!died && !exiting) { if (!prompt.hidden) close(); return }
+      if (shown || !eligible || doc.hidden || doc.querySelector('dialog[open]')) return
+      shown = true
+      prompt.hidden = false
+      guest('shown', died ? 'death' : 'exit')
+    },
+    dispose() { end.abort(); clearTimeout(timer); close() }
+  }
+}

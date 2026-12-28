@@ -80,8 +80,16 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   // ---------- the others ----------
   const build = () => make(scene, bvh, coarse), fit = createSpace(coarse ? HAIRS.thrift : HAIRS.full); let space = 1 // for all their hair, see rivals.js
   function lend(colour) { const b = pool.pop() || build(); b.rest(); b.paint(colour); return b }
-  function meet({id, name, state}, known) {
-    names.set(id, name); part(id, true); rivals.set(id, {id, name, colour: 0, state: null, body: null, tag: null, here: false, fell: 0, grown: 0}); hear(id, state, known)
+  function meet({id, name, state, supporter}, known) {
+    names.set(id, name); part(id, true); rivals.set(id, {id, name, supporter, colour: 0, state: null, body: null, tag: null, here: false, fell: 0, grown: 0}); hear(id, state, known)
+  }
+  function showSupporter(r, supporter) {
+    if (!r || r.recorded) return
+    r.supporter = supporter
+    if (!r.tag) return
+    const shown = r.tag.querySelector('.supporter')
+    if (!supporter) shown?.remove()
+    else if (!shown) r.tag.append(document.querySelector('#support .supporter').cloneNode(true))
   }
   function label(name, colour, note = '') {
     const tag = document.createElement('div'); tag.className = 'tag'; tag.append(document.createElement('i'), name); if (note) { const small = document.createElement('small'); small.textContent = note; tag.append(small); tag.classList.add('recorded') }
@@ -116,6 +124,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   function embody(real) {
     if ((due -= real) > 0) return; const r = others().find(r => !r.body); if (!r) return
     due = BETWEEN; r.body = lend(r.colour); r.tag = label(r.name, r.colour); r.body.track.push(r.state, here())
+    if (r.supporter) showSupporter(r, true)
   }
   // Flat ones lie there for a while. In the menu nobody stands where the player's own spider is.
   function grow(real, t) {
@@ -137,6 +146,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     if (m.t === 'welcome') { clear(); me = m.id; for (const p of m.players) meet(p, true); arrive(others().map(r => r.id), t); colour = 0; dress(); if (run.entered && player.pos.distanceTo(seat) < .002) sit(); share(t) } // it came in before it knew who is here
     else if (m.t === 'snap') { if (m.jump) { table.shift(m.jump); fight.shift(m.jump); for (const g of guests) { g.nerve.shift(m.jump); g.calm += m.jump; g.hurt += m.jump } sent = 0; for (const r of rivals.values()) { if (r.fell) r.fell += m.jump; if (!r.recorded && r.body) r.body.track.list.length = 0 } } for (const [id, s] of m.players) if (id !== me) hear(id, s) }
     else if (m.t === 'join') { meet(m.player); table.greet() }
+    else if (m.t === 'cosmetics') showSupporter(rivals.get(m.id), m.supporter)
     else if (m.t === 'leave') { const r = rivals.get(m.id); if (r?.here && run.entered) toast(`${r.name} left`, true); part(m.id) }
     else if (m.t === 'event') { table.hear(m.from, m.e, t); fight.hear(m.from, m.e, t) }
   }

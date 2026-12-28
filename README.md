@@ -63,6 +63,10 @@ One of the players [settles who caught what](src/net/table.js). The [server](src
 
 ## Come back to your spider
 
+When enabled on Open Web Arcade, **My spider** offers a one-time $4.99 Supporter badge. In the open kitchen other players see the heart above your name, alongside any earned title. The badge is cosmetic only. The arcade handles payment and refunds. The room verifies signed tickets and ignores any badge claims in player profiles, saves or recordings.
+
+After a guest spider dies, **Save my spider** opens free account signup to keep your level and skins. Press **G** to save or **L** to dismiss when the game has your mouse. The prompt disappears when play resumes.
+
 Open **My spider** or press **J**. Your journal keeps catches, hits, wins, rescues and completed daily hunts across lives. A winning hit counts once. Choose an earned title to show above your name in the kitchen. Select it again to take it off. Bots and recordings count for practice and most titles. **Duelist** takes a win against a live player.
 
 Each day at 00:00 UTC a new hunt opens. Complete either the hunting or jumping task, or the listed number of hits and rescues. Both routes award the same 25 bonus XP once a day, even after level 10. You can finish every day in peaceful mode. Miss a day and you keep everything you earned.
