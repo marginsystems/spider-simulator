@@ -19,6 +19,8 @@ export const CATCH = .95 // how long it hangs before it climbs, s
 const R = RIDE * .001, WALK = REMIX.spider.walk, SPIN = 9, // m, m/s, how fast it can turn over an edge, rad/s
    AHEAD = new T.Vector2(0, 1), AHEAD_OF = [[0, .0115], [.005, .0125], [.0095, .013]] // height above the middle, how far to look, m
 export const G = REMIX.spider.gravity, TOP_SPEED = REMIX.spider.leap, STROKE = .0098 // m/s2, m/s [N], push-off length m [N]
+// At a fixed angle level range grows with launch speed squared.
+const BIONIC_SPEED = TOP_SPEED * Math.sqrt(1.3)
 export const EDGE = [.86, .48] // half the size of the table top, m
 export const START = {at: new V(-.245, R, .335), facing: new V(-.42, 0, 1).normalize(), look: new V(.1, 0, -1).normalize()}  // it greets the camera, then turns to the window
 
@@ -26,30 +28,32 @@ export const START = {at: new V(-.245, R, .335), facing: new V(-.42, 0, 1).norma
 // target no angle works; it leaves about 18 % faster than that and takes the flatter
 // of the two arcs. For a level 6 cm jump this gives 0.91 m/s at 23 degrees. Measured:
 // 0.83 at 22 [H], 0.95 at 26.5 [N]. Returns null when the target is out of range.
-export function ballistics(x, y) {
+export function ballistics(x, y, bionic = false) {
+  const limit = bionic ? BIONIC_SPEED : TOP_SPEED
   const least = Math.sqrt(G * (y + Math.hypot(x, y)))
-  if (least > TOP_SPEED) return null
-  const speed = Math.min(TOP_SPEED, Math.max(.42, least * 1.18)), v2 = speed * speed, root = Math.sqrt(Math.max(0, v2 * v2 - G * (G * x * x + 2 * y * v2)))
+  if (least > limit) return null
+  const speed = Math.min(limit, Math.max(.42, least * 1.18)), v2 = speed * speed, root = Math.sqrt(Math.max(0, v2 * v2 - G * (G * x * x + 2 * y * v2)))
   const angle = Math.atan2(v2 - root, G * x)
   return {speed, angle, time: x / (speed * Math.cos(angle))}
 }
 
 // The body has already moved this far when the feet let go, so the arc starts there.
 const LIFT = STROKE * .55
-export function takeoff(x, y) {
-  let shot = ballistics(x, y)
-  for (let i = 0; shot && i < 4; i++) shot = ballistics(Math.max(.003, x - Math.cos(shot.angle) * LIFT), y - Math.sin(shot.angle) * LIFT)
+export function takeoff(x, y, bionic = false) {
+  let shot = ballistics(x, y, bionic)
+  for (let i = 0; shot && i < 4; i++) shot = ballistics(Math.max(.003, x - Math.cos(shot.angle) * LIFT), y - Math.sin(shot.angle) * LIFT, bionic)
   return shot
 }
 export function createPlayer(bvh, events) {
   const pos = START.at.clone(), vel = new V(), up = new V(0, 1, 0), forward = START.facing.clone(), smoothUp = up.clone()
   const target = {point: new V(), distance: 0}, a = new V(), b = new V(), c = new V(), wish = new V(), right = new V(), q = new T.Quaternion(), m = new T.Matrix4(), before = new V(), ray = new T.Ray()
   const s = {mode: 'ground', pos, vel, up: smoothUp, forward, rope: null, haul: 0, tie: START.at.clone(), airTime: 0, squash: 0, charging: false, held: false, fire: false, charge: 0, ready: 0, near: 0, prey: false, pushed: 0, speed: 0, angle: 0, flight: 0, pitch: 0, pitchRate: 0, leap: new V(), lift: new V(), aim: new V(), launch: START.at.clone(), safe: START.at.clone(), landing: 0, leaping: false, from: new V(), orientation: new T.Quaternion(), climb: null, loose: 9, rest: 0, push: 0,
-    crowd: [], touch: 0, thrown: false, down: false, roll: 0, spin: 0} // crowd: the other spiders around, {pos, forward}; touch: how hard it walks into one of them; the rest is for a fight, see knock
+    bionic: false, crowd: [], touch: 0, thrown: false, down: false, roll: 0, spin: 0} // crowd: the other spiders around, {pos, forward}; touch: how hard it walks into one of them; the rest is for a fight, see knock
   const closest = (p, out) => { bvh.closestPointToPoint(p, target); return out.copy(target.point) }
   const surface = (p, out) => closest(p, out)
 
   function reset() {
+    s.bionic = false
     pos.copy(START.at); vel.set(0, 0, 0); up.copy(UP); smoothUp.copy(UP); forward.copy(START.facing); s.mode = 'ground'; s.rope = null; s.haul = s.squash = s.landing = s.charge = s.ready = s.near = s.pitch = 0; s.charging = s.held = s.fire = s.leaping = false; s.safe.copy(pos); s.launch.copy(pos); s.root = null; s.airTime = 0; s.climb = null; s.loose = 9; s.thrown = s.down = false; s.roll = s.spin = s.touch = 0; settle(1)
   }
   // Which way is "away from the camera" on a surface with this normal?
@@ -207,10 +211,18 @@ export function createPlayer(bvh, events) {
   }
   // Where would this launch come down?
   function follow(v, out) {
+    const h = .006, powered = s.bionic && !s.prey
     a.copy(pos).add(s.lift); c.copy(v); s.flight = 0
+    // On a long free jump, tracing the body centre overshoots by a centimetre.
+    // Start at the feet and use the midpoint velocity for each arc segment.
+    if (powered) { a.addScaledVector(up, -R); c.y -= G * h / 2 }
     for (let n = 0; n < 60; n++) {
-      const h = .006, d = c.length() * h; ray.origin.copy(a); ray.direction.copy(c).normalize(); const hit = bvh.raycastFirst(ray, T.DoubleSide)
-      s.flight += h; if (hit && hit.distance < d && n > 1) return out.copy(hit.point)
+      const d = c.length() * h; ray.origin.copy(a); ray.direction.copy(c).normalize(); const hit = bvh.raycastFirst(ray, T.DoubleSide)
+      if (hit && hit.distance < d && n > 1) {
+        s.flight += powered ? h * hit.distance / d : h
+        return out.copy(hit.point)
+      }
+      s.flight += h
       a.addScaledVector(c, h); c.y -= G * h
     }
     return out.copy(a)
@@ -227,8 +239,14 @@ export function createPlayer(bvh, events) {
   // Straight onto a fly in range, or by feel: the longer the crouch, the further the leap.
   function plan(input, yaw, prey) {
     const v = s.leap; let shot = null
-    if (prey) { b.subVectors(prey, pos); const x = Math.hypot(b.x, b.z); shot = takeoff(Math.max(x, .004), b.y); if (shot) { const k = shot.speed * Math.cos(shot.angle) / Math.max(x, .004); v.set(b.x * k, shot.speed * Math.sin(shot.angle), b.z * k) } }
-    if (!shot) { steer(input.lengthSq() < .02 ? AHEAD : input, yaw, UP, wish); wish.y = 0; wish.normalize(); const speed = lerp(.56, TOP_SPEED, s.charge), angle = lerp(.4, .7, s.charge); v.copy(wish).multiplyScalar(speed * Math.cos(angle)); v.y = speed * Math.sin(angle) }
+    if (prey) { b.subVectors(prey, pos); const x = Math.hypot(b.x, b.z); shot = takeoff(Math.max(x, .004), b.y, s.bionic); if (shot) { const k = shot.speed * Math.cos(shot.angle) / Math.max(x, .004); v.set(b.x * k, shot.speed * Math.sin(shot.angle), b.z * k) } }
+    if (!shot) {
+      steer(input.lengthSq() < .02 ? AHEAD : input, yaw, UP, wish); wish.y = 0; wish.normalize()
+      // Keep tap jumps precise and bring the extra power in as the spider crouches.
+      const extra = s.bionic ? (BIONIC_SPEED - TOP_SPEED) * T.MathUtils.smoothstep(s.charge, .25, 1) : 0
+      const speed = lerp(.56, TOP_SPEED, s.charge) + extra, angle = lerp(.4, .7, s.charge)
+      v.copy(wish).multiplyScalar(speed * Math.cos(angle)); v.y = speed * Math.sin(angle)
+    }
     // Off a wall or a ceiling it has to push away from the surface first [H].
     const off = v.dot(up); s.prey = !!shot; if (off < .16) { v.addScaledVector(up, .16 - off); s.prey = false }
     // Locked on only if nothing is in the way of the arc itself.
@@ -376,7 +394,9 @@ export function createPlayer(bvh, events) {
       // It slows down where the ground turns faster than it can.
       lie(broad); const lag = smoothUp.angleTo(broad)
       if (s.down) wish.set(0, 0, 0)
-      a.copy(wish).multiplyScalar(s.charging ? 0 : WALK * clamp(1.5 - lag * 1.5, .16, 1))
+      // Leave Shift and light stick pressure quiet enough to stalk a fly.
+      const pace = s.bionic ? WALK * (1 + .25 * T.MathUtils.smoothstep(k, .6, 1)) : WALK
+      a.copy(wish).multiplyScalar(s.charging ? 0 : pace * clamp(1.5 - lag * 1.5, .16, 1))
       vel.lerp(a, 1 - Math.exp(-dt * (k > .05 ? 13 : 18)))
       if (k > .05 && !s.down) { c.copy(wish).normalize(); const turn = forward.angleTo(c); if (turn > 3) forward.addScaledVector(right.crossVectors(smoothUp, forward), .1); forward.lerp(c, 1 - Math.exp(-dt * 13)) }
       // Standing still means standing still.

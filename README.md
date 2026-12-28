@@ -47,6 +47,8 @@ On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator), press **
 
 **Beat the swatter.** The longer you live, the less patience it has with you. On your first visit it waits up to 40 seconds for you to catch the fly in front of you. Crawl over the glowing turquoise and gold shell near the apple to arm a shield. It absorbs one swat automatically, even in peaceful mode. Pounces still do full damage. The shell moves every 30 seconds. Each player can take one per drop and carry one at a time. When a life ends, the next begins a moment later.
 
+**Bionic legs.** Look for the violet double arrow on the table. Run 25% faster and jump about 3 cm farther at full charge. You can still stalk at the same speed. Each spider can pick up both upgrades, and other players see them too. The legs stay on after a shield blocks a swat and come off when you die. Both drops move every 30 seconds.
+
 **Skills.** Your first fly earns a level. A catch gives 10 XP, or 15 in midair. Confirmed hits give 5 XP, wins 25 and rescues 20. Open **Skills** in the menu or press **K** to spend a point at each new level. Each rank of Pounce adds 8% to the horizontal push, Grip reduces it by 10%, and Mend takes a second off the nine seconds to recover one hit. Each has three ranks. You can reassign points for free. Existing catches in your coat collection count toward your first levels.
 
 **Stars.** Level 10 takes 900 XP. Every 500 XP after that earns a star. Stars are for show and give no extra skill points. Your level badge shows other players up to three stars. **Skills** shows your full count and the XP left to your next level or star.
@@ -101,7 +103,7 @@ Stay in one place too long and a red mark appears. Jump clear before the swatter
 | Pounce | Hold Space, let go | Hold Pounce, let go |
 | See through its eyes | Hold E | Hold Eyes |
 | Fight | Pounce at another spider | The same |
-| Collect a shield | Crawl over the glowing shell | The same |
+| Collect equipment | Crawl over the teal shell or violet double arrow | The same |
 | Emotes | 1–4, or Q to wave | Tap an emote above the table |
 | Skills and peaceful mode | K | Pause, then Skills |
 | My spider and daily hunt | J | Pause, then My spider |

@@ -89,13 +89,15 @@ test('shell opens symmetrically at different frame rates and reverses without a 
     const pose = () => rig.children.flatMap(p => [p.scale.y, p.position.y, p.rotation.z])
     const tick = (n, armed) => {
       for (let i = 0; i < n; i++) {
-        joint.rotation.x += .015; joint.updateMatrixWorld()
+        joint.rotation.x += .015; joint.rotation.y = .18 * Math.sin(i / hz * 5); joint.updateMatrixWorld()
         shell.update(1 / hz, joint, armed, true)
         if (!rig.visible) continue
         assert.ok(rig.matrix.equals(joint.matrixWorld))
         for (let j = 0; j < 8; j += 2) {
           const a = rig.children[j], b = rig.children[j + 1]
           assert.equal(a.scale.x, -b.scale.x)
+          assert.equal(a.rotation.x, b.rotation.x)
+          assert.equal(a.rotation.y, -b.rotation.y)
           assert.equal(a.rotation.z, -b.rotation.z)
           assert.ok(a.scale.x >= 0 && a.scale.x <= 1)
         }
@@ -103,6 +105,7 @@ test('shell opens symmetrically at different frame rates and reverses without a 
     }
     tick(hz / 2, true)
     const halfway = pose()
+    assert.ok(Math.abs(rig.children[0].rotation.y) > .001)
     assert.ok(halfway[0] > halfway[6] && halfway[6] > halfway[12])
     shell.update(0, joint, false, true)
     assert.deepEqual(pose(), halfway)

@@ -26,7 +26,7 @@
   <div id="tally"><span id="experience"></span><strong id="unused" role="status" aria-label="Available skill points"></strong></div>
   <div id="traits"></div>
   <div id="duels"><p><strong>Peaceful mode</strong><br>Stay in the kitchen. Skip fights.</p><button id="peace" aria-label="Peaceful mode" aria-pressed="false"></button></div>
-  <p id="trainingGuide">Each fly gives 10 XP, or 15 in midair, and restores 1 HP in fights. A hit earns 50 points and 5 XP. A knockout earns 300 points, 25 XP and full HP. Grab a glowing shell to block one swat. <span></span></p>
+  <p id="trainingGuide">Each fly gives 10 XP, or 15 in midair, and restores 1 HP in fights. A hit earns 50 points and 5 XP. A knockout earns 300 points, 25 XP and full HP. The teal shell blocks one swat. Violet legs boost running by 25% and extend jumps until you die. <span></span></p>
   <footer><button id="refund">Reset skills</button><button id="skillsBack" autofocus>Back</button></footer>
 </dialog>
 <dialog id="journal" aria-labelledby="journalHeading">
@@ -92,7 +92,10 @@
     <b id="points">0</b><span id="combo"></span>
     <div id="nerve" role="img" hidden>
       <div id="health">HP <strong id="hpValue"></strong><div id="hpBar"></div></div>
+      <div id="gear">
+      <div id="boost"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m3 10 7-6 7 6m-14 7 7-6 7 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg><span>Legs</span></div>
       <div id="guard"><svg viewBox="0 0 20 22" aria-hidden="true"><path d="M10 1 2 4v6q0 6 8 11 8-5 8-11V4Z"/><path d="m6 10 3 3 5-6"/></svg><span>Shield</span></div>
+      </div>
       <div id="outcomes">K/D <strong id="kd"></strong>
         <span id="winStreak" hidden><svg viewBox="0 0 16 20" aria-hidden="true"><path d="M7 0c5 2 7 7 6 10l2-2c3 7-2 12-7 12S-2 15 2 8l2 3c0-4 5-6 3-11Z"/></svg><strong id="streakCount"></strong></span>
       </div>

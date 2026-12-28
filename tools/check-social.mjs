@@ -1,12 +1,14 @@
 // Two real game clients on the local Vite server. Playwright acts as the relay,
 // without a production room, credentials, recording service or leaderboard.
 // node tools/check-social.mjs writes screenshots to media/social. SOCIAL_FAST=1
-// skips drawing on CPU-only machines, as in check.mjs.
+// skips drawing on CPU-only machines, as in check.mjs. SOCIAL_PORTRAIT=1
+// captures the fully equipped rival through the second client's real lens.
 import assert from 'node:assert/strict'
+import {mkdir, writeFile} from 'node:fs/promises'
 import {chromium} from 'playwright-core'
 import {createServer} from 'vite'
 
-const fast = process.env.SOCIAL_FAST === '1', windows = process.platform === 'win32'
+const fast = process.env.SOCIAL_FAST === '1', portrait = process.env.SOCIAL_PORTRAIT === '1', windows = process.platform === 'win32'
 const chrome = process.env.CHROME ? {executablePath: process.env.CHROME} : process.platform === 'linux' ? {} : {channel: 'chrome'}
 const args = ['--mute-audio', '--enable-automation', '--ignore-gpu-blocklist', '--enable-gpu']
 if (process.env.SOCIAL_SWIFT === '1') args.push('--use-angle=swiftshader', '--enable-unsafe-swiftshader')
@@ -40,7 +42,7 @@ async function open(phone) {
   const url = server.resolvedUrls.local[0], mp = url.replace('http:', 'ws:') + 'relay'
   const page = await browser.newPage({isMobile: phone, hasTouch: phone, viewport: phone ? {width: 390, height: 844} : {width: 1280, height: 720}})
   pages.push(page)
-  page.setDefaultTimeout(12000)
+  page.setDefaultTimeout(portrait ? 180000 : 12000)
   page.on('pageerror', e => errors.push(e.message))
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
   const renderer = await page.evaluate(() => {
@@ -57,12 +59,24 @@ async function open(phone) {
     // One hit short of the next level. The real pounce must earn it.
     if (!phone) localStorage.setItem('spider-skills-v1', JSON.stringify({xp: 5}))
     if (skip) for (const draw of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[draw] = () => {}
-  }, {skip: fast, phone})
+  }, {skip: fast && !(phone && portrait), phone})
   const q = new URLSearchParams({test: '1', room: 'kitchen', name: phone ? 'Fern' : 'Pip', mp})
-  if (fast) q.set('phone', '1')
+  if (phone && portrait) q.set('phone', '0')
+  else if (fast) q.set('phone', '1')
   await page.goto(url + '?' + q, {waitUntil: 'commit'})
-  await page.waitForFunction(() => window.game?.screen === 'menu' && window.net?.status === 'online', null, {timeout: 120000})
+  await page.waitForFunction(() => window.game?.screen === 'menu' && window.net?.status === 'online', null, {timeout: portrait ? 240000 : 120000})
+  // Keep all startup draws (sun, reflection probe, eyes). On CPU runners
+  // skip only the gameplay frames between loading and the portrait.
+  if (phone && portrait) await page.evaluate(skip => {
+    lens.adapt = () => {}
+    if (!skip) return
+    const gl = WebGL2RenderingContext.prototype, originals = {}
+    for (const name of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) originals[name] = gl[name]
+    window.drawFrames = on => { for (const name in originals) gl[name] = on ? originals[name] : () => {} }
+    window.drawFrames(false)
+  }, fast)
   assert.equal(await page.getAttribute('#sound', 'aria-pressed'), 'false')
+  page.setDefaultTimeout(18000)
   return page
 }
 
@@ -111,6 +125,88 @@ async function checkBearing(desk) {
   console.log('Rival arrow points ahead, right, behind, left and ahead again at 7 cm')
 }
 
+async function photographRival(phone) {
+  await both(p => p.evaluate(() => { window.__manual = 1 }))
+  try {
+    await phone.setViewportSize({width: 1200, height: 760})
+    await phone.waitForFunction(() => lens.size()[0] === 1200 && lens.size()[1] === 760)
+    const png = await phone.evaluate(() => {
+      tick(.01) // apply the new dimensions to the fur and shadow uniforms too
+      const rival = net.rivals.get(1).body
+      const at = rival.pos.clone(), eye = at.clone().add(new T.Vector3(.004, .022, .044))
+      const sunlit = !world.bvh.raycastFirst(new T.Ray(at, world.sunDir), T.DoubleSide)
+      window.drawFrames?.(true)
+      lens.forget()
+      // Accumulate subpixel samples on one pose without advancing the match.
+      for (let i = 0; i < 5; i++) window.shot(eye.toArray(), at.toArray(), 33, eye.distanceTo(at), sunlit ? .85 : 1.35, .55)
+      return lens.renderer.domElement.toDataURL('image/png')
+    })
+    await mkdir('media/social', {recursive: true})
+    await writeFile('media/social/rival-bionic.png', Buffer.from(png.split(',')[1], 'base64'))
+  } finally {
+    await phone.setViewportSize({width: 390, height: 844})
+    await both(p => p.evaluate(() => {
+      window.drawFrames?.(false); window.__manual = 0
+      // The first frame after a long pause clears any pending swat.
+      return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    }))
+    await phone.waitForFunction(() => net.rivals.get(1).body?.shown && net.rivals.get(1).state.bionic)
+  }
+}
+
+async function checkEquipment(desk, phone) {
+  // Visit the active sites rather than setting any inventory flags. Each
+  // pickup must pass through the shared clock, collision and outgoing pose.
+  await desk.waitForFunction(() => net.supply.pos && net.legSupply.pos && !game.over && swatter.phase === 'away')
+  for (const [key, icon] of [['supply', '#guard'], ['legSupply', '#boost']]) {
+    await desk.evaluate(key => {
+      const site = net[key].pos
+      player.pos.set(site.x, player.pos.y, site.z)
+    }, key)
+    await desk.waitForSelector(icon)
+  }
+  assert.ok(await desk.evaluate(() => net.nerve.shield && net.nerve.bionic && player.bionic &&
+    document.querySelector('#nerve.armed.bionic')?.getAttribute('aria-label').includes('Bionic legs')))
+  await both(p => p.evaluate(() => {
+    const desk = net.me === 1
+    player.vel.set(0, 0, 0)
+    game.walked = 0
+    player.pos.set(-.245, .0052, desk ? .34 : .408)
+    if (desk) player.forward.set(-.86, 0, .51).normalize()
+    game.idle = 0
+    cam.yaw = 0; cam.free = 5; view.reset()
+  }))
+  await phone.waitForFunction(() => {
+    const r = net.rivals.get(1)
+    return r.state.shield && r.state.bionic && r.shell && r.legs && r.body?.drawn.visible &&
+      Math.abs(r.body.pos.z - .34) < .018 && r.body.pose.speed < .005
+  })
+  console.log('The desktop HUD and the other client both show the shell and bionic legs')
+  if (portrait) {
+    // The camera stays on the receiving client. Give the plates time to seat.
+    await phone.waitForFunction(t => performance.now() - t > 1500, await phone.evaluate(() => performance.now()))
+    await photographRival(phone)
+  }
+  const life = await desk.evaluate(() => net.run.life)
+  const swat = () => desk.evaluate(() => {
+    game.walked = .1
+    swatter.start(player.pos, 3)
+  })
+  await swat()
+  await desk.waitForFunction(() => !net.nerve.shield && player.bionic && swatter.phase === 'away')
+  await phone.waitForFunction(() => !net.rivals.get(1).state.shield && net.rivals.get(1).state.bionic)
+  await swat()
+  await desk.waitForFunction(() => game.reason === 'swat' && game.over && !player.bionic)
+  await desk.waitForFunction(n => net.run.life === n + 1 && !game.over, life)
+  assert.equal(await desk.isVisible('#guard'), false)
+  assert.equal(await desk.isVisible('#boost'), false)
+  await phone.waitForFunction(n => {
+    const r = net.rivals.get(1)
+    return r.state.run === n + 1 && !r.state.shield && !r.state.bionic && r.body?.shown
+  }, life)
+  console.log('The shield took one swat, the legs stayed active, and both clients saw a clean respawn')
+}
+
 try {
   await server.listen()
   browser = await chromium.launch({...chrome, args, headless: !windows})
@@ -123,6 +219,19 @@ try {
   const [desk, phone] = await Promise.all([open(false), open(true)])
   await both(p => p.click('#play'))
   await both(p => p.waitForFunction(() => net.here === 1 && net.rivals.get(3 - net.me)?.body?.shown && game.screen === 'play'))
+  if (portrait) await checkEquipment(desk, phone)
+  else await checkPlay(desk, phone)
+  assert.deepEqual(errors, [])
+} catch (e) {
+  await diagnostics()
+  throw e
+} finally {
+  clearInterval(beat)
+  await browser?.close()
+  await server.close()
+}
+
+async function checkPlay(desk, phone) {
   await lineUp()
   await checkBearing(desk)
   await desk.keyboard.down('KeyW')
@@ -169,6 +278,8 @@ try {
   // Place a fly by the injured spider. Let the normal collision and host verdict
   // award it, then check the actual HUD and the HP shared back to the attacker.
   await desk.waitForFunction(() => net.rivals.get(2).state.nerve === 2)
+  await phone.waitForFunction(() => player.vel.length() < .001)
+  await desk.waitForFunction(() => net.rivals.get(2).body.pose.speed === 0)
   const catches = await phone.evaluate(() => game.caught)
   await both(p => p.evaluate(() => {
     if (!net.table.hosting()) return
@@ -242,22 +353,20 @@ try {
   await peerArrows.first().waitFor({state: 'attached'})
   assert.equal(await peerArrows.count(), 1, 'exactly one direction marker returns on resume')
   console.log('The sleeping host leaves the scoreboard, hands off the kitchen and returns on resume')
+  await checkEquipment(desk, phone)
   await desk.reload({waitUntil: 'commit'})
   await desk.waitForSelector('#mySpider:enabled', {timeout: 120000})
   await desk.click('#mySpider')
   assert.equal(await desk.getAttribute('#titles button:first-child', 'aria-pressed'), 'true')
   assert.equal(await desk.textContent('#records div:nth-child(2) b'), '1')
   console.log('Career and title survive a reload')
-  assert.deepEqual(errors, [])
-} catch (e) {
+}
+
+async function diagnostics() {
   console.error('Browser errors', errors, 'Hit events', hits)
   console.error(await both(p => p.evaluate(() => window.net && ({
     board: document.querySelector('#rivals')?.outerHTML, away: net.run.away, here: net.here, me: net.me, nerve: net.nerve, screen: game.screen, pos: player.pos.toArray(), mode: player.mode, yaw: cam.yaw,
+    gear: [...net.rivals.values()].map(r => [r.state.bionic, r.state.shield, !!r.legs, !!r.shell, r.body?.drawn.visible, r.body?.pose?.speed, r.body?.pos.z].join('/')),
     score: game.score, foes: net.foes.map(f => f.foe), target: game.prey?.foe, tags: [...document.querySelectorAll('.tag')].map(el => el.outerHTML)
   })).catch(() => null)))
-  throw e
-} finally {
-  clearInterval(beat)
-  await browser?.close()
-  await server.close()
 }

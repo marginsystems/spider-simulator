@@ -34,7 +34,7 @@ export function headDistance({x, y, z}) {
   const dz = ((w ? pw / w : 0) - 6 * t * (1 - t) / 1.1 * (px * .996 / a + py * 1.04 / b + .35 * dy)) / 4.9
   return (f - 1) * sum / (f * Math.hypot(dx, dy, dz))
 }
-function tailShape(d, out) {
+export function tailShape(d, out) {
   const back = smoothstep(-d.z, -.3, 1), front = smoothstep(d.z, .2, 1)
   return out.set(d.x * 4.35 * (1 - .3 * back * back - .1 * front), d.y * 3.7 * (1 - .28 * back) + .5, d.z * 6.1 - 6.6)
 }

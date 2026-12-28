@@ -21,6 +21,7 @@ import {bearing, point} from './bearing.js'
 import {createSession} from './session.js'
 import {createSupply} from './supply.js'
 import {createShell} from './shell.js'
+import {createLegs} from './legs.js'
 import {createBrawler} from './brawler.js'
 
 const V = T.Vector3, UP = new V(0, 1, 0), NOWHERE = new V(0, -9, 0), {smoothstep} = T.MathUtils
@@ -118,7 +119,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   }
   // Whoever goes shrinks out of sight, name first, unless the picture has no time for that.
   function part(id, instantly) { const r = rivals.get(id); if (!r) return; rivals.delete(id); fight.forget(id, r.recorded); if (r.body && !instantly) leaving.add(r); else drop(r) }
-  function drop(r) { r.shell?.dispose(); r.shell = null; r.tag?.remove(); if (r.body) { r.body.rest(); pool.push(r.body) } r.tag = r.body = null; leaving.delete(r) }
+  function drop(r) { r.shell?.dispose(); r.legs?.dispose(); r.legs = r.shell = null; r.tag?.remove(); if (r.body) { r.body.rest(); pool.push(r.body) } r.tag = r.body = null; leaving.delete(r) }
   const live = () => [...rivals.values()].filter(r => !r.recorded), others = () => live().filter(r => r.here), clear = () => { for (const r of live()) part(r.id, true) }
   // Whoever has just come in gets a body. One after the other, so the picture never waits for a whole crowd.
   function embody(real) {
@@ -214,7 +215,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     const p = player
     wire.state(pack({t: clock.set ? t : 0, at: p.pos.toArray(), q: p.orientation.toArray(), ...posture(p),
       here: clock.set && run.entered, chosen, flat: !!p.squash && !!game.over, away: run.away, over: !playing(), learning: learning(), nerve: run.entered && !skills.peace ? fight.nerve.left : 0, safe: fight.nerve.safe(t) || beginner() || skills.peace,
-      title: game.title, shield: session.shield, stars: skills.stars, level: skills.level, spring: skills.ranks.spring, signal: playing() ? game.signal : 0, hurt: game.hurt > 0, beaten: !!game.over && game.reason === 'fight', wave: !!game.waves, threat: game.threat > 0, score: game.score, run: run.life, caught: game.caught, colour}))
+      title: game.title, shield: session.shield, bionic: player.bionic, stars: skills.stars, level: skills.level, spring: skills.ranks.spring, signal: playing() ? game.signal : 0, hurt: game.hurt > 0, beaten: !!game.over && game.reason === 'fight', wave: !!game.waves, threat: game.threat > 0, score: game.score, run: run.life, caught: game.caught, colour}))
     sent = t
   }
   // Whoever is only in the menu is not here, and whoever has not been heard from yet is not either.
@@ -254,6 +255,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   const eye = new V()
   function afterFrame(real) {
     shell.update(real, spider.tail, session.shield, run.entered && !game.over)
+    legs.update(real, spider, player.bionic, run.entered && !game.over)
     camera.getWorldDirection(eye)
     const show = playing() && run.entered && !run.away
     for (const [id, row] of rows) {
@@ -337,6 +339,12 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     }
   })
   const session = createSession(fight.nerve), supply = createSupply({scene, bvh}), shell = createShell(scene)
+  const legSupply = createSupply({scene, bvh, kind: 'legs'}), legs = createLegs(scene)
+  function died() {
+    session.died()
+    player.bionic = false
+    sent = 0
+  }
 
   // Aim a little ahead of rivals that are already on their way.
   function meetings(real, t) {
@@ -429,12 +437,19 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
       session.equip(); sent = 0; audio.play('rescue')
       toast('Bionic shell · Blocks one swat', true, 2300)
     }
+    if (legSupply.step(t - table.round.start, active, player, player.bionic)) {
+      player.bionic = true; sent = 0; audio.play('rescue')
+      toast('Bionic legs · Run 25% faster and jump farther', true, 2800)
+    }
     if (t - sent >= (run.entered && game.screen === 'play' ? SEND : IDLE)) share(t)
     frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const dots = camera.projectionMatrix.elements[5] * hairScreen.value.y / 2; let hairs = 0
     for (const r of [...rivals.values(), ...leaving]) if (r.body) {
       r.body.eating = table.flies.some(f => f?.kind === CAUGHT && f.by === r.id && t - table.round.start - f.t < 1500); r.body.update(real, t, frustum, camera.position, dots, space); if (r.body.drawn.visible) hairs += r.body.worn
       if (r.state.shield && !r.shell) r.shell = createShell(scene, LAYER)
-      r.shell?.update(real, r.body.spider.tail, r.state.shield, r.body.drawn.visible && !r.state.beaten && !r.state.flat)
+      if (r.state.bionic && !r.legs) r.legs = createLegs(scene, LAYER)
+      const visible = r.body.drawn.visible && !r.state.beaten && !r.state.flat
+      r.shell?.update(real, r.body.spider.tail, r.state.shield, visible)
+      r.legs?.update(real, r.body.spider, r.state.bionic, visible)
       v.copy(r.body.pos).addScaledVector(UP, .013).project(camera); const near = r.body.shown && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && ['play', 'pause', 'over'].includes(game.screen) && r.grown > .9
       if (r.grown > .9 && r.body.shown) listen(r, real)
       if (!r.tag) continue
@@ -520,20 +535,20 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   wire.connect()
   // Leaves the kitchen: everything of it goes, and the flies and the swatter are the player's own again.
   function leave() {
-    shell.dispose(); supply.dispose()
+    shell.dispose(); supply.dispose(); legs.dispose(); legSupply.dispose(); player.bionic = false
     player.crowd = foes = []; game.threat = game.hurt = 0; identity(''); wire.close(); ends.abort(); clearTimeout(moving); clearTimeout(clearing); for (const id of [...rivals.keys()]) part(id, true); for (const r of [...leaving]) drop(r); list.classList.add('off'); setTimeout(() => list.remove(), 350)
     tool.reset(); for (const f of own.flies) f.wait = 0; own.reset(START.at)
   }
   const along = () => others().length ? [] : guests.length ? guests : [...tapes].sort((a, b) => a.used - b.used).slice(0, most)
-  return {step, afterFrame, flight, died: session.died, absorb: session.absorb, supply, leave, flies, swatter, table, wire, rivals, run, get me() { return me }, get status() { return status },
+  return {step, afterFrame, flight, died, absorb: session.absorb, supply, legSupply, leave, flies, swatter, table, wire, rivals, run, get me() { return me }, get status() { return status },
     // The kind of spider that is right next to this one and in the picture, 1 to 12, or 0.
     beside(at) { let best = MEET, kind = 0; for (const r of rivals.values()) if (r.body?.shown && r.body.colour <= SPECIES.length && r.body.size > .9 && !r.state?.flat && !r.state?.beaten) { const d = r.body.pos.distanceTo(at); if (d < best && (v.copy(r.body.pos).project(camera), v.z < 1 && Math.abs(v.x) < .85 && Math.abs(v.y) < .85)) { best = d; kind = r.body.colour } } return kind },
     // Whoever could be pounced on, where they will be by then: the same handles as a fly. And how many hits this player still takes.
-    get foes() { return foes }, get nerve() { return session.read(skills.peace ? 0 : MOST, fight.nerve.safe(now) || beginner()) },
+    get foes() { return foes }, get nerve() { return {...session.read(skills.peace ? 0 : MOST, fight.nerve.safe(now) || beginner()), bionic: player.bionic} },
     // The fly that sits there for somebody new.
     get guide() { return own.flies[table.guiding(me)] },
     // This player goes back to where it only looks.
-    out() { run.entered = false; sent = 0; player.crowd = foes = [] },
+    out() { player.bionic = false; run.entered = false; sent = 0; player.crowd = foes = [] },
     // How many hunt right now, how many recordings would come along, and how many of those are bots, for the menu.
     get here() { return others().length }, get recorded() { return along().length }, get bots() { return along().filter(r => r.bot).length }}
 }

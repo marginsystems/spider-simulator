@@ -104,13 +104,13 @@ export function createNerve() {
   const el = $('#nerve'), bar = $('#hpBar')
   let last
   return state => {
-    if (!state?.most && !state?.shield) {
+    if (!state?.most && !state?.shield && !state?.bionic) {
       if (last) { el.hidden = true; last = null }
       return
     }
-    const {most, safe, wins = 0, deaths = 0, streak = 0, shield} = state
+    const {most, safe, wins = 0, deaths = 0, streak = 0, shield, bionic} = state
     const left = clamp(state.left, 0, most)
-    if (last && left === last.left && most === last.most && safe === last.safe && shield === last.shield &&
+    if (last && left === last.left && most === last.most && safe === last.safe && shield === last.shield && bionic === last.bionic &&
         wins === last.wins && deaths === last.deaths && streak === last.streak) return
     if (!last) el.hidden = false
     if (most && (left !== last?.left || most !== last?.most)) {
@@ -125,11 +125,12 @@ export function createNerve() {
     }
     el.classList.toggle('peace', !most)
     el.classList.toggle('armed', !!shield)
+    el.classList.toggle('bionic', !!bionic)
     el.classList.toggle('safe', !!safe && !!most)
     const combat = most ? left + ' of ' + most + ' HP' + (safe ? ', protected' : '') +
       '. This session, ' + wins + ' KOs, ' + deaths + ' deaths.' + (streak > 1 ? ' Win streak of ' + streak + '.' : '') : ''
-    el.setAttribute('aria-label', shield ? (combat ? combat + ' ' : '') + 'Shield ready.' : combat)
-    last = {left, most, safe, wins, deaths, streak, shield}
+    el.setAttribute('aria-label', [combat, shield && 'Shield ready.', bionic && 'Bionic legs active.'].filter(Boolean).join(' '))
+    last = {left, most, safe, wins, deaths, streak, shield, bionic}
   }
 }
 // A red glow at the edge the blow came from. 0 is ahead, which is the top, and positive angles are to the right.

@@ -15,7 +15,12 @@
 #hpBar b {height:7px;flex:1;border-radius:2px;background:#83e3bd;transition:background .2s}
 #nerve.critical #hpBar b:not(.lost) {background:#ff8f61}
 #nerve #hpBar .lost {background:#fff3e32b;box-shadow:inset 0 0 0 1px #ffdcb43d}
-#guard {color:var(--butter);margin-left:5px}
+#gear,#boost {display:flex;align-items:center}
+#gear {gap:2px;margin-left:4px}
+#guard {color:var(--butter)}
+#boost {color:#d7bdff;gap:2px}
+#boost svg {width:15px;height:15px}
+#nerve:not(.bionic) #boost,#nerve:not(.peace) #boost span,#nerve:not(.armed,.bionic) #gear {display:none}
 #guard svg {width:14px;height:15px;fill:currentColor}
 #guard path+path {stroke:var(--ink);fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:2}
 #outcomes {grid-column:1/-1;font-size:13px;color:#e6ccb1}
@@ -23,7 +28,7 @@
 #winStreak svg {width:11px;height:13px;fill:currentColor}
 #nerve:not(.armed) #guard,#nerve:not(.peace) #guard span,#nerve.peace :is(#health,#outcomes) {display:none}
 #nerve.peace:not([hidden]) {min-width:0}
-#nerve.peace #guard {margin:0}
+#nerve.peace #gear {margin:0;gap:6px}
 @media(max-width:900px),(max-height:480px) {
   #nerve:not([hidden]) {min-width:108px;left:calc(100% + 8px);padding:4px 6px;font-size:13px}
   #health,#outcomes {gap:3px}
