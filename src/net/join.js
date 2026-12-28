@@ -68,7 +68,12 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   const table = createTable({
     ...seats(own),
     cast: at => invite(at), send: e => wire.event(e), exposed: at => exposed(v.fromArray(at)),
-    won(i, b) { caught(b.extra.at, b.extra.air, b.extra.bite) },
+    won(i, {extra: {at, air, bite, life}}) {
+      // Wait for the host to settle a contested fly. Never carry healing into a new life.
+      const healed = run.entered && life === run.life && !game.over && !skills.peace && session.feed()
+      if (healed) sent = 0
+      caught(at, air, bite, healed)
+    },
     lost(i, by) { const f = own.flies[i]; f.held = 0; f.g.visible = false; if (by) toast(`${names.get(by) || 'Someone'} was faster`, true) }
   })
 
@@ -465,7 +470,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     update: {value(dt, time, at, how, onCatch, onScare) {
       if (!run.entered && !others().length) return own.update(dt, time, at, how, onCatch, onScare) // the menu, with nobody in the kitchen: they are only there to look at
       const t = now; scared = false; mirror(dt, t); if (scared) onScare()
-      const found = own.update(dt, (t - table.round.start) / 1000, playing() ? at : NOWHERE, how, (p, f) => table.bite(f.index, t, {at: p.clone(), air: player.mode === 'air' && player.leaping, bite: tape?.bite(f)}), () => {})
+      const found = own.update(dt, (t - table.round.start) / 1000, playing() ? at : NOWHERE, how, (p, f) => table.bite(f.index, t, {life: run.life, at: p.clone(), air: player.mode === 'air' && player.leaping, bite: tape?.bite(f)}), () => {})
       // What the others have in their jaws.
       table.flies.forEach((r, i) => { const b = r?.kind === CAUGHT && r.by !== me && rivals.get(r.by)?.body, age = t - table.round.start - (r?.t || 0); if (!b?.shown || age > 1500 || table.biting(i)) return; const {g} = own.flies[i]; g.visible = true; g.position.copy(b.mouth); g.quaternion.copy(b.facing).multiply(CROSS); g.scale.setScalar(size * (1 - .5 * smoothstep(age, 900, 1500))) })
       return found

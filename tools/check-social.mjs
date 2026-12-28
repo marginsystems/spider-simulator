@@ -166,6 +166,22 @@ try {
   assert.ok(xp >= 10)
   console.log('One confirmed pounce and a level visible to the second player', await desk.evaluate(() => ({points: game.score, level: document.querySelector('#level').textContent})), {xp})
   await both(p => p.waitForFunction(() => player.mode === 'ground'))
+  // Place a fly by the injured spider. Let the normal collision and host verdict
+  // award it, then check the actual HUD and the HP shared back to the attacker.
+  await desk.waitForFunction(() => net.rivals.get(2).state.nerve === 2)
+  const catches = await phone.evaluate(() => game.caught)
+  await both(p => p.evaluate(() => {
+    if (!net.table.hosting()) return
+    const at = net.me === 2 ? player.pos.toArray() : net.rivals.get(2).state.at.slice()
+    const fly = net.table.flies[0]
+    net.table.flies[0] = {...fly, kind: 0, v: fly.v + 1, from: at, home: at, t: 0, dur: 0, by: 0}
+    net.table.greet()
+  }))
+  await phone.waitForFunction(n => game.caught === n + 1 && net.nerve.left === 3 &&
+    document.querySelector('#hpValue').textContent === '3/3' &&
+    document.querySelector('#floaters small')?.textContent === '+1 HP', catches)
+  await desk.waitForFunction(() => net.rivals.get(2).state.nerve === 3)
+  console.log('A confirmed fly restored 2/3 to 3/3 HP on mobile and the rival saw the heal')
   await desk.keyboard.press('KeyJ')
   await desk.waitForSelector('#journal[open]')
   await phone.waitForFunction(() => net.rivals.get(1).tag.dataset.badge === 'Paused' &&

@@ -146,12 +146,12 @@ const treasure = () => { if (net && game.score > life.get()) life.set(game.score
 function earn(points, p) {
   if (game.over) return; game.score += points; treasure(); trials.score(game.score); $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); floater(p, '+' + points, camera)
 }
-function caught(p, air, bite) {
+function caught(p, air, bite, healed = false) {
   const far = Math.hypot(p.x - player.launch.x, p.z - player.launch.z), {points, record: longest} = take(game, air, far); tape.caught(bite, points); treasure()
   trials.catch(game, air)
   record(air ? 'air' : 'fly')
   $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); $('#combo').textContent = '×' + game.combo; $('#combo').style.setProperty('--left', 1); $('#combo').classList.add('on'); bump($('#combo'))
-  floater(p, '+' + points, camera); audio.play('snap', game.combo); if (air) learn('ruler')
+  floater(p, '+' + points, camera, healed); audio.play('snap', game.combo); if (air) learn('ruler')
   if (longest) toast(`Longest yet: ${(far * 100).toFixed(1)} cm`); else if (game.combo === 5) toast('Feast')
   if (game.caught === 8) learn('many')
 }

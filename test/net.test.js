@@ -57,6 +57,20 @@ test('two spiders bite the same fly: one catch, for the earlier bite, even if it
   c.table.bite(i, k.t); k.run(48); b.table.bite(i, k.t - 90) // b bit 90 ms before now, c 48 ms before now; c's claim is ahead on the way
   k.run(900); assert.deepEqual(b.won, [i]); assert.deepEqual(c.won, []); assert.deepEqual(c.lost, [[i, b.id]]); for (const p of [a, b, c]) { assert.equal(p.table.flies[i].kind, CAUGHT); assert.equal(p.table.flies[i].by, b.id) }
 })
+test('only the host can settle a pending catch and the verdict pays once', () => {
+  const k = kitchen(), host = k.join(), player = k.join(), other = k.join(); start(k)
+  const i = still(player), fly = player.table.flies[i]
+  Object.assign(player.person, {at: fly.home, air: true})
+  player.table.bite(i, k.t)
+  const verdict = {k: 'v', to: player.id, i, v: fly.v, by: player.id}
+  player.table.hear(other.id, verdict, k.t)
+  assert.ok(player.table.biting(i))
+  assert.deepEqual(player.won, [])
+  k.run(900)
+  player.table.hear(host.id, verdict, k.t)
+  assert.deepEqual(player.won, [i])
+})
+
 test('a fly in the air is caught where the winner bit it, not where the first message says', () => {
   const k = kitchen(), a = k.join(), b = k.join(), c = k.join(); start(k); const i = still(a), t = k.t - a.table.round.start, r = {v: 9, kind: FLY, t: t - 500, dur: 1000, by: 0, from: [0, .004, 0], home: [.3, .004, 0], up: [0, 1, 0], arch: .07}
   a.table.flies[i] = r; const at = spot(r, t); for (const p of [b, c]) Object.assign(p.person, {at, air: true}); for (const [p, ago] of [[c, 0], [b, 120]]) a.table.hear(p.id, {k: 'c', n: 1, i, v: 9, t: t - ago}, k.t)

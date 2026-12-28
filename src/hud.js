@@ -49,7 +49,19 @@ export function hint(text, ms = 5200) {
   hintTimer = setTimeout(() => { h.textContent = text; h.classList.add('on'); if (ms) hintTimer = setTimeout(() => { said = ''; h.classList.remove('on') }, ms) }, was ? 220 : 0)
 }
 // A few words that rise from a place in the kitchen.
-export function floater(p, text, camera) { const v = p.clone().project(camera), b = document.createElement('b'); b.textContent = text; b.style.left = clamp(v.x * 50 + 50, 6, 92) + '%'; b.style.top = clamp(50 - v.y * 50, 12, 84) + '%'; $('#floaters').append(b); b.onanimationend = () => b.remove() }
+export function floater(p, text, camera, healed = false) {
+  const v = p.clone().project(camera), b = document.createElement('b')
+  b.textContent = text
+  if (healed) {
+    const gain = document.createElement('small')
+    gain.textContent = '+1 HP'
+    b.append(gain)
+  }
+  b.style.left = clamp(v.x * 50 + 50, 6, 92) + '%'
+  b.style.top = clamp(50 - v.y * 50, 12, 84) + '%'
+  $('#floaters').append(b)
+  b.onanimationend = () => b.remove()
+}
 // The launch, live: the same numbers the physics is about to use.
 export function createLab(slowed) {
   const el = $('#lab'), state = {jumps: 0, labTime: 0}

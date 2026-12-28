@@ -9,6 +9,7 @@
 }
 #nerve.safe {box-shadow:inset 0 0 0 1.5px #b4eaff}
 #health,#outcomes,#guard,#winStreak:not([hidden]) {display:flex;align-items:center;gap:5px}
+#floaters small {display:block;text-align:center;white-space:nowrap;font:800 18px/1.1 Barlow,sans-serif;color:#99ffd4;text-shadow:0 1px 3px #102418,0 1px 9px #000}
 #hpValue,#kd {color:var(--paper)}
 #hpBar {display:flex;flex:1;gap:2px;min-width:31px}
 #hpBar b {height:7px;flex:1;border-radius:2px;background:#83e3bd;transition:background .2s}

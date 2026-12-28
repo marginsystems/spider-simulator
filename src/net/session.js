@@ -14,6 +14,12 @@ export function createSession(nerve) {
       // Keep the truce with the loser and any brief immunity after being hit.
       nerve.left = MOST
     },
+    feed() {
+      // A fly restores health without restarting protection or the Mend timer.
+      if (!alive || nerve.left <= 0 || nerve.left >= MOST) return false
+      nerve.left++
+      return true
+    },
     equip() { if (alive) shield = true },
     absorb() {
       if (!shield) return false

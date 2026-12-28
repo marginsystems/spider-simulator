@@ -226,7 +226,9 @@ export function createTable({seat, send, ahead = () => null, cast = () => null, 
       if (e.w) strikeIn(e.w, t - e.s)
       guides.clear(); if (Array.isArray(e.g)) for (const g of e.g.slice(0, COUNT)) if (Array.isArray(g) && whole(g[0], 1, 1e15) && whole(g[1], 0, COUNT - 1)) guides.set(g[0], {i: g[1]})
     } else if (e.k === 'c') { if (hosting() && e.n === s.round.n && whole(e.i, 0, COUNT - 1) && whole(e.v, 1, 1e6) && whole(e.t, -LONGEST, LONGEST)) claim(from, e.i, e.v, e.t, t, people)
-    } else if (e.k === 'v') { const b = bites.get(e.i); if (e.to === s.me && b && b.v === e.v) end(e.i, b, e.by)
+    } else if (e.k === 'v' && from === s.host && e.to === s.me) {
+      const b = bites.get(e.i)
+      if (b && b.n === s.round.n && b.v === e.v) end(e.i, b, e.by)
     } else if (e.k === 'l' && s.strike?.n === e.n && from === s.strike.who && Array.isArray(e.at) && e.at.length === 3 && e.at.every(v => whole(v, -WIDE, WIDE))) s.strike.locked ||= e.at.map(v => v / 1e4)
   }
 

@@ -39,7 +39,7 @@ On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator), press **
 
 **Find a friend.** The score list shows how each life is going. Turn until the arrow beside a live player points up, then crawl forward. Double arrows point directly above or below you. Wider screens also show the distance in centimetres.
 
-**Fights.** Aim a pounce at another spider to knock it back. Each hit takes 1 HP. Three hits without healing win the fight. A hit earns 50 points. A knockout earns 300 and refills your HP. Knock somebody out from under the swatter for 250 points and they escape unharmed. Even a recorded rival [fights back](src/net/brawler.js) once hit.
+**Fights.** Aim a pounce at another spider to knock it back. Each hit takes 1 HP. Each fly you catch restores 1 HP, up to 3. If two spiders go for the same fly, only the winner heals. Three hits without healing win the fight. A hit earns 50 points. A knockout earns 300 and refills your HP. Knock somebody out from under the swatter for 250 points and they escape unharmed. Even a recorded rival [fights back](src/net/brawler.js) once hit.
 
 **Defence.** Duck behind the apple to break a rival’s line of sight or jump into a pounce to bounce apart. Each spider [checks incoming hits](src/net/fight.js) against its view of the kitchen. A shield beside a rival’s name marks temporary protection. After a hit you have 1.5 seconds to get away. After losing, you get eight seconds of protection and the winner must leave you alone for 30 seconds unless you attack them first.
 

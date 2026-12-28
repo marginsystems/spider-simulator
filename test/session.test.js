@@ -1,12 +1,44 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {createFight, BEATEN, MOST, MERCY, SETTLED} from '../src/net/fight.js'
+import {createFight, createNerve, BEATEN, MOST, MERCY, HEAL, SETTLED} from '../src/net/fight.js'
 import {createSession} from '../src/net/session.js'
 import {createShell} from '../src/net/shell.js'
 import {pack, unpack} from '../src/net/track.js'
 
-test('only a confirmed KO heals, keeping mercy and the truce intact across a duplicate reply', () => {
+test('each fly restores one HP without changing mercy, passive healing, streak or shell', () => {
+  const nerve = createNerve(), session = createSession(nerve), hit = 5000
+  session.start(); session.win(); session.win(); session.equip()
+  nerve.take(hit - MERCY); nerve.take(hit)
+  assert.equal(nerve.left, 1)
+  assert.equal(session.feed(), true)
+  assert.deepEqual(session.read(MOST, nerve.safe(hit + MERCY - 1)),
+    {wins: 2, deaths: 0, streak: 2, left: 2, most: MOST, safe: true, shield: true})
+  assert.equal(nerve.safe(hit + MERCY), false)
+  assert.equal(nerve.heal(hit + HEAL - 1), false)
+  assert.equal(nerve.heal(hit + HEAL), true)
+  nerve.take(hit + HEAL + MERCY)
+  assert.equal(session.feed(), true)
+  assert.equal(nerve.left, MOST)
+  assert.equal(session.feed(), false)
+  assert.equal(nerve.left, MOST)
+})
+
+test('a fly cannot heal before a life starts, after a swat or at zero HP', () => {
+  const nerve = createNerve(), session = createSession(nerve)
+  nerve.take(5000)
+  assert.equal(session.feed(), false)
+  assert.equal(nerve.left, MOST - 1)
+  session.start(); session.died()
+  assert.equal(session.feed(), false)
+  assert.equal(nerve.left, MOST - 1)
+  session.start()
+  nerve.take(5000 + MERCY); nerve.take(5000 + 2 * MERCY)
+  assert.equal(session.feed(), false)
+  assert.equal(nerve.left, 0)
+})
+
+test('a confirmed KO refills HP, keeping mercy and the truce intact across a duplicate reply', () => {
   const at = [0, .005, .1]
   const fight = createFight({mine: () => ({id: 1, up: true, at}), rival: () => ({at, fights: true}),
     send() {}, answered: (id, what) => { if (what === BEATEN) session.win() }})
