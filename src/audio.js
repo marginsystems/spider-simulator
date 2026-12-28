@@ -67,7 +67,20 @@ export function createAudio() {
     clash: () => { hiss({f0: 5200, d: .02, v: .4, q: 2}); tone({f: 2700, f1: 2450, d: .08, v: .12, type: 'triangle'}); tone({f: 4050, f1: 3800, d: .05, v: .06}) },
     beaten: () => { [76, 72, 67].forEach((n, i) => tone({f: hz(n), f1: hz(n - 1), d: .11, v: .15, type: 'triangle', t: now() + i * .085})); tone({f: hz(64), f1: hz(43), d: .34, v: .17, type: 'triangle', t: now() + .255}); hiss({f0: 900, d: .04, v: .16, t: now() + .56}) },
     bump: v => { tone({f: 190, f1: 115, d: .05, v: .08 * v, type: 'triangle'}); hiss({f0: 800, d: .035, v: .05 * v, q: .7}) },
-    rescue: () => { [67, 74].forEach((n, i) => { tone({f: hz(n), d: .42, v: .13, type: 'triangle', a: .015, t: now() + i * .13}); tone({f: hz(n) / 2, d: .36, v: .06, a: .02, t: now() + i * .13}) }) }
+    rescue: () => { [67, 74].forEach((n, i) => { tone({f: hz(n), d: .42, v: .13, type: 'triangle', a: .015, t: now() + i * .13}); tone({f: hz(n) / 2, d: .36, v: .06, a: .02, t: now() + i * .13}) }) },
+    level: () => { [76, 80, 83, 88].forEach((n, i) => tone({f: hz(n), d: .36, v: .12, type: 'triangle', t: now() + i * .065})) },
+    star: () => { [83, 88, 92, 95].forEach((n, i) => { const t = now() + i * .07; tone({f: hz(n), d: .48, v: .11, type: 'triangle', t}); tone({f: hz(n + 12), d: .24, v: .045, t: t + .015}) }) },
+    heal: () => { const t = now() + .08; tone({f: hz(79), f1: hz(81), d: .26, v: .09, type: 'sine', a: .01, t}); tone({f: hz(86), d: .34, v: .1, type: 'triangle', a: .01, t: t + .08}) },
+    shell: () => { hiss({f0: 3600, f1: 1800, d: .04, v: .22, q: 2.5}); tone({f: 440, f1: 660, d: .12, v: .15, type: 'triangle'}); tone({f: 990, f1: 1320, d: .22, v: .11, t: now() + .05}) },
+    shield: () => { hiss({f0: 5600, f1: 2200, d: .07, v: .42, q: 2}); tone({f: 1180, f1: 780, d: .22, v: .2, type: 'triangle'}); tone({f: 2360, f1: 1760, d: .18, v: .12, t: now() + .015}) },
+    legs: () => { hiss({f0: 1400, f1: 5200, d: .14, v: .24, q: 1.8, a: .01}); tone({f: 330, f1: 990, d: .14, v: .14, type: 'sawtooth', a: .01}); tone({f: 990, f1: 1480, d: .16, v: .11, type: 'triangle', t: now() + .08}) },
+    emote: (n = 1) => {
+      const t = now()
+      if (n === 2) { tone({f: hz(81), f1: hz(85), d: .16, v: .1, type: 'sine', a: .008, t}); tone({f: hz(88), d: .24, v: .1, type: 'triangle', a: .01, t: t + .09}) }
+      else if (n === 3) { hiss({f0: 4200, f1: 2600, d: .03, v: .18, q: 2, t}); tone({f: hz(78), f1: hz(85), d: .09, v: .13, type: 'triangle', t}); tone({f: hz(85), f1: hz(90), d: .14, v: .13, type: 'triangle', t: t + .075}) }
+      else if (n === 4) { [76, 81, 88].forEach((m, i) => tone({f: hz(m), d: .16, v: .1, type: 'triangle', t: t + i * .06})) }
+      else { tone({f: hz(83), f1: hz(88), d: .08, v: .1, type: 'sine', t}); tone({f: hz(85), f1: hz(91), d: .11, v: .1, type: 'sine', t: t + .08}) }
+    }
   }
   // Full up to 5 cm away, a quarter at 30 cm, and it fades out completely between 60 cm and 1.2 m.
   const reach = d => Math.min(1, (.05 / Math.max(d, .001)) ** (Math.log(4) / Math.log(6))) * Math.min(1, Math.max(0, (1.2 - d) / .6))

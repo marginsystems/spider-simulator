@@ -58,10 +58,10 @@ const best = key => ({get() { try { return Number(localStorage.getItem(key)) || 
 const game = {screen: 'loading', note: 0, nest: new V(), ...blank()}
 const collection = createCollection({game, screen: setScreen, pause, notes: found(), best: Math.max(store.get(), life.get())})
 const trials = collection.book
-const training = createTraining({game, pause, catches: trials.catches}), {skills} = training
+const training = createTraining({game, pause, catches: trials.catches, audio}), {skills} = training
 const profile = createProfile({game, pause, skills, trials, onOwnership: owned => net?.wire.refreshSupporter(owned)})
 const record = profile.record
-const signals = createSignals(game, () => !!net)
+const signals = createSignals(game, () => !!net, audio)
 const watch = new T.Vector2(), watchTo = new T.Vector2(), gaze = new T.Vector2(), gazeTo = new T.Vector2(), movers = Array.from({length: 8}, () => new T.Vector3())
 const input = new T.Vector2()
 let clock = 0, wasStep = 0, strand, tied = false
@@ -156,7 +156,7 @@ function caught(p, air, bite, healed = false) {
   trials.catch(game, air)
   record(air ? 'air' : 'fly')
   $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); $('#combo').textContent = '×' + game.combo; $('#combo').style.setProperty('--left', 1); $('#combo').classList.add('on'); bump($('#combo'))
-  floater(p, '+' + points, camera, healed); audio.play('snap', game.combo); if (air) learn('ruler')
+  floater(p, '+' + points, camera, healed); audio.play('snap', game.combo); if (healed) audio.play('heal'); if (air) learn('ruler')
   if (longest) toast(`Longest yet: ${(far * 100).toFixed(1)} cm`); else if (game.combo === 5) toast('Feast')
   if (game.caught === 8) learn('many')
 }
@@ -291,7 +291,7 @@ const swat = {
   hit({hit, saved, close}, p, floor) {
     audio.play('slam'); crumbs.burst(p, floor); const d = p.distanceTo(player.pos); game.shake = Math.max(game.shake, clamp(1.15 - d * 1.6, .25, 1))
     if (hit && !game.over && net?.absorb()) {
-      toast('Shell broke · Swat blocked', true, 1900); audio.play('clash')
+      toast('Shell broke · Swat blocked', true, 1900); audio.play('shield')
       return
     }
     if (hit && !game.over) { finish('swat'); learn(found().has('curl') ? 'blue' : 'curl'); player.squash = 1; player.pin(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.root.updateMatrixWorld(true); remains.leave(spider.root.matrixWorld, player.closest, -RIDE); audio.play('squash') }

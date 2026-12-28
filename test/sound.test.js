@@ -47,7 +47,7 @@ test('switched off, the sound card goes to sleep after the fade', async () => {
 
 // What one call sends to the sound card: every source, and the volume and side it goes through.
 function sent(call) { const from = made.length; call(); const now = made.slice(from), side = now.find(n => n.kind === 'StereoPanner'); return {now, side, loud: side && now.find(n => n.to.includes(side)).gain.value, sources: now.filter(n => n.kind === 'Oscillator' || n.kind === 'BufferSource')} }
-const names = ['strike', 'struck', 'clash', 'beaten', 'bump', 'rescue', 'snap', 'slam', 'land', 'alarm', 'step', 'jump', 'thwip', 'note', 'tick', 'go', 'warn', 'lock', 'swing', 'squash'], master = made.find(n => n.kind === 'Gain')
+const names = ['strike', 'struck', 'clash', 'beaten', 'bump', 'rescue', 'snap', 'slam', 'land', 'alarm', 'step', 'jump', 'thwip', 'note', 'tick', 'go', 'warn', 'lock', 'swing', 'squash', 'level', 'star', 'heal', 'shell', 'shield', 'legs', 'emote'], master = made.find(n => n.kind === 'Gain')
 test('every sound can come from a place, and then nothing of it goes past that place', () => {
   for (const name of names) {
     const {now, side, sources} = sent(() => audio.at(name, new T.Vector3(.2, 0, 0), 1)); assert.ok(sources.length && side.to.includes(master), name)
@@ -68,4 +68,30 @@ test('a hit I take sounds lower than one I land', () => {
 })
 test('while sound is off a place makes none either', () => {
   audio.toggle(); assert.equal(sent(() => audio.at('strike', new T.Vector3())).now.length, 0); audio.toggle(); assert.equal(sent(() => createAudio().at('strike', new T.Vector3())).now.length, 0, 'before it was ever on')
+})
+test('all four emotes play distinct cues locally and from a rival position', () => {
+  const sig = n => {
+    const {sources, now} = sent(() => audio.play('emote', n))
+    assert.ok(sources.length >= 2, 'emote ' + n)
+    const spatial = sent(() => audio.at('emote', new T.Vector3(.2, 0, 0), n))
+    assert.ok(spatial.sources.length >= 2 && spatial.side.to.includes(master), 'spatial emote ' + n)
+    assert.deepEqual(spatial.now.filter(x => x !== spatial.side && x.to.includes(master)), [])
+    return sources.map(s => s.kind + ':' + Math.round(s.kind === 'Oscillator' ? s.frequency.value : now.find(f => s.to.includes(f)).frequency.value)).join(',')
+  }
+  const shapes = [1, 2, 3, 4].map(sig)
+  assert.equal(new Set(shapes).size, 4, shapes.join(' | '))
+})
+test('star chimes higher than level, shield rings higher than shell, and all stay silent when muted', () => {
+  const peak = name => {
+    const {sources, now} = sent(() => audio.play(name))
+    return Math.max(...sources.map(s => s.kind === 'Oscillator' ? s.frequency.value : now.find(f => s.to.includes(f)).frequency.value))
+  }
+  assert.ok(peak('star') > peak('level'))
+  assert.ok(peak('shield') > peak('shell'))
+  audio.toggle()
+  for (const name of ['level', 'star', 'heal', 'shell', 'shield', 'legs', 'emote']) {
+    assert.equal(sent(() => audio.play(name, 2)).now.length, 0, name)
+    assert.equal(sent(() => audio.at(name, new T.Vector3(.1, 0, 0), 2)).now.length, 0, name)
+  }
+  audio.toggle()
 })

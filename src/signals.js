@@ -18,7 +18,7 @@ export function showSignal(tag, n) {
   tag.append(bubble)
 }
 
-export function createSignals(game, shared) {
+export function createSignals(game, shared, audio) {
   const tray = document.querySelector('#signals'), mine = document.querySelector('#mySignal')
   let until = 0, next = 0
   function send(n) {
@@ -32,6 +32,7 @@ export function createSignals(game, shared) {
     if (n === 1 || n === 4) game.wave = 1.8
     showSignal(mine, n)
     tray.children[n - 1].classList.add('lit')
+    audio?.play('emote', n)
   }
   signals.forEach(([word, path], i) => {
     const button = document.createElement('button')

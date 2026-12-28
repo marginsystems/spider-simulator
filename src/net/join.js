@@ -84,7 +84,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   const build = () => make(scene, bvh, coarse), fit = createSpace(coarse ? HAIRS.thrift : HAIRS.full); let space = 1 // for all their hair, see rivals.js
   function lend(colour) { const b = pool.pop() || build(); b.rest(); b.paint(colour); return b }
   function meet({id, name, state, supporter}, known) {
-    names.set(id, name); part(id, true); rivals.set(id, {id, name, supporter, colour: 0, state: null, body: null, tag: null, here: false, fell: 0, grown: 0}); hear(id, state, known)
+    names.set(id, name); part(id, true); rivals.set(id, {id, name, supporter, colour: 0, state: null, body: null, tag: null, here: false, fell: 0, grown: 0, lastSig: 0}); hear(id, state, known)
   }
   function showSupporter(r, supporter) {
     if (!r || r.recorded) return
@@ -101,7 +101,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   // Keep the socket and truce while a tab sleeps, but release its body and seat.
   // A returning spider starts with a fresh track instead of crossing the table.
   function withdraw(r) {
-    r.here = false; r.grown = r.fell = 0; r.mode = r.silk = null
+    r.here = false; r.grown = r.fell = r.lastSig = 0; r.mode = r.silk = null
     drop(r)
   }
   function hear(id, state, known) {
@@ -443,11 +443,11 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     act(real, t); embody(real); grow(real, t); table.step(t, crowd()); follow(); meetings(real, t)
     const active = table.running(t) && playing() && run.entered && !run.away
     if (supply.step(t - table.round.start, active, player, session.shield)) {
-      session.equip(); sent = 0; audio.play('rescue')
+      session.equip(); sent = 0; audio.play('shell')
       toast('Bionic shell · Blocks one swat', true, 2300)
     }
     if (legSupply.step(t - table.round.start, active, player, player.bionic)) {
-      player.bionic = true; sent = 0; audio.play('rescue')
+      player.bionic = true; sent = 0; audio.play('legs')
       toast('Bionic legs · Run 25% faster and jump farther', true, 2800)
     }
     if (t - sent >= (run.entered && game.screen === 'play' ? SEND : IDLE)) share(t)
@@ -471,7 +471,10 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
       const honor = title && !target && !r.state.over ? title.name : ''
       if (r.tag.dataset.title !== honor) r.tag.dataset.title = honor
       if (r.tag.dataset.badge !== badge) r.tag.dataset.badge = badge
-      showSignal(r.tag, !r.state.over && t - r.state.t < 750 ? r.state.signal : 0)
+      const sig = !r.state.over && t - r.state.t < 750 ? (r.state.signal || 0) : 0
+      if (sig && sig !== r.lastSig && r.grown > .9 && r.body.shown && playing()) audio.at('emote', r.body.pos, sig)
+      r.lastSig = sig
+      showSignal(r.tag, sig)
       dressTag(r.tag, {left: r.fell || r.state.beaten ? 0 : r.state.nerve, most: !r.state.nerve && !r.state.beaten && !r.fell ? 0 : MOST, safe: !!r.state.safe || !r.state.level && !!r.state.learning || fight.spared(r.id, t), leader: r === first})
       r.tag.style.opacity = near ? 1 : 0; if (near) r.tag.style.transform = `translate(${(v.x * 50 + 50) * innerWidth / 100}px,${(50 - v.y * 50) * innerHeight / 100}px) translate(-50%,-100%)`
     }

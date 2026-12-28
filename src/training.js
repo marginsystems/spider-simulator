@@ -7,13 +7,13 @@ const labels = {
   mend: ['Mend', 'Heal 1s sooner per rank', 'M4 8a9 9 0 1 1 0 8M4 3v5h5M9 12h6m-3-3v6']
 }
 
-export function createTraining({game, pause, catches}) {
+export function createTraining({game, pause, catches, audio}) {
   const panel = $('#training'), opener = $('#skills'), meter = $('#level')
   const skills = createSkills({catches, changed: draw})
   const buttons = traits.map(k => {
     const b = document.createElement('button'), [label, description, path] = labels[k]
     b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><div><strong>${label}</strong><small>${description}</small></div><span></span><b>+</b>`
-    b.onclick = () => skills.spend(k)
+    b.onclick = () => { const before = skills.ranks[k]; skills.spend(k); if (skills.ranks[k] > before) audio?.play('tick') }
     $('#traits').append(b)
     return b
   })
@@ -47,6 +47,7 @@ export function createTraining({game, pause, catches}) {
       b.setAttribute('aria-label', labels[k][0] + ', rank ' + n + ' of 3. ' + labels[k][1])
     }
     if ((up || star) && game.screen === 'play') {
+      audio?.play(star ? 'star' : 'level')
       const flash = document.createElement('span')
       flash.textContent = star ? '★ Star ' + stars + ' earned!' : 'Level ' + level + ' · +1 skill point'
       flash.setAttribute('role', 'status')
