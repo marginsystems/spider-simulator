@@ -149,7 +149,7 @@ export function createTogether({room, able, screen, net, change, start}) {
     dispose() { clearTimeout(copied); copied = 0; if (dialog?.open) dialog.close() },
     // Looks now and then. A kitchen that is gone for good is left when nobody is hunting in it, and Play is the timed hunt again.
     step(real) {
-      if (!able || (last += real) < .4 || busy || dialog?.open || screen() === 'play' || screen() === 'pause' || screen() === 'loading') return; last = 0
+      if (!able || (last += real) < .4 || busy || dialog?.open || ['play', 'pause', 'loading', 'notes', 'coats', 'spider'].includes(screen())) return; last = 0
       if (ended(net())) { why = company(net()); change(null); draw() }
       if (net()) swap($('#company'), company(net(), current))
     }

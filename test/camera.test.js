@@ -26,6 +26,24 @@ for (const [name, aspect] of [['wide', 16 / 9], ['tall', 9 / 19]]) test('from pa
 test('the animal is in the picture in the menu, in play and at the end', () => {
   for (const aspect of [16 / 9, 9 / 19]) { const s = set(aspect); for (const screen of ['menu', 'play', 'over']) { s.game.screen = screen; s.run(2.5); const p = s.shown(); assert.ok(Math.abs(p.x) < .8 && Math.abs(p.y) < .8 && p.z < 1, `${screen} at ${p.toArray()}`) } }
 })
+test('My spider shows the whole animal beside the words, and above them on a tall screen', () => {
+  for (const [aspect, right, up, free] of [[16 / 9, true, false, .71], [844 / 390, true, false, .59], [366 / 229, true, false, .41], [4 / 3, true, false, .56], [9 / 19, false, true, .43], [760 / 900, false, true, .43]]) {
+    const s = set(aspect); s.run(1); s.game.free = free; s.game.screen = 'spider'; s.cam.settle = 0; let near = 9, last = s.camera.position.clone(), hop = 0
+    // Once round on the turntable. The lens keeps its distance and never jumps.
+    s.run(44, () => { near = Math.min(near, s.away()); hop = Math.max(hop, last.distanceTo(s.camera.position)); last.copy(s.camera.position) })
+    const p = s.shown(); assert.ok(Math.abs(p.x - (right ? 1 - free : 0)) < .06, `${aspect} x ${p.x}`); assert.ok(up ? Math.abs(p.y - 1 + free) < .1 : Math.abs(p.y) < .15, `${aspect} y ${p.y}`)
+    assert.ok(near > .03, 'as near as ' + near); assert.ok(hop < .004, 'the lens jumps ' + hop)
+    const deep = s.player.pos.clone().sub(s.camera.position).dot(s.camera.getWorldDirection(new T.Vector3()))
+    assert.ok(s.cam.near < deep - .01 && s.cam.far > deep + .01, 'all of it is sharp')
+  }
+})
+test('the way out of a close-up starts from the picture that was there', () => {
+  for (const [aspect, free] of [[16 / 9, .71], [9 / 19, .43]]) for (const from of ['spider', 'coats', 'menu']) for (const to of ['over', 'pause', 'play']) {
+    const s = set(aspect); s.game.free = free; s.game.screen = to; s.run(2); s.game.screen = from; s.cam.settle = 0; s.run(3)
+    let last = s.shown(), hop = 0; s.game.screen = to; s.run(1, () => { const p = s.shown(); hop = Math.max(hop, Math.hypot(p.x - last.x, p.y - last.y)); last = p })
+    assert.ok(hop < .12, `from ${from} to ${to} at ${aspect} the animal jumps by ${hop}`)
+  }
+})
 test('the hand turns the view one to one, but not over the top', () => {
   const {cam} = set(), was = cam.yaw; cam.turn(100, 0, .002); assert.ok(Math.abs(cam.yaw - was + .2) < 1e-9)
   cam.turn(0, 1e5, .002); assert.equal(cam.pitch, 1.25); cam.turn(0, -1e5, .002); assert.equal(cam.pitch, -.75); cam.hold = .3; assert.equal(cam.heading(), cam.yaw + .3)

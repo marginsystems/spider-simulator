@@ -337,7 +337,7 @@ async function checkPlay(desk, phone) {
   await desk.waitForFunction(() => net.rivals.get(2).state.nerve === 3)
   console.log('A confirmed fly restored 2/3 to 3/3 HP on mobile and the rival saw the heal')
   await desk.keyboard.press('KeyJ')
-  await desk.waitForSelector('#journal[open]')
+  await desk.waitForSelector('body[data-screen=spider]')
   await phone.waitForFunction(() => net.rivals.get(1).tag.dataset.badge === 'Paused' &&
     [...document.querySelectorAll('#rivals li')].some(li => li.textContent.includes('Pip') && li.textContent.includes('paused')))
   assert.equal(await desk.textContent('#records div:nth-child(2) b'), '1')

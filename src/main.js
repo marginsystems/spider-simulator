@@ -59,7 +59,7 @@ const game = {screen: 'loading', note: 0, nest: new V(), ...blank()}
 const collection = createCollection({game, screen: setScreen, pause, notes: found(), best: Math.max(store.get(), life.get())})
 const trials = collection.book
 const training = createTraining({game, pause, catches: trials.catches, audio}), {skills} = training
-const profile = createProfile({game, pause, skills, trials, onOwnership: owned => net?.wire.refreshSupporter(owned)})
+const profile = createProfile({game, screen: setScreen, pause, coats: collection.toggle, skills, trials, onOwnership: owned => net?.wire.refreshSupporter(owned)})
 const record = profile.record
 const signals = createSignals(game, () => !!net, audio)
 const watch = new T.Vector2(), watchTo = new T.Vector2(), gaze = new T.Vector2(), gazeTo = new T.Vector2(), movers = Array.from({length: 8}, () => new T.Vector3())
@@ -71,8 +71,10 @@ const tmp = new V(), tmp2 = new V(), spin = new V(), at = new V()
 function setScreen(name) {
   if (name !== game.screen && game.screen !== 'loading') { orbit.home(); cam.settle = cam.side = 0 }
   game.screen = name; document.body.dataset.screen = name
-  $('#hud').inert = name !== 'play'; $('#menu').inert = ['play', 'notes', 'coats'].includes(name)
-  $('#notes').inert = name !== 'notes'; $('#closet').inert = name !== 'coats'
+  // While the menu fades it keeps the lines it had.
+  if (['menu', 'pause', 'over'].includes(name)) $('#menu').dataset.at = name
+  $('#hud').inert = name !== 'play'; $('#menu').inert = $('#maker').inert = ['play', 'notes', 'coats', 'spider'].includes(name)
+  $('#notes').inert = name !== 'notes'; $('#closet').inert = name !== 'coats'; $('#journal').inert = name !== 'spider'
 }
 function begin() {
   if (wait.failed) { location.reload(); return }
@@ -254,7 +256,7 @@ function leap(down) {
 const onResize = () => { game.still = 0 }
 addEventListener('resize', onResize)
 function sound() { const on = audio.toggle(), b = $('#sound'); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on') }
-const hands = createInput({screen: () => profile.open ? 'journal' : training.open ? 'skills' : together.openDialog ? 'rooms' : game.screen, orbit, coarse, free: TEST, on: {
+const hands = createInput({screen: () => training.open ? 'skills' : together.openDialog ? 'rooms' : game.screen, orbit, coarse, free: TEST, on: {
   coats: collection.toggle, browse: collection.browse, skills: training.toggle, journal: profile.toggle, signal: signals.send,
   weave() { if (net && !game.over && game.screen === 'play') strand.action() },
   begin, restart, pause, sound, leap, shut, look: cam.turn, close: closeNotes, leaf: by => page(game.note + by), eyes: v => { game.look = v },
@@ -360,11 +362,14 @@ function tick(real) {
     // Time stands still. The lens only finishes its move, then rests.
     wardrobe.wear(game.coat); wardrobe.update(real)
     audio.update({}); if ((game.still += real) < 2.5) { cam.frame(0, real, seen()); arc?.(real, player, game.screen === 'play'); interfaceMarks(null); expose(real, false) }
+    profile.update(camera, player)
     return
   }
   game.still = 0
   if (!player.leaping || player.airTime > player.flight * 1.25) game.film = Math.min(1, game.film + real * 2.2 * (.15 + game.film))
-  const dt = real * Math.min(game.slow, game.film); clock += dt
+  // A round may have ended in slow motion. Showing the spider off happens at its own speed.
+  const dt = game.screen === 'spider' ? real : real * Math.min(game.slow, game.film); clock += dt
+  if (game.cheer > 0) game.cheer -= real
   const playing = game.screen === 'play'
   control(dt)
   if (playing) { if (game.over && game.reason === 'swat') player.vel.set(0, 0, 0); else player.update(dt, input, cam.heading()); rules(dt, real); if (!game.over) tape.step(real) }
@@ -372,7 +377,7 @@ function tick(real) {
   // Left alone, it turns around to see who is playing.
   const curious = playing && !game.over && !game.look && game.idle > 3.2
   if (curious) { tmp.subVectors(camera.position, player.pos); tmp.addScaledVector(player.up, -tmp.dot(player.up)).normalize(); const turn = player.forward.angleTo(tmp); if (turn > .06) { if (turn > 3) tmp.addScaledVector(tmp2.crossVectors(player.up, player.forward), .3); player.forward.lerp(tmp, 1 - Math.exp(-dt * 3.4)).normalize(); player.up && player.update(0, input, cam.yaw) } }
-  const book = game.screen === 'notes', pose = book && NOTES[game.note].pose, intro = game.screen === 'menu' || game.screen === 'loading' || book && NOTES[game.note].id === 'eight', leaf = book && found().has(NOTES[game.note].id) ? NOTES[game.note].id : '', tale = story(leaf, real), hello = game.wave = playing && !game.over && !moving ? Math.max(0, (game.wave || 0) - real) : 0, wave = leaf === 'wave' ? tale.wave : intro ? (Math.sin(clock * .7) > .55 ? 1 : 0) : hello || curious && game.idle > 4.6 && game.idle % 6 < 2.6 ? 1 : 0, lost = game.over && game.reason === 'fight' && game.screen !== 'menu' && !book
+  const book = game.screen === 'notes', pose = book && NOTES[game.note].pose, mine = game.screen === 'spider', intro = mine || game.screen === 'menu' || game.screen === 'loading' || book && NOTES[game.note].id === 'eight', leaf = book && found().has(NOTES[game.note].id) ? NOTES[game.note].id : '', tale = story(leaf, real), hello = game.wave = playing && !game.over && !moving ? Math.max(0, (game.wave || 0) - real) : 0, wave = leaf === 'wave' ? tale.wave : intro ? (Math.sin(clock * .7) > .55 || game.cheer > 0 ? 1 : 0) : hello || curious && game.idle > 4.6 && game.idle % 6 < 2.6 ? 1 : 0, lost = game.over && game.reason === 'fight' && !['menu', 'coats', 'spider'].includes(game.screen) && !book
   // To look at something a jumping spider turns its whole body, so it does that before the view moves in.
   game.facing = false
   if (playing && game.look && !game.over && player.mode === 'ground') { tmp.set(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)); tmp.addScaledVector(player.up, -tmp.dot(player.up)); if (tmp.lengthSq() > .02) { const off = player.forward.angleTo(tmp.normalize()); game.facing = off < .7; if (off > .02) { if (off > 3) tmp.addScaledVector(tmp2.crossVectors(player.up, player.forward), .3); player.forward.lerp(tmp, 1 - Math.exp(-dt * 11)).normalize(); player.update(0, input, cam.yaw) } } else game.facing = true }
@@ -387,6 +392,8 @@ function tick(real) {
   if (leaf === 'window') tubes ||= createTubes(spider.head); tubes?.update(real, leaf === 'window', mirror.gaze.value)
   idle.lerp(moving || player.charging ? idle0 : looking, 1 - Math.exp(-dt * 15))
   game.pose = damp(game.pose || 0, pose ? 1 : 0, 6, real)
+  // The grey of a lost life lifts by degrees for a close-up, and settles again behind the results.
+  cam.grey = playing ? game.grey : damp(cam.grey || 0, game.screen === 'over' ? game.grey : 0, 7, real)
   game.waves = playing && wave // for the others to see
   spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation)
   const flat = player.squash && (playing || game.screen === 'over' || game.screen === 'pause' || game.screen === 'notes' && NOTES[game.note].id === 'curl') ? 1 : 0; remains?.show(!!flat); if (flat) remains.update(dt)
@@ -395,7 +402,7 @@ function tick(real) {
   spider.root.updateMatrixWorld(true)
   let hunt = {near: null, nearest: 9}
   // During a solo close-up the camera and fur still move. The hunt stays paused, even mid-swat.
-  if (flies && (net || game.screen !== 'coats' && game.screen !== 'notes')) {
+  if (flies && (net || !['coats', 'notes', 'spider'].includes(game.screen))) {
     hunt = flies.update(dt, clock, playing && !game.over ? player.pos : spinner.set(0, -9, 0), {airborne: player.mode === 'air', speed: player.vel.length(), mouth: tmp.set(0, -3.3, 9.9).applyMatrix4(spider.head.matrixWorld), quat: spider.head.getWorldQuaternion(quat)}, (p, f) => caught(p, player.mode === 'air' && player.leaping, tape.bite(f)), () => { game.scared = 2.6; if (!game.lesson) learn('fly'); if (!game.spooked++ && !game.lesson) hint(`Running scares ${texts.prey[1]}. ` + (coarse ? 'Push gently' : 'Hold Shift to creep closer')) })
     const guide = playing && game.lesson && net?.guide; if (guide?.alive && guide.trip >= 1 && hunt.nearest > .1) hunt = {near: guide, nearest: guide.pos.distanceTo(player.pos)} // the arrow, the hint and the view all mean this one
     if (playing) { coach(real, hunt.nearest); lead(real, hunt); if (!game.over) chat(real, hunt.nearest) }
@@ -426,13 +433,13 @@ function tick(real) {
   // From straight behind only the two rear eyes show, and they are small.
   tmp.subVectors(camera.position, player.pos).normalize(); eyesight.update(tmp.dot(player.forward) > -.35)
   shadeGround(); interfaceMarks(game.prey?.foe && (player.charging || player.leaping) ? game.prey : hunt.near); audio.update({fly: hunt.nearest, level: playing ? clamp(game.combo / 5 + (player.charging ? .3 : 0), .15, 1) : 0})
-  profile.update()
+  profile.update(camera, player)
   expose(real, playing)
 }
 function expose(real, playing) {
   const speed = player.leaping ? 0 : clamp((player.vel.length() - .7) * .9, 0, 1)
   close.shadow.radius = turn.value = (turn.value + 1) % 32
-  lens.render({time: clock, near: cam.near, far: cam.far, aperture: cam.open, fade: Math.max(cam.dusk || 0, 1 - smoothstep(cam.dawn = Math.min(1, (cam.dawn || 0) + real / 1.1), 0, 1)), speed: playing ? speed : 0, exposure: adapt(real), grey: game.screen === 'play' || game.screen === 'over' ? game.grey : 0, eyes: smoothstep(cam.first || 0, .35, .95), gaze, movers, animal: spider, mist: field.settled.value})
+  lens.render({time: clock, near: cam.near, far: cam.far, aperture: cam.open, fade: Math.max(cam.dusk || 0, 1 - smoothstep(cam.dawn = Math.min(1, (cam.dawn || 0) + real / 1.1), 0, 1)), speed: playing ? speed : 0, exposure: adapt(real), grey: cam.grey, eyes: smoothstep(cam.first || 0, .35, .95), gaze, movers, animal: spider, mist: field.settled.value})
 }
 const EXPOSURE = Number(query.get('ev')) || REMIX.light.exposure
 // Eyes open up in the shade.

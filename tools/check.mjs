@@ -11,6 +11,7 @@ import {arcade} from './arcade.js'
 import {kitchen} from './beginner.mjs'
 import {play} from './recorded.mjs'
 import {checkCoats, fitCoats} from './check-coats.mjs'
+import {checkSpider, fitSpider} from './check-spider.mjs'
 
 const server = await preview({preview: {port: 5197}, logLevel: 'warn'}), url = server.resolvedUrls.local[0]
 const browser = await chromium.launch({...(process.env.CHROME ? {executablePath: process.env.CHROME} : {channel: 'chrome'}), args: ['--mute-audio', '--enable-automation', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']})
@@ -31,6 +32,7 @@ const drawn = async page => { const n = await page.evaluate(() => window.draws);
 const expected = what => { for (let i = bad.length; i--;) if (what.test(bad[i])) bad.splice(i, 1) } // errors a check caused itself
 const step = name => console.log('ok  ' + name)
 try {
+  await checkSpider(await open(), url); step('My spider opens beside the animal, hands over to Coats and gives the menu back')
   await checkCoats(await open(), url)
   step('a catch earns a coat, which stays on through a reload alongside a separate goal')
   const page = await open(); let cut = 0, arrive; const held = new Promise(r => { arrive = r })
@@ -162,6 +164,7 @@ try {
     }
   })
   await pocket.goto(url, {waitUntil: 'commit'}); await at(pocket, 'menu')
+  await fitSpider(pocket); step('My spider fits every window and leaves the animal in view')
   await fitCoats(pocket); step('all the coat controls fit on phones')
   await pocket.tap('#play'); await at(pocket, 'play'); await drawn(pocket)
   assert.ok(asked.includes('/data/pictures-1.0.bin') && asked.includes('/data/phone/light.webp') && asked.includes('/data/sky.webp') && !asked.some(p => /pictures-3|^\/data\/(light|phone\/sky)/.test(p))); assert.equal(await pocket.evaluate(() => window.resets), 1); step('a phone plays with the shared sky after a graphics reset while loading')

@@ -14,97 +14,115 @@
 @media(max-height:420px) and (max-width:560px) {
   #skills small {display:none}
 }
-#mySpider,#dailyHint,#journal button {cursor:pointer;font:700 15px/1 Barlow,sans-serif;color:var(--paper);border:none}
-#mySpider {display:flex;align-items:center;gap:5px;white-space:nowrap;border-radius:5px;background:#321e11ab;box-shadow:inset 0 0 0 1px #ffdc9070;padding:0 9px;height:28px}
+#mySpider,#dailyHint {cursor:pointer;font:700 15px/1 Barlow,sans-serif;color:var(--paper);border:none}
+#mySpider {display:flex;align-items:center;gap:5px;white-space:nowrap;border-radius:5px;background:#fff6e61c;padding:0 9px;height:28px;transition:background .25s,color .25s}
 #mySpider svg,#titles svg {width:18px;color:var(--butter);stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
-#mySpider:hover,#journal button:hover:enabled {background-color:#885837}
-#mySpider.new {box-shadow:inset 0 0 0 1px var(--butter);color:var(--butter)}
+#mySpider:hover {background:#fff6e633}
+#mySpider.new {color:var(--butter)}
 #dailyHint {background:none;padding:11px 0 2px;color:var(--butter);text-shadow:0 1px 6px #1a0903;text-align:left}
-#dailyHint:hover {text-decoration:underline;text-underline-offset:4px}
-#dailyHint:disabled,[data-screen=over] #dailyHint {display:none}
-#journal button:focus-visible,#dailyHint:focus-visible,#mySpider:focus-visible {outline:2px solid var(--butter);outline-offset:3px}
+#dailyHint:is(:hover,:focus-visible) {text-decoration:underline;text-underline-offset:4px}
+#dailyHint:disabled,#menu[data-at=over] #dailyHint,[data-screen=over] #dailyHint {display:none}
 #swatches button.mastered:before {content:"✦";position:absolute;left:3px;top:0;color:var(--butter);font-size:15px;text-shadow:0 1px 3px #240d00}
 .tag[data-title]:not([data-title=""]):not(.target):not(:has(.signal)):before {content:attr(data-title);position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font:600 italic 13px Fraunces,serif;color:var(--butter);text-shadow:0 1px 4px #140600,0 0 9px #140600}
-#journal {margin:auto;width:min(495px,94vw);max-width:94vw;max-height:94dvh;padding:22px;border:1px solid #eac28a73;border-radius:20px;background:radial-gradient(ellipse at 12% 6%,#56351e,transparent 50%),#23150f;color:var(--paper);box-shadow:0 24px 80px #08030299;font:500 15px/1.25 Barlow,sans-serif;overscroll-behavior:contain;touch-action:pan-y}
-#journal::backdrop {background:#100500a6;backdrop-filter:blur(6px)}
-#journal header,#today>div:first-child,#routes>div,#honours>div:first-child,#records {display:flex;align-items:center;justify-content:space-between;gap:8px}
-#journal h2,#journal h3 {font:800 32px/1.1 Fraunces,serif;letter-spacing:-.04em}
-#journal h3 {font-size:22px}
-#journal p {font-size:14px;color:#f4e0c6}
-#journal header,#journal header>div {min-width:0}
-#journal #journalAccount {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700;color:var(--butter)}
-#journalAccount:empty {display:none}
-#journal button {background:#ffebd211;min-height:42px;border-radius:9px}
-#journal #journalBack {margin-left:auto;background:var(--butter);color:var(--ink);padding:0 17px}
-#portrait {flex:none;width:56px;border-radius:50%;background:#11070466;box-shadow:inset 0 0 0 1px #ffc7716b;padding:3px}
-#portrait svg {width:100%;display:block}
-#records {margin:16px 0 18px;text-align:center;gap:0;color:#f4e0c6;font-size:13px}
-#records div {flex:1;border-left:1px solid #f1ddbe30}
-#records div:first-child {border:none}
-#records b {display:block;font-size:21px;color:var(--paper);font-variant-numeric:tabular-nums}
-#support:not([hidden]) {display:flex;align-items:center;gap:12px;background:#ffd98a0c;border:1px solid #ffd98a44;border-radius:13px;margin-bottom:12px;padding:12px 14px}
-#support p {margin-top:5px}
-#journal #support button {color:var(--butter);box-shadow:inset 0 0 0 1px #ffd98a88;padding:0 12px;white-space:nowrap}
+/* My spider: the words on one side, the animal itself on the other. Controls are the menu's own size and shape. */
+[data-screen=spider] #guestSave {opacity:0;visibility:hidden}
+#shade::after {background:linear-gradient(90deg,#140a0599,#140a0578 30%,transparent 62%)}
+#journal {
+  position:fixed;left:var(--pad);top:50%;width:min(400px,44vw);max-height:calc(100dvh - 64px);
+  display:flex;flex-direction:column;transform:translate(-26px,-50%);opacity:0;pointer-events:none;
+  font:500 14px/1.3 Barlow,sans-serif;color:#f4e0c6;text-shadow:0 1px 8px #140a05cc;
+  transition:opacity .24s,transform .55s var(--spring)
+}
+[data-screen=spider] #journal {transform:translateY(-50%);opacity:1;pointer-events:auto}
+#journal header {flex:none;display:flex;align-items:center;gap:6px;margin-bottom:8px}
+#journal h2 {flex:1;font:800 clamp(30px,2.7vw,44px)/1.05 Fraunces,serif;letter-spacing:-.045em;color:var(--paper);white-space:nowrap}
+#journal h2 em {font-weight:600;color:var(--butter)}
+#journal h3 {font:800 19px/1.2 Fraunces,serif;letter-spacing:-.03em;color:var(--paper)}
+#journal h3 small {font:700 14px/1 Barlow,sans-serif;letter-spacing:0;color:var(--butter);margin-right:4px}
+#journal button {
+  cursor:pointer;border:0;border-radius:5px;height:28px;padding:0 9px;color:var(--paper);background:#fff6e61c;
+  font:700 15px/1 Barlow,sans-serif;white-space:nowrap;transition:background .25s,color .25s,transform .5s var(--spring)
+}
+#journal button[hidden] {display:none}
+#journal button:hover:enabled {background:#fff6e633}
+#journal button:active:enabled {transform:scale(.97)}
+#journal #journalBack {background:var(--butter);color:var(--ink)}
+#journal #journalBack:hover {background:var(--paper)}
+/* The one part that scrolls, in a low window. It ends in a fade, and its last line clears that. */
+#ledger {position:relative;min-height:0;overflow:hidden auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;padding-bottom:16px;container-type:inline-size;mask-image:linear-gradient(#000 calc(100% - 16px),transparent)}
+#ledger::-webkit-scrollbar {display:none}
+#who {display:flex;white-space:nowrap;font-variant-numeric:tabular-nums}
+#journalAccount {min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:700;color:var(--paper)}
+#journalAccount:not(:empty)+#standing::before {content:"·";margin:0 .5em}
+#bond>div:first-child,#today>div:first-child,#honours>div:first-child,#routes p {display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+#bond {margin-top:12px}
+#identity {font:600 italic 19px/1.2 Fraunces,serif;color:var(--paper)}
+#bond b,#bonus,#titleCount,#routes b {color:var(--butter);white-space:nowrap;font-variant-numeric:tabular-nums}
+#identity,#bond b,#bonus,#titleCount,#huntName {display:inline-block}
+.bar {height:3px;margin-top:5px;border-radius:2px;overflow:hidden;background:#fff1d733}
+.bar i {display:block;height:100%;border-radius:2px;background:var(--butter);transform-origin:left;transition:transform .5s var(--spring)}
+#records {display:grid;grid-template-columns:repeat(5,auto);justify-content:space-between;gap:8px;margin-top:14px;font-size:13px}
+#records b {display:block;font-size:22px;line-height:1.1;color:var(--paper);font-variant-numeric:tabular-nums}
+/* The arcade answers a moment later. The row opens up instead of pushing the rest down between two frames. */
+#support {display:grid;grid-template-rows:1fr;margin-top:14px;transition:grid-template-rows .5s var(--spring),margin .5s var(--spring),opacity .3s,visibility .3s}
+#support[hidden] {grid-template-rows:0fr;margin-top:0;opacity:0;visibility:hidden}
+#support>div {min-height:0;overflow:hidden;display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px}
+#support .supporter {justify-self:start}
+#support p {grid-column:1;font-size:13px;line-height:1.25;text-wrap:pretty}
+#journal #support button {grid-area:1/2/span 2/auto;color:var(--butter)}
 #journal #support button:disabled {cursor:wait;opacity:.65}
-.supporter {display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:10px;background:linear-gradient(#ffe9ac,#ffc567);color:#421b09;box-shadow:0 1px 4px #14090288,inset 0 0 0 1px #fff3c7a6;font:700 13px/1 Barlow,sans-serif;text-shadow:none}
+.supporter {display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:4px;background:linear-gradient(#ffe9ac,#ffc567);color:#421b09;box-shadow:0 1px 4px #14090288;font:700 13px/1 Barlow,sans-serif;text-shadow:none}
 .supporter svg {width:12px;color:#a62416}
 /* Keep the name, earned title, emotes and pounce cue in their own lanes. */
 .tag .supporter {position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%);font-size:12px}
 .tag[data-title]:not([data-title=""]):not(.target):not(:has(.signal)) .supporter {bottom:calc(100% + 18px)}
 .tag:has(.supporter) .signal {bottom:calc(100% + 30px)}
-#guestSave {position:fixed;z-index:6;bottom:max(12vh,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(350px,94vw);padding:16px 18px;border:1px solid #eac28a80;border-radius:16px;background:linear-gradient(135deg,#51321cf7,#21110bf7);box-shadow:0 8px 36px #12060366}
+#guestSave {position:fixed;z-index:6;bottom:max(12vh,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(340px,94vw);padding:14px 16px;border-radius:7px;background:linear-gradient(135deg,#51321cf7,#21110bf7);box-shadow:0 8px 36px #12060366;transition:opacity .25s,visibility .25s,translate .55s var(--spring),display .3s allow-discrete}
+#guestSave[hidden] {opacity:0;translate:0 14px}
+@starting-style {#guestSave:not([hidden]) {opacity:0;translate:0 14px}}
 #guestTitle {font:800 23px/1.1 Fraunces,serif;letter-spacing:-.04em}
 #guestSave p {font:500 15px/1.2 Barlow,sans-serif;color:#f4e0c6;margin:6px 0 12px}
 #guestSave div,#guestSave button {display:flex;align-items:center;justify-content:center;gap:6px}
-#guestSave button {cursor:pointer;flex:auto;min-height:42px;border:none;border-radius:9px;color:var(--paper);background:#fff3d915;font:700 15px/1 Barlow,sans-serif}
+#guestSave button {cursor:pointer;flex:auto;min-height:32px;border:none;border-radius:5px;color:var(--paper);background:#fff3d915;font:700 15px/1 Barlow,sans-serif}
 #guestSave button:hover {filter:brightness(1.15)}
-#guestSave button:focus-visible {outline:2px solid var(--butter);outline-offset:2px}
 #guestSave #saveSpider {background:var(--butter);color:var(--ink)}
+#saveSpider kbd {color:inherit}
 #guestSave kbd {font:700 12px Barlow,sans-serif;border:1px solid;border-radius:4px;padding:0 4px;opacity:.7}
-@media(pointer:coarse) {#guestSave kbd {display:none}}
-@media(max-width:430px) {
-  #support:not([hidden]) {padding:10px;gap:8px;flex-wrap:wrap}
-  #journal #support button {width:100%}
-}
+@media(pointer:coarse) {#guestSave kbd {display:none} #guestSave button {min-height:40px}}
+@media(max-width:480px) {#guestSave {width:calc(100vw - 24px)}} /* wide enough to cover the menu's own buttons */
 @media(max-height:480px) {
   #guestSave {bottom:8px;padding:10px 14px}
   #guestTitle {font-size:19px}
   #guestSave p {font-size:14px;margin:4px 0 8px}
 }
-#today {background:#10080475;border-radius:13px;padding:14px 16px;border:1px solid #ffdc9036}
-#today b,#titleCount {color:var(--butter)}
-#bonus {text-align:right;font-variant-numeric:tabular-nums}
-#bonus small {display:block;font-size:13px}
-#routes div {margin:9px 0 5px}
-#routes progress {display:block;width:100%;height:4px;appearance:none;border:none;border-radius:4px;overflow:hidden;accent-color:var(--butter);background:#fff2dc24}
-#routes progress::-webkit-progress-bar {background:none}
-#routes progress::-webkit-progress-value {background:var(--butter)}
-#routes progress::-moz-progress-bar {background:var(--butter)}
-#prize,#journalFoot {margin-top:12px}
-#honours {margin-top:16px}
-#titleHint {margin:3px 0 10px}
+#today,#honours {margin-top:16px}
+#routes>div {margin-top:8px}
+#routes .done b {font-size:15px}
+#prize,#journalFoot {margin-top:8px;font-size:13px}
+#titleHint {margin:1px 0 8px}
 #titles {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-#titles button {display:flex;align-items:center;gap:10px;padding:9px 10px;text-align:left}
-#titles button:disabled {cursor:default;color:#eedccd;background:#ffebd208}
-#titles svg {width:23px;flex:none}
-#titles button:disabled svg {color:#b8a69c}
-#titles button[aria-pressed=true] {color:var(--butter);background:#683e22;box-shadow:inset 0 0 0 1px var(--butter)}
-#titles strong {display:block;font-size:16px}
-#titles small {display:block;font:500 13px/1.15 Barlow,sans-serif;color:#ebd6bf;margin-top:3px}
+#journal #titles button {position:relative;overflow:hidden;display:flex;align-items:center;gap:8px;height:40px;text-align:left;text-shadow:none;background:#3a2416b8}
+#journal #titles button:hover:enabled {background:#644731d9}
+#journal #titles button:disabled {cursor:default;background:#24140d80;color:#f4e0c6b8}
+#journal #titles button[aria-pressed=true] {background:var(--butter);color:var(--ink)}
+#journal #titles button[aria-pressed=true]:hover:enabled {background:var(--paper)}
+#titles svg {flex:none;transition:color .25s}
+#titles button:disabled svg {color:#d9bf9b99}
+#titles span {flex:1;min-width:0}
+#titles strong,#titles small {display:block;overflow:hidden;text-overflow:ellipsis}
+#titles strong {line-height:1.25}
+#titles small {font:500 12px/1.2 Barlow,sans-serif;opacity:.82}
+#titles b {font-size:13px;font-variant-numeric:tabular-nums}
+#titles button:enabled:not([aria-pressed=true]) b {color:var(--butter)}
+#titles button[aria-pressed=true] svg {color:var(--ink)}
+#titles button::after {content:"";position:absolute;left:0;bottom:0;width:100%;height:2px;background:#ffd98a99;transform:scaleX(var(--done,0));transform-origin:left}
+/* Your own name, larger than the ones in the kitchen because the view is closer. */
+#nameplate {font-size:16px;transition:opacity .25s;will-change:transform}
+#nameplate.tag:before {font-size:16px}
+#nameplate.on {opacity:1;transition-delay:.25s}
+@starting-style {#nameplate.on {opacity:0}}
 @media(pointer:coarse) {#mySpider {height:32px;position:relative}
   #mySpider:after {content:'';position:absolute;inset:-6px -2px}}
-@media(max-width:480px),(max-height:590px) {
-  #journal {padding:14px}
-  #today {padding:12px}
-  #titles button {padding:8px;gap:6px}
-  #titles svg {width:19px}
-  #journal h2 {font-size:26px}
-  #journal h3 {font-size:20px}
-  #portrait {width:44px}
-  #journal #journalBack {padding:0 11px}
-  #records {margin:12px 0}
-  #records b {font-size:17px}
-}
 @media(max-width:440px) {
   #go>button {padding:0 7px;font-size:14px}
   #go:has(#again:not([hidden])) #have,#mySpider svg {display:none}
@@ -112,8 +130,6 @@
 @media(max-width:380px) {
   #open #have {display:none}
   #go:has(#again:not([hidden]))>button {padding:0 4px;font-size:13px}
-  #titles svg {display:none}
-  #journal p {font-size:13px}
 }
 @media(max-width:350px) {
   #go:has(#again:not([hidden]))>button {padding:0 3px;font-size:12px}
@@ -122,11 +138,6 @@
 @media(min-aspect-ratio:1/1) and (min-height:331px) and (max-height:830px) {
   #keys .desk:nth-child(3) {display:none}
   #keys {margin-top:10px}
-}
-@media(min-width:650px) and (max-height:600px) {
-  #journal[open] {width:min(820px,94vw);display:grid;grid-template-columns:1fr 1.1fr;column-gap:16px;align-content:start}
-  #journal>* {grid-column:1}
-  #journal #honours {grid-column:2;grid-row:1/5;margin:0}
 }
 /* A shield replaces the colour dot only during protection. The name and
    remaining hits stay legible, including while a rematch is off limits. */
@@ -140,3 +151,43 @@
 @media(max-height:225px) and (max-width:400px) {
   #keys {margin-top:5px}
 }
+/* Upright the animal stands above the words. */
+@media(max-aspect-ratio:1/1) {
+  #shade::after {background:linear-gradient(0deg,#140a05d9,#140a05c0 44%,transparent 66%)}
+  #journal {top:auto;bottom:max(18px,env(safe-area-inset-bottom));left:50%;width:min(440px,calc(100vw - 32px));max-height:calc(57dvh - max(18px,env(safe-area-inset-bottom)));transform:translate(-50%,30px)}
+  [data-screen=spider] #journal {transform:translateX(-50%)}
+}
+@media(max-height:620px) and (min-aspect-ratio:1/1) {
+  #journal {left:max(18px,env(safe-area-inset-left));width:min(330px,48vw);max-height:calc(100dvh - 56px);top:46px;transform:translateX(-26px)}
+  [data-screen=spider] #journal {transform:none}
+  #journal h2 {font-size:28px}
+}
+@media(max-height:330px) {
+  #journal {top:36px;max-height:calc(100dvh - 40px)}
+  #journal header {margin-bottom:4px}
+  #journal h2 {font-size:21px}
+  #nameplate {font-size:13px}
+}
+@media(max-width:480px) and (min-aspect-ratio:1/1) {
+  #journal {width:52vw}
+  #journal header {gap:4px}
+  #journal h2 {font-size:19px}
+  #journal header button {font-size:13px;padding:0 6px}
+}
+/* A narrow column: one title in a row, so none is cut off. */
+@container (max-width:300px) {
+  #titles {grid-template-columns:1fr}
+}
+@container (max-width:240px) {
+  #records {grid-template-columns:repeat(3,auto)}
+  #who {flex-direction:column;white-space:normal}
+  #journalAccount:not(:empty)+#standing::before {content:none}
+  #identity {font-size:16px}
+  #support>div {grid-template-columns:1fr}
+  #journal #support button {grid-area:auto;justify-self:start}
+}
+@media(pointer:coarse) {
+  #journal header button {height:32px;position:relative}
+  #journal header button::after {content:"";position:absolute;inset:-6px -3px}
+}
+@media(prefers-reduced-motion:reduce) {#journal,#support,.bar i {transition:opacity .24s,visibility .3s}}

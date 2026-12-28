@@ -2,6 +2,11 @@
 // advance it. In particular, never take another player's totals from a snapshot.
 const KEY = 'spider-journal-v1', DAY = 86400000
 export const mastery = 10
+// The next hunt opens at midnight UTC, which is a different hour for everybody. Say how long that is.
+export function untilNext(now) {
+  const minutes = Math.ceil((DAY - now % DAY) / 60000)
+  return [Math.floor(minutes / 60), minutes % 60].map((n, i) => n && n + (i ? ' min' : ' h')).filter(Boolean).join(' ')
+}
 const count = n => Number.isSafeInteger(n) && n > 0 ? Math.min(1e9, n) : 0
 const records = ['catches', 'air', 'hits', 'wins', 'rescues', 'liveWins', 'days']
 const hunts = [
@@ -17,7 +22,7 @@ export const titles = [
   ['Pouncer', 'hits', 1, 'Hit a rival'],
   ['Sky hunter', 'air', 5, '5 midair catches'],
   ['Duelist', 'liveWins', 1, 'Beat a live player'],
-  ['Lifeguard', 'rescues', 1, 'Save a rival from a swat'],
+  ['Lifeguard', 'rescues', 1, 'Rescue a rival'],
   ['Regular', 'days', 3, '3 daily hunts'],
   ['Champion', 'wins', 10, 'Win 10 fights'],
   ['Shapeshifter', 'mastered', 3, 'Master 3 coats'],

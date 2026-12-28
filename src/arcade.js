@@ -47,12 +47,14 @@ export function createArcade(win, onOwnership) {
   // The pointer can still be locked during the brief multiplayer death
   // animation. Leave it alone and offer keyboard actions.
   function close() { prompt.hidden = true }
+  // My spider covers the offer for a while. It takes no keys nobody can see, and comes back with the menu.
+  const covered = () => doc.body?.dataset.screen === 'spider'
   function signup() { if (!prompt.hidden) { close(); guest('signup') } }
   save.addEventListener('click', signup, {signal})
   skip.addEventListener('click', close, {signal})
   prompt.addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter') e.stopPropagation() }, {signal})
   win.addEventListener('keydown', e => {
-    if (prompt.hidden || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return
+    if (prompt.hidden || covered() || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return
     if (e.code === 'KeyG') signup()
     if (e.code === 'KeyL') close()
   }, {signal})
@@ -64,7 +66,7 @@ export function createArcade(win, onOwnership) {
       const died = game.screen === 'play' && game.over && (game.reason === 'swat' || game.reason === 'fight')
       const exiting = played && game.screen === 'menu'
       // The same offer stays open on the results screen, but never across a respawn.
-      if (!prompt.hidden && game.screen === 'over') return
+      if (!prompt.hidden && (game.screen === 'over' || game.screen === 'spider')) return
       if (!died && !exiting) { if (!prompt.hidden) close(); return }
       if (shown || !eligible || doc.hidden || doc.querySelector('dialog[open]')) return
       shown = true

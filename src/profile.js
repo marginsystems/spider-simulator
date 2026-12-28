@@ -1,12 +1,12 @@
-import {$} from './hud.js'
+import {$, swap} from './hud.js'
 import {COATS, coat} from './coats.js'
-import {swatch} from './swatch.js'
-import {createJournal, mastery, titles} from './journal.js'
+import {createJournal, mastery, titles, untilNext} from './journal.js'
 import {levels, XP} from './skills.js'
 import {REMIX} from './remix.config.js'
 import {createArcade} from './arcade.js'
+import {createNameplate} from './nameplate.js'
 
-const counters = [['catches', 'Catches'], ['hits', 'Hits'], ['wins', 'Wins'], ['rescues', 'Rescues'], ['days', 'Daily hunts']]
+const counters = [['catches', 'Catch', 'Catches'], ['hits', 'Hit', 'Hits'], ['wins', 'Win', 'Wins'], ['rescues', 'Rescue', 'Rescues'], ['days', 'Daily hunt', 'Daily hunts']]
 const emblems = [
   'M3 18Q9 5 20 6m-5-4 5 4-4 5M4 21h16',
   'M12 20V9M12 15Q1 15 2 4q9 1 10 9 1-8 10-9 1 11-10 11',
@@ -17,19 +17,71 @@ const emblems = [
   'M12 2l9 6-9 5-9-5Zm-9 11 9 5 9-5M3 17l9 5 9-5',
   'M12 2l3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1Z'
 ]
-export function createProfile({game, pause, skills, trials, onOwnership}) {
+function bar(parent, label) {
+  const el = document.createElement('div'), fill = document.createElement('i')
+  el.className = 'bar'
+  el.setAttribute('role', 'progressbar')
+  el.setAttribute('aria-valuemin', 0)
+  el.append(fill)
+  parent.append(el)
+  return (value, goal, text = label) => {
+    el.setAttribute('aria-label', text)
+    el.setAttribute('aria-valuemax', goal)
+    el.setAttribute('aria-valuenow', value)
+    fill.style.transform = 'scaleX(' + value / goal + ')'
+  }
+}
+// screen(name) goes there. The spider itself is the real one in the kitchen: camera.js frames it, orbit.js turns it.
+export function createProfile({game, screen, pause, coats, skills, trials, onOwnership}) {
   const book = createJournal({catches: trials.catches, air: trials.air, coats: COATS.length + 1})
-  const panel = $('#journal'), button = $('#mySpider'), hint = $('#dailyHint')
-  const arcade = REMIX.openKitchen && window.OWA?.realtime && window !== window.parent ? createArcade(window, onOwnership) : null
+  const button = $('#mySpider'), hint = $('#dailyHint'), back = $('#journalBack')
+  const plate = createNameplate($('#journalAccount'))
+  const owns = owned => { plate.supporter(owned); onOwnership?.(owned) }
+  const arcade = REMIX.openKitchen && window.OWA?.realtime && window !== window.parent ? createArcade(window, owns) : null
+  let from = 'menu', opener = null, worn = -1
+  const isOpen = () => game.screen === 'spider'
+  // How much of the window the words leave to the animal. Offsets, because they ignore the slide into view.
+  const panel = $('#journal')
+  function measure() {
+    game.free = Math.max(.3, innerWidth < innerHeight ? panel.offsetTop / innerHeight : 1 - (panel.offsetLeft + panel.offsetWidth) / innerWidth)
+  }
+  const sized = new ResizeObserver(measure)
+  sized.observe(panel)
+  addEventListener('resize', measure)
   game.mastery = book.training
   const choices = titles.map(t => {
     const b = document.createElement('button')
-    b.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + emblems[t.id - 1] + '"/></svg><span><strong>' + t.name + '</strong><small></small></span>'
-    b.onclick = () => { book.wear(book.title === t.id ? 0 : t.id); draw() }
+    b.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + emblems[t.id - 1] + '"/></svg><span><strong>' + t.name + '</strong><small>' + t.task + '</small></span><b></b>'
+    b.onclick = () => {
+      book.wear(book.title === t.id ? 0 : t.id)
+      if (book.title) game.cheer = 1.7 // it waves, to show off the new title
+      draw()
+    }
     $('#titles').append(b)
     return b
   })
-  function draw() {
+  const records = counters.map(() => {
+    const el = document.createElement('div'), n = document.createElement('b'), label = document.createElement('span')
+    el.append(n, label)
+    $('#records').append(el)
+    return {n, label}
+  })
+  const routes = [0, 1].map(() => {
+    const el = document.createElement('div'), row = document.createElement('p'), label = document.createElement('span'), n = document.createElement('b')
+    row.append(label, n)
+    el.append(row)
+    $('#routes').append(el)
+    return {el, label, n, fill: bar(el)}
+  })
+  const mastered = bar($('#bond'))
+  function route({el, label, n, fill}, text, value, goal) {
+    label.textContent = text
+    n.textContent = value === goal ? '✓' : value + ' / ' + goal
+    el.classList.toggle('done', value === goal)
+    fill(value, goal, text)
+  }
+  // `settled`: the panel is in view, so words that change do it in motion.
+  function draw(settled = true) {
     const d = book.daily, stats = book.stats, solo = !REMIX.openKitchen || skills.peace || $('#table').hidden
     const max = skills.level === levels.length
     game.title = book.title
@@ -37,41 +89,62 @@ export function createProfile({game, pause, skills, trials, onOwnership}) {
     const task = spar ? 'Hit or rescue rivals' : d.task
     const amount = spar ? d.spar + '/' + d.hits : d.progress + '/' + d.goal
     hint.textContent = d.complete ? 'Daily hunt complete  ✓  ·  ' + stats.days + ' total' : 'Daily hunt  ·  ' + task + '  ' + amount + '  ›'
-    if (!panel.open) return
-    const n = game.coat, rank = book.training[n], wearing = titles[book.title - 1]
-    $('#portrait').innerHTML = swatch(n)
-    $('#identity').textContent = (n ? coat(n).name : 'Original coat') + ' · ' + (rank === mastery ? 'Mastered' : rank + '/' + mastery + ' mastery')
-    $('#records').innerHTML = counters.map(([k, label]) => '<div><b>' + stats[k].toLocaleString('en') + '</b>' + label + '</div>').join('')
-    $('#huntName').textContent = d.name
-    $('#bonus b').textContent = d.complete ? 'Complete ✓' : '+' + XP.daily + ' XP'
-    $('#bonus small').textContent = max ? skills.toStar + ' XP to ★' + (skills.stars + 1)
-      : (levels[skills.level] - skills.xp) + ' XP to Lv ' + (skills.level + 1)
-    const row = (label, value, goal) => '<div><span>' + label + '</span><b>' + value + ' / ' + goal + '</b></div><progress aria-label="' + label + '" max="' + goal + '" value="' + value + '"></progress>'
-    $('#routes').innerHTML = row(d.task, d.progress, d.goal) + (solo ? '' : row('Or score hits or rescues', d.spar, d.hits))
+    if (!isOpen()) return
+    const say = (el, text) => settled ? swap(el, text) : el.textContent = text
+    const n = worn = game.coat, rank = book.training[n], wearing = titles[book.title - 1]
+    $('#standing').textContent = 'Level ' + skills.level + (skills.stars ? ' ★' + skills.stars : '') + '  ·  ' + (max ? skills.toStar + ' XP to ★' + (skills.stars + 1)
+      : (levels[skills.level] - skills.xp) + ' XP to level ' + (skills.level + 1))
+    say($('#identity'), n ? coat(n).name : 'Original coat')
+    say($('#bond b'), rank === mastery ? 'Mastered ✦' : 'Mastery ' + rank + ' / ' + mastery)
+    mastered(rank, mastery, 'Coat mastery')
+    counters.forEach(([k, one, many], i) => {
+      records[i].n.textContent = stats[k].toLocaleString('en')
+      records[i].label.textContent = stats[k] === 1 ? one : many
+    })
+    say($('#huntName'), d.name)
+    say($('#bonus'), d.complete ? 'Complete ✓' : '+' + XP.daily + ' XP')
+    route(routes[0], d.task, d.progress, d.goal)
+    route(routes[1], 'Or score hits or rescues', d.spar, d.hits)
+    // Once it is complete, only the way it was done is left.
+    routes[0].el.hidden = d.complete && d.progress < d.goal
+    routes[1].el.hidden = solo || d.complete && d.spar < d.hits
     const next = [3, 10, 30].find(k => k > stats.days)
-    const reward = next === 3 ? coat(14).name : next === 10 ? coat(15).name : 'Legend'
-    $('#prize').textContent = (next ? reward + ' at ' + next + ' daily hunts. ' : '') + 'New hunt at 00:00 UTC.'
-    $('#titleCount').textContent = titles.filter(book.earned).length + ' / ' + titles.length
-    $('#titleHint').textContent = wearing ? 'Showing ' + wearing.name + '. Select again to remove.' : 'Choose an earned title to show other players.'
+    const reward = next === 3 ? coat(14).name + ' coat' : next === 10 ? coat(15).name + ' coat' : 'Legend title'
+    say($('#prize'), (next ? reward + ' at ' + next + ' daily hunts. ' : '') + 'Next hunt in ' + untilNext(Date.now()) + '.')
+    say($('#titleCount'), titles.filter(book.earned).length + ' of ' + titles.length)
+    say($('#titleHint'), wearing ? 'Showing ' + wearing.name + '. Press it again to take it off.' : 'Wear an earned title above your name.')
     choices.forEach((b, i) => {
       const t = titles[i], have = book.earned(t)
       b.disabled = !have
       b.setAttribute('aria-pressed', t.id === book.title)
-      b.querySelector('small').textContent = t.task + (have ? ' ✓' : t.goal > 1 ? ' · ' + stats[t.key] + '/' + t.goal : '')
+      b.querySelector('b').textContent = have ? '✓' : stats[t.key] + '/' + t.goal
+      b.style.setProperty('--done', have ? 0 : stats[t.key] / t.goal)
     })
-    const save = window.OWA ? 'Saved locally. Open Web Arcade can sync progress when signed in.' : 'Saved in this browser.'
-    $('#journalFoot').textContent = 'Master a coat with ' + mastery + ' catches, hits or rescues while wearing it. ' + (book.saved ? save : 'Storage unavailable. Progress may be lost on reload.')
+    const save = window.OWA ? 'Saved in this browser. Sign in on Open Web Arcade to sync it.' : 'Saved in this browser.'
+    $('#journalFoot').textContent = (rank < mastery ? 'Master a coat with ' + mastery + ' catches, hits or rescues in it. ' : '') + (book.saved ? save : 'Storage unavailable. Progress may be lost on reload.')
   }
   function refresh() { book.refresh(); draw() }
+  function close() {
+    if (!isOpen()) return
+    screen(from)
+    // Hand the focus back to what opened it, so Enter and Tab go on from there.
+    if (opener?.isConnected && opener !== document.body) opener.focus({preventScroll: true})
+    else document.activeElement?.blur()
+    opener = null
+  }
   function toggle() {
-    if (panel.open) return panel.close()
+    if (isOpen()) return close()
     if (game.screen === 'play') pause()
     if (button.disabled || !['menu', 'pause', 'over'].includes(game.screen)) return
     button.classList.remove('new')
-    panel.showModal()
+    from = game.screen
+    opener = document.activeElement
+    screen('spider')
     arcade?.status()
-    refresh()
-    panel.scrollTop = 0
+    book.refresh()
+    draw(false)
+    $('#ledger').scrollTop = 0
+    back.focus({preventScroll: true})
   }
   function record(kind, live) {
     const {completed, unlocked, mastered} = book.record(kind, game.coat, live)
@@ -94,13 +167,20 @@ export function createProfile({game, pause, skills, trials, onOwnership}) {
     meter.append(flash)
     flash.onanimationend = () => flash.remove()
   }
-  button.onclick = hint.onclick = $('#journalBack').onclick = toggle
+  button.onclick = hint.onclick = back.onclick = toggle
+  // Coats comes back here, see collection.js.
+  $('#journalCoats').onclick = coats
   addEventListener('storage', refresh)
   // A kitchen can stay open for days. Keep the displayed hunt current even in the menu.
   const timer = setInterval(refresh, 60000)
   trials.progress(book.stats)
   draw()
-  return {toggle, record, refresh, get open() { return panel.open },
-    update() { arcade?.update(game) },
-    dispose() { arcade?.dispose(); clearInterval(timer); removeEventListener('storage', refresh) }}
+  return {toggle, record, refresh,
+    update(camera, player) {
+      arcade?.update(game)
+      if (isOpen() && worn !== game.coat) draw(false) // it changed in Coats
+      const {level, stars} = skills
+      plate.update({camera, player, on: isOpen(), title: titles[book.title - 1]?.name || '', badge: 'Lv ' + level + (stars ? ' ' + '★'.repeat(Math.min(3, stars)) : '')})
+    },
+    dispose() { plate.dispose(); arcade?.dispose(); clearInterval(timer); removeEventListener('storage', refresh); removeEventListener('resize', measure); sized.disconnect() }}
 }

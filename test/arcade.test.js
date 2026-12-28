@@ -72,6 +72,8 @@ test('guests see the save prompt once, between lives, with no change to the game
   assert.deepEqual(out[1], {owa: 'save-spider', action: 'shown', reason: 'death'})
   api.update({screen: 'over'})
   assert.equal(prompt.hidden, false)
+  api.update({screen: 'spider'}) // My spider covers it and gives it back
+  assert.equal(prompt.hidden, false)
   api.update({screen: 'play', over: 0})
   assert.equal(prompt.hidden, true)
   api.update(death)

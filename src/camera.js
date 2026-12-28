@@ -11,7 +11,7 @@ const SIDES = [[0, 0], [0, .4], [.5, .1], [-.5, .1], [0, .8], [1, .2], [-1, .2],
 
 export function createCamera(camera, orbit) {
   const tmp = new V(), tmp2 = new V(), at = new V(), deep = new V(), ray = new T.Ray(), m4 = new T.Matrix4(), quat = new T.Quaternion()
-  const cam = {yaw: 0, pitch: .24, dist: .1, pos: new V(), look: new V(), fov: 58, free: 0, near: .05, far: .06, open: 1, blend: 0, hold: 0, held: new T.Vector2()}
+  const cam = {yaw: 0, pitch: .24, dist: .1, pos: new V(), look: new V(), fov: 58, free: 0, near: .05, far: .06, open: 1, blend: 0, hold: 0, held: new T.Vector2(), aim: new V()}
   // Distance straight out from the lens, which is what the blur is measured from.
   const depth = p => { camera.updateMatrixWorld(); return -deep.copy(p).applyMatrix4(camera.matrixWorldInverse).z }
   function focus(real, near, far, open) { const k = cam.set ? 12 : 1e3; cam.set = true; cam.near = damp(cam.near, Math.max(.006, near), k, real); cam.far = damp(cam.far, Math.max(.008, far), k, real); cam.open = damp(cam.open, open, k / 2, real) }
@@ -29,7 +29,7 @@ export function createCamera(camera, orbit) {
     const portrait = camera.aspect < 1, fly = player.mode !== 'ground'
     // A new screen glides into place. After that the view follows the hand exactly.
     cam.settle = Math.min(1, (cam.settle || 0) + real * .7); const glide = rate => lerp(1 - Math.exp(-real * rate), 1, smoothstep(cam.settle, .45, 1))
-    if (game.screen !== 'play') orbit.step(real, -.2, 1.15, game.screen === 'menu' || game.screen === 'loading')
+    if (game.screen !== 'play') orbit.step(real, -.2, 1.15, ['menu', 'loading', 'spider'].includes(game.screen))
     if (game.screen === 'notes' || game.screen === 'coats') {
       // The notebook: the camera walks around the animal to whatever the page is about.
       const fitting = game.screen === 'coats'
@@ -43,22 +43,26 @@ export function createCamera(camera, orbit) {
       const k = glide(4.2)
       swing(tmp, k, player.pos)
       tmp.subVectors(at, cam.pos).normalize(); tmp2.set(-tmp.z, 0, tmp.x); tmp.copy(at).addScaledVector(tmp2, portrait ? 0 : -d * .26); if (portrait) tmp.y -= d * .22
-      cam.look.lerp(tmp, k); camera.position.copy(cam.pos); camera.lookAt(cam.look); cam.fov = damp(cam.fov, portrait ? 52 : 40, 5, real); focus(real, depth(at) - (fitting ? .013 : .005), depth(at) + (fitting ? .013 : .003), 1); cam.blend = 0
-    } else if (game.screen === 'menu' || game.screen === 'loading') {
+      cam.look.lerp(tmp, k); camera.position.copy(cam.pos); camera.lookAt(cam.look); cam.fov = damp(cam.fov, portrait ? 52 : 40, 5, real); focus(real, depth(at) - (fitting ? .013 : .005), depth(at) + (fitting ? .013 : .003), 1); cam.blend = 0; cam.aim.subVectors(cam.look, player.pos)
+    } else if (game.screen === 'menu' || game.screen === 'loading' || game.screen === 'spider') {
       // Portrait shot: the spider looks at whoever is holding the screen, who can turn it around.
-      const t = clock * .16, calm = 1 - smoothstep(Math.abs(orbit.yaw.x) + Math.abs(orbit.pitch.x), .1, .7), a = Math.atan2(player.forward.x, player.forward.z) + .1 + Math.sin(t) * .1 * calm + orbit.yaw.x
-      const want = lerp(portrait ? .064 : .05 + Math.sin(t * .7) * .003 * calm, portrait ? .042 : .031, orbit.zoom.x), floor = player.pos.y - RIDE * .001 + .003
-      at.copy(player.pos).addScaledVector(player.up, .001); const rise = Math.max(.08 + Math.sin(t * 1.3) * .03 * calm + orbit.pitch.x, -Math.asin(clamp((at.y - floor) / want, 0, 1)))
+      // My spider shows the whole animal instead: from a little higher, three quarters on, facing what is written about it.
+      const mine = game.screen === 'spider'
+      const t = clock * .16, calm = mine ? 0 : 1 - smoothstep(Math.abs(orbit.yaw.x) + Math.abs(orbit.pitch.x), .1, .7), a = Math.atan2(player.forward.x, player.forward.z) + (mine ? .62 : .1) + Math.sin(t) * .1 * calm + orbit.yaw.x
+      // The words leave `free` of the window, on the right or at the top. All eight legs fit into the middle of that.
+      const open = game.free || (portrait ? .42 : .6), lens = portrait ? .488 : .344, fits = clamp(.0181 / (lens * camera.aspect * (portrait ? 1 : open)), portrait ? .064 : .056, .086)
+      const want = lerp(mine ? fits : portrait ? .064 : .05 + Math.sin(t * .7) * .003 * calm, portrait ? .042 : .031, orbit.zoom.x), floor = player.pos.y - RIDE * .001 + .003
+      at.copy(player.pos).addScaledVector(player.up, .001); const rise = Math.max((mine ? .3 : .08) + Math.sin(t * 1.3) * .03 * calm + orbit.pitch.x, -Math.asin(clamp((at.y - floor) / want, 0, 1)))
       tmp2.set(Math.sin(a) * Math.cos(rise), Math.sin(rise), Math.cos(a) * Math.cos(rise))
       // Come closer where the fruit is in the way.
       ray.origin.copy(at); ray.direction.copy(tmp2); const wall = bvh.raycastFirst(ray, T.DoubleSide), d = cam.reach = Math.min(damp(cam.reach || want, want, 4, real), wall ? Math.max(.02, wall.distance - .006) : want)
       tmp.copy(at).addScaledVector(tmp2, d)
       // Coming back from the notebook the camera glides, on an arc that never passes through the animal.
       const k = cam.home ? glide(5) : 1; if (!cam.home) cam.settle = 1; cam.home = true; swing(tmp, k, player.pos)
-      const aside = portrait ? 0 : d * .21; tmp.set(at.x - Math.cos(a) * aside, at.y - (portrait ? d * .2 : 0), at.z + Math.sin(a) * aside)
+      const off = d * lens * (1 - open), aside = portrait ? 0 : mine ? off * camera.aspect : d * .21; tmp.set(at.x - Math.cos(a) * aside, at.y - (portrait ? mine ? off : d * .2 : 0), at.z + Math.sin(a) * aside)
       cam.look.lerp(tmp, k); camera.position.copy(cam.pos); camera.lookAt(cam.look); cam.fov = k < 1 ? damp(cam.fov, portrait ? 52 : 38, 5, real) : portrait ? 52 : 38
       // From the front the eyes are sharp. From anywhere else, all of it.
-      tmp.set(0, 1.05, 8.9).applyMatrix4(spider.head.matrixWorld); const eyes = depth(tmp), whole = depth(player.pos); focus(real, lerp(whole - .014, eyes - .004, calm), lerp(whole + .013, eyes + .005, calm), lerp(.8, 1.35, calm)); cam.blend = 0
+      tmp.set(0, 1.05, 8.9).applyMatrix4(spider.head.matrixWorld); const eyes = depth(tmp), whole = depth(player.pos); focus(real, lerp(whole - .014, eyes - .004, calm), lerp(whole + .013, eyes + .005, calm), lerp(.8, 1.35, calm)); cam.blend = 0; cam.aim.subVectors(cam.look, player.pos)
     } else {
       cam.blend = Math.min(1, cam.blend + real * .85); const ease = 1 - Math.pow(1 - cam.blend, 4)
       cam.free = Math.max(0, cam.free - real); if (game.screen === 'over') cam.yaw += real * .1
@@ -80,7 +84,9 @@ export function createCamera(camera, orbit) {
       cam.pos.copy(view.pos); cam.look.copy(view.look); cam.cut = cam.first ? 0 : view.cut
       cam.sink = damp(cam.sink || 0, portrait && game.screen !== 'play' ? game.screen === 'pause' ? .06 : struck ? .057 : .046 : 0, 3, real); cam.look.y -= cam.sink // clear of the results
       const k = ease; camera.position.lerpVectors(camera.position, cam.pos, k < 1 ? k * .14 + (k > .97 ? .86 : 0) : 1)
-      tmp2.copy(cam.look); if (k < 1) tmp2.lerp(player.pos, 1 - k); camera.lookAt(tmp2)
+      // Out of a close-up it starts from where that one was looking, beside the animal, and not straight at it.
+      cam.aim.multiplyScalar(Math.exp(-real * 5))
+      tmp2.copy(cam.look); if (k < 1) tmp2.lerp(tmp.copy(player.pos).add(cam.aim), 1 - k); camera.lookAt(tmp2)
       // Through its eyes.
       cam.first = damp(cam.first || 0, game.look && (game.facing || cam.first > .5) && !game.over && game.screen === 'play' ? 1 : 0, 9, real)
       if (cam.first > .002) {

@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {createJournal, mastery, titles} from '../src/journal.js'
+import {createJournal, mastery, titles, untilNext} from '../src/journal.js'
 import {pack, unpack} from '../src/net/track.js'
 import {createSkills} from '../src/skills.js'
 import {createTrials} from '../src/trials.js'
@@ -100,4 +100,14 @@ test('all new coats and titles fit in a legacy state without touching the low fl
     assert.equal(next[8] & 0xffffff, old[8])
     assert.deepEqual(unpack(next, 200), {...unpack(old, 200), colour, title: id})
   }
+})
+
+test('the wait for the next hunt ends at midnight UTC, wherever the player is', () => {
+  const at = time => untilNext(Date.parse('2026-12-29T' + time + 'Z'))
+  assert.equal(at('00:00:00'), '24 h')
+  assert.equal(at('19:06:00'), '4 h 54 min')
+  assert.equal(at('23:00:00'), '1 h')
+  assert.equal(at('22:58:59'), '1 h 2 min')
+  assert.equal(at('23:15:00'), '45 min')
+  assert.equal(at('23:59:59'), '1 min')
 })

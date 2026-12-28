@@ -8,10 +8,6 @@ export function createInput({screen, orbit, coarse, free, on}) {
   const keys = new Set(), stick = new Vector2(), ends = new AbortController(), {signal} = ends; let dragging = null
   const lock = () => { if (!coarse && !free) try { $('#world').requestPointerLock?.()?.catch?.(() => {}) } catch {} }
   addEventListener('keydown', e => {
-    if (screen() === 'journal') {
-      if (e.code === 'KeyJ' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) on.journal()
-      return
-    }
     if (screen() === 'skills') {
       if (e.code === 'KeyK' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) on.skills()
       return
@@ -30,6 +26,7 @@ export function createInput({screen, orbit, coarse, free, on}) {
       if (by) on.browse(by)
       else if (e.code === 'Escape') on.coats()
     }
+    else if (screen() === 'spider') { if (e.code === 'Escape') on.journal(); else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') orbit.push(e.code === 'ArrowLeft' ? -2.4 : 2.4) }
     else if (screen() === 'notes') { if (e.code === 'ArrowLeft') on.leaf(-1); else if (e.code === 'ArrowRight') on.leaf(1); else if (e.code === 'Escape') on.close() }
     else if (screen() === 'play') { if (e.code === 'Space') on.leap(true); else if (e.code === 'KeyE') on.eyes(1); else if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey && !e.altKey) on.weave(); else if (e.code === 'KeyQ') on.signal(1); else if (/^Digit[1-4]$/.test(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) on.signal(Number(e.code.at(-1))); else if (e.code === 'Escape' || e.code === 'KeyP') on.pause() }
     else if (screen() === 'pause' && e.code === 'KeyR') on.restart()
@@ -46,12 +43,12 @@ export function createInput({screen, orbit, coarse, free, on}) {
   document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && screen() === 'play' && !coarse && !free) on.pause() }, {signal})
   addEventListener('pointermove', e => { on.point(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); if (screen() !== 'play') return; if (document.pointerLockElement) on.look(e.movementX, e.movementY, .0023); else if (dragging && dragging.id === e.pointerId) { on.look(e.clientX - dragging.x, e.clientY - dragging.y, coarse ? .006 : .004); dragging.x = e.clientX; dragging.y = e.clientY } }, {signal})
   // In the menu and the notebook a drag anywhere but on a button turns the animal.
-  const lobby = () => ['menu', 'loading', 'notes', 'coats', 'over'].includes(screen())
-  addEventListener('pointerdown', e => { if (!lobby() || e.button || e.target.closest?.('button,a')) return; orbit.grab(e); document.body.classList.add('turning') }, {signal})
+  const lobby = () => ['menu', 'loading', 'notes', 'coats', 'spider', 'over'].includes(screen())
+  addEventListener('pointerdown', e => { if (!lobby() || e.button || e.target.closest?.('button,a,#ledger')) return; orbit.grab(e); document.body.classList.add('turning') }, {signal})
   addEventListener('pointermove', e => orbit.move(e), {signal})
   for (const k of ['pointerup', 'pointercancel']) addEventListener(k, e => { orbit.drop(e); if (!orbit.held()) document.body.classList.remove('turning') }, {signal})
   addEventListener('blur', () => { orbit.release(); document.body.classList.remove('turning') }, {signal})
-  addEventListener('wheel', e => { if (lobby()) orbit.closer(-e.deltaY * (e.deltaMode ? 16 : 1) * .0016) }, {passive: true, signal})
+  addEventListener('wheel', e => { if (lobby() && !e.target.closest?.('#ledger')) orbit.closer(-e.deltaY * (e.deltaMode ? 16 : 1) * .0016) }, {passive: true, signal})
   $('#world').addEventListener('pointerdown', e => { if (screen() !== 'play') return; if (!coarse && !document.pointerLockElement) lock(); dragging = {id: e.pointerId, x: e.clientX, y: e.clientY} }, {signal})
   addEventListener('pointerup', e => { if (dragging?.id === e.pointerId) dragging = null }, {signal})
   const pad = $('#stick'), nub = pad.firstElementChild

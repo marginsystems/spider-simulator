@@ -66,7 +66,7 @@ export function createCollection({game, screen, pause, notes, best}) {
     }
     if (button.disabled || game.screen === 'notes') return
     if (game.screen === 'play') pause()
-    if (!['pause', 'menu', 'over'].includes(game.screen)) return
+    if (!['pause', 'menu', 'over', 'spider'].includes(game.screen)) return
     from = game.screen
     screen('coats')
     select(rewards[0]?.coat ?? latest ?? book.focus()?.coat ?? book.worn)
