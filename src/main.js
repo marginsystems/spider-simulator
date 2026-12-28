@@ -41,6 +41,8 @@ import {createWait} from './wait.js'
 import {createTogether} from './together.js'
 import {LOOK, files} from './phone.js'
 import {createTape, keep} from './net/tape.js'
+import {tellVisit} from './visit.js'
+import {PORTAL, createPortal} from './portal.js'
 import {REMIX} from './remix.config.js'
 
 const V = T.Vector3, {clamp, lerp, smoothstep, damp} = T.MathUtils, {texts} = REMIX
@@ -68,7 +70,9 @@ let clock = 0, wasStep = 0, strand, tied = false
 const strands = []
 const tmp = new V(), tmp2 = new V(), spin = new V(), at = new V()
 
+const portal = createPortal(window)
 function setScreen(name) {
+  portal(name)
   if (name !== game.screen && game.screen !== 'loading') { orbit.home(); cam.settle = cam.side = 0 }
   game.screen = name; document.body.dataset.screen = name
   // While the menu fades it keeps the lines it had.
@@ -163,6 +167,8 @@ function caught(p, air, bite, healed = false) {
   if (game.caught === 8) learn('many')
 }
 
+const visit = tellVisit({win: window, version: __VERSION__, known: lessons.done(), state: () => ({game, player, net, skills, dialog: training.open, failed: wait.failed})})
+
 // ---------------------------------------------------------------- learning
 const count = () => { $('#have').textContent = found().size + '/' + NOTES.length }
 const cards = []; let up = null, cardTimer = 0, readAt = 0 // the one on screen
@@ -242,10 +248,10 @@ async function enter(room) {
   }
   if (TEST) Object.assign(window, {net, flies, swatter})
 }
-const able = REMIX.openKitchen && (!!window.OWA?.realtime || query.has('room'))
-const together = createTogether({room: query.get('room'), able, screen: () => game.screen, net: () => net, change: enter, start() { if (game.screen !== 'play') { setScreen('menu'); begin() } }})
+const able = REMIX.openKitchen && (!!PORTAL || !!window.OWA?.realtime || query.has('room'))
+const together = createTogether({room: PORTAL ? null : query.get('room'), able, screen: () => game.screen, net: () => net, change: enter, start() { if (game.screen !== 'play') { setScreen('menu'); begin() } }})
 // The arcade's frame opens no new windows by itself: the page around it does it for the game.
-if (window.OWA?.open) $('#maker').onclick = e => { e.preventDefault(); OWA.open($('#maker').href) }; else if (window.OWA) $('#maker').removeAttribute('href')
+if (!PORTAL && window.OWA?.open) $('#maker').onclick = e => { e.preventDefault(); OWA.open($('#maker').href) }; else if (window.OWA) $('#maker').removeAttribute('href')
 
 // ---------------------------------------------------------------- input
 function leap(down) {
@@ -489,6 +495,7 @@ function disposeAll() {
   if (net) { try { net.leave() } catch {} net = null }
   try { hands.dispose() } catch {}
   try { together.dispose() } catch {}
+  visit.dispose()
   try { profile.dispose() } catch {}
   try { training.dispose() } catch {}
   try { wait.dispose() } catch {}
@@ -514,6 +521,7 @@ function loop(ms) {
   try {
     if (game.screen === 'loading') wait.step(Math.min(.1, ms / 1000))
     if (!awake) return
+    visit.frame(ms)
     dawn?.step(Math.min(.05, ms / 1000), wait.all); tick(Math.min(.05, ms / 1000)); faults = 0
     if (ms < 200 && dawn?.done && (game.screen === 'play' || game.screen === 'menu')) lens.adapt(ms)
   } catch (e) { console.error(e); if (++faults > 30) stuck('Something went wrong in the kitchen.') }

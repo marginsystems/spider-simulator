@@ -6,6 +6,8 @@ import {blow} from '../swatter.js'
 import {ROUND, LESSON} from '../round.js'
 import {createTable, spot, swatTimes, CAUGHT, FLY} from './table.js'
 import {createWire, createClock, ticket, worldOf} from './wire.js'
+import {createStill} from './still.js'
+import {PORTAL} from '../portal.js'
 import {createRival, createSpace, shade, COLOURS, LAYER, HAIRS} from './rivals.js'
 import {screen as hairScreen} from '../hair.js'
 import {coat, SPECIES} from '../coats.js'
@@ -207,7 +209,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
 
   const SAY = {none: ['The shared kitchen is only on Open Web Arcade. Hunting alone', true], full: ['The kitchen is full. Hunting alone', true], elsewhere: ['You are in the kitchen in another tab', true], refused: ['The kitchen could not be reached. Hunting alone', true], offline: ['Connection lost. Hunting alone for now', true]}
   function identity(text) { document.querySelector('#journalAccount').textContent = text }
-  const wire = createWire({world: worldOf(room), session: () => ticket(window, {dev}), clock, on: {message, identity, status(name, detail) {
+  const wire = (PORTAL ? createStill : createWire)({world: worldOf(room), session: () => ticket(window, {dev}), clock, on: {message, identity, status(name, detail) {
     const back = status === 'offline'; if (name === 'connecting' || name === status) return; status = name
     if (name !== 'online') { identity(''); clear(); arrive([], here()); if (run.entered) toast(...SAY[name], 2600) } // the menu says it in its own words
     else if (run.entered && back) toast('Back in the kitchen'); else if (/~\d+$/.test(detail)) toast('That kitchen was full. This is the next one', false, 2600)

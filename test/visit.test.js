@@ -1,0 +1,78 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createVisit, tellVisit} from '../src/visit.js'
+
+const start = () => ({game: {screen: 'loading', caught: 0, over: 0, walked: 0, hurt: 0}, player: {leaping: false}, net: null, skills: {level: 1}, dialog: false, failed: false})
+function visit(known) {
+  const v = createVisit({version: '1.0.0', known}), state = start()
+  return {state, read: v.read, frame: v.frame, wait(seconds, change = {}) { Object.assign(state.game, change); for (let i = 0; i < seconds * 5; i++) v.look(.2, state) }}
+}
+
+test('the steps are timed from the moment the game is ready, and only the first time counts', () => {
+  const v = visit()
+  v.wait(6)
+  assert.deepEqual([v.read().at, v.read().steps], ['loading', {}])
+  v.wait(2, {screen: 'menu'})
+  v.wait(3, {screen: 'play'})
+  v.wait(5, {walked: .1})
+  v.state.player.leaping = true; v.wait(1); v.state.player.leaping = false
+  v.wait(10, {caught: 1}); v.wait(10, {caught: 3})
+  const {steps, n, at, mode, s} = v.read()
+  assert.deepEqual(steps, {play: 2, move: 5, leap: 10, catch: 11, catch3: 21})
+  assert.deepEqual([n.load, n.catches, n.leaps, n.lives, at, mode, s], [6, 3, 1, 1, 'play', 'solo', 37])
+})
+
+test('a lost life says how and how long ago, and going on after it is a step of its own', () => {
+  const v = visit(true)
+  v.wait(1, {screen: 'menu'}); v.wait(4, {screen: 'play', walked: .1, caught: 2})
+  v.wait(3, {over: 1, reason: 'swat'})
+  assert.deepEqual([v.read().at, v.read().by, v.read().since, v.read().known], ['dead', 'swat', 3, true])
+  // The kitchen starts the next life by itself. It counts once the player moves in it.
+  v.wait(2, {over: 0, caught: 0, walked: 0})
+  assert.equal('again' in v.read().steps, false)
+  v.wait(2, {walked: .1, caught: 1})
+  assert.equal(v.read().steps.again, 10)
+  assert.deepEqual([v.read().n.catches, v.read().n.swats, v.read().n.lives], [3, 1, 2])
+  v.wait(1, {over: 1, reason: 'time'}); v.wait(1, {screen: 'over'})
+  assert.deepEqual([v.read().at, v.read().by, v.read().n.losses], ['over', 'swat', 0])
+  // A timed hunt that ran out sets game.over as well, so the next one is a life of its own.
+  v.wait(1, {over: 0, caught: 0, walked: 0, screen: 'play'}); assert.equal(v.read().n.lives, 3)
+})
+
+test('fights, other players, menus and the speed of the picture are counted', () => {
+  const v = visit()
+  v.state.net = {here: 2, nerve: {wins: 0}}
+  v.wait(1, {screen: 'menu'}); v.wait(1, {screen: 'coats'}); v.wait(1, {screen: 'menu'}); v.wait(1, {screen: 'spider'}); v.wait(1, {screen: 'play'})
+  v.state.dialog = true; v.wait(1); v.state.dialog = false; v.wait(1)
+  assert.equal('hit' in v.read().steps, false)
+  v.state.net.nerve.wins = 2; v.state.net.here = 1; v.wait(1)
+  const {steps, n, mode} = v.read()
+  assert.deepEqual([n.wins, n.rivals, n.coats, n.journal, n.skills, mode, 'hit' in steps, 'win' in steps, 'fps' in n], [2, 2, 1, 1, 1, 'kitchen', true, true, false])
+  // A kitchen opened again starts its own count, and its first win is one more.
+  v.state.net = {here: 1, nerve: {wins: 0}}; v.wait(1); v.state.net.nerve.wins = 1; v.wait(1); assert.equal(v.read().n.wins, 3)
+  for (let i = 0; i < 400; i++) v.frame(25)
+  assert.equal(v.read().n.fps, 40)
+  v.state.skills.level = 3; v.wait(175)
+  assert.equal('level3' in v.read().steps && 'min3' in v.read().steps, true)
+  v.state.failed = true; v.wait(1)
+  assert.equal(v.read().at, 'stuck')
+})
+
+test('it tells the arcade once a second, not while hidden, and nobody on a page of its own', t => {
+  t.mock.timers.enable({apis: ['setInterval']})
+  let now = 0
+  const out = [], win = {OWA: {}, document: {hidden: false}, performance: {now: () => now}, setInterval, clearInterval, parent: {postMessage: m => out.push(m)}}
+  const pass = seconds => { for (let i = 0; i < seconds * 5; i++) { now += 200; t.mock.timers.tick(200) } }
+  const told = tellVisit({win, version: '1.0.0', known: false, state: start})
+  pass(3)
+  assert.equal(out.length, 3)
+  assert.equal(out[0].owa, 'play-log')
+  assert.ok(JSON.stringify(out.at(-1)).length < 700)
+  win.document.hidden = true; pass(3); win.document.hidden = false
+  assert.equal(out.length, 3)
+  pass(1); assert.equal(out.at(-1).log.s, 3) // three seconds and one look, without the hidden time
+  told.dispose(); pass(3)
+  assert.equal(out.length, 4)
+  const alone = {...win}; alone.parent = alone; alone.postMessage = () => assert.fail('told itself')
+  tellVisit({win: alone, version: '1.0.0', state: start}); pass(2)
+})
