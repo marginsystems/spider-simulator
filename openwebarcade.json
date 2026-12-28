@@ -9,6 +9,6 @@
  "license": "mit",
  "source_url": "https://github.com/marginsystems/spider-simulator",
  "license_url": "https://github.com/marginsystems/spider-simulator/blob/main/LICENSE",
- "controls": "WASD or arrows to crawl, Shift to stalk, mouse to look. Hold Space to crouch and release to pounce on flies or rivals. Hold E for spider vision. 1–4 for emotes, Q to wave, J for My spider and the daily hunt, K for Skills and peaceful mode, C for Coats, Escape to pause, Enter to start, M for sound. On mobile use the stick, drag to look, tap emotes, hold Pounce or Eyes, and pause for My spider, Skills and Coats.",
+ "controls": "WASD or arrows to crawl, Shift to stalk, mouse to look. Hold Space, then release to pounce. Hold E for spider vision. 1–4 for emotes, Q to wave, J for My spider and daily hunts, K for Skills and peaceful mode, C for Coats, Escape to pause, Enter to start, M for sound. On mobile use the stick, drag to look, tap emotes, hold Pounce or Eyes, and pause for My spider, Skills and Coats.",
  "cover": "cover.jpg"
 }
