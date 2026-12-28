@@ -233,36 +233,94 @@ try {
   await server.close()
 }
 
-// A touch player weaves, climbs and slides while a desktop peer watches.
+// A touch player weaves and drives its spider about on the line while a desktop peer watches.
 async function checkLine(desk, phone) {
   await phone.evaluate(() => {
+    swatter.start = () => {}
     player.pos.set(-.599876, .357681, -.210055)
     cam.yaw = -3 * Math.PI / 4
-    cam.free = 8
+    cam.free = 99
     view.reset()
   })
-  const point = async (id, selector) => {
+  const session = await phone.context().newCDPSession(phone), fingers = new Map()
+  const send = (type, touches = fingers) => session.send('Input.dispatchTouchEvent', {type, touchPoints: [...touches].map(([id, at]) => ({id, ...at}))})
+  const middle = async selector => {
     const b = await phone.locator(selector).boundingBox()
-    return {id, x: b.x + b.width / 2, y: b.y + b.height / 2}
+    return {x: b.x + b.width / 2, y: b.y + b.height / 2}
   }
-  const jump = await point(1, '#leap'), weave = await point(2, '#weave')
-  const session = await phone.context().newCDPSession(phone)
-  await session.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [jump]})
+  const down = async (id, selector) => { fingers.set(id, await middle(selector)); await send('touchStart') }
+  // Only the finger that is named here leaves the glass, the others stay down.
+  const up = async id => { const at = fingers.get(id); fingers.delete(id); await send('touchEnd', [[id, at]]) }
+  // The stick: 1 is all the way up, -1 all the way down.
+  const stick = async way => {
+    if (!way) return up(3)
+    if (!fingers.has(3)) await down(3, '#stick')
+    const at = await middle('#stick')
+    fingers.set(3, {x: at.x, y: at.y - way * 38})
+    await send('touchMove')
+  }
+  // What the peer draws of the other spider, and where that really is.
+  const seen = (test, arg) => desk.waitForFunction(([test, arg]) => {
+    const r = net.rivals.get(2)
+    return r?.body?.shown && Function('r', 'ride', 'arg', 'return ' + test)(r, r.body.riding || {}, arg)
+  }, [test, arg])
+  const at = () => phone.evaluate(() => player.riding?.at)
+  const [LEAP, WEAVE] = [1, 2]
+
+  await down(LEAP, '#leap')
   await phone.waitForFunction(() => player.charging)
-  await session.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [jump, weave]})
+  await down(WEAVE, '#weave')
   await phone.waitForFunction(() => player.weave && player.charging)
-  await phone.waitForFunction(() => player.charge >= .99)
-  await session.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []})
+  await up(WEAVE)
+  await phone.waitForFunction(() => player.weave && player.charge >= .99)
+  await up(LEAP)
   await phone.waitForFunction(() => strand.path && player.mode === 'ground')
   await desk.waitForFunction(() => net.lines.length === 1 && net.lines[0].points.length === 48)
-  console.log('A touch jump produced a visible strand on the second client')
+  console.log('One thumb held Pounce while the other tapped Weave, and the strand reached the second client')
+
   await phone.tap('#weave')
-  await desk.waitForFunction(() => net.rivals.get(2)?.state.riding?.blend === 1)
-  await phone.waitForFunction(() => player.mode === 'ground' && player.pos.y > .34)
-  await phone.tap('#weave')
-  await desk.waitForFunction(() => net.rivals.get(2)?.state.riding?.blend === 1 && net.lines[0]?.left > 0)
-  await phone.waitForFunction(() => player.mode === 'ground' && player.pos.y < .01)
-  console.log('A peer received both silk rides')
+  await stick(1)
+  await phone.waitForFunction(() => player.riding?.at < player.riding?.line.length * .6)
+  await seen('r.state.mode === "silk" && ride.at && r.body.spider.gait.holds >= 3')
+  await stick(0)
+  await phone.waitForFunction(() => player.riding?.hang === 1 && player.riding.v === 0)
+  await seen('Math.abs(ride.at - arg) < .004 && r.body.spider.gait.holds >= 6', await at())
+  console.log('Let go of the stick: it hangs, and the peer sees it hang in the same place')
+
+  const high = await at()
+  await stick(-1)
+  await phone.waitForFunction(high => player.riding?.at > high + .06, high)
+  await seen('ride.at > arg + .03', high)
+  await stick(1)
+  await phone.waitForFunction(high => player.riding?.at < high, high)
+  await stick(0)
+  await phone.waitForFunction(() => player.riding?.v === 0)
+  await seen('Math.abs(ride.at - arg) < .004', await at())
+  console.log('It turned round twice on the strand, and the peer followed')
+
+  // Straight up and off, then the silk button is held until the claws have it again.
+  await phone.evaluate(() => {
+    const p = strand.path.points, a = p.at(-1), b = p[0]
+    cam.yaw = Math.atan2(a.x - b.x, a.z - b.z) + .55
+    cam.pitch = -.35
+    cam.free = 99
+  })
+  const left = () => phone.evaluate(() => [strand.frame(net, true).left, performance.now() / 1000])
+  const [before, since] = await left()
+  await down(LEAP, '#leap')
+  await phone.waitForFunction(() => player.charge > .8 && player.mode === 'silk')
+  await up(LEAP)
+  await phone.waitForFunction(() => player.mode === 'air')
+  await down(WEAVE, '#weave')
+  await seen('r.state.mode === "air" && r.state.reach')
+  await phone.waitForFunction(() => player.mode === 'silk')
+  await up(WEAVE)
+  await phone.waitForFunction(() => player.riding?.hang === 1)
+  await seen('r.state.mode === "silk" && Math.abs(ride.at - arg) < .012', await at())
+  const [after, then] = await left()
+  assert.ok(Math.abs(before - after - (then - since)) < .05, `the countdown ran ${before - after} s in ${then - since} s`)
+  console.log('It leapt off and caught the strand again, without winning any time')
+
   // Pausing shares an inactive pose (over). The owner keeps the countdown,
   // but peers stop drawing this spider's silk until play resumes.
   const remaining = await desk.evaluate(() => net.lines[0].left)
@@ -271,7 +329,15 @@ async function checkLine(desk, phone) {
   await desk.waitForFunction(() => net.rivals.get(2)?.state.over && net.lines.length === 0)
   await phone.click('#play')
   await desk.waitForFunction(left => !net.rivals.get(2)?.state.over && net.lines[0]?.left < left, remaining)
+  await phone.waitForFunction(() => player.mode === 'silk')
   console.log('Paused silk was hidden from the peer and resumed without a timer reset')
+
+  // It stays there until the time is up, and then the strand gives way for both.
+  await phone.waitForFunction(() => player.mode !== 'silk' && !strand.path, null, {timeout: 50000})
+  await seen('r.state.mode !== "silk"')
+  await desk.waitForFunction(() => net.lines.length === 0)
+  await phone.waitForFunction(() => player.mode === 'ground')
+  console.log('Its time ran out under it: the spider fell and the strand went, on both clients')
 }
 
 async function checkPlay(desk, phone) {

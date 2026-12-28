@@ -6,13 +6,13 @@ import {FILLED, crushable, folding, folded, flattened, bendTo, mix, pose as pose
 import {lit} from './light.js'
 import {mirror, mirrorGLSL} from './mirror.js'
 import {REMIX} from './remix.config.js'
+import {createGait} from './silk-gait.js'
 
 const V = T.Vector3, {clamp, lerp, smoothstep} = T.MathUtils
 export const RIDE = 5.2 // body centre above the surface, mm
 const seeded = seed => () => ((seed = Math.imul(seed ^ seed >>> 15, 1 | seed)), (seed ^= seed + Math.imul(seed ^ seed >>> 7, 61 | seed)), ((seed ^ seed >>> 14) >>> 0) / 4294967296)
 
 // Foot positions in the air for each leg pair, front to back, mm.
-const GRIPS = [10.9, 5.5, .2, -5.1] // where each pair passes under the body when hanging from a silk bridge
 const PUSH = [[7.4, 1.6, 13], [10.6, .4, 7.4], [10, -4.4, -6.5], [8.8, -4.8, -12]], REACH = [[6.6, -.4, 17.2], [11.2, -1.6, 10.2], [10.4, -2.6, -6.4], [8.6, -2.4, -12.8]], TOUCH = [[7, -5.4, 14.2], [11.4, -6, 7.4], [10.6, -6, -1], [8.6, -5.6, -8.5]]
 const own = REMIX.spider, INK = new T.Color(...own.ink), SMOKE = new T.Color(...own.smoke)
 const RUST = new T.Color(...own.rust), CREAM = new T.Color(...own.cream), WHITE = new T.Color(...own.spots)
@@ -276,9 +276,9 @@ export function createSpider({density = 1, seed = 7} = {}) {
         return g
       })
       legs.push({
-        side, row, bones, parts, bone: spec.bone, hip: new V(spec.hip[0] * side, spec.hip[1], spec.hip[2]), root: new V(), knee: new V(), ankle: new V(), pole: new V(Math.sin(spec.out) * side, Math.cos(spec.out), 0),
+        side, row, bones, parts, bone: spec.bone, hip: new V(spec.hip[0] * side, spec.hip[1], spec.hip[2]), root: new V(spec.hip[0] * side, spec.hip[1], spec.hip[2]), knee: new V(), ankle: new V(), pole: new V(Math.sin(spec.out) * side, Math.cos(spec.out), 0),
         rest: new V(spec.foot[0] * side, -RIDE, spec.foot[1]), foot: new V(), planted: new V(),
-        from: new V(), to: new V(), want: new V(), ideal: new V(), far: 0, tuck: 0, stuck: false, bare: false, step: 1, straight: 0, time: .06, group: (row + (side > 0 ? 0 : 1)) % 2
+        from: new V(), to: new V(), want: new V(), ideal: new V(), far: 0, tuck: 0, stuck: false, hook: 0, grips: true, bare: false, step: 1, straight: 0, time: .06, group: (row + (side > 0 ? 0 : 1)) % 2
       })
     }
   })
@@ -347,6 +347,8 @@ export function createSpider({density = 1, seed = 7} = {}) {
     if (hanging) {
       q.set(leg.side * .8, .84, clamp((hip.z - foot.z) * .14, -1, 1)).setLength(c)
       ankle.sub(foot).lerp(q, hanging).setLength(c).add(foot)
+      // For a far hold the leg straightens.
+      if (ankle.distanceTo(hip) > a + b - .05) { let k = 0; mid.subVectors(hip, foot).setLength(c); X.subVectors(ankle, foot); for (let i = 2; i < 64; i *= 2) { ankle.lerpVectors(X, mid, k + 1 / i).setLength(c).add(foot); if (ankle.distanceTo(hip) > a + b - .05) k += 1 / i } ankle.lerpVectors(X, mid, k + 1 / 32).setLength(c).add(foot) }
     }
     mid.subVectors(ankle, hip)
     const reach = clamp(mid.length(), .8, a + b - .02)
@@ -370,8 +372,8 @@ export function createSpider({density = 1, seed = 7} = {}) {
     aim(leg.bones[2], ankle, foot, across)
   }
 
-  const inverse = new T.Matrix4(), pace = new V(), want = new V(), hit = new V(), sway = new V(), swayV = new V(), pose = new V(), strand = new V()
-  const ghost = {at: new V(), p: new V(), q: new T.Quaternion(), s: new V(), h: new T.Quaternion(), r: new V()}, state = {dead: 0, risen: 0, blow: 0, late: false, air: 0, clock: 0, wave: 0, clean: 0, tailLift: 0, threat: 0, hurt: 0, armed: true, hit: 9, pull: 0, shake: 0, beaten: 0, down: 0, haste: 0, turn: 0, still: 0}
+  const inverse = new T.Matrix4(), pace = new V(), want = new V(), hit = new V(), sway = new V(), swayV = new V(), pose = new V(), weight = new V(), gait = createGait(legs)
+  const ghost = {at: new V(), p: new V(), q: new T.Quaternion(), s: new V(), h: new T.Quaternion(), r: new V()}, state = {dead: 0, risen: 0, blow: 0, late: false, air: 0, clock: 0, wave: 0, clean: 0, tailLift: 0, threat: 0, hurt: 0, armed: true, hit: 9, pull: 0, shake: 0, beaten: 0, down: 0, haste: 0, turn: 0, still: 0, silk: 0, vel: new V(), jolt: new V(), lag: new V(), lagV: new V()}
   // Is this leg, bent the way it is now, free of whatever is around? `open` tests a straight line in world space.
   const limbs = [new V(), new V(), new V(), new V()], heart = new V()
   function passes(leg, open) {
@@ -382,25 +384,17 @@ export function createSpider({density = 1, seed = 7} = {}) {
   // surface(point, out) returns the closest walkable point in world space. Feeling for the ground and for what is in the way is
   // half the work of a spider. In a full kitchen the others are `sparing` with it: they feel what is in the way with four legs
   // at a time, and once they stand still with one, and then they do not look for the ground again under a foot that has it.
-  function update(dt, {grounded, velocity, surface, open, wave = 0, near = 0, flight = 0, push = 0, squash = 0, since = 0, climb = 0, riding = null, curl = 0, reach = 0, twitch = 0, clean = 0, crouch = 0, ready = 0, hold = 0, threat = 0, hurt = 0, beaten = 0, lookYaw = 0, lookPitch = 0, sparing = false}) {
+  function update(dt, {grounded, velocity, surface, open, wave = 0, near = 0, flight = 0, push = 0, squash = 0, since = 0, climb = 0, riding = null, curl = 0, reach = 0, twitch = 0, clean = 0, crouch = 0, ready = 0, hold = 0, threat = 0, hurt = 0, beaten = 0, feel = null, lookYaw = 0, lookPitch = 0, sparing = false}) {
     state.clock += dt
     const time = state.clock
     if (squash > 0) return collapse(dt, surface, since)
     if (state.dead) { state.dead = 0; state.risen = 1; ghost.at.copy(head.position); ghost.q.copy(tail.quaternion); ghost.p.copy(tail.position); ghost.s.copy(tail.scale); ghost.h.copy(head.quaternion); ghost.r.copy(head.scale); for (const l of legs) grasp(l, l.fallen ??= posed(), p => p, -RIDE) }
-    // Walk up to the pin, including the turn to face the strand.
-    if (riding && !riding.blend && surface) grounded = true
     // Turning from the results to the notebook, it gets up again rather than being whole from one frame to the next.
     fight(dt, grounded, threat, hurt, beaten); const {threat: rear, pull, shake} = state, lost = smoothstep(state.beaten, 0, 1), alive = 1 - lost, fold = Math.max(curl, pull * .5, lost)
     const back = state.risen; let rise = 0; if (back) { state.risen = Math.max(0, back - dt / .9); rise = state.risen; crush.forEach(f => f(rise)); head.position.set(0, 0, 0); head.scale.setScalar(1).lerp(ghost.r, rise); tail.position.set(0, 0, -1) }
     root.updateWorldMatrix(true, false); inverse.copy(root.matrixWorld).invert() // whoever calls this moves the parts afterwards
-    const hanging = riding?.grip && !state.beaten ? clamp(riding.blend, 0, 1) : 0
-    const cycle = hanging ? riding.distance / .028 : 0
-    if (hanging) {
-      // At full load the belly faces the line, 9 mm along local -Y.
-      // Keep the claws within reach while the body rolls into that frame.
-      strand.copy(riding.grip).applyMatrix4(inverse)
-      strand.x = clamp(strand.x, -1, 1); strand.y = clamp(strand.y, -10, -7)
-    }
+    // On a strand the claws belong to silk-gait.js. `riding` is {line, at, hang, zip, charge, shoved}, see silk-ride.js.
+    const silk = riding?.line && !state.beaten ? riding : null; if (silk) { grounded = false; if (!gait.live && riding.flying) { gait.step(0, silk, root.matrixWorld, inverse, surface, body.position); gait.grab() } } else if (gait.live) { gait.stop(); if (grounded) state.air = 0 }
     const v = pace.copy(velocity).transformDirection(inverse).multiplyScalar(velocity.length() * 1000) // mm/s, local
     const speed = v.length()
     // Body lags behind its own acceleration.
@@ -411,13 +405,19 @@ export function createSpider({density = 1, seed = 7} = {}) {
     state.haste += (Math.min(1, speed / 60) - state.haste) * (1 - Math.exp(-dt * 20)); const lean = rear * (1 - state.haste * .8)
     body.position.set(sway.x + rock * .5 + Math.sin(time * 2.7) * .75 * lean, bob + Math.sin(time * 2.1) * .06 * alive + rear * 1.5 + lost * .45 - pull * .3 - crouch * 1.5 - Math.max(curl, rise) * 1.35 + reach * 3.4, sway.z - crouch * .9 + reach * 4.2 + lean * 1.3 - pull * .6)
     head.rotation.set(lookPitch * alive + pull * .06, lookYaw * alive + Math.sin(time * 41 + .7) * shake * .05, rock * .09)
-    if (hanging) {
-      const pull = Math.sin(cycle * Math.PI * 2) * hanging
-      body.position.x += .28 * pull; body.position.y -= .25 * pull * pull
-      head.rotation.z -= .045 * pull
-    }
-    state.tailLift += ((grounded ? .02 - ready * .3 + (1 - ready) * crouch * .2 : .06) - state.tailLift) * (1 - Math.exp(-dt * (grounded ? 14 : 60)))
-    tail.rotation.set(state.tailLift + Math.sin(time * 1.7) * .018 + sway.z * .22 + bob * .2 - rear * .1 + pull * .2, -sway.x * .35 - Math.sin(time * 41 - 1) * shake * .13, 0)
+    // Below the strand the body lies in its legs like in a hammock. The abdomen is the heavy end: it hangs, swings after
+    // every pull and every stop, and comes to rest late.
+    state.silk += ((silk ? 1 : 0) - state.silk) * (1 - Math.exp(-dt * (silk ? 14 : 22))); if (state.silk < 1e-4) state.silk = 0; const held = state.silk
+    if (held) {
+      weight.copy(velocity).sub(state.vel).divideScalar(Math.max(dt, 1 / 240)).clampLength(0, 14); state.vel.copy(velocity); state.jolt.lerp(weight, 1 - Math.exp(-dt * 30))
+      weight.set(0, -1, 0).addScaledVector(state.jolt, -.075).transformDirection(inverse).multiplyScalar(silk ? 1 : 0); q.set(clamp(weight.y, -.35, 1) * .34, -weight.x * .3, 0)
+      for (let left = dt; left > 1e-6;) { const h = Math.min(left, .008); left -= h; state.lagV.addScaledVector(pose.subVectors(q, state.lag), 330 * h).multiplyScalar(Math.exp(-2 * .3 * 18.2 * h)); state.lag.addScaledVector(state.lagV, h) }
+      const surge = gait.pull * held, charge = silk?.charge || 0, zip = silk?.zip || 0
+      body.position.y += (.55 * clamp(weight.y, 0, 1) - .3 * surge) * held; body.position.z += (.5 * surge - .5 * charge) * held; body.position.x += gait.tilt * .35 * held
+      head.rotation.x += (-.1 * weight.y * (1 - charge) + .03 * surge + .06 * zip) * held; head.rotation.z -= gait.tilt * .05 * held
+    } else { state.lag.set(0, 0, 0); state.lagV.set(0, 0, 0); state.jolt.set(0, 0, 0); state.vel.copy(velocity) }
+    state.tailLift += ((grounded ? .02 - ready * .3 + (1 - ready) * crouch * .2 : .06 * (1 - held)) - state.tailLift) * (1 - Math.exp(-dt * (grounded || held ? 14 : 60)))
+    tail.rotation.set(state.tailLift + state.lag.x + Math.sin(time * 1.7) * .018 + sway.z * .22 * (1 - held) + bob * .2 - rear * .1 + pull * .2, state.lag.y - sway.x * .35 * (1 - held) - Math.sin(time * 41 - 1) * shake * .13, 0)
     const breathe = 1 + Math.sin(time * 2.1) * .008 * alive; tail.scale.set(breathe, breathe, 1)
     if (rise) { head.position.lerp(q.copy(ghost.at).sub(body.position), rise); head.quaternion.slerp(ghost.h, rise); tail.quaternion.slerp(ghost.q, rise); tail.scale.lerp(ghost.s, rise); tail.position.lerp(q.copy(ghost.p).sub(body.position), rise) }
     wind.value.set(-v.x, -v.y, -v.z).multiplyScalar(.0011).clampLength(0, .9)
@@ -455,21 +455,21 @@ export function createSpider({density = 1, seed = 7} = {}) {
         l.foot.copy(l.planted).applyMatrix4(inverse); l.foot.y += l.lift; l.straight = push && l.row > 1 ? Math.min(.85, l.straight + dt * 60) : Math.max(l.row > 1 ? reach * .85 : 0, l.straight * Math.exp(-dt * 24))
       }
     }
+    if (silk) gait.step(dt, silk, root.matrixWorld, inverse, surface, body.position)
     state.air += ((grounded ? 0 : 1) - state.air) * (grounded ? 1 : 1 - Math.exp(-dt * 18))
-    if (!grounded && !state.beaten) for (const l of legs) {
-      if (riding) {
-        // A roll from standing to hanging and back starts on the feet,
-        // without passing through the airborne pose of a pounce.
-        l.foot.lerp(l.rest, 1 - Math.exp(-dt * 20)); l.straight *= Math.exp(-dt * 20)
-        l.planted.copy(l.foot).applyMatrix4(root.matrixWorld); l.step = 1
-        continue
-      }
+    if (silk) for (const l of legs) {
+      l.straight *= Math.exp(-dt * 24)
+      // Leaping off, the front legs let go first and the back ones push.
+      if (silk.shoved && l.row < 2) { l.foot.lerp(want.fromArray(PUSH[l.row]).multiply(q.set(l.side, 1, 1)), smoothstep(silk.shoved, .15, .95)); l.hook *= 1 - silk.shoved }
+    } else if (!grounded && !state.beaten) for (const l of legs) {
       // Legs I and II reach forward, III and IV trail straight back from the push. Before contact
       // they all swing forward into a "catching basket" (Hill 2006, figs. 7 and 10).
       want.fromArray(PUSH[l.row]).lerp(q.fromArray(REACH[l.row]), smoothstep(flight, .05, .4)).lerp(q.fromArray(TOUCH[l.row]), near); want.x *= l.side
       // Up the thread, hand over hand: legs I and II haul in turn, III and IV are held out behind [H, fig. 19].
       if (climb) { const beat = time * 21 + (l.row + (l.side > 0 ? 0 : 1)) % 2 * Math.PI + l.row * .5, grip = l.row < 2; want.lerp(grip ? q.set(l.side * (l.row ? 8.6 : 5.6), -4.6 + Math.cos(beat) * 1.1, (l.row ? 8.6 : 14) + Math.sin(beat) * (l.row ? 1.8 : 2.4)) : q.set(l.side * 11.6, -3, l.row > 2 ? -10.5 : -3.5), climb) }
-      l.straight += ((l.row > 1 ? .95 : .7) * (1 - near * .8) - l.straight) * (1 - Math.exp(-dt * 110))
+      // It feels for a strand with its front legs before it has it.
+      if (feel && l.row < 2) { q.copy(feel.at).applyMatrix4(inverse); q.x += l.side * (l.row ? 1.6 : .5); q.z += l.row ? -4 : 2; q.sub(l.hip).clampLength(0, 13.4).add(l.hip); want.lerp(q, feel.k * (l.row ? .8 : 1)) }
+      l.hook *= Math.exp(-dt * 30); l.straight += ((l.row > 1 ? .95 : .7) * (1 - near * .8) - l.straight) * (1 - Math.exp(-dt * 110))
       l.foot.lerp(want, 1 - Math.exp(-dt * 150)); l.planted.copy(l.foot).applyMatrix4(root.matrixWorld); l.step = 1
     }
     state.wave += (wave - state.wave) * (1 - Math.exp(-dt * 7)); state.turn++; state.still = still && open ? state.still + 1 : 0; placeEyes()
@@ -484,24 +484,15 @@ export function createSpider({density = 1, seed = 7} = {}) {
       // The threat display: the front pair high and wide, the others stay where they stand.
       if (l.row === 0 && rear > .001) hit.lerp(q.set(l.side * (11.9 + Math.sin(time * 2.7 + l.side) * .5), 10.2 + Math.sin(time * 3.4 + l.side * .8) * .6, 10.4), rear)
       if (l.row === 0 && ready > .01) hit.lerp(q.set(l.side * 7.6, -1.6, 14), ready * .75) // front legs up, measuring the gap
-      // Over a sharp edge the nearest foothold can lie under the face. No foot is ever put there.
-      hit.x = l.side * Math.max(l.side * hit.x, l.row ? 6.2 : 5.2); if (l.row < 3) hit.y = Math.min(hit.y, lerp(1.5, 12, raised) + Math.max(0, l.side * hit.x - 8))
-      if (hanging) {
-        // Eight staggered strokes per 28 mm. Each claw stays on one point
-        // for the first 29% of its stroke, then opens and sweeps forward.
-        // Drive by distance so stopping, slowing and speeding up never slip.
-        const phase = (cycle + l.row / 8 + (l.side < 0 ? .5 : 0)) % 1
-        const swing = clamp((phase - .29) / .71, 0, 1), open = Math.sin(Math.PI * swing) ** 2
-        const travel = 28 * (.145 - phase + smoothstep(swing, 0, 1))
-        q.set(strand.x + l.side * (.22 + 7.8 * open), strand.y + 4 * open, GRIPS[l.row] + travel)
-        hit.lerp(q, hanging)
-      }
-      hit.sub(body.position); const straight = Math.max(l.straight, raised * .8) * (1 - hanging), lift = raised * .7 * (1 - hanging)
-      solve(l, hit, straight, lift, hanging)
+      // Over a sharp edge the nearest foothold can lie under the face. No foot is ever put there, except on silk, which lies in the middle.
+      const hook = l.hook, wide = l.side * Math.max(l.side * hit.x, l.row ? 6.2 : 5.2); if (grounded && hook) l.hook = hook > .001 ? hook * Math.exp(-dt * 26) : 0
+      hit.x = lerp(wide, hit.x, hook); if (l.row < 3) hit.y = Math.min(hit.y, lerp(1.5, 12, raised) + Math.max(0, l.side * hit.x - 8))
+      hit.sub(body.position); const straight = Math.max(l.straight, raised * .8) * (1 - hook), lift = raised * .7 * (1 - hook)
+      solve(l, hit, straight, lift, hook)
       // A leg that would go through a plate, or has nothing under it, is drawn in and set down again where there is room.
       if (!grounded || lost || !open) l.stuck = false; else if (!sparing || (state.still > 8 ? legs[state.turn % 8] === l : l.group === state.turn % 2)) l.stuck = !passes(l, open)
       l.tuck += ((l.stuck ? 1 : grounded && !lost && l.bare ? .7 * (l.row ? 1 : 1 - rear) : 0) - l.tuck) * (1 - Math.exp(-dt * (l.stuck ? 34 : 12)))
-      if (l.tuck * (1 - hanging) > .01) { q.set(l.rest.x * .72, -RIDE + 1.5, l.rest.z * .72).sub(body.position); hit.lerp(q, l.tuck * (1 - hanging)); solve(l, hit, straight, lift, hanging) }
+      if (l.tuck * (1 - hook) > .01) { q.set(l.rest.x * .72, -RIDE + 1.5, l.rest.z * .72).sub(body.position); hit.lerp(q, l.tuck * (1 - hook)); solve(l, hit, straight, lift, hook) }
       if (rise) drain(l, rise, 0, l.fallen); else if (fold > .001) drain(l, fold, Math.max(twitch, throes(state.down)))
     }
     state.clean += (clean - state.clean) * (1 - Math.exp(-dt * 6))
@@ -587,5 +578,5 @@ export function createSpider({density = 1, seed = 7} = {}) {
   // The animal as a few rounded rods, coat included, for whoever needs to know which part is where.
   const solid = [{on: head, a: new V(0, .2, 2.4), b: new V(0, .2, 5.4), r: 5.6}, {on: tail, a: new V(0, .5, -4), b: new V(0, .5, -9), r: 6.2},
     ...[...palps, ...legs].flatMap(l => l.bones.map((on, i) => ({on, a: new V(), b: new V(0, l.parts[i].len, 0), r: Math.max(l.parts[i].r0, l.parts[i].r1) * 1.16 + .75})))]
-  return {root, body, head, tail, solid, jaws, palps, eyeballs: EYES.map(([x, y, z, r]) => [x, y, z, r * RIMMED]), eyes: eyeMat, legs, update, plant, whole, calm, hide, jaw: jawMat, pale, spinneret: new V(0, .3, -12)}
+  return {root, body, head, tail, solid, jaws, palps, eyeballs: EYES.map(([x, y, z, r]) => [x, y, z, r * RIMMED]), eyes: eyeMat, legs, gait, update, plant, whole, calm, hide, jaw: jawMat, pale, spinneret: new V(0, .3, -12)}
 }

@@ -430,7 +430,11 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   // The others can be heard: their steps when they are close, their leaps and landings.
   function listen(r, real) {
     const {pose, pos} = r.body; if (!pose || !playing()) return; const {mode, speed} = pose, was = r.mode; r.mode = mode
-    if (was && was !== mode) { if (mode === 'push' || mode === 'air' && was === 'ground') audio.at('jump', pos); else if (mode === 'ground' && was === 'air') audio.at('land', pos, .5) }
+    if (was && was !== mode) {
+      if (mode === 'push' || mode === 'air' && was === 'ground') audio.at('jump', pos); else if (mode === 'ground' && was === 'air') audio.at('land', pos, .5)
+      else if (mode === 'silk') audio.at(was === 'air' ? 'caught' : 'grip', pos, .5); else if (was === 'silk' && mode === 'air') { audio.at('twang', pos, .5); audio.at('jump', pos) }
+    }
+    const claws = r.body.spider.gait.taken(); r.tick = (r.tick || 0) + real; if (mode === 'silk' && claws && r.tick > .06) { r.tick = 0; audio.at('claw', pos, .7) }
     if (mode === 'ground' && speed > .03 && (r.pace = (r.pace || 0) - real) < 0) { r.pace = .075; audio.at('step', pos, Math.min(1, speed / .19)) }
   }
 

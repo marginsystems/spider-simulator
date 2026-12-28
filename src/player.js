@@ -14,8 +14,9 @@
 import * as T from 'three'
 import {RIDE} from './spider.js'
 import {REMIX} from './remix.config.js'
-import {weavePath, startRide, advanceRide} from './line-path.js'
-const V = T.Vector3, {clamp, lerp} = T.MathUtils, UP = new V(0, 1, 0), X = new V(1, 0, 0), Z = new V(0, 0, 1)
+import {weavePath} from './line-path.js'
+import {mount, climb as crawl, shove, leave, GRAB} from './silk-ride.js'
+const V = T.Vector3, {clamp, lerp} = T.MathUtils, UP = new V(0, 1, 0), X = new V(1, 0, 0), Z = new V(0, 0, 1), NONE = new T.Quaternion()
 export const CATCH = .95 // how long it hangs before it climbs, s
 const R = RIDE * .001, WALK = REMIX.spider.walk, SPIN = 9, // m, m/s, how fast it can turn over an edge, rad/s
    AHEAD = new T.Vector2(0, 1), AHEAD_OF = [[0, .0115], [.005, .0125], [.0095, .013]] // height above the middle, how far to look, m
@@ -40,6 +41,11 @@ export function ballistics(x, y, bionic = false) {
 
 // The body has already moved this far when the feet let go, so the arc starts there.
 const LIFT = STROKE * .55
+// The straightest way to a point `x` metres off and `y` up, at one speed. Null if that is too slow.
+export function straight(x, y, speed) {
+  const k = speed * speed - y * G, root = k * k - G * G * (x * x + y * y); if (root < 0) return null
+  const time = Math.sqrt(2 * (k - Math.sqrt(root))) / G; return {time, speed, angle: Math.atan2(y / time + G * time / 2, x / time)}
+}
 export function takeoff(x, y, bionic = false) {
   let shot = ballistics(x, y, bionic)
   for (let i = 0; shot && i < 4; i++) shot = ballistics(Math.max(.003, x - Math.cos(shot.angle) * LIFT), y - Math.sin(shot.angle) * LIFT, bionic)
@@ -49,13 +55,14 @@ export function createPlayer(bvh, events) {
   const pos = START.at.clone(), vel = new V(), up = new V(0, 1, 0), forward = START.facing.clone(), smoothUp = up.clone()
   const target = {point: new V(), distance: 0}, a = new V(), b = new V(), c = new V(), wish = new V(), right = new V(), q = new T.Quaternion(), m = new T.Matrix4(), before = new V(), ray = new T.Ray()
   const s = {mode: 'ground', pos, vel, up: smoothUp, forward, rope: null, haul: 0, tie: START.at.clone(), airTime: 0, squash: 0, charging: false, held: false, fire: false, charge: 0, ready: 0, near: 0, prey: false, pushed: 0, speed: 0, angle: 0, flight: 0, pitch: 0, pitchRate: 0, leap: new V(), lift: new V(), aim: new V(), launch: START.at.clone(), safe: START.at.clone(), landing: 0, leaping: false, from: new V(), orientation: new T.Quaternion(), climb: null, loose: 9, rest: 0, push: 0,
-    weave: false, riding: null, bionic: false, crowd: [], touch: 0, thrown: false, down: false, roll: 0, spin: 0} // crowd: the other spiders around, {pos, forward}; touch: how hard it walks into one of them; the rest is for a fight, see knock
-  let weaving = null
+    weave: false, riding: null, line: null, grab: 0, tether: 0, bionic: false, crowd: [], touch: 0, thrown: false, down: false, roll: 0, spin: 0} // line: its own strand; grab: how much longer it reaches for that in the air, s; tether: how far along it the thread of this leap is tied to it, m; crowd: the other spiders around, {pos, forward}; touch: how hard it walks into one of them; the rest is for a fight, see knock
+  let weaving = null, twisting = 0, twistTime = .1, closing = Infinity, nearing = false, shy = false // shy: it has just leapt off its strand and does not want it back yet
+  const NOWHERE = new T.Vector2(), perch = new T.Vector2(), twist = new T.Quaternion(), part = new T.Quaternion()
   const closest = (p, out) => { bvh.closestPointToPoint(p, target); return out.copy(target.point) }
   const surface = (p, out) => closest(p, out)
 
   function reset() {
-    weaving = s.riding = null; s.weave = false
+    weaving = s.riding = null; s.weave = shy = false; perch.set(0, 0); s.grab = twisting = 0
     s.bionic = false
     pos.copy(START.at); vel.set(0, 0, 0); up.copy(UP); smoothUp.copy(UP); forward.copy(START.facing); s.mode = 'ground'; s.rope = null; s.haul = s.squash = s.landing = s.charge = s.ready = s.near = s.pitch = 0; s.charging = s.held = s.fire = s.leaping = false; s.safe.copy(pos); s.launch.copy(pos); s.root = null; s.airTime = 0; s.climb = null; s.loose = 9; s.thrown = s.down = false; s.roll = s.spin = s.touch = 0; settle(1)
   }
@@ -82,6 +89,11 @@ export function createPlayer(bvh, events) {
     if (forward.lengthSq() < 1e-6) forward.crossVectors(right.lengthSq() ? right : UP, smoothUp)
     forward.normalize(); c.crossVectors(smoothUp, forward)
     s.orientation.setFromRotationMatrix(m.makeBasis(c, smoothUp, forward)); if (s.pitch) s.orientation.multiply(q.setFromAxisAngle(X, -s.pitch)); if (s.roll) s.orientation.multiply(q.setFromAxisAngle(Z, s.roll))
+    if (twisting) s.orientation.multiply(part.slerpQuaternions(NONE, twist, twisting * twisting * (3 - 2 * twisting)))
+  }
+  // From here on it is right side up. What it was turned until now it makes good in the next moment, all the way round.
+  function upright(time) {
+    part.copy(s.orientation); twisting = s.pitch = s.roll = 0; up.copy(UP); smoothUp.copy(UP); face(); twist.copy(s.orientation).invert().multiply(part); twisting = 1; twistTime = time; face()
   }
   // How far is it to the first surface in this direction? The surface's normal, turned to face us, goes into `n`.
   // What lies beyond `far` is not looked at: most of these looks are a few millimetres long, in a kitchen of metres.
@@ -241,24 +253,27 @@ export function createPlayer(bvh, events) {
     return true
   }
   // Straight onto a fly in range, or by feel: the longer the crouch, the further the leap.
-  function plan(input, yaw, prey) {
+  function plan(input, yaw, prey, tilt = .2) {
     const v = s.leap; let shot = null
-    if (prey) { b.subVectors(prey, pos); const x = Math.hypot(b.x, b.z); shot = takeoff(Math.max(x, .004), b.y, s.bionic); if (shot) { const k = shot.speed * Math.cos(shot.angle) / Math.max(x, .004); v.set(b.x * k, shot.speed * Math.sin(shot.angle), b.z * k) } }
+    if (prey) { b.subVectors(prey, pos); const x = Math.hypot(b.x, b.z); shot = s.riding && straight(Math.max(x, .004), b.y, lerp(.7, TOP_SPEED, s.charge)) || takeoff(Math.max(x, .004), b.y, s.bionic); if (shot) { const k = shot.speed * Math.cos(shot.angle) / Math.max(x, .004); v.set(b.x * k, shot.speed * Math.sin(shot.angle), b.z * k) } }
     if (!shot) {
       steer(input.lengthSq() < .02 ? AHEAD : input, yaw, UP, wish); wish.y = 0; wish.normalize()
       // Keep tap jumps precise and bring the extra power in as the spider crouches.
       const extra = s.bionic ? (BIONIC_SPEED - TOP_SPEED) * T.MathUtils.smoothstep(s.charge, .25, 1) : 0
-      const speed = lerp(.56, TOP_SPEED, s.charge) + extra, angle = lerp(.4, .7, s.charge)
+      // Hanging in the open it may leap any way it looks, also straight down.
+      const speed = lerp(.56, TOP_SPEED, s.charge) + extra, free = s.riding?.path.hangs ? 1.35 : .3, angle = lerp(.4, .7, s.charge) + (s.riding ? clamp(-1.7 * (tilt - .2), -free - .4, free * .4) : 0)
       v.copy(wish).multiplyScalar(speed * Math.cos(angle)); v.y = speed * Math.sin(angle)
     }
     // Off a wall or a ceiling it has to push away from the surface first [H].
-    const off = v.dot(up); s.prey = !!shot; if (off < .16) { v.addScaledVector(up, .16 - off); s.prey = false }
+    // On its strand it swings its back to the open side while it takes aim, see silk-ride.js.
+    const off = v.dot(up); s.prey = !!shot; if (off < .16 && !s.riding) { v.addScaledVector(up, .16 - off); s.prey = false }
     // Locked on only if nothing is in the way of the arc itself.
     s.lift.copy(v).setLength(LIFT); follow(v, s.aim); if (s.prey && (s.aim.distanceTo(prey) > .024 || !roomy(v, prey))) s.prey = false
     if (s.prey) { s.aim.copy(prey); s.flight = shot.time }
     return v
   }
-  function press() { if (s.riding) return; s.held = true; if (s.mode === 'ground' && !s.fire && !s.climb) { s.charging = true; s.charge = s.ready = 0 } }
+  const settled = () => s.riding && s.riding.at > .002 && s.riding.at < s.riding.line.length - .002 // on the silk, not half on the ground
+  function press() { s.held = true; if ((s.mode === 'ground' && !s.climb || s.mode === 'silk' && !s.leaping && settled()) && !s.fire && !s.charging) { s.charging = true; s.charge = s.ready = 0 } }
   function let_go() { s.held = false; if (s.charging) s.fire = true }
   function calm() { s.held = s.charging = s.fire = false } // stand down without leaping
   // The dragline is always tied somewhere upright, on top of the table.
@@ -266,11 +281,11 @@ export function createPlayer(bvh, events) {
   // Where it lets go, and where the thread is glued on.
   const root = (tie = closest(pos, new V()).addScaledVector(up, .0004)) => { s.root = {at: pos.clone(), up: up.clone(), forward: forward.clone(), tie: tie.clone()} }
   function spring() {
-    if (s.weave) { weaving = {points: [pos.clone()], normal: up.clone()}; s.weave = false }
+    s.tether = 0; if (s.grab < Infinity) s.grab = 0; closing = Infinity; nearing = false; shy = false
     s.charging = s.fire = false; s.leaping = true; s.near = s.pushed = 0; s.mode = 'push'; s.speed = s.leap.length(); vel.set(0, 0, 0)
     s.launch.copy(pos).addScaledVector(up, -R); keep(); s.from.copy(pos)
     // In the crouch the tip of the abdomen touches down behind the feet. That is where the thread is glued on [H].
-    a.copy(s.launch).addScaledVector(forward, -.0125).addScaledVector(up, .001); closest(a, s.tie); if (a.distanceTo(s.tie) > .005) s.tie.copy(s.launch); s.tie.addScaledVector(up, .0004); root(s.tie)
+    a.copy(s.launch).addScaledVector(forward, -.0125).addScaledVector(up, .001); closest(a, s.tie); if (a.distanceTo(s.tie) > .005) s.tie.copy(s.launch); if (s.weave) { weaving = {points: [pos.clone()], up: up.clone(), knot: s.tie.clone()}; s.weave = false } s.tie.addScaledVector(up, .0004); root(s.tie)
     s.angle = Math.asin(clamp(s.leap.y / s.speed, -1, 1)); s.pitchRate = Math.min(1.5, .74 + 7.2 * s.launch.distanceTo(s.aim)) * 1000 * Math.PI / 180 // backward pitch in flight [H, fig. 9C]
     events.jump()
   }
@@ -279,37 +294,66 @@ export function createPlayer(bvh, events) {
     s.mode = 'ground'; s.root = null; s.leaping = false; s.climb = null; s.loose = 4; s.landing = clamp(fell * 1.1, .15, 1); keep()
     c.copy(vel).addScaledVector(up, -vel.dot(up)); if (c.lengthSq() > .003 && !s.thrown) forward.copy(c).normalize()
     if (weaving) {
-      const {points, normal} = weaving; weaving = null; points.push(pos.clone())
-      events.woven?.(weavePath(bvh, points, [normal, up.clone()], R))
+      // The spinnerets fasten the silk where they touch down, behind the feet at either end.
+      const {points, up: first, knot} = weaving, end = new V(); weaving = null; points.push(pos.clone())
+      a.copy(pos).addScaledVector(up, -R); b.copy(a).addScaledVector(forward, -.0125).addScaledVector(up, .001); closest(b, end); if (b.distanceTo(end) > .005) end.copy(a)
+      events.woven?.(weavePath(bvh, points, [facing(knot, first), facing(end, up)], R, [knot, end]))
     }
     vel.copy(c).clampLength(0, s.thrown ? .3 : WALK * .5); if (s.roll && !s.down) s.roll -= Math.sign(s.roll) * 2 * Math.PI * Math.round(Math.abs(s.roll) / (2 * Math.PI)); s.thrown = false; events.land(fell, leapt); if (s.held) press()
   }
+  // Which way a surface faces at one point of it.
+  function facing(at, n) { probe.copy(at).addScaledVector(n, .003); const out = probe.clone().sub(closest(probe, land1)); return out.lengthSq() > 1e-8 ? out.normalize() : out.copy(n) }
   function interrupt() {
     // An interrupted jump never reached the point of trying a route.
     // Leave the knockback or rescue feedback on screen.
     weaving = null
-    if (s.riding) {
-      s.riding = null; up.copy(UP)
-      // Give an exactly upside-down body a side to roll toward in free fall.
-      if (smoothUp.y < -.999) smoothUp.addScaledVector(c.crossVectors(smoothUp, forward), .05).normalize()
-    }
+    if (s.riding) { leave(s, .3); s.mode = 'air'; s.charging = s.fire = false; upright(.16) }
   }
-  function ride(path, reverse = false) {
+  // Onto its strand from the ground, wherever that is in reach.
+  function ride(path) {
     if (s.mode !== 'ground' || s.climb || s.charging || s.fire || s.down) return false
-    s.riding = startRide(bvh, s, path, reverse, R)
-    if (!s.riding) return false
-    calm(); s.weave = false; s.mode = 'silk'; s.roll = s.pitch = s.near = s.airTime = 0
-    vel.set(0, 0, 0); keep(); return true
+    keep(); const r = mount(bvh, s, path, R); if (!r) return false
+    board(r); return true
   }
-  function riding(dt) {
-    before.copy(pos)
-    const done = advanceRide(s, dt)
-    vel.subVectors(pos, before).divideScalar(Math.max(dt, 1e-6))
-    smoothUp.copy(UP).applyQuaternion(s.orientation); forward.copy(Z).applyQuaternion(s.orientation)
-    if (done) {
-      up.copy(smoothUp); vel.set(0, 0, 0); s.mode = 'ground'; s.riding = null; s.loose = 4; s.rest = 0; s.landing = .3; keep()
+  function board(r) {
+    calm(); weaving = s.root = null; s.riding = r; s.mode = 'silk'; s.weave = s.leaping = s.thrown = s.prey = shy = false; s.grab = twisting = 0
+    s.roll = s.pitch = s.pitchRate = s.near = s.airTime = s.spin = 0; s.climb = null
+  }
+  // In the air it feels for the strand with its front legs. It takes hold where it comes closest, tested along the whole
+  // way of the step, so no fall is too fast for it.
+  function snatch(from) {
+    if (!s.line?.at || s.down || shy && s.airTime < .05 || s.thrown && s.airTime < .1) return false
+    // Leaping off right beside it, it is on its way elsewhere, until it comes nearer again.
+    const {d} = s.line.sway.near(from, pos); if (s.airTime > .08 || d < closing - 1e-7 && closing < 9) nearing = true
+    const passed = nearing && (d < .0105 || d >= closing - 1e-7) || closest(pos, a).distanceTo(pos) < R + .001 && s.airTime > .012; closing = d
+    if (d > GRAB || !passed) return false
+    const speed = vel.length(), held = s.held, r = mount(bvh, s, s.line, R, true); if (!r) return false
+    board(r); events.caught?.(speed); if (held) press(); return true
+  }
+  function reach(on) { s.grab = on ? Infinity : s.grab && s.mode === 'air' ? .18 : 0; closing = Infinity }
+  function riding(dt, input, yaw) {
+    if (s.charging) {
+      s.ready += dt; s.charge = Math.min(1, s.ready / REMIX.spider.crouchSeconds)
+      if (s.fire && s.ready > .1 && !s.riding.push) {
+        s.charging = s.fire = false; s.leaping = true; s.near = s.airTime = 0; s.speed = s.leap.length(); s.angle = Math.asin(clamp(s.leap.y / s.speed, -1, 1)); s.pitchRate = 0; s.from.copy(pos)
+        s.tie.copy(s.riding.grip); s.tether = Math.max(1e-4, s.riding.distance); s.launch.copy(s.tie); s.root = null; events.jump()
+      }
     }
+    if (s.riding.push || s.leaping) {
+      if (!shove(s, dt, STROKE, guard, R, closest)) return
+      // Its thread is tied to the strand now.
+      vel.copy(s.leap); leave(s, .22); s.mode = 'air'; s.airTime = .02; s.grab = 0; shy = true; closing = Infinity; nearing = false
+      forward.set(0, 0, 1).applyQuaternion(s.orientation); b.set(vel.x, 0, vel.z); if (b.lengthSq() > .004) forward.copy(b); else forward.setY(0); if (forward.lengthSq() < 1e-6) forward.copy(Z); forward.normalize(); upright(.1); return
+    }
+    const end = crawl(s, dt, input, yaw, R, closest)
+    smoothUp.copy(UP).applyQuaternion(s.orientation); forward.copy(Z).applyQuaternion(s.orientation); up.copy(smoothUp)
+    if (end) {
+      const {n, off, room} = s.riding.path.ends[end - 1], v = room > .01 ? Math.abs(s.riding.v) : 0; // on a narrow perch it stops where it stands
+      leave(s); s.mode = 'ground'; up.subVectors(pos, closest(pos, a)); if (up.length() < R * 1.5) up.normalize(); else up.copy(n); vel.copy(off).multiplyScalar(Math.min(v, WALK)); s.loose = 4; s.rest = 0; s.landing = .12; s.charging = s.fire = false; keep(); if (s.held) press(); if (room <= .01) perch.copy(input)
+    } else if (s.held && !s.charging && !s.fire) press()
   }
+  // The strand is gone, or it does not want it any more.
+  function drop() { if (!s.riding) return false; interrupt(); vel.clampLength(0, .4); s.airTime = .02; s.flight = .12; s.leaping = false; s.grab = 0; shy = true; return true }
   // Hit by another spider: the feet let go and it flies off with the speed `v`, turning over on the way. It comes down on its feet, or
   // on its back if it is `down` for good.
   function knock(v, down = false) {
@@ -407,7 +451,9 @@ export function createPlayer(bvh, events) {
     if (k.x >= end) { up.copy(k.normal); vel.set(0, 0, 0); s.rope = s.root = null; s.mode = 'ground'; s.loose = 4; s.haul = s.near = s.airTime = 0; s.landing = .3; events.back() }
   }
   function step(dt, input, yaw) {
-    if (s.mode === 'silk') return riding(dt)
+    if (s.mode === 'silk') return riding(dt, input, yaw)
+    // The key that brought it up onto a narrow perch does not carry it off again on the other side.
+    if (perch.lengthSq()) { if (s.mode !== 'ground' || input.dot(perch) < .5 * perch.length()) perch.set(0, 0); else input = NOWHERE }
     if (s.mode !== 'air') s.pitch *= Math.exp(-dt * 26)
     if (s.mode === 'ground') {
       if (s.climb) { climbing(dt); if (!s.climb && s.held) press(); return }
@@ -480,12 +526,13 @@ export function createPlayer(bvh, events) {
       return
     }
     // Free flight. No steering: once the feet have left, the arc is set.
-    s.airTime += dt
+    s.airTime += dt; s.grab = Math.max(0, s.grab - dt)
     const n = Math.max(1, Math.ceil(vel.length() * dt / .003)), h = dt / n
     for (let i = 0; i < n; i++) {
       before.copy(pos); vel.y -= G * h; vel.clampLength(0, 2.4); pos.addScaledVector(vel, h); guard(before)
       // A pounce can graze another spider and land in the same frame. A rebound replaces that landing.
       if (s.leaping && !s.thrown && 'flight' in events) { events.flight?.(before, pos); if (s.thrown) continue }
+      if (s.grab > 0 && snatch(before)) return
       closest(pos, a); b.subVectors(pos, a); const d = b.length()
       if (d < R && s.airTime > .012) {
         b.multiplyScalar(1 / Math.max(d, 1e-6)); pos.copy(a).addScaledVector(b, R); if (b.dot(vel) > 0 && d > 1e-4) continue
@@ -505,10 +552,10 @@ export function createPlayer(bvh, events) {
     if (pos.y < -.22 || Math.abs(pos.x) > 1.6 || pos.z > 1.2) dragline()
   }
   function update(dt, input, yaw) {
-    if (dt > 0) s.touch = 0
+    if (dt > 0) s.touch = 0; if (twisting) twisting = Math.max(0, twisting - dt / twistTime)
     const n = Math.max(1, Math.ceil(dt / (s.mode === 'ground' || s.mode === 'reel' ? .0085 : .003))); for (let i = 0; i < n; i++) step(dt / n, input, yaw)
     s.landing *= Math.exp(-dt * 11); if (!s.charging) s.charge *= Math.exp(-dt * 30)
     if (s.roll && s.mode === 'ground') { const to = s.down ? Math.sign(s.roll) * Math.PI : 0; s.roll += (to - s.roll) * (1 - Math.exp(-dt * 24)); if (Math.abs(s.roll - to) < 1e-3) s.roll = to; face() } // what is left of the turn
   }
-  return Object.assign(s, {update, plan, press, release: let_go, calm, reset, ride, pin, knock, bounce, surface, closest, foothold, over, open: free_line})
+  return Object.assign(s, {update, plan, press, release: let_go, calm, reset, ride, reach, drop, pin, knock, bounce, surface, closest, foothold, over, open: free_line})
 }

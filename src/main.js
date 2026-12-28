@@ -26,7 +26,7 @@ import {createArc, createCrumbs, createDust, createTufts} from './effects.js'
 import {screen as hairScreen, turn} from './hair.js'
 import {blockers, field} from './light.js'
 import {createSun} from './sun.js'
-import {createView} from './view.js'
+import {createView, dip} from './view.js'
 import {createCamera} from './camera.js'
 import {createRemains} from './crushed.js'
 import {createRoom} from './room.js'
@@ -258,7 +258,7 @@ addEventListener('resize', onResize)
 function sound() { const on = audio.toggle(), b = $('#sound'); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on') }
 const hands = createInput({screen: () => training.open ? 'skills' : together.openDialog ? 'rooms' : game.screen, orbit, coarse, free: TEST, on: {
   coats: collection.toggle, browse: collection.browse, skills: training.toggle, journal: profile.toggle, signal: signals.send,
-  weave() { if (net && !game.over && game.screen === 'play') strand.action() },
+  weave(down) { if (!down) strand?.release(); else if (net && !game.over && game.screen === 'play') strand.press() },
   begin, restart, pause, sound, leap, shut, look: cam.turn, close: closeNotes, leaf: by => page(game.note + by), eyes: v => { game.look = v },
   point(x, y) { watchTo.set(x, y); game.watched = clock }
 }})
@@ -274,7 +274,8 @@ function slacken() {
 const events = {
   flight: (before, pos) => net?.flight(before, pos),
   woven(path) { tied = !game.over && !!net && strand.woven(path) },
-  jump: () => { strand.launched(); tied = false; audio.play('jump'); game.idle = 0; game.wave = 0; game.film = filmed = game.prey?.foe ? DUEL : FILM }, // another spider does not hold still for slow motion
+  caught: speed => { audio.play('caught', clamp(speed / 1.4, 0, 1)); tied = true; if (player.tie.distanceTo(player.riding.grip) > .01 && !player.tether) silk.leave(player.tie, player.riding.grip, 0, 1.2) },
+  jump: () => { strand.launched(); tied = false; audio.play('jump'); if (player.riding) audio.play('twang', player.charge); game.idle = 0; game.wave = 0; game.film = filmed = game.prey?.foe ? DUEL : FILM }, // another spider does not hold still for slow motion
   land: (fell, leapt) => {
     audio.play('land', clamp(fell, .2, 1)); const d = Math.hypot(player.pos.x - player.launch.x, player.pos.z - player.launch.z)
     if (!leapt) return
@@ -307,6 +308,7 @@ function control(dt) {
   // Forward is away from the lens. While a direction is held it stays what it was, even if the view walks around something.
   if (input.length() < .1) { cam.hold = view.turn.x; cam.held.set(0, 0) } else if (cam.held.lengthSq() < .01 || Math.abs(cam.held.angleTo(input)) > .5) { cam.hold = view.turn.x; cam.held.copy(input) } else cam.hold += clamp(wrap(view.turn.x - cam.hold), -.35 * dt, .35 * dt)
   if (player.mode === 'ground') player.plan(input, cam.heading(), player.charging ? target() : null)
+  else if (player.mode === 'silk' && player.charging) player.plan(still, cam.yaw, target(), cam.pitch) // the keys climb, the view aims
 }
 function rules(dt, real) {
   if (game.over) {
@@ -337,12 +339,19 @@ function rules(dt, real) {
 }
 // The fly it is looking at, or another spider. On its way there it still counts.
 function target() {
-  const foes = net?.foes, best = sighted(foes?.length ? [...flies.flies, ...foes] : flies.flies, player, cam.yaw, world.bvh); game.prey = best || (player.leaping ? game.prey : null)
+  const foes = net?.foes, best = sighted(foes?.length ? [...flies.flies, ...foes] : flies.flies, player, cam.yaw, world.bvh, dip(cam.pitch, cam.first || 0)); game.prey = best || (player.leaping ? game.prey : null)
   return best && at.copy(best.pos)
 }
 // Under a plate or between two books the swatter cannot reach.
 const exposed = (at = player.pos) => { ray.origin.copy(at); ray.direction.set(0, 1, 0); const h = world.bvh.raycastFirst(ray, T.DoubleSide); return !h || h.distance > .3 }
 const ray = new T.Ray(), UP = new V(0, 1, 0), wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
+// Claws and sliding silk, quiet when it hangs still.
+let ticked = 0, slid = 0
+function silkSounds(real) {
+  const claws = spider.gait.taken(), r = player.riding; ticked += real; slid += real; if (!r) return
+  const fast = Math.abs(r.v); if (claws && ticked > .05) { ticked = 0; audio.play('claw', fast > .02 ? .5 + fast : .25) }
+  if (r.zip > .15 && slid > .085) { slid = 0; audio.play('slide', r.zip * clamp(fast / .42, 0, 1)) }
+}
 // What darkens the table under it: the two halves of the body, each foot, and the nearest flies.
 function shadeGround() {
   const b = blockers.value, set = (i, p, r) => b[i].set(p.x, p.y, p.z, r)
@@ -354,7 +363,7 @@ function shadeGround() {
 const nerve = createNerve(), marks = createMarks(camera), interfaceMarks = near => marks(near, player, game.screen === 'play' && !game.over, game.screen === 'play' && player.mode === 'ground' && !player.charging && !!target() && !game.prey.foe)
 const quat = new T.Quaternion()
 let tubes = null // the eyes seen through the head, made when that page is first opened
-const spinner = new V(), idleLook = new T.Vector2(), idle = new T.Vector2(), idle0 = new T.Vector2()
+const still = new T.Vector2(), spinner = new V(), idleLook = new T.Vector2(), idle = new T.Vector2(), idle0 = new T.Vector2()
 const seen = () => ({game, player, spider, view, bvh: world.bvh, clock})
 function tick(real) {
   signals.update(); net?.step(real); together.step(real)
@@ -397,7 +406,8 @@ function tick(real) {
   game.waves = playing && wave // for the others to see
   spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation)
   const flat = player.squash && (playing || game.screen === 'over' || game.screen === 'pause' || game.screen === 'notes' && NOTES[game.note].id === 'curl') ? 1 : 0; remains?.show(!!flat); if (flat) remains.update(dt)
-  spider.update(dt, {riding: player.riding, grounded: player.mode === 'ground' || player.mode === 'push', push: player.mode === 'push', flight: player.airTime / Math.max(.02, player.flight), velocity: player.vel, surface: player.foothold, open: player.open, wave, near: player.near, climb: player.haul, curl: tale.curl, reach: tale.reach, twitch: tale.twitch, clean: !wave && !moving && !leaf && (intro || playing) && clock % 11 > 8.4 && (intro || game.idle > 1.5) ? 1 : 0, ready: Math.max(game.pose, tale.ready, player.charging ? smoothstep(player.ready, 0, .16) : 0), squash: flat, beaten: lost ? 1 : 0, hurt: game.hurt > 0 ? 1 : 0, threat: playing && !game.over && !player.charging && game.threat || 0, since: game.over, hold: flies ? flies.holding() : 0, crouch: clamp(Math.max(player.landing, player.charging ? smoothstep(player.ready, 0, .12) : 0, game.pose, tale.crouch), 0, 1), lookYaw: intro ? clamp(watch.x * .22 * Math.cos(orbit.yaw.x) + Math.sin(orbit.yaw.x) * .3, -.24, .24) : idle.x * .17, lookPitch: intro ? clamp(-.05 + watch.y * .09, -.14, .06) : idle.y * .05})
+  const strung = strand?.frame(net, playing && !game.over, real) // before the legs, so they hold it where it is drawn
+  spider.update(dt, {riding: player.riding, feel: strand?.feel, grounded: player.mode === 'ground' || player.mode === 'push', push: player.mode === 'push', flight: player.airTime / Math.max(.02, player.flight), velocity: player.vel, surface: player.foothold, open: player.open, wave, near: player.near, climb: player.haul, curl: tale.curl, reach: tale.reach, twitch: tale.twitch, clean: !wave && !moving && !leaf && (intro || playing) && clock % 11 > 8.4 && (intro || game.idle > 1.5) ? 1 : 0, ready: Math.max(game.pose, tale.ready, player.charging ? smoothstep(player.ready, 0, .16) : 0), squash: flat, beaten: lost ? 1 : 0, hurt: game.hurt > 0 ? 1 : 0, threat: playing && !game.over && !player.charging && game.threat || 0, since: game.over, hold: flies ? flies.holding() : 0, crouch: clamp(Math.max(player.landing, player.charging ? smoothstep(player.ready, 0, .12) : 0, game.pose, tale.crouch), 0, 1), lookYaw: intro ? clamp(watch.x * .22 * Math.cos(orbit.yaw.x) + Math.sin(orbit.yaw.x) * .3, -.24, .24) : idle.x * .17, lookPitch: intro ? clamp(-.05 + watch.y * .09, -.14, .06) : idle.y * .05})
   if (player.mode === 'ground' && moving && playing && clock - wasStep > .055) { wasStep = clock; audio.play('step', clamp(player.vel.length() / .19, 0, 1)) }
   spider.root.updateMatrixWorld(true)
   let hunt = {near: null, nearest: 9}
@@ -409,8 +419,8 @@ function tick(real) {
     swatter.update(dt, player.pos, player.vel, player.mode === 'ground', swat)
     silk.follow(player, spinner.copy(spider.spinneret).applyMatrix4(spider.tail.matrixWorld), tmp.set(0, -2.6, 11).applyMatrix4(spider.root.matrixWorld))
     strands.length = 0
-    const line = strand.frame(net, playing && !game.over)
-    if (line) strands.push(line)
+    if (playing) silkSounds(real)
+    if (strung) strands.push(strung)
     if (net) strands.push(...net.lines)
     silk.lines(strands)
     silk.update(dt, clock); crumbs.update(dt); tufts.update(dt)
@@ -559,7 +569,7 @@ async function start() {
   for (const o of shown) o.visible = true
   world.scene.visible = true; world.show(scene); const dark = room; room = createRoom(renderer, scene, sun, undefined, scenery); dark.dispose(); eyesight.forget()
   player = createPlayer(bvh, events); player.reset(); tape = createTape(player); view = createView(bvh); ({remains, silk, flies, swatter, crumbs, tufts, arc} = parts); flies.reset(START.at)
-  strand = createReturnLine({player, skills, button: $('#weave'), toast, sound: name => audio.play(name)})
+  strand = createReturnLine({player, skills, button: $('#weave'), toast, sound: (name, ...a) => audio.play(name, ...a), hint: (text, ms) => hint(text, ms), touch: coarse})
   ground?.geometry?.dispose?.(); ground = null
   await together.open(); if (lifecycle.disposed) return; dawn.open(); setScreen('menu'); wait.done(); profile.refresh(); $('#dailyHint').disabled = $('#mySpider').disabled = $('#skills').disabled = $('#collection').disabled = tips.disabled = false
   // Sharper pictures slide in one by one, slower while somebody plays.

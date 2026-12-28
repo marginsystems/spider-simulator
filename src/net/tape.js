@@ -17,7 +17,7 @@ export function createTape(player, random = Math.random) {
     start() { on = true; t = 0; steps = []; catches = []; id = 1 + Math.floor(random() * 0xfffffffe); add() },
     step(real) {
       if (!on) return; if (t + real * 1000 > LONG) { add(); on = false; return }
-      t += real * 1000; const last = steps.at(-1); if (player.mode !== last.mode || t - last.t >= (player.mode === 'ground' ? GROUND : AIR)) add()
+      t += real * 1000; const last = steps.at(-1); if (player.mode !== last.mode || t - last.t >= (player.mode === 'ground' || player.mode === 'silk' && player.vel.length() < .05 ? GROUND : AIR)) add()
     },
     // The fly as it is bitten. It only counts once it is sure who had it first.
     bite: f => !on ? null : {t, trip: f.trip, sits: f.trip >= 1, home: f.home.toArray(), up: f.up.toArray(), from: f.from.toArray(), arch: f.arch, dur: f.time * 1000, fled: f.fled},

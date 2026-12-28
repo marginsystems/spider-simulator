@@ -3,6 +3,7 @@
 import {Vector3} from 'three'
 import {present, PRESENT_MS} from './track.js'
 import {LIFE as SECONDS, WEAVE_LEVEL} from '../return-line.js'
+import {createSway} from '../sway.js'
 
 const MAX = 48, SCALE = 10000, LIFE = SECONDS * 1000, REPEAT = 2000
 const {round, min, max} = Math
@@ -40,21 +41,17 @@ function decode(path) {
   return length >= .003 ? {points, size, length} : null
 }
 
-// During the roll at either anchor the belly turns away from its grip.
-// Sample that part of the actual strand. A missing or mismatched line
-// must never pull a rider's legs across the table.
-export function gripAt(out, pos, up, ride, line) {
-  if (line && ride.blend < 1) {
-    const {points, size, length} = line, along = ride.t * length
-    const d = min(length, ride.distance)
-    const at = Math.abs(d - along) < Math.abs(length - d - along) ? d : length - d
-    let i = 1
-    while (i < size.length - 1 && size[i] < at) i++
-    out.lerpVectors(points[i - 1], points[i], (at - size[i - 1]) / (size[i] - size[i - 1]))
-    if (pos.distanceToSquared(out) < .015 ** 2) return out
-  }
-  return out.copy(pos).addScaledVector(up, -.009)
+// How far along `sway` a rider is whose claws should be at `hold`. What was sent is exact to a millimetre, and an older version of the
+// game counts from the knot it left. Where the body hangs tells the rest. Past a knot, where it stands up or steps down, it is less than 0 or more than the length.
+const u = new Vector3()
+export function along(sway, ride, hold) {
+  const {length, points} = sway, d = min(length, ride.distance), rough = ride.t * length, {a} = sway.near(hold, hold)
+  const by = v => Math.abs(length - 2 * d) < .03 ? Math.abs(v - a) : Math.abs(v - rough), s = by(d) <= by(length - d) ? d : length - d
+  if (s < .0015) { const off = u.subVectors(hold, points[0]).dot(sway.along(0, v)); if (off < 0) return max(-.015, off) }
+  if (s > length - .0015) { const off = u.subVectors(hold, points.at(-1)).dot(sway.along(length, v)); if (off > 0) return length + min(.015, off) }
+  return min(length, max(0, min(s + .0012, max(s - .0012, a))))
 }
+const v = new Vector3()
 
 const active = (r, now) => r?.here && !r.recorded && r.state?.level >= WEAVE_LEVEL && present(r.state, now) && !r.state.over && !r.state.beaten && !r.state.flat
 
@@ -91,7 +88,7 @@ export function createLines(rivals, send) {
     if (!line || line.path !== e.path || line.run !== e.run) {
       const shape = decode(e.path)
       if (!shape) return
-      line = r.silk = {...shape, path: e.path, run: e.run, local: false, until: Infinity}
+      line = r.silk = {...shape, sway: createSway(shape), path: e.path, run: e.run, local: false, until: Infinity}
     }
     line.until = min(line.until, e.at + e.left, now + LIFE)
     r.silkStamp = e.at

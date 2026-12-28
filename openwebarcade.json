@@ -1,7 +1,7 @@
 {
  "title": "Spider Simulator",
  "summary": "Hunt flies or pounce on rivals in a shared kitchen. Master 15 coats, earn titles and take on a new daily hunt with your spider.",
- "description": "Creep up on a fly and pounce. At level 3, weave a 45-second silk line from the alarm clock. Slide down or climb back underneath it. Invite a friend and follow the arrows on the score list to find each other. Each fly restores 1 HP. A knockout refills all 3 HP. Take cover behind the apple or jump to meet a pounce. Watch your HP, win streak and K/D for this visit. Swats count as deaths! The teal shell blocks one swat. Violet legs let you run 25% faster and jump farther until you die. Collect both. Drops move every 30 seconds. Open My spider for daily hunts, coats and titles. Spend skill points on Pounce, Grip or Mend. After level 10, earn a star every 500 XP. Switch on peaceful mode in Skills to hunt alongside others without fighting, or race the alarm in a 75-second solo hunt. Look through eight eyes, walk upside down and discover 36 field notes. Play as a guest with a local save or sign in on Open Web Arcade for automatic save sync.",
+ "description": "Creep up on a fly and pounce. At level 3, weave a 45-second silk line from the alarm clock. Climb it, slide down, hang anywhere, leap off at whoever walks below, or grab it in the middle of a fall. Invite a friend and follow the arrows on the score list to find each other. Each fly restores 1 HP. A knockout refills all 3 HP. Take cover behind the apple or jump to meet a pounce. Watch your HP, win streak and K/D for this visit. Swats count as deaths! The teal shell blocks one swat. Violet legs let you run 25% faster and jump farther until you die. Collect both. Drops move every 30 seconds. Open My spider for daily hunts, coats and titles. Spend skill points on Pounce, Grip or Mend. After level 10, earn a star every 500 XP. Switch on peaceful mode in Skills to hunt alongside others without fighting, or race the alarm in a 75-second solo hunt. Look through eight eyes, walk upside down and discover 36 field notes. Play as a guest with a local save or sign in on Open Web Arcade for automatic save sync.",
  "developer": "Margin Systems",
  "developer_url": "https://github.com/marginsystems",
  "engine": "three-js",
@@ -9,6 +9,6 @@
  "license": "mit",
  "source_url": "https://github.com/marginsystems/spider-simulator",
  "license_url": "https://github.com/marginsystems/spider-simulator/blob/main/LICENSE",
- "controls": "WASD or arrows to crawl, Shift to stalk, mouse to look. Hold Space and release to pounce. E for spider vision. Walk over teal or violet drops. At level 3 press F or tap Weave before a pounce and again at either knot. 1–4 gestures, Q wave, J My spider, K Skills and peaceful mode, C Coats, Esc pause, Enter play, M sound. On touch, steer with the stick, drag to look, hold Pounce or Eyes.",
+ "controls": "WASD or arrows to crawl, Shift to stalk, mouse to look. Hold Space and release to pounce. E for spider vision. Walk over teal or violet drops. At level 3, F before a pounce spins silk, F at a knot climbs on, W and S move, hold F in the air to grab it. 1–4 gestures, J My spider, K Skills, C Coats, Esc pause, M sound. On touch, steer with the stick, drag to look, hold Pounce or Eyes.",
  "cover": "cover.jpg"
 }

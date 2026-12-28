@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Vector3 as V} from 'three'
-import {createLines, gripAt} from '../src/net/lines.js'
-import {pack, unpack, posture, amid, STATE, PRESENT_MS} from '../src/net/track.js'
+import {Vector3 as V, Quaternion, Matrix4} from 'three'
+import {createLines, along} from '../src/net/lines.js'
+import {createSeat} from '../src/net/seat.js'
+import {createSpider} from '../src/spider.js'
+import {pack, unpack, posture, amid, createTrack, STATE, PRESENT_MS} from '../src/net/track.js'
 import {BYTES} from '../src/net/table.js'
 import {encode, decode} from '../src/net/tape.js'
 
@@ -49,18 +51,14 @@ test('a ride can finish after expiry without advertising a renewed line', () => 
   assert.equal(out[1].path, '')
 })
 
-test('the grip tracks the strand in both directions and ignores a distant line', () => {
+test('the place on the strand is found in both directions, near the middle and past the knots', () => {
   const net = createLines(new Map([[2, peer()]]))
-  net.hear(2, packet({points: [new V(), new V(.05, 0, 0), new V(.05, 0, .1)]}), t)
-  const [line] = net.read(t), up = new V(0, -1, 0), out = new V()
-  for (const [distance, fraction, expected] of [[.01, .067, new V(.01, 0, 0)], [.01, .933, new V(.05, 0, .09)]]) {
-    const pos = expected.clone().setY(-.007)
-    gripAt(out, pos, up, {blend: .7, t: fraction, distance}, line)
-    assert.ok(out.distanceTo(expected) < 1e-6)
+  net.hear(2, packet({points: Array.from({length: 31}, (_, i) => new V(Math.min(.05, i * .005), 0, Math.max(0, i * .005 - .05)))}), t)
+  const [{sway}] = net.read(t), hold = new V(), at = (a, off = 0) => sway.rest(a, hold).add(new V(0, off, 0))
+  for (const a of [.004, .03, .07, .074, .0755, .08, .12, .147]) for (const old of [false, true]) { // an older version counts from the knot it left
+    const ride = {distance: Math.round((old ? .15 - a : a) * 1000) / 1000, t: Math.round(a / .15 * 100) / 100}, got = along(sway, ride, at(a, -.004)); assert.ok(Math.abs(got - a) < .0013, `${a} ${old} ${got}`)
   }
-  const at = new V(.3, 0, .2)
-  assert.equal(gripAt(out, at, up, {blend: .5, t: 0, distance: 0}, line).y, .009)
-  assert.equal(gripAt(out, at, up, {blend: 1}, null).y, .009)
+  assert.ok(Math.abs(along(sway, {distance: 0, t: 0}, new V(-.008, .002, 0)) + .008) < 1e-6); assert.ok(Math.abs(along(sway, {distance: .15, t: 1}, new V(.05, .002, .106)) - .156) < 1e-6)
 })
 
 test('join announcements are bounded, retry after pressure and late arrivals see the original age', () => {
@@ -120,37 +118,77 @@ test('rejects bogus paths, bad times, spoofed owners and old lives without repla
 })
 
 const pose = {t, at: [0, .02, 0], q: [0, 0, 1, 0], here: true, nerve: 2, score: 8300, run: 1, caught: 3, colour: 4, level: 8, bionic: true, shield: true}
-test('a reverse rider stays targetable in the old pose format and interpolates grip, blend and stride', () => {
-  const ride = (time, riding) => {
-    const a = pack({...pose, t: time, ...posture({mode: 'silk', riding})})
+// What version 1.23.0 makes of the 16 numbers, copied from its track.js.
+function v123(a) {
+  const [,,,,,,,, flags, flight, , ready] = a, crouch = a[10], mode = ['ground', 'push', 'air', 'reel'][flags & 3]
+  if ((flags & 3) !== 2 || ready < 1 || ready > 100) return {mode}
+  return {mode: 'silk', riding: {distance: (4 * Math.min(200, Math.max(0, flight)) + ((ready - 1) & 3)) / 1000, t: Math.min(1, Math.max(0, crouch / 100)), blend: ((ready - 1) >> 2) / 24}}
+}
+test('a rider stays targetable in the old pose format, whatever it does on the silk', () => {
+  const ride = (time, riding, more = {}) => {
+    const a = pack({...pose, t: time, ...posture({mode: 'silk', riding, ...more})})
     assert.equal(a.length, STATE)
     assert.equal(a[8] & 3, 2, 'old clients see air, never reel')
     assert.ok(a.every(Number.isInteger) && a[9] <= 200 && a[10] <= 100 && a[11] <= 100)
-    const p = unpack(a, time)
+    const p = unpack(a, time), {charge = 0, ...rest} = riding; assert.deepEqual(v123(a), {mode: 'silk', riding: rest})
     assert.equal(p.mode, 'silk')
     assert.equal(p.nerve, 2)
-    assert.ok(p.shield && p.bionic && !p.safe)
+    assert.ok(p.shield && p.bionic && !p.safe && !p.threat)
     assert.deepEqual(p.q, pose.q)
-    assert.deepEqual(p.riding, riding)
+    assert.deepEqual(p.riding, {...rest, charge: charge > .05 ? 1 : 0})
     return p
   }
   const a = ride(t, {t: .8, distance: .121, blend: .5})
   const b = ride(t + 66, {t: .7, distance: .153, blend: 1})
-  assert.deepEqual(amid(a, b, t + 33).riding, {t: .75, distance: .137, blend: .75})
-  ride(t + 132, {t: 0, distance: .8, blend: 0})
-  const air = unpack(pack({...pose, mode: 'air', flight: .8, ready: 0, crouch: .3}), t)
-  assert.equal(air.mode, 'air')
-  assert.equal(air.riding, undefined)
+  assert.deepEqual(amid(a, b, t + 33).riding, {t: .75, distance: .137, blend: .75, charge: 0, leaving: false})
+  ride(t + 132, {t: 0, distance: .8, blend: 0}); ride(t + 132, {t: .5, distance: .2, blend: 1, charge: .8}, {charging: true, ready: .3})
+  const air = unpack(pack({...pose, mode: 'air', flight: .8, ready: 0, crouch: .3, reach: true}), t)
+  assert.equal(air.mode, 'air'); assert.equal(air.riding, undefined); assert.ok(air.reach && !air.threat)
+  const before = amid(air, {...b, t: t + 66}, t + 33); assert.equal(before.riding, undefined); assert.equal(before.soon, .5); assert.equal(before.mode, 'air')
+  const after = amid(b, {...air, t: t + 132}, t + 99); assert.ok(after.riding.leaving && after.riding.distance === .153)
 })
 
-test('the recording format replays an upside-down rider as a regular airborne spider', () => {
-  const steps = Array.from({length: 22}, (_, i) => {
-    const reverse = i >= 11
-    const riding = {reverse, t: reverse ? (21 - i) / 10 : i / 10}
-    return {...pose, ...posture({mode: 'silk', riding, airTime: 0}), t: i * 1000}
-  })
+// A second player's game, fed with nothing but packets.
+test('another player sees the claws hold the strand while it is climbed, hung from, turned round on and left, also over a bad connection', () => {
+  const long = {points: Array.from({length: 40}, (_, i) => new V(0, .6 - i * .008, i * .012))}, bend = a => .05 * a * (.56 - a) / .56
+  for (const [late, lost, seed] of [[40, 0, 1], [140, .2, 5]]) {
+    let dice = seed; const random = () => (dice = dice * 16807 % 2147483647) / 2147483647, r = peer(), net = createLines(new Map([[2, r]])); net.hear(2, packet(long), t); const {sway} = r.silk, {length} = sway
+    const u = sway.along(.2, new V()), up = new V(0, -1, 0).addScaledVector(u, u.y).normalize(), q = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(new V().crossVectors(up, u), up, u))
+    const spider = createSpider({density: 0}), {root, gait} = spider, seat = createSeat(), track = createTrack(), wait = [], hold = new V(), tip = new V(), ghost = {pos: root.position, up, forward: u}; let a = .06, seen = 0, held = 0, worst = 0, off = 0, bent = 0, let_go = 0
+    for (let i = 0; i < 420; i++) {
+      const now = t + i * 1000 / 60, speed = i < 90 ? .19 : i < 150 ? 0 : i < 190 ? -.19 : i < 260 ? .19 : 0, gone = i > 380; a += speed / 60; const body = sway.rest(a, new V()).add(new V(0, -bend(a), 0)).addScaledVector(up, .009); if (gone) body.addScaledVector(up, (i - 380) * .02)
+      if (i % 4 === 0 && random() >= lost) wait.push([now + 20 + random() * late, pack({...pose, t: now, at: body.toArray(), q: q.toArray(), ...posture(gone ? {mode: 'air', airTime: .1, flight: .5, landing: 0} : {mode: 'silk', riding: {t: a / length, distance: a, blend: 1}})})])
+      while (wait.length && wait[0][0] <= now) track.push(unpack(wait.shift()[1], now), now)
+      const p = track.at(now); if (!p) continue; root.position.fromArray(p.at); root.quaternion.fromArray(p.q); root.updateMatrixWorld(true); if (!seen++) spider.plant(p => p)
+      sway.step(1 / 60); const riding = seat.ride(1 / 60, p, sway, ghost); spider.update(1 / 60, {riding, grounded: false, velocity: new V(...p.vel), surface: (p, out) => out.copy(p).setY(0), sparing: true}); root.updateMatrixWorld(true)
+      if (!riding) { let_go++; continue } if (seen < 25) continue
+      const grip = hold.copy(root.position).addScaledVector(up, -.009); off = Math.max(off, sway.at(riding.at, tip).distanceTo(grip)); bent = Math.max(bent, sway.rest(riding.at, tip).distanceTo(grip))
+      for (const f of gait.feet) if (f.on && f.k >= 1) { held++; worst = Math.max(worst, tip.set(0, f.leg.bone[2], 0).applyMatrix4(f.leg.bones[2].matrixWorld).distanceTo(sway.at(f.a, hold))) }
+    }
+    assert.ok(held / seen > 4.5, 'most claws hold: ' + held / seen); assert.ok(worst < .0045, 'and stay on their hold: ' + worst); assert.ok(bent > .005 && off < .0035, `the silk bends to the body: ${bent} ${off}`); assert.ok(let_go > 5 && !sway.loaded, 'and springs back')
+  }
+})
+
+test('a rider whose line has not arrived holds on to something, and one in the air reaches for its line', () => {
+  const seat = createSeat(), body = {pos: new V(0, .3, 0), up: new V(0, -1, 0), forward: new V(0, 0, 1)}, p = {mode: 'silk', vel: [0, 0, .1], riding: {t: .3, distance: .1, blend: 1, charge: 0, leaving: false}}
+  let ride = seat.ride(.016, p, null, body), was = ride.at; assert.ok(ride.grip.distanceTo(new V(0, .309, 0)) < 1e-9); const claw = ride.line.at(was + .01, new V())
+  body.pos.z += .004; ride = seat.ride(.016, p, null, body); assert.ok(Math.abs(ride.at - was - .004) < 1e-9 && ride.line.at(was + .01, new V()).distanceTo(claw) < 1e-9, 'its claws stay where they are')
+  const net = createLines(new Map([[2, peer()]])); net.hear(2, packet(), t); const [{sway}] = net.read(t), air = {mode: 'air', reach: true, soon: 0, vel: [0, 0, 0]}
+  assert.equal(seat.ride(.016, air, sway, body), null); assert.equal(seat.feel(.1, air, sway, {pos: new V(0, .6, 0)}), null); assert.ok(seat.feel(.1, air, sway, {pos: sway.rest(.3, new V()).add(new V(0, .03, 0))}).k > .5)
+  // The very first pose of somebody is handed on as it came, without a look ahead.
+  delete air.soon; assert.ok(createSeat().feel(.1, air, sway, {pos: sway.rest(.3, new V()).add(new V(0, .03, 0))}).k > .5)
+})
+
+test('a line that arrives while its owner already hangs on it does not make the rider rush', () => {
+  const seat = createSeat(), net = createLines(new Map([[2, peer()]])); net.hear(2, packet(), t); const [{sway}] = net.read(t), half = sway.length / 2
+  const body = {pos: sway.rest(half, new V()).add(new V(0, -.009, 0)), up: new V(0, -1, 0), forward: new V(1, 0, 0)}, p = {mode: 'silk', vel: [0, 0, 0], riding: {t: .5, distance: half, blend: 1, charge: 0, leaving: false}}
+  for (let i = 0; i < 5; i++) seat.ride(1 / 60, p, null, body)
+  for (let i = 0; i < 5; i++) { const ride = seat.ride(1 / 60, p, sway, body); assert.ok(Math.abs(ride.at - half) < .01); assert.ok(ride.zip < 1e-6, 'it slides: ' + ride.zip) }
+})
+
+test('the recording format replays an upside-down rider as a regular airborne spider, however long it hangs there', () => {
+  const steps = Array.from({length: 22}, (_, i) => ({...pose, ...posture({mode: 'silk', riding: {t: i / 21}, airTime: 0}), t: i * 1000}))
   const catches = [1, 2, 3].map(i => ({t: i * 1000, points: 100, sits: true, home: pose.at, up: [0, 1, 0], from: pose.at, arch: 0, dur: 500, trip: 1}))
   const result = decode(encode({id: 11, steps, catches}))
-  assert.ok(result.steps.every(p => p.mode === 'air' && p.q[2] > .99))
-  result.steps.forEach((p, i) => assert.equal(p.flight, (i % 11) / 10))
+  assert.ok(result.steps.every(p => p.mode === 'air' && p.q[2] > .99 && p.flight === .4 && !p.ready && !p.crouch))
 })

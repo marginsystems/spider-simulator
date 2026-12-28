@@ -4,9 +4,10 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {lit} from './light.js'
 import {screen} from './hair.js'
+import {DRAWN} from './sway.js'
 
 const V = T.Vector3, {smoothstep} = T.MathUtils, TAU = Math.PI * 2
-const LINES = 16, POINTS = 48, SIDES = 8, RING = SIDES + 1
+const LINES = 16, POINTS = DRAWN + 4, SIDES = 8, RING = SIDES + 1
 const radius = .00018, up = new V(0, 1, 0)
 
 // Fine helices wind around the core. Average the ribbing into a smooth
@@ -36,7 +37,7 @@ function silkMaterial() {
         float glint = pearl * pearl * pearl * pearl;
         vec3 tint = mix(vec3(.84,.86,1.),vec3(.78,1.,.94),sheen.y);
         diffuseColor *= vec4(tint * (.83 + .16 * ridge), sheen.a);
-        totalEmissiveRadiance += tint * (.085 + .31 * glint + .26 * sheen.z) * (1. + .28 * ridge);
+        totalEmissiveRadiance += (tint * (.085 + .31 * glint) + vec3(1.,.8,.42) * .95 * sheen.z * sheen.z) * (1. + .28 * ridge);
       `).replace('#include <roughnessmap_fragment>', `
         #include <roughnessmap_fragment>
         roughnessFactor += .075 * (1. - ridge) - .09 * glint;
@@ -99,9 +100,9 @@ export function createLines(scene) {
   return function lines(list) {
     let vertices = 0, indices = 0
     pins.count = 0
-    for (const {points, normals, age, left, local, grip} of list) {
+    for (const {sway, normals, age, left, local, grip, glow = 0, at, ...one} of list) {
       if (pins.count >= LINES * 2) break
-      const last = points.length - 1, fade = smoothstep(age, 0, .13) * (grip ? 1 : smoothstep(left, 0, 1.15))
+      const points = sway?.drawn() || one.points, last = points.length - 1, fade = smoothstep(age, 0, .13) * (grip ? 1 : smoothstep(left, 0, 1.15))
       if (last < 1 || last >= POINTS || !fade) continue
       // Project the preceding axis onto each new section. This transports
       // the twist across corners, even if the thread runs vertically.
@@ -117,7 +118,7 @@ export function createLines(scene) {
           if (Math.abs(tangent.y) < .94) x.copy(up); else x.set(1, 0, 0)
         }
         y.crossVectors(tangent, x).normalize(); x.crossVectors(y, tangent)
-        const load = grip ? 1 - smoothstep(grip.distanceTo(p), 0, .021) : 0
+        const load = Math.max(grip ? .55 * (1 - smoothstep(grip.distanceTo(p), 0, .021)) : 0, glow > .01 ? glow * (1 - smoothstep(at.distanceTo(p), .004, .03)) : 0)
         for (let k = 0; k < RING; k++) {
           const j = vertices++, v = ring[k]
           n.copy(x).multiplyScalar(v.x).addScaledVector(y, v.y)

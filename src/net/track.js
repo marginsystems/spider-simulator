@@ -13,16 +13,19 @@ const {round, abs, hypot, max, min} = Math, clamp = (v, a, b) => max(a, min(b, v
 // `nerve` is how many hits it still takes, 0 for somebody who cannot be fought: an older version of the game, or one that is out.
 // The high bits carry an emote, level and pounce strength, then a title ID, stars and both upgrades. The sign bit is the leg drive. Keep the low bits and the
 // 16-number message usable by older clients. Level zero identifies their snapshots.
-export function pack({t, at, q, mode, riding, flight, crouch, ready, here, chosen, flat, away, over, learning, nerve = 0, safe, hurt, beaten, wave, threat, score, run, caught, colour, signal = 0, level = 0, spring = 0, title = 0, stars = 0, shield = false, bionic = false}) {
+export function pack({t, at, q, mode, riding, flight, crouch, ready, reach = false, here, chosen, flat, away, over, learning, nerve = 0, safe, hurt, beaten, wave, threat, score, run, caught, colour, signal = 0, level = 0, spring = 0, title = 0, stars = 0, shield = false, bionic = false}) {
   // An airborne spider never charges a pounce. Reuse ready 1..100 for a rider
   // so older peers still see a targetable spider in the air. Keep all 16 ranges.
+  // `distance` is the place on the strand from its first knot, `t` the same as a part of its length. Without ground under it nobody
+  // rears up, and older peers ignore that flag there: on silk it says a leap is coming, in the air that it feels for a strand.
   if (mode === 'silk') {
     mode = 'air'
     const mm = round(clamp(riding?.distance || 0, 0, .8) * 1000)
     flight = (mm >> 2) / 100
     crouch = clamp(riding?.t || 0, 0, 1)
     ready = (1 + (mm & 3) + 4 * round(24 * clamp(riding?.blend || 0, 0, 1))) / 100
-  }
+    threat = riding?.charge > .05
+  } else if (mode === 'air') threat = !!reach
   const flags = MODES.indexOf(mode) | here << 2 | !!chosen << 3 | flat << 4 | away << 5 | over << 6 | learning << 7 | (nerve & 3) << 8 | safe << 10 | hurt << 11 | beaten << 12 | wave << 13 | threat << 14
     | (signal & 7) << 15 | (level & 15) << 18 | (spring & 3) << 22 | (title & 15) << 24 | clamp(stars, 0, 3) << 28 | shield << 30 | bionic << 31
   return [((round(t) % WRAP) + WRAP) % WRAP, ...at.map(v => round(v * 1e5)), ...q.map(v => round(v * 1000)), flags, round(clamp(flight, 0, 2) * 100), round(crouch * 100), round(ready * 100), score, run, caught, colour]
@@ -39,9 +42,10 @@ export function unpack(a, now) {
     flight: clamp(flight / 100, 0, 2), crouch: clamp(crouch / 100, 0, 1), ready: clamp(ready / 100, 0, 1), score: max(0, round(score)), run: max(0, round(run)), caught: max(0, round(caught)), colour: clamp(round(colour), 0, HUES)}
   if (silk && !pose.flat && !pose.beaten) {
     pose.mode = 'silk'
-    pose.riding = {distance: (4 * clamp(flight, 0, 200) + ((ready - 1) & 3)) / 1000, t: pose.crouch, blend: ((ready - 1) >> 2) / 24}
+    pose.riding = {distance: (4 * clamp(flight, 0, 200) + ((ready - 1) & 3)) / 1000, t: pose.crouch, blend: ((ready - 1) >> 2) / 24, charge: pose.threat ? 1 : 0}
     pose.flight = pose.crouch = pose.ready = 0
   }
+  pose.reach = pose.mode === 'air' && pose.threat; if (pose.mode === 'silk' || pose.mode === 'air') pose.threat = false
   return pose
 }
 // The short way round between two orientations, straight and then set to length. Fine for steps this small.
@@ -52,14 +56,12 @@ const ease = (v, most) => { v = clamp(v / most, 0, 1); return v * v * (3 - 2 * v
 export function posture(p) {
   const {mode, riding} = p
   if (mode === 'silk' && riding) {
-    // A tape stores an airborne pose. A rider's airTime stays at zero,
-    // so advance that pose from departure to arrival in either direction.
-    const flight = riding.reverse ? 1 - riding.t : riding.t
-    return {mode, riding, flight, crouch: 0, ready: 0}
+    // A tape stores an airborne pose, and a rider may hang there for as long as it likes: legs halfway between leaping and landing.
+    return {mode, riding, flight: .4, crouch: 0, ready: 0, reach: false}
   }
   const air = mode === 'air' || mode === 'push'
   return {mode, riding, flight: air ? p.airTime / max(.02, p.flight) : 0,
-    crouch: max(p.landing, p.charging ? ease(p.ready, .12) : 0), ready: p.charging ? ease(p.ready, .16) : 0}
+    crouch: max(p.landing, p.charging ? ease(p.ready, .12) : 0), ready: p.charging ? ease(p.ready, .16) : 0, reach: air && !!p.grab}
 }
 // The pose between two that are known. `speed` in m/s and `vel` come from the two.
 export function amid(a, b, t) {
@@ -68,11 +70,9 @@ export function amid(a, b, t) {
   if (far > JUMP || !a.here) return {...b, vel: [0, 0, 0], speed: 0, cut: true}
   const early = t < a.t, k = clamp((t - a.t) / (span * 1000), 0, 1), vel = !early ? b.at.map((v, n) => (v - a.at[n]) / span) : [0, 0, 0], mix = n => a[n] + (b[n] - a[n]) * k
   const pose = {...a, at: a.at.map((v, n) => v + (b.at[n] - v) * k), q: between(a.q, b.q, k), flight: a.mode === b.mode ? max(a.flight, mix('flight')) : a.flight, crouch: mix('crouch'), ready: mix('ready'), score: b.score, caught: b.caught, run: b.run, vel, speed: early ? 0 : far / span, cut: false}
-  if (a.riding || b.riding) {
-    const from = a.riding || b.riding, to = b.riding || from
-    const blend = (a.riding?.blend || 0) * (1 - k) + (b.riding?.blend || 0) * k
-    if (blend > 0) pose.riding = {t: from.t + (to.t - from.t) * k, distance: from.distance + (to.distance - from.distance) * k, blend}
-  }
+  // It holds on until the pose without a strand is due. `leaving`: it leaps somewhere on the way there. `soon`: it is about to take hold.
+  pose.soon = b.riding && !a.riding ? k : 0
+  if (a.riding) { const from = a.riding, to = b.riding || from, m = n => from[n] + (to[n] - from[n]) * k; pose.riding = {t: m('t'), distance: m('distance'), blend: m('blend'), charge: m('charge'), leaving: b.mode === 'air'} }
   return pose
 }
 

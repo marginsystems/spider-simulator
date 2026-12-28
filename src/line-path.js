@@ -1,126 +1,144 @@
-// A strand and its hanging route share knots. Keep the actual flight as an
-// upper bound on the bow needed to get over a raised lip (e.g. the clock).
+// Where a strand runs, and where a spider's body goes along it. The strand comes first: from the spot where the
+// spinnerets glued it down to the spot where they fasten it again, as taut as the scenery allows. The body
+// follows from it. It stands behind a knot, rears up onto the silk, swings round it as soon as there is room
+// below, and hangs. The flight that spun the strand is the upper bound for the slack it needs over a raised lip.
 import * as T from 'three'
+import {createSway} from './sway.js'
 
-const V = T.Vector3, Q = T.Quaternion, {lerp, smootherstep, smoothstep} = T.MathUtils
-const turn = new Q(0, 1, 0, 0)
-export const REACH = .025
+const V = T.Vector3, Q = T.Quaternion, {lerp, smootherstep, smoothstep, clamp} = T.MathUtils, {PI, abs, min, max} = Math
+export const REACH = .025, HANG = .009 // m: how near a claw can take hold from the ground; from the strand to the middle of a hanging body
+const STEP = .0025, ROOM = .013, OFF = .0004 // m between two known places of the body; how far behind a knot it stands clear of the strand; a knot sits this far off its surface
+const ROLL = 10.5, BRAKE = 2.4, ARRIVE = .17 // the fastest it rolls over, rad/s, how hard it brakes for that, m/s2, and how fast it steps off, m/s
+const X = new V(1, 0, 0), UP = new V(0, 1, 0)
 
 // A centre ray alone can thread a gap the spider cannot. Sweep the sphere
 // against the static kitchen once, before the line becomes available.
-function clear(bvh, a, b, radius) {
-  const segment = new T.Line3(a, b), box = new T.Box3().setFromPoints([a, b]).expandByScalar(radius)
-  const ray = new T.Ray(a, segment.delta(new V()).normalize())
-  return !bvh.raycastFirst(ray, T.DoubleSide, 0, segment.distance()) && !bvh.shapecast({
+const segment = new T.Line3(), box = new T.Box3(), ray = new T.Ray(), near = {point: new V(), distance: 0}
+export function clear(bvh, a, b, radius) {
+  segment.set(a, b); box.makeEmpty().expandByPoint(a).expandByPoint(b).expandByScalar(radius)
+  ray.origin.copy(a); ray.direction.subVectors(b, a); const far = ray.direction.length()
+  if (far > 1e-9) { ray.direction.divideScalar(far); if (bvh.raycastFirst(ray, T.DoubleSide, 0, far)) return false }
+  return !bvh.shapecast({
     intersectsBounds: bounds => box.intersectsBox(bounds),
     intersectsTriangle: tri => tri.closestPointToSegment(segment) < radius
   })
 }
 
-function pose(up, along) {
-  const z = along.clone().projectOnPlane(up)
-  if (z.lengthSq() < 1e-8) z.set(Math.abs(up.x) < .8 ? 1 : 0, 0, Math.abs(up.x) < .8 ? 0 : 1).projectOnPlane(up)
-  z.normalize()
-  return new Q().setFromRotationMatrix(new T.Matrix4().makeBasis(new V().crossVectors(up, z), up, z))
+const m = new T.Matrix4(), xx = new V(), yy = new V(), zz = new V()
+function frame(up, along, out) {
+  yy.copy(up).normalize(); xx.crossVectors(yy, along).normalize()
+  return out.setFromRotationMatrix(m.makeBasis(xx, yy, zz.crossVectors(xx, yy)))
+}
+// `v` laid flat on the surface with the normal `n`. Straight up from it no way is better than another, so `spare` says.
+function flat(v, n, spare) {
+  const out = v.clone().addScaledVector(n, -v.dot(n)); if (out.lengthSq() < .02) out.copy(spare).addScaledVector(n, -spare.dot(n))
+  return out.lengthSq() < 1e-8 ? out.crossVectors(n, abs(n.x) < .8 ? X : UP).normalize() : out.normalize()
 }
 
-export function weavePath(bvh, flight, normals, radius) {
-  const start = flight[0], end = flight.at(-1), span = start.distanceTo(end)
+// `flight` is where the body was in the air, `normals` the two surfaces, `knots` where the silk is glued to them.
+// Where a rim is in the way of a knot, it is fastened right under the body instead.
+export function weavePath(bvh, flight, normals, radius, [first, second] = []) {
+  for (const knots of [[first, second], [null, second], [first, null], [null, null]]) { const path = lay(bvh, flight, normals, radius, knots); if (path) return path; if (!first && !second) return null }
+  return null
+}
+function lay(bvh, flight, normals, radius, knots) {
+  const from = flight[0], to = flight.at(-1), span = from.distanceTo(to)
   if (span < .025 || span > .77) return null
-  const side = new V(start.z - end.z, 0, end.x - start.x)
-  if (side.lengthSq() < 1e-8) side.set(1, 0, 0)
-  side.normalize()
-  const sizes = [0]
-  for (let i = 1; i < flight.length; i++) sizes.push(sizes[i - 1] + flight[i].distanceTo(flight[i - 1]))
-  const last = Math.min(47, Math.max(22, Math.ceil(span / .005))), arc = [], fractions = []
-  // More knots at the two ends for the roll from feet down to belly up.
+  const glue = [from, to].map((at, e) => (knots[e] || at.clone().addScaledVector(normals[e], -radius)).clone().addScaledVector(normals[e], OFF))
+  // One upright plane holds the flight. Its side is what the body keeps level, also where the strand falls away steeply.
+  const side = new V(from.z - to.z, 0, to.x - from.x); if (side.lengthSq() < 1e-8) side.copy(X); side.normalize()
+  const run = [0]; for (let i = 1; i < flight.length; i++) run.push(run[i - 1] + flight[i].distanceTo(flight[i - 1]))
+  const last = min(47, max(22, Math.ceil(span / .005))), part = [], arc = []
   for (let i = 0, j = 1; i <= last; i++) {
-    const t = (1 - Math.cos(Math.PI * i / last)) / 2, d = t * sizes.at(-1)
-    while (j < sizes.length - 1 && sizes[j] < d) j++
-    fractions.push(t)
-    arc.push(new V().lerpVectors(flight[j - 1], flight[j], (d - sizes[j - 1]) / Math.max(1e-9, sizes[j] - sizes[j - 1])))
+    const t = (1 - Math.cos(PI * i / last)) / 2, d = t * run.at(-1); while (j < run.length - 1 && run[j] < d) j++
+    part.push(t); arc.push(new V().lerpVectors(flight[j - 1], flight[j], (d - run[j - 1]) / max(1e-9, run[j] - run[j - 1])).addScaledVector(glue[0], 1 - t).addScaledVector(from, t - 1).addScaledVector(glue[1], t).addScaledVector(to, -t))
   }
-  // Pull in as much slack as the scenery allows, retaining room to roll.
-  for (const bow of [0, .25, .5, .75, 1]) {
-    const way = fractions.map((t, i) => {
-      const at = new V().lerpVectors(start, end, t).lerp(arc[i], bow)
-      at.y += .008 * Math.sin(Math.PI * t) * (1 - bow)
-      return at
-    })
-    const poses = [], points = [], blends = [], size = [0], transition = Math.min(.032, span * .27)
-    const along = i => new V().subVectors(way[Math.min(last, i + 1)], way[Math.max(0, i - 1)]).normalize()
-    const feet = [pose(normals[0], along(0)), pose(normals[1], along(last))]
-    for (let i = 0; i <= last; i++) {
-      const t = fractions[i], endIndex = t > .5 ? 1 : 0
-      const blend = smootherstep(Math.min(t, 1 - t) * span, 0, transition)
-      // A fixed lateral axis avoids flipping the body near a vertical drop.
-      const z = along(i), down = new V().crossVectors(z, side).normalize()
-      const grip = way[i].clone().addScaledVector(normals[endIndex], (.0004 - radius) * (1 - blend)).addScaledVector(down, -.009 * blend)
-      points.push(grip); blends.push(blend)
-      poses.push(pose(down, z))
-      if (i) size.push(size[i - 1] + grip.distanceTo(points[i - 1]))
-    }
-    if (size[last] > .8) continue
-    // Choose a single roll at each end. Otherwise tiny changes in pitch can
-    // flip the shorter quaternion arc from one side of a half turn to the other.
-    const full = blends.indexOf(1)
-    for (let i = 0; i < full; i++) {
-      poses[i].slerpQuaternions(feet[0], poses[full], blends[i])
-      poses[last - i].slerpQuaternions(feet[1], poses[last - full], blends[last - i])
-    }
-    // Swing the body around the strand instead of rolling through it.
-    for (let i = 0; i <= last; i++) if (blends[i] < 1) {
-      const reach = lerp(radius - .0004, .009, blends[i])
-      way[i].set(0, reach, 0).applyQuaternion(poses[i]).add(points[i])
-    }
-    if (way.some((p, i) => i && !clear(bvh, way[i - 1], p, radius - .0002))) continue
+  for (const bow of [0, .15, .3, .45, .6, .8, 1, 1.25, 1.5, 1.8]) {
+    const points = part.map((t, i) => new V().lerpVectors(glue[0], glue[1], t).lerp(arc[i], bow)), size = [0]
+    for (let i = 1; i <= last; i++) size.push(size[i - 1] + points[i].distanceTo(points[i - 1]))
+    if (size[last] > .8) return null
     if (points.some((p, i) => i && !clear(bvh, points[i - 1], p, .00008))) continue
-    return {points, normals, way, poses, blends, size, length: size[last]}
+    const body = follow(bvh, createSway({points, size, length: size[last]}), normals, side, radius)
+    if (body) return {points, normals, size, length: size[last], bow, rise: (points[last].y - points[0].y) / size[last], ...body}
   }
   return null
 }
 
-export function startRide(bvh, player, path, reverse, radius) {
-  if (!path?.way) return null
-  const {points, way, poses, blends} = path, last = way.length - 1, at = reverse ? last : 0
-  const approach = player.pos.distanceTo(way[at])
-  if (player.pos.distanceTo(points[at]) > REACH || approach > 1e-6 && !clear(bvh, player.pos, way[at], radius - .0002)) return null
-  const facing = poses[at].clone()
-  if (reverse) facing.multiply(turn)
-  const mount = Math.max(approach / .14, player.orientation.angleTo(facing) / 7)
-  // Integrate the travel time per segment. Let gravity help down steep
-  // stretches, but allow the same time to turn over at either anchor.
-  const times = [0]
-  for (let i = 1; i <= last; i++) {
-    const length = way[i].distanceTo(way[i - 1])
-    const drop = (way[i - 1].y - way[i].y) * (reverse ? -1 : 1) / Math.max(length, 1e-8)
-    const speed = lerp(.22, .4, smoothstep(drop, -.4, .65)) * lerp(.22, 1, (blends[i] + blends[i - 1]) / 2)
-    times.push(times[i - 1] + Math.hypot(length / speed, poses[i].angleTo(poses[i - 1]) / 9))
-  }
-  return {path, reverse, times, mount, elapsed: 0, from: player.pos.clone(), initial: player.orientation.clone(), facing,
-    grip: points[at].clone(), t: reverse ? 1 : 0, distance: 0, blend: 0}
-}
-
-export function advanceRide(player, dt) {
-  const k = player.riding, {path, reverse, times} = k
-  const {points, way, poses, blends, size, length} = path
-  k.elapsed += dt
-  if (k.elapsed < k.mount) {
-    const t = smoothstep(k.elapsed, 0, k.mount)
-    player.pos.lerpVectors(k.from, way[reverse ? way.length - 1 : 0], t)
-    player.orientation.slerpQuaternions(k.initial, k.facing, t)
+// The way of the body along one strand, or null if the spider does not fit.
+function follow(bvh, sway, normals, side, radius) {
+  const {length, points} = sway, hit = new V(), a = new V(), b = new V(), u = new V(), stand = radius - OFF
+  // Which way a body hangs from the strand at `at`. Afterwards `u` is the way the strand runs there.
+  let flip = false; const down = (at, out) => { sway.along(at, u); out.crossVectors(u, side).normalize(); return flip ? out.negate() : out }
+  flip = down(length / 2, hit).y > 0
+  const ends = [0, 1].map(e => {
+    const knot = points[e ? points.length - 1 : 0], other = points[e ? 0 : points.length - 1], n = normals[e]
+    const off = flat(sway.along(e * length, new V()).multiplyScalar(e ? 1 : -1), n, new V().subVectors(knot, other)), way = [{at: knot.clone().addScaledVector(n, stand), n: n.clone()}]
+    // How well a spider stands there: something under its left, its right and its front feet.
+    const firm = p => { let count = 0; for (const [s, f] of [[-.0055, 0], [.0055, 0], [0, .0045]]) { a.copy(p.at).addScaledVector(p.n, -radius).addScaledVector(b.crossVectors(off, p.n), s).addScaledVector(off, f); bvh.closestPointToPoint(a, near); if (near.distance < .0016) count++ } return count }
+    const ground = firm(way[0])
+    // Behind the knot it walks on whatever is there, as far as that goes on evenly and does not get narrower.
+    for (let i = 1; i * .001 <= ROOM + 1e-9; i++) {
+      const was = way.at(-1), p = was.at.clone().addScaledVector(off, .001).addScaledVector(was.n, -.0008); bvh.closestPointToPoint(p, near)
+      const out = p.clone().sub(near.point), d = out.length(); if (d < 1e-5) break
+      out.divideScalar(d); if (out.dot(was.n) < .93 || out.dot(n) < .9 || abs(d - radius) > .003) break
+      const at = near.point.clone().addScaledVector(out, radius); if (!clear(bvh, was.at, at, radius - .0004)) break
+      const next = {at, n: out}; if (firm(next) < ground) break
+      way.push(next)
+    }
+    // How far the body is turned about the strand when it stands, seen from hanging. From upside down either way round will do.
+    const d = down(e * length, new V()), up = n.clone().addScaledVector(u, -n.dot(u)); if (up.lengthSq() < .01) up.copy(d).negate(); up.normalize()
+    const turn = Math.atan2(b.crossVectors(d, up).dot(u), clamp(d.dot(up), -1, 1))
+    return {knot, n, off, way, room: (way.length - 1) * .001, turns: abs(turn) > PI - .5 ? [turn, turn - Math.sign(turn) * 2 * PI] : [turn], turn: 0, zone: 0}
+  })
+  const place = (at, turn) => { down(at, hit).applyAxisAngle(u, turn).multiplyScalar(HANG); return hit.add(sway.rest(at, a)) }
+  const free = p => { bvh.closestPointToPoint(p, near); return near.distance > radius - .0003 }
+  const count = Math.ceil(length / .004), under = []
+  for (let i = 0; i <= count; i++) under.push(free(place(length * i / count, 0)))
+  // As early as possible it swings under, whichever way round there is room.
+  const zones = [.036, .046, .06, .08, .105, .14, .19, .26].filter(z => z < length * .5)
+  function zone(end, e) {
+    for (const z of zones) {
+      if (!under[clamp(Math.round((e ? length - z : z) / length * count), 0, count)]) continue
+      for (const turn of end.turns) {
+        let fits = true
+        for (let d = .012; d < z && fits; d += .004) fits = free(place(e ? length - d : d, turn * (1 - smootherstep(d, .01, z))))
+        if (fits) { end.turn = turn; end.zone = z; return true }
+      }
+    }
     return false
   }
-  const total = times.at(-1), elapsed = Math.min(total, k.elapsed - k.mount), position = reverse ? total - elapsed : elapsed
-  let j = 1
-  while (j < times.length - 1 && times[j] < position) j++
-  const i = j - 1, f = (position - times[i]) / (times[j] - times[i]), distance = lerp(size[i], size[j], f)
-  k.distance = reverse ? length - distance : distance
-  k.t = distance / length
-  k.blend = lerp(blends[i], blends[j], f)
-  k.grip.lerpVectors(points[i], points[j], f)
-  player.pos.lerpVectors(way[i], way[j], f)
-  player.orientation.slerpQuaternions(poses[i], poses[j], f)
-  if (reverse) player.orientation.multiply(turn)
-  return elapsed >= total
+  let hangs = ends.every(zone)
+  for (let i = 0; i <= count && hangs; i++) { const d = length * i / count; if (d > ends[0].zone && d < length - ends[1].zone && !under[i]) hangs = false }
+  // Too low to hang from: it balances along the top instead.
+  if (!hangs) {
+    ends[0].turn = ends[0].turns[0]; ends[1].turn = ends[1].turns.reduce((p, t) => abs(t - ends[0].turn) < abs(p - ends[0].turn) ? t : p)
+    if (ends.some(e => abs(e.turn) < PI / 2)) return null
+  }
+  const start = -ends[0].room, stop = length + ends[1].room, steps = Math.ceil((stop - start) / STEP), at = [], q = [], hang = []
+  const lying = new Q(), standing = new Q(), dorsal = new V(), feet = new V(), n = new V()
+  for (let i = 0; i <= steps; i++) {
+    const d = start + (stop - start) * i / steps, on = clamp(d, 0, length), e = d < length / 2 ? 0 : 1, end = ends[e], far = e ? length - d : d
+    const loose = hangs ? min(smootherstep(d, .01, ends[0].zone), smootherstep(length - d, .01, ends[1].zone)) : 0
+    down(on, dorsal).applyAxisAngle(u, hangs ? end.turn * (1 - loose) : lerp(ends[0].turn, ends[1].turn, smoothstep(d, 0, length))); frame(dorsal, u, lying)
+    // On the ground it lies level. It rears up while the front feet already hold the silk.
+    const x = max(0, -far) * 1000, k = min(end.way.length - 1, Math.floor(x)), next = end.way[min(k + 1, end.way.length - 1)], f = clamp(x - k, 0, 1)
+    n.copy(end.way[k].n).lerp(next.n, f).normalize(); feet.lerpVectors(end.way[k].at, next.at, f).addScaledVector(end.off, -max(0, far))
+    frame(n, hit.copy(end.off).multiplyScalar(e ? 1 : -1), standing)
+    at.push(sway.rest(on, new V()).addScaledVector(dorsal, HANG).lerp(feet, 1 - smoothstep(far + min(end.room, .006), 0, .019)))
+    q.push(lying.clone().slerp(standing, 1 - smoothstep(far + min(end.room, .009), 0, .024))); hang.push(loose)
+  }
+  for (let i = 1; i <= steps; i++) { const d = start + (stop - start) * i / steps; if (!clear(bvh, at[i - 1], at[i], radius - (min(d, length - d) < .014 ? .0018 : .0005))) return null }
+  // How fast it may be where, on its way out and on its way back: it never rolls over in a flash, and it brakes in time for that.
+  const gap = (stop - start) / steps, bend = at.map((_, i) => max(i ? q[i].angleTo(q[i - 1]) : 0, i < steps ? q[i + 1].angleTo(q[i]) : 0) / gap)
+  const out = bend.map((k, i) => min(.6, ROLL / max(k, 1e-3), i < steps ? 9 : ARRIVE)), home = bend.map((k, i) => min(.6, ROLL / max(k, 1e-3), i ? 9 : ARRIVE))
+  for (let i = steps - 1; i >= 0; i--) out[i] = min(out[i], Math.sqrt(out[i + 1] ** 2 + 2 * BRAKE * gap)); for (let i = 1; i <= steps; i++) home[i] = min(home[i], Math.sqrt(home[i - 1] ** 2 + 2 * BRAKE * gap))
+  return {sway, side, ends: ends.map(({knot, n, off, room, zone}) => ({knot, n, off, room, zone})), start, stop, at, q, hang, limits: [out, home], hangs}
+}
+
+// Where the body is `d` metres along, from behind the first knot to behind the last. `hang` is how freely it hangs
+// there, `out` and `home` how fast it may go, m/s.
+export function pose({start, stop, at, q, hang, limits}, d, out) {
+  const steps = at.length - 1, x = clamp((d - start) / (stop - start), 0, 1) * steps, i = min(steps - 1, Math.floor(x)), f = x - i
+  out.pos.lerpVectors(at[i], at[i + 1], f); out.q.slerpQuaternions(q[i], q[i + 1], f); out.hang = lerp(hang[i], hang[i + 1], f); out.out = lerp(limits[0][i], limits[0][i + 1], f); out.home = lerp(limits[1][i], limits[1][i + 1], f)
+  return out
 }

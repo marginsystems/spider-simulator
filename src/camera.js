@@ -1,6 +1,6 @@
 // Where the camera is on every screen: around the animal in the menu, at what a page of the notebook is about, and
 // behind the animal in play. How it stays clear of things in play is worked out in view.js.
-import {TURN, HURRY} from './view.js'
+import {TURN, HURRY, dip} from './view.js'
 import * as T from 'three'
 import {cutaway} from './light.js'
 import {NOTES} from './notes.js'
@@ -70,10 +70,10 @@ export function createCamera(camera, orbit) {
       // On its thread it is seen from outside the table, a little from the side, which is also the way back.
       // That also goes for a hand on the view: from the inside the lens would have to come up through the table top.
       cam.round = damp(cam.round || 0, player.rope ? clamp(wrap(Math.atan2(player.rope.w.x, player.rope.w.z) + .5 - cam.yaw) * 4, -TURN * HURRY, TURN * HURRY) : 0, 9, real); cam.yaw += cam.round * real
-      const h = Math.hypot(player.vel.x, player.vel.z), off = wrap(Math.atan2(-player.vel.x, -player.vel.z) - cam.yaw), lost = cam.free === 0 && !game.over && !player.charging && !fly && h > .05 && player.up.y > .75
+      const h = Math.hypot(player.vel.x, player.vel.z), off = wrap(Math.atan2(-player.vel.x, -player.vel.z) - cam.yaw), rides = player.mode === 'silk', lost = cam.free === 0 && !game.over && !player.charging && h > .05 && (rides || !fly && player.up.y > .75)
       cam.lost = lost && Math.abs(off) < 2.3 && Math.abs(off) > (cam.lost ? .12 : .6)
       cam.drift = damp(cam.drift || 0, cam.lost ? clamp(off * .9, -.6, .6) : 0, 2.5, real); cam.yaw += cam.drift * real
-      if (lost) cam.pitch = damp(cam.pitch, .27, .35, real)
+      if (lost && !rides) cam.pitch = damp(cam.pitch, .27, .35, real)
       const speed = player.leaping ? 0 : player.vel.length(), struck = game.over > .9 && game.reason === 'swat', want = .072 * (portrait ? 1.35 : 1) * (struck ? .68 : game.over && game.reason !== 'swat' ? .75 : 1)
       // Once the swatter is gone the view rises to look at what is left.
       if (struck) cam.pitch = damp(cam.pitch, .72, 1.5, real)
@@ -91,7 +91,7 @@ export function createCamera(camera, orbit) {
       cam.first = damp(cam.first || 0, game.look && (game.facing || cam.first > .5) && !game.over && game.screen === 'play' ? 1 : 0, 9, real)
       if (cam.first > .002) {
         const e = smoothstep(cam.first, 0, 1); tmp.set(0, 2.2, 9.6).applyMatrix4(spider.root.matrixWorld); camera.position.lerp(tmp, e)
-        tmp2.set(-Math.sin(cam.yaw), -Math.sin(Math.max(-.6, cam.pitch - .2)), -Math.cos(cam.yaw)).addScaledVector(player.up, -Math.max(0, 1 - Math.abs(player.up.y)) * .2); m4.lookAt(tmp, tmp.clone().add(tmp2), UP); camera.quaternion.slerp(quat.setFromRotationMatrix(m4), e)
+        tmp2.set(-Math.sin(cam.yaw), -Math.tan(dip(cam.pitch)), -Math.cos(cam.yaw)).addScaledVector(player.up, -Math.max(0, 1 - Math.abs(player.up.y)) * .2); m4.lookAt(tmp, tmp.clone().add(tmp2), UP); camera.quaternion.slerp(quat.setFromRotationMatrix(m4), e)
       }
       if (game.shake > .001) { const s = game.shake * game.shake * .007; camera.rotateX(Math.sin(clock * 47) * s); camera.rotateY(Math.sin(clock * 39 + 2) * s * .6); game.shake *= Math.exp(-real * 6) }
       cam.fov = damp(cam.fov, (portrait ? 74 : 60) + clamp(speed - .25, 0, 1.4) * 4 - (cam.first || 0) * 14, 5, dt);

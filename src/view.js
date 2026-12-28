@@ -7,6 +7,8 @@ import * as T from 'three'
 const V = T.Vector3, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
 export const TURN = 1.1, TILT = .9, HURRY = 1.35 // the fastest it ever turns by itself, rad/s, and how many times faster if it has lost sight of the animal
 const TIGHT = .03, HEAD = .012, AHEAD = .32, THIN = .0065, KEEP = .19, GLIDE = .26, BEND = .5, WALL = .008, NEAREST = .016, RUSH = .22, SKIN = .0035, CLEAR = .0038, FRAME = .3, EASE = .4, SLIDE = .3 // never closer than this; air behind the lens; how far ahead it looks, s; half of what it sees past, m; how far off its place in the picture the animal may slide, rad; the fastest the lens slides, m/s, and bends toward it, rad/s; the thickest thing it sees through, the closest it is ever pushed, how fast at most, m/s, the air it keeps before a solid one and all around itself, m; how far from the middle of the picture the animal should ever get, rad, how fast it is brought back, rad/s, and how fast the lens slides around what it bumps into, m/s
+// How far down the view points. From outside that is the pitch itself. Through the spider's eyes (`first` = 1) it looks more level.
+export const dip = (pitch, first = 1) => pitch + (Math.atan(Math.sin(Math.max(-.6, pitch - .2))) - pitch) * first
 // Other places to look from, as turns away from the wanted one, nearest first.
 const PLACES = [[0, 0], [0, .45], [.55, .1], [-.55, .1], [.6, .6], [-.6, .6], [0, -.5], [1.15, .2], [-1.15, .2], [0, 1], [1.8, .3], [-1.8, .3], [2.5, .4], [-2.5, .4], [Math.PI, .3]]
 

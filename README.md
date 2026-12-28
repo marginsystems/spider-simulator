@@ -53,9 +53,11 @@ On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator), press **
 
 **Stars.** Level 10 takes 900 XP. Every 500 XP after that earns a star. Stars are for show and give no extra skill points. Your level badge shows other players up to three stars. **Skills** shows your full count and the XP left to your next level or star.
 
-**Return lines.** Level 3 unlocks Weave in the open kitchen. Press F or tap Weave, then charge a pounce. Jump from the alarm clock to the table and the spider will spin a line over the rim. At the lower knot, press F or tap Climb to pull yourself back up. At the top, use Ride to slide back down. The line lasts 45 seconds and a trip in progress can finish safely.
+**Silk lines.** Level 3 unlocks Weave in the open kitchen. Press F or tap Weave, then charge a pounce. Jump from the alarm clock to the table and the spider spins a line over the rim. At either knot, press F or tap Climb to get on. W climbs, S slides down, and you can turn back at any point. Along a level line the keys follow your view. Let go and it stops and hangs there. Look around as you like, hold Space to aim, let go to leap off, also straight down at somebody below.
 
-Other players can see the line. Only its owner can ride it. Each spider gets one line at a time. After 10 seconds you can move away from the knots and weave a replacement. A blocked or short jump leaves the previous line intact. A hit can knock you off and a new life starts with no line.
+Hold F in the air, or hold the button, to grab your line anywhere along its length. It catches you out of a pounce or a fall, however fast. Once you leap off, the key has to be pressed again before it grabs.
+
+The line lasts 45 seconds. Riding it, leaping off and catching it again never add time. In its last seconds it creaks, and a moment later it gives way under whoever still hangs there. Other players see the line and how you move on it. Only its owner can ride it, and a hit knocks you off. Each spider gets one line at a time. After 10 seconds you can weave a replacement away from the old one. A blocked or short jump leaves the previous line intact. A new life starts with no line.
 
 **Peaceful mode.** Switch it on in Skills to hunt and bump shoulders in the same kitchen without hitting anyone or getting hit. Other players see “Peaceful” beside your name. You can always send a wave, a heart, a duel invitation or a “Good game” with the four icons. A duel invitation is just an emote. It never changes anyone’s settings.
 
@@ -108,7 +110,10 @@ Stay in one place too long and a red mark appears. Jump clear before the swatter
 | See through its eyes | Hold E | Hold Eyes |
 | Fight | Pounce at another spider | The same |
 | Collect equipment | Crawl over the teal shell or violet double arrow | The same |
-| Weave or ride silk at level 3 | F before a jump, F at a knot | Tap Weave, then Climb or Ride |
+| Weave a silk line at level 3 | F, then a pounce | Tap Weave, then pounce |
+| Climb on, move, hang | F at a knot, W and S, let go | Tap Climb or Ride, stick, let go |
+| Leap off the silk | Hold Space, let go | Hold Pounce, let go |
+| Grab your line in the air | Hold F | Hold the silk button |
 | Emotes | 1–4, or Q to wave | Tap an emote above the table |
 | Skills and peaceful mode | K | Pause, then Skills |
 | My spider and daily hunt | J | Pause, then My spider |

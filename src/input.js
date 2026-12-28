@@ -28,16 +28,16 @@ export function createInput({screen, orbit, coarse, free, on}) {
     }
     else if (screen() === 'spider') { if (e.code === 'Escape') on.journal(); else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') orbit.push(e.code === 'ArrowLeft' ? -2.4 : 2.4) }
     else if (screen() === 'notes') { if (e.code === 'ArrowLeft') on.leaf(-1); else if (e.code === 'ArrowRight') on.leaf(1); else if (e.code === 'Escape') on.close() }
-    else if (screen() === 'play') { if (e.code === 'Space') on.leap(true); else if (e.code === 'KeyE') on.eyes(1); else if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey && !e.altKey) on.weave(); else if (e.code === 'KeyQ') on.signal(1); else if (/^Digit[1-4]$/.test(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) on.signal(Number(e.code.at(-1))); else if (e.code === 'Escape' || e.code === 'KeyP') on.pause() }
+    else if (screen() === 'play') { if (e.code === 'Space') on.leap(true); else if (e.code === 'KeyE') on.eyes(1); else if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey && !e.altKey) on.weave(true); else if (e.code === 'KeyQ') on.signal(1); else if (/^Digit[1-4]$/.test(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) on.signal(Number(e.code.at(-1))); else if (e.code === 'Escape' || e.code === 'KeyP') on.pause() }
     else if (screen() === 'pause' && e.code === 'KeyR') on.restart()
     else if ((screen() === 'menu' || screen() === 'loading') && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) orbit.push(e.code === 'ArrowLeft' ? -2.4 : 2.4)
     else if ((e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyR' && screen() === 'over') && !$('#play').disabled && document.activeElement !== $('#play') && !document.activeElement?.matches('#sound,#open,#again,#together,#invite,#privateRoom,#shut,#collection,#skills,#tips,#mySpider,#dailyHint')) on.begin()
   }, {signal})
-  addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space') on.leap(false); if (e.code === 'KeyE') on.eyes(0) }, {signal})
+  addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space') on.leap(false); if (e.code === 'KeyE') on.eyes(0); if (e.code === 'KeyF') on.weave(false) }, {signal})
   { const b = $('#eyes'), hold = down => { b.classList.toggle('down', down); on.eyes(down ? 1 : 0) }; b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); hold(true) }, {signal}); b.addEventListener('lostpointercapture', () => hold(false), {signal}) }
   // At once, not as a click: while the other thumb is on the stick a phone sends none.
   $('#shut').addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') { e.preventDefault(); on.shut() } }, {signal})
-  const away = () => { keys.clear(); on.eyes(0); on.pause(); on.leap(false) } // paused first, or letting go would leap
+  const away = () => { keys.clear(); on.eyes(0); on.weave(false); on.pause(); on.leap(false) } // paused first, or letting go would leap
   addEventListener('blur', away, {signal})
   document.addEventListener('visibilitychange', () => { if (document.hidden) away() }, {signal}) // a phone does not always say blur
   document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && screen() === 'play' && !coarse && !free) on.pause() }, {signal})
@@ -55,7 +55,7 @@ export function createInput({screen, orbit, coarse, free, on}) {
   const steer = e => { const r = pad.getBoundingClientRect(); stick.set((e.clientX - r.left - r.width / 2) / 40, -(e.clientY - r.top - r.height / 2) / 40).clampLength(0, 1); nub.style.transform = `translate(${stick.x * 34}px,${-stick.y * 34}px)` }
   pad.addEventListener('pointerdown', e => { pad.setPointerCapture(e.pointerId); steer(e) }, {signal}); pad.addEventListener('pointermove', e => { if (pad.hasPointerCapture(e.pointerId)) steer(e) }, {signal}); pad.addEventListener('lostpointercapture', () => { stick.set(0, 0); nub.style.transform = '' }, {signal})
   $('#leap').addEventListener('pointerdown', e => { e.preventDefault(); $('#leap').setPointerCapture(e.pointerId); on.leap(true) }, {signal}); $('#leap').addEventListener('lostpointercapture', () => on.leap(false), {signal})
-  // Act on contact even if the other thumb holds Pounce or the stick.
+  // Act on contact even if the other thumb holds Pounce or the stick. Holding on keeps the front legs out for the strand.
   // A primary finger may also generate a click. Reserve that for the
   // mouse, keyboard and assistive technology.
   const weave = $('#weave')
@@ -64,12 +64,14 @@ export function createInput({screen, orbit, coarse, free, on}) {
     tapped = e.pointerType !== 'mouse'
     if (!tapped) return
     e.preventDefault()
-    if (screen() === 'play' && !weave.disabled) on.weave()
+    if (screen() !== 'play') return
+    weave.setPointerCapture(e.pointerId); on.weave(true)
   }, {signal})
+  weave.addEventListener('lostpointercapture', () => on.weave(false), {signal})
   weave.addEventListener('click', e => {
     weave.blur()
     if (tapped && e.detail) return
-    if (screen() === 'play') on.weave()
+    if (screen() === 'play') { on.weave(true); on.weave(false) }
   }, {signal})
   const down = (a, b) => keys.has(a) || keys.has(b) ? 1 : 0
   return {
