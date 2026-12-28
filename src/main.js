@@ -41,6 +41,7 @@ import {createWait} from './wait.js'
 import {createTogether} from './together.js'
 import {LOOK, files} from './phone.js'
 import {createTape, keep} from './net/tape.js'
+import {tellVisit} from './visit.js'
 import {REMIX} from './remix.config.js'
 
 const V = T.Vector3, {clamp, lerp, smoothstep, damp} = T.MathUtils, {texts} = REMIX
@@ -162,6 +163,8 @@ function caught(p, air, bite, healed = false) {
   if (longest) toast(`Longest yet: ${(far * 100).toFixed(1)} cm`); else if (game.combo === 5) toast('Feast')
   if (game.caught === 8) learn('many')
 }
+
+const visit = tellVisit({win: window, version: __VERSION__, known: lessons.done(), state: () => ({game, player, net, skills, dialog: training.open, failed: wait.failed})})
 
 // ---------------------------------------------------------------- learning
 const count = () => { $('#have').textContent = found().size + '/' + NOTES.length }
@@ -479,6 +482,7 @@ function disposeAll() {
   if (net) { try { net.leave() } catch {} net = null }
   try { hands.dispose() } catch {}
   try { together.dispose() } catch {}
+  visit.dispose()
   try { profile.dispose() } catch {}
   try { training.dispose() } catch {}
   try { wait.dispose() } catch {}
@@ -504,6 +508,7 @@ function loop(ms) {
   try {
     if (game.screen === 'loading') wait.step(Math.min(.1, ms / 1000))
     if (!awake) return
+    visit.frame(ms)
     dawn?.step(Math.min(.05, ms / 1000), wait.all); tick(Math.min(.05, ms / 1000)); faults = 0
     if (ms < 200 && dawn?.done && (game.screen === 'play' || game.screen === 'menu')) lens.adapt(ms)
   } catch (e) { console.error(e); if (++faults > 30) stuck('Something went wrong in the kitchen.') }

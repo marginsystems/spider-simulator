@@ -1,4 +1,4 @@
-import {statSync, existsSync} from 'node:fs'
+import {statSync, existsSync, readFileSync} from 'node:fs'
 import {defineConfig} from 'vite'
 import {LOOKS, PARTS, files as needs, more} from './src/phone.js'
 import {cutUp} from './tools/pieces.mjs'
@@ -9,6 +9,6 @@ const {title, story, start} = REMIX.texts, words = {name: title.join(' '), title
 const fill = {name: 'words', transformIndexHtml: {order: 'pre', handler: html => html.replace(/{{(\w+)}}/g, (_, k) => String(words[k]).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'))}}
 export default defineConfig({
   plugins: [fill, cutUp(files.filter(f => PARTS.test(f)))],
-  define: {__SIZES__: Object.fromEntries(files.map(f => ['public/data/' + f, f]).map(([path, f]) => [f, existsSync(path) ? statSync(path).size : 0]))},
+  define: {__VERSION__: JSON.stringify(JSON.parse(readFileSync('package.json')).version), __SIZES__: Object.fromEntries(files.map(f => ['public/data/' + f, f]).map(([path, f]) => [f, existsSync(path) ? statSync(path).size : 0]))},
   build: {target: 'es2022', chunkSizeWarningLimit: 1200}
 })
