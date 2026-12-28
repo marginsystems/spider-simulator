@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Vector3 as V, Quaternion, Matrix4} from 'three'
-import {createLines, along} from '../src/net/lines.js'
+import {createLines, along, riderLine} from '../src/net/lines.js'
 import {createSeat} from '../src/net/seat.js'
 import {createSpider} from '../src/spider.js'
 import {pack, unpack, posture, amid, createTrack, STATE, PRESENT_MS} from '../src/net/track.js'
@@ -191,4 +191,17 @@ test('the recording format replays an upside-down rider as a regular airborne sp
   const catches = [1, 2, 3].map(i => ({t: i * 1000, points: 100, sits: true, home: pose.at, up: [0, 1, 0], from: pose.at, arch: 0, dur: 500, trip: 1}))
   const result = decode(encode({id: 11, steps, catches}))
   assert.ok(result.steps.every(p => p.mode === 'air' && p.q[2] > .99 && p.flight === .4 && !p.ready && !p.crouch))
+})
+
+test('a spectator can match a visitor to another player’s strand at a crossing', () => {
+  const a = peer(), b = peer(), net = createLines(new Map([[2, a], [3, b]]))
+  net.hear(2, packet({points: [new V(-.1, .1, 0), new V(.1, .1, 0)]}), t)
+  net.hear(3, packet({points: [new V(0, .1, -.3), new V(0, .1, .3)]}), t)
+  const lines = net.read(t)
+  const body = {pos: new V(0, .091, 0), up: new V(0, -1, 0)}
+  const p = {riding: {t: .5, distance: .3}}
+  assert.equal(riderLine(lines, p, body, a.silk.sway), b.silk.sway)
+  assert.equal(riderLine([a.silk], p, body), null)
+  body.pos.y += .2
+  assert.equal(riderLine(lines, p, body), null)
 })

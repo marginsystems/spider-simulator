@@ -3,8 +3,10 @@ import test from 'node:test'
 import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {createReturnLine, LIFE, COOLDOWN, GRACE} from '../src/return-line.js'
+import {createLines} from '../src/net/lines.js'
 import {PRESENT_MS} from '../src/net/track.js'
 import {createPlayer} from '../src/player.js'
+import {mount} from '../src/silk-ride.js'
 import {weavePath} from '../src/line-path.js'
 
 const V = T.Vector3, idle = new T.Vector2(), ahead = new T.Vector2(0, 1), up = new V(0, 1, 0), plane = new MeshBVH(new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2))
@@ -15,19 +17,90 @@ const posts = new MeshBVH(new T.BufferGeometry().setAttribute('position', new T.
 const flight = [[-.2, .1052], [-.1, .16], [0, .2], [.1, .2], [.2, .1652]].map(([x, y]) => new V(x, y, 0))
 const route = () => weavePath(posts, flight, [up, up], .0052)
 
-function rig(bvh = posts) {
+function rig(bvh = posts, read = () => []) {
   let t = 100, caught = 0
   const player = createPlayer(bvh, {jump() { line.launched() }, land() {}, woven(path) { line.woven(path) }, caught() { caught++ }}), skills = {level: 2}, label = {}, timer = {}, lit = new Set()
   const button = {querySelector: q => q === 'strong' ? label : q === 'small' ? timer : null, classList: {toggle: (n, on) => on ? lit.add(n) : lit.delete(n)}, setAttribute() {}}
   const message = [], shown = [], sounds = [], hints = []
   const line = createReturnLine({player, skills, button, sound: n => sounds.push(n), toast: msg => message.push(msg), hint: text => hints.push(text), now: () => t}); player.reset()
+  const net = {showLine: (path, time) => shown.push([path, time])}
   function step(s, playing = true, input = idle) {
-    let out; for (let left = s; left > 1e-9; left -= 1 / 60) { const dt = Math.min(left, 1 / 60); t += dt; player.update(dt, input, 0); out = line.frame({showLine: (path, time) => shown.push([path, time])}, playing, dt) }
-    return out ?? line.frame({showLine: (path, time) => shown.push([path, time])}, playing, 0)
+    let out
+    do {
+      const dt = Math.min(s, 1 / 60); t += dt; s -= dt
+      net.lines = read(t); line.sync(net)
+      if (dt) player.update(dt, input, 0)
+      out = line.frame(net, playing, dt)
+    } while (s > 1e-9)
+    return out
   }
   const stand = path => { player.pos.copy(path.points[0]).addScaledVector(up, .005); player.mode = 'ground' }
   return {line, player, skills, button, label, message, hints, step, shown, sounds, lit, stand, get caught() { return caught }}
 }
+
+// Pass heartbeats, changes of strand and departures through the game's encoder and receiver.
+function visitor() {
+  const owner = {here: true, state: {here: true, run: 1, level: 3}}, receiver = createLines(new Map([[2, owner]]))
+  const sender = createLines(new Map(), event => { receiver.hear(2, event, event.at); return true })
+  let ends = 0, previous
+  const it = rig(posts, t => {
+    const now = owner.state.t = Math.round(t * 1000)
+    if (owner.path !== previous) { previous = owner.path; ends = t + LIFE }
+    sender.show(owner.path, ends - t); sender.step(now, 1)
+    return receiver.read(now)
+  })
+  return {it, owner}
+}
+
+const otherLine = () => weavePath(posts, [new V(.3, .0052, .3), new V(.5, .0052, .3)], [up, up], .0052)
+
+test('a rival strand unlocks at level 3 and can be boarded during the cooldown without taking ownership', () => {
+  const {it, owner} = visitor(), {line, player, skills, step, stand, label, shown} = it
+  owner.path = route(); stand(owner.path); step(0)
+  line.press(); line.release()
+  assert.equal(player.mode, 'ground'); assert.equal(player.shared.length, 0); assert.equal(player.weave, false)
+  skills.level = 3
+  const own = otherLine(); line.woven(own); step(.1)
+  const strand = owner.silk
+  assert.notEqual(strand.sway, owner.path.sway)
+  assert.equal(label.textContent, 'Climb'); assert.ok(strand.glow > 0)
+  line.press(); line.release(); assert.equal(player.riding?.line, strand.sway)
+  step(1.6, true, ahead); step(.6)
+  assert.equal(owner.silk, strand, 'the next broadcast keeps the same strand')
+  assert.equal(player.shared.length, 1); assert.equal(player.shared[0], player.riding.path)
+  assert.equal(player.riding.hang, 1); assert.equal(player.line, own)
+  assert.ok(shown.every(([path]) => !path || path === own), 'the visitor never advertises the borrowed line')
+})
+
+test('a falling visitor catches the middle of a rival strand and stays on it when its own runs out', () => {
+  const {it, owner} = visitor(), {line, player, skills, step, shown, sounds} = it
+  skills.level = 3; player.pos.set(.6, .0052, .6); line.woven(otherLine()); step(LIFE - .2)
+  owner.path = route()
+  player.mode = 'air'; player.airTime = .2; player.flight = 1
+  owner.path.sway.rest(owner.path.length / 2, player.pos).y += .035; player.vel.set(0, -.8, 0)
+  step(0); line.press(); step(.1); line.release()
+  assert.equal(it.caught, 1); assert.equal(player.riding?.line, owner.silk.sway)
+  assert.ok(Math.abs(player.riding.t - .5) < .08)
+  step(.6)
+  assert.equal(player.riding?.line, owner.silk.sway); assert.equal(line.path, null)
+  assert.deepEqual(shown.at(-1), [null, 0]); assert.ok(!sounds.includes('snapped'))
+})
+
+test('replacement and disconnect each release a visitor once, at its current position', () => {
+  for (const change of ['replace', 'disconnect']) {
+    const {it, owner} = visitor(), {line, player, skills, step, stand, sounds} = it
+    skills.level = 3; owner.path = route(); stand(owner.path); step(0)
+    line.press(); line.release(); step(1.6, true, ahead); step(.2)
+    const strand = owner.silk, before = player.pos.clone()
+    assert.equal(player.riding?.line, strand.sway); assert.ok(strand.sway.loaded)
+    if (change === 'replace') owner.path = otherLine()
+    else owner.here = false
+    step(0)
+    assert.equal(player.mode, 'air'); assert.equal(player.riding, null)
+    assert.ok(player.pos.equals(before)); assert.equal(strand.sway.loaded, false)
+    step(.1); assert.equal(sounds.filter(s => s === 'snapped').length, 1)
+  }
+})
 
 test('weaving unlocks at level 3, can be cancelled and never spends a previous line on a failed jump', () => {
   const {line, player, skills, button, step, label, message, stand} = rig(), first = route(); assert.ok(first)
@@ -80,4 +153,37 @@ test('the first two rides and leaps say which keys to use, after that it is quie
     player.press(); for (let n = 0; n < 20; n++) { player.plan(idle, 0); step(1 / 60) } player.release(); step(.3); assert.notEqual(player.mode, 'silk'); step(1)
   }
   assert.deepEqual(hints.map(h => h.split(' ')[0]), ['W', 'Hold', 'W', 'Hold'])
+})
+
+test('a catch follows a strand still moving after the last rider jumped off', () => {
+  const {player} = rig(), path = route(), {sway} = path
+  const middle = sway.length / 2
+  sway.pluck(middle, new V(0, 0, .24))
+  sway.step(1 / 60)
+  assert.ok(sway.ringing && !sway.loaded)
+  sway.at(middle, player.pos).y += .009
+  player.vel.set(0, -.3, 0)
+  const ride = mount(posts, player, path, .0052, true)
+  assert.ok(ride)
+  const initial = sway.give(ride.at, new V())
+  assert.ok(initial.length() > .001)
+  assert.ok(ride.give.distanceTo(initial) < 1e-8)
+  assert.ok(ride.grip.distanceTo(sway.at(ride.at, new V())) < 1e-8)
+})
+
+test('two riders catching the same millimetre can separate in either direction', () => {
+  for (const y of [-1, 1]) {
+    const starts = []
+    for (const side of [-1, 1]) {
+      const {player, line, stand, skills, step} = rig()
+      skills.level = 3; line.woven(route()); stand(line.path)
+      line.press(); line.release(); step(1.3, true, ahead); step(.3)
+      const {at, line: silk} = player.riding
+      player.crowd = [{side, riding: {line: silk, at}}]
+      step(.06, true, new T.Vector2(0, y))
+      starts.push(player.riding.at - at)
+    }
+    assert.equal(starts.filter(n => Math.abs(n) > .001).length, 1, 'only the leader advances')
+    assert.equal(starts.filter(n => n === 0).length, 1, 'the follower holds')
+  }
 })

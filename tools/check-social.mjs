@@ -3,13 +3,14 @@
 // node tools/check-social.mjs writes screenshots to media/social. SOCIAL_FAST=1
 // skips drawing on CPU-only machines, as in check.mjs. SOCIAL_PORTRAIT=1
 // captures the fully equipped rival through the second client's real lens.
+// SOCIAL_SILK=1 SOCIAL_CHASE=1 tests two spiders sharing the same silk.
 import assert from 'node:assert/strict'
 import {mkdir, writeFile} from 'node:fs/promises'
 import {chromium} from 'playwright-core'
 import {createServer} from 'vite'
 
 const fast = process.env.SOCIAL_FAST === '1', portrait = process.env.SOCIAL_PORTRAIT === '1', windows = process.platform === 'win32'
-const silkTest = process.env.SOCIAL_SILK === '1'
+const silkTest = process.env.SOCIAL_SILK === '1', chase = silkTest && process.env.SOCIAL_CHASE === '1'
 const chrome = process.env.CHROME ? {executablePath: process.env.CHROME} : process.platform === 'linux' ? {} : {channel: 'chrome'}
 const args = ['--mute-audio', '--enable-automation', '--ignore-gpu-blocklist', '--enable-gpu']
 if (process.env.SOCIAL_SWIFT === '1') args.push('--use-angle=swiftshader', '--enable-unsafe-swiftshader')
@@ -54,13 +55,13 @@ async function open(phone) {
   if (!fast && windows && process.env.MERGESTORM_BOX === '1') assert.match(renderer, /NVIDIA/i)
   await page.route('**/*', route => route.request().url().startsWith(url) ? route.continue() : route.abort())
   await page.routeWebSocket(mp, relay)
-  await page.addInitScript(({skip, phone, silkTest}) => {
+  await page.addInitScript(({skip, phone, silkTest, chase}) => {
     localStorage.setItem('spider-taught', '1')
     localStorage.setItem('spider-tips', 'off')
     // One hit short of the next level. The real pounce must earn it.
-    if (silkTest || !phone) localStorage.setItem('spider-skills-v1', JSON.stringify({xp: silkTest ? 40 : 5}))
+    if (silkTest || !phone) localStorage.setItem('spider-skills-v1', JSON.stringify({xp: chase && !phone ? 230 : silkTest ? 40 : 5}))
     if (skip) for (const draw of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[draw] = () => {}
-  }, {skip: fast && !(phone && portrait), phone, silkTest})
+  }, {skip: fast && !(phone && portrait), phone, silkTest, chase})
   const q = new URLSearchParams({test: '1', room: 'kitchen', name: phone ? 'Fern' : 'Pip', mp})
   if (phone && portrait) q.set('phone', '0')
   else if (fast) q.set('phone', '1')
@@ -235,8 +236,14 @@ try {
 
 // A touch player weaves and drives its spider about on the line while a desktop peer watches.
 async function checkLine(desk, phone) {
+  // Isolate this timed movement check from random table strikes. The
+  // multiplayer wrapper calls start on the underlying swatter directly.
+  await both(p => p.evaluate(() => {
+    const tool = Object.getPrototypeOf(net.swatter)
+    tool.reset()
+    tool.start = () => {}
+  }))
   await phone.evaluate(() => {
-    swatter.start = () => {}
     player.pos.set(-.599876, .357681, -.210055)
     cam.yaw = -3 * Math.PI / 4
     cam.free = 99
@@ -277,6 +284,7 @@ async function checkLine(desk, phone) {
   await phone.waitForFunction(() => strand.path && player.mode === 'ground')
   await desk.waitForFunction(() => net.lines.length === 1 && net.lines[0].points.length === 48)
   console.log('One thumb held Pounce while the other tapped Weave, and the strand reached the second client')
+  if (chase) return checkChase(desk, phone, stick)
 
   await phone.tap('#weave')
   await stick(1)
@@ -338,6 +346,74 @@ async function checkLine(desk, phone) {
   await desk.waitForFunction(() => net.lines.length === 0)
   await phone.waitForFunction(() => player.mode === 'ground')
   console.log('Its time ran out under it: the spider fell and the strand went, on both clients')
+}
+
+async function checkChase(desk, phone, stick) {
+  await both(p => p.waitForFunction(() => {
+    const rows = [...document.querySelectorAll('#rivals li')]
+    const badge = selector => {
+      const el = document.querySelector('#rivals ' + selector + ' .level')
+      return el?.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}) && el.textContent
+    }
+    return rows.length === 2 && badge('li.me') === (net.me === 1 ? 'Lv 6' : 'Lv 3') &&
+      badge('li:not(.me)') === (net.me === 1 ? 'Lv 3' : 'Lv 6')
+  }))
+  // Count the strands handed to the real renderer, including any accidental local copy.
+  await both(p => p.evaluate(() => {
+    const draw = silk.lines
+    window.chaseFrame = {max: 0}
+    silk.lines = list => {
+      chaseFrame.max = Math.max(chaseFrame.max, list.length)
+      chaseFrame.line = list[0]?.sway
+      draw(list)
+    }
+  }))
+  // Start Pip's fall just before the real keydown reaches the game so even a
+  // slow test runner cannot miss the short interval in reach of Fern's silk.
+  await desk.evaluate(() => addEventListener('keydown', () => {
+    const line = net.lines[0]
+    player.reset()
+    line.sway.at(line.length * .74, player.pos)
+    player.pos.y += .06
+    player.vel.set(0, -.25, 0)
+    player.mode = 'air'
+    player.airTime = .12
+    view.reset()
+  }, {capture: true, once: true}))
+  await phone.tap('#weave')
+  await stick(1)
+  await phone.waitForFunction(() => player.riding?.t < .64 && player.riding.v < -.1)
+  await desk.keyboard.down('KeyF')
+  await desk.waitForFunction(() => player.riding?.flying && player.riding.t > .55 && player.riding.t < .9)
+  await desk.keyboard.up('KeyF')
+  await desk.keyboard.down('KeyW')
+  await Promise.all([
+    phone.waitForFunction(() => player.riding?.t < .41).then(() => stick(0)),
+    desk.waitForFunction(() => player.riding?.t < .53 && player.riding.v < -.1).then(() => desk.keyboard.up('KeyW'))
+  ])
+  await both(p => p.waitForFunction(() => player.riding?.hang === 1 && player.riding.v === 0))
+  const rider = p => p.evaluate(() => ({at: player.riding.at, pos: player.pos.toArray()}))
+  const [pip, fern] = await Promise.all([rider(desk), rider(phone)])
+  assert.ok(pip.at > fern.at, 'Pip is following Fern up the line')
+  await both(async p => {
+    const peer = p === desk ? fern : pip
+    await p.evaluate(pos => {
+      const d = player.pos.clone().sub(new T.Vector3(...pos)).normalize()
+      cam.yaw = Math.atan2(d.x, d.z) + .68; cam.pitch = Math.asin(d.y) * .76; cam.free = 99
+      view.reset()
+    }, peer.pos)
+    await p.waitForFunction(at => {
+      const r = net.rivals.get(3 - net.me), line = player.riding?.line
+      return line && line === chaseFrame.line && r.state.mode === 'silk' && r.body.drawn.visible &&
+        r.body.riding?.line === line && Math.abs(r.body.riding.at - at) < .005 && r.body.spider.gait.holds >= 6
+    }, peer.at)
+    assert.deepEqual(await p.evaluate(() => [chaseFrame.max, !!strand.path, net.lines.length]), p === phone ? [1, true, 0] : [1, false, 1])
+  })
+  await Promise.all([shot(desk, 'chase-up'), shot(phone, 'chase-down')])
+  console.log('Both rosters showed the two levels. Pip caught Fern’s silk in midair and followed her up. Both saw two spiders gripping one strand.')
+  await phone.click('#pause')
+  await desk.waitForFunction(() => net.rivals.get(2)?.state.over && !net.lines.length && !player.riding && !chaseFrame.line)
+  console.log('Pausing the owner released the other spider and removed the line')
 }
 
 async function checkPlay(desk, phone) {
@@ -475,6 +551,7 @@ async function diagnostics() {
   console.error('Browser errors', errors, 'Hit events', hits)
   console.error(await both(p => p.evaluate(() => window.net && ({
     board: document.querySelector('#rivals')?.outerHTML, away: net.run.away, here: net.here, me: net.me, nerve: net.nerve, screen: game.screen, pos: player.pos.toArray(), mode: player.mode, yaw: cam.yaw,
+    chase: window.chaseFrame && {at: player.riding?.at, peer: net.rivals.get(3 - net.me)?.body?.riding?.at, max: chaseFrame.max, owned: !!strand.path, lines: net.lines.length},
     gear: [...net.rivals.values()].map(r => [r.state.bionic, r.state.shield, !!r.legs, !!r.shell, r.body?.drawn.visible, r.body?.pose?.speed, r.body?.pos.z].join('/')),
     score: game.score, foes: net.foes.map(f => f.foe), target: game.prey?.foe, tags: [...document.querySelectorAll('.tag')].map(el => el.outerHTML)
   })).catch(() => null)))

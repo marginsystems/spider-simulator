@@ -14,7 +14,7 @@
 import * as T from 'three'
 import {RIDE} from './spider.js'
 import {REMIX} from './remix.config.js'
-import {weavePath} from './line-path.js'
+import {weavePath, sharedPath} from './line-path.js'
 import {mount, climb as crawl, shove, leave, GRAB} from './silk-ride.js'
 const V = T.Vector3, {clamp, lerp} = T.MathUtils, UP = new V(0, 1, 0), X = new V(1, 0, 0), Z = new V(0, 0, 1), NONE = new T.Quaternion()
 export const CATCH = .95 // how long it hangs before it climbs, s
@@ -55,14 +55,14 @@ export function createPlayer(bvh, events) {
   const pos = START.at.clone(), vel = new V(), up = new V(0, 1, 0), forward = START.facing.clone(), smoothUp = up.clone()
   const target = {point: new V(), distance: 0}, a = new V(), b = new V(), c = new V(), wish = new V(), right = new V(), q = new T.Quaternion(), m = new T.Matrix4(), before = new V(), ray = new T.Ray()
   const s = {mode: 'ground', pos, vel, up: smoothUp, forward, rope: null, haul: 0, tie: START.at.clone(), airTime: 0, squash: 0, charging: false, held: false, fire: false, charge: 0, ready: 0, near: 0, prey: false, pushed: 0, speed: 0, angle: 0, flight: 0, pitch: 0, pitchRate: 0, leap: new V(), lift: new V(), aim: new V(), launch: START.at.clone(), safe: START.at.clone(), landing: 0, leaping: false, from: new V(), orientation: new T.Quaternion(), climb: null, loose: 9, rest: 0, push: 0,
-    weave: false, riding: null, line: null, grab: 0, tether: 0, bionic: false, crowd: [], touch: 0, thrown: false, down: false, roll: 0, spin: 0} // line: its own strand; grab: how much longer it reaches for that in the air, s; tether: how far along it the thread of this leap is tied to it, m; crowd: the other spiders around, {pos, forward}; touch: how hard it walks into one of them; the rest is for a fight, see knock
-  let weaving = null, twisting = 0, twistTime = .1, closing = Infinity, nearing = false, shy = false // shy: it has just leapt off its strand and does not want it back yet
+    weave: false, riding: null, line: null, shared: [], tetherLine: null, grab: 0, tether: 0, bionic: false, crowd: [], touch: 0, thrown: false, down: false, roll: 0, spin: 0} // line: its own strand; grab: how much longer it reaches for that in the air, s; tether: how far along it the thread of this leap is tied to it, m; crowd: the other spiders around, {pos, forward}; touch: how hard it walks into one of them; the rest is for a fight, see knock
+  let weaving = null, twisting = 0, twistTime = .1, approach = new WeakMap(), shy = false // shy: it has just leapt off its strand and does not want it back yet
   const NOWHERE = new T.Vector2(), perch = new T.Vector2(), twist = new T.Quaternion(), part = new T.Quaternion()
   const closest = (p, out) => { bvh.closestPointToPoint(p, target); return out.copy(target.point) }
   const surface = (p, out) => closest(p, out)
 
   function reset() {
-    weaving = s.riding = null; s.weave = shy = false; perch.set(0, 0); s.grab = twisting = 0
+    s.riding?.line.free(); weaving = s.riding = s.tetherLine = null; s.shared.length = 0; s.weave = shy = false; perch.set(0, 0); s.grab = twisting = 0
     s.bionic = false
     pos.copy(START.at); vel.set(0, 0, 0); up.copy(UP); smoothUp.copy(UP); forward.copy(START.facing); s.mode = 'ground'; s.rope = null; s.haul = s.squash = s.landing = s.charge = s.ready = s.near = s.pitch = 0; s.charging = s.held = s.fire = s.leaping = false; s.safe.copy(pos); s.launch.copy(pos); s.root = null; s.airTime = 0; s.climb = null; s.loose = 9; s.thrown = s.down = false; s.roll = s.spin = s.touch = 0; settle(1)
   }
@@ -281,7 +281,7 @@ export function createPlayer(bvh, events) {
   // Where it lets go, and where the thread is glued on.
   const root = (tie = closest(pos, new V()).addScaledVector(up, .0004)) => { s.root = {at: pos.clone(), up: up.clone(), forward: forward.clone(), tie: tie.clone()} }
   function spring() {
-    s.tether = 0; if (s.grab < Infinity) s.grab = 0; closing = Infinity; nearing = false; shy = false
+    s.tetherLine = null; s.tether = 0; if (s.grab < Infinity) s.grab = 0; approach = new WeakMap(); shy = false
     s.charging = s.fire = false; s.leaping = true; s.near = s.pushed = 0; s.mode = 'push'; s.speed = s.leap.length(); vel.set(0, 0, 0)
     s.launch.copy(pos).addScaledVector(up, -R); keep(); s.from.copy(pos)
     // In the crouch the tip of the abdomen touches down behind the feet. That is where the thread is glued on [H].
@@ -316,33 +316,47 @@ export function createPlayer(bvh, events) {
     board(r); return true
   }
   function board(r) {
-    calm(); weaving = s.root = null; s.riding = r; s.mode = 'silk'; s.weave = s.leaping = s.thrown = s.prey = shy = false; s.grab = twisting = 0
+    calm(); weaving = s.root = s.tetherLine = null; s.riding = r; s.mode = 'silk'; s.weave = s.leaping = s.thrown = s.prey = shy = false; s.grab = twisting = 0
     s.roll = s.pitch = s.pitchRate = s.near = s.airTime = s.spin = 0; s.climb = null
   }
   // In the air it feels for the strand with its front legs. It takes hold where it comes closest, tested along the whole
   // way of the step, so no fall is too fast for it.
   function snatch(from) {
-    if (!s.line?.at || s.down || shy && s.airTime < .05 || s.thrown && s.airTime < .1) return false
-    // Leaping off right beside it, it is on its way elsewhere, until it comes nearer again.
-    const {d} = s.line.sway.near(from, pos); if (s.airTime > .08 || d < closing - 1e-7 && closing < 9) nearing = true
-    const passed = nearing && (d < .0105 || d >= closing - 1e-7) || closest(pos, a).distanceTo(pos) < R + .001 && s.airTime > .012; closing = d
-    if (d > GRAB || !passed) return false
-    const speed = vel.length(), held = s.held, r = mount(bvh, s, s.line, R, true); if (!r) return false
-    board(r); events.caught?.(speed); if (held) press(); return true
+    if (s.down || shy && s.airTime < .05 || s.thrown && s.airTime < .1) return false
+    const candidates = []
+    // Track the approach to each strand separately. Crossing a second
+    // line cannot count as turning back towards the first.
+    function consider(path) {
+      if (!path?.at) return
+      const {d} = path.sway.reach(from, pos)
+      const last = approach.get(path) || {d: Infinity, nearing: false}
+      if (s.airTime > .08 || d < last.d - 1e-7 && last.d < 9) last.nearing = true
+      if (d <= GRAB && (last.nearing && (d < .0105 || d >= last.d - 1e-7) ||
+          s.airTime > .012 && closest(pos, a).distanceTo(pos) < R + .001)) candidates.push({path, d})
+      last.d = d; approach.set(path, last)
+    }
+    if (!s.lineClosing) consider(s.line)
+    for (const route of s.shared) consider(route)
+    for (const {path} of candidates.sort((a, b) => a.d - b.d)) {
+      const speed = vel.length(), held = s.held, r = mount(bvh, s, path, R, true)
+      if (!r) continue
+      board(r); events.caught?.(speed); if (held) press(); return true
+    }
+    return false
   }
-  function reach(on) { s.grab = on ? Infinity : s.grab && s.mode === 'air' ? .18 : 0; closing = Infinity }
+  function reach(on) { s.grab = on ? Infinity : s.grab && s.mode === 'air' ? .18 : 0; approach = new WeakMap() }
   function riding(dt, input, yaw) {
     if (s.charging) {
       s.ready += dt; s.charge = Math.min(1, s.ready / REMIX.spider.crouchSeconds)
       if (s.fire && s.ready > .1 && !s.riding.push) {
         s.charging = s.fire = false; s.leaping = true; s.near = s.airTime = 0; s.speed = s.leap.length(); s.angle = Math.asin(clamp(s.leap.y / s.speed, -1, 1)); s.pitchRate = 0; s.from.copy(pos)
-        s.tie.copy(s.riding.grip); s.tether = Math.max(1e-4, s.riding.distance); s.launch.copy(s.tie); s.root = null; events.jump()
+        s.tetherLine = s.riding.line; s.tie.copy(s.riding.grip); s.tether = Math.max(1e-4, s.riding.distance); s.launch.copy(s.tie); s.root = null; events.jump()
       }
     }
     if (s.riding.push || s.leaping) {
       if (!shove(s, dt, STROKE, guard, R, closest)) return
       // Its thread is tied to the strand now.
-      vel.copy(s.leap); leave(s, .22); s.mode = 'air'; s.airTime = .02; s.grab = 0; shy = true; closing = Infinity; nearing = false
+      vel.copy(s.leap); leave(s, .22); s.mode = 'air'; s.airTime = .02; s.grab = 0; shy = true; approach = new WeakMap()
       forward.set(0, 0, 1).applyQuaternion(s.orientation); b.set(vel.x, 0, vel.z); if (b.lengthSq() > .004) forward.copy(b); else forward.setY(0); if (forward.lengthSq() < 1e-6) forward.copy(Z); forward.normalize(); upright(.1); return
     }
     const end = crawl(s, dt, input, yaw, R, closest)
@@ -557,5 +571,5 @@ export function createPlayer(bvh, events) {
     s.landing *= Math.exp(-dt * 11); if (!s.charging) s.charge *= Math.exp(-dt * 30)
     if (s.roll && s.mode === 'ground') { const to = s.down ? Math.sign(s.roll) * Math.PI : 0; s.roll += (to - s.roll) * (1 - Math.exp(-dt * 24)); if (Math.abs(s.roll - to) < 1e-3) s.roll = to; face() } // what is left of the turn
   }
-  return Object.assign(s, {update, plan, press, release: let_go, calm, reset, ride, reach, drop, pin, knock, bounce, surface, closest, foothold, over, open: free_line})
+  return Object.assign(s, {update, plan, press, release: let_go, calm, reset, ride, route: line => sharedPath(bvh, line, R), reach, drop, pin, knock, bounce, surface, closest, foothold, over, open: free_line})
 }

@@ -35,6 +35,12 @@ function flat(v, n, spare) {
   return out.lengthSq() < 1e-8 ? out.crossVectors(n, abs(n.x) < .8 ? X : UP).normalize() : out.normalize()
 }
 
+// One upright plane holds the flight. Its side is what the body keeps level, also where the strand falls away steeply.
+function across(from, to) {
+  const side = new V(from.z - to.z, 0, to.x - from.x)
+  return side.lengthSq() < 1e-8 ? side.copy(X) : side.normalize()
+}
+
 // `flight` is where the body was in the air, `normals` the two surfaces, `knots` where the silk is glued to them.
 // Where a rim is in the way of a knot, it is fastened right under the body instead.
 export function weavePath(bvh, flight, normals, radius, [first, second] = []) {
@@ -45,8 +51,7 @@ function lay(bvh, flight, normals, radius, knots) {
   const from = flight[0], to = flight.at(-1), span = from.distanceTo(to)
   if (span < .025 || span > .77) return null
   const glue = [from, to].map((at, e) => (knots[e] || at.clone().addScaledVector(normals[e], -radius)).clone().addScaledVector(normals[e], OFF))
-  // One upright plane holds the flight. Its side is what the body keeps level, also where the strand falls away steeply.
-  const side = new V(from.z - to.z, 0, to.x - from.x); if (side.lengthSq() < 1e-8) side.copy(X); side.normalize()
+  const side = across(from, to)
   const run = [0]; for (let i = 1; i < flight.length; i++) run.push(run[i - 1] + flight[i].distanceTo(flight[i - 1]))
   const last = min(47, max(22, Math.ceil(span / .005))), part = [], arc = []
   for (let i = 0, j = 1; i <= last; i++) {
@@ -62,6 +67,43 @@ function lay(bvh, flight, normals, radius, knots) {
     if (body) return {points, normals, size, length: size[last], bow, rise: (points[last].y - points[0].y) / size[last], ...body}
   }
   return null
+}
+
+// Another spider sends only the resting strand. Keep the same sway the claws and renderer see,
+// but establish the footing and the whole swept body route against this client's kitchen.
+export function sharedPath(bvh, shape, radius) {
+  const {points, size, length, sway} = shape || {}
+  if (!Array.isArray(points) || points.length < 2 || points.length > 48 || !(length > 0 && length <= .81) ||
+      sway?.points !== points || sway.length !== length || size?.length !== points.length || size[0] !== 0 || size.at(-1) !== length) return null
+  const first = points[0], last = points.at(-1)
+  if (!(first.distanceTo(last) >= .01)) return null // the knots must be at least a body apart
+  const side = across(first, last)
+  const normals = []
+  for (const knot of [first, last]) {
+    // Glue is 0.4 mm off a surface. The wire rounds each coordinate to the nearest 0.1 mm.
+    if (!bvh.closestPointToPoint(knot, near, 0, OFF + .0001) || abs(near.distance - OFF) > .0001) return null
+    normals.push(knot.clone().sub(near.point).normalize())
+  }
+  const previous = new V(), delta = new V(), a = new V(), b = new V()
+  for (let i = 1; i < points.length; i++) {
+    const from = points[i - 1], to = points[i], d = size[i] - size[i - 1]
+    delta.subVectors(to, from)
+    if (!(d > 0 && d <= length && abs(delta.length() - d) < 1e-8)) return null
+    // A reversal or a segment running along the side axis leaves no stable frame to hang from.
+    if (delta.dot(previous) < 0 || abs(delta.dot(side)) > .999 * d || !clear(bvh, from, to, .00008)) return null
+    previous.copy(delta)
+    // The resting thread is drawn straight between samples, but the rider follows the smooth curve.
+    const steps = Math.ceil(d / STEP)
+    if (steps === 1) continue
+    a.copy(from)
+    for (let j = 1; j <= steps; j++) {
+      sway.rest(size[i - 1] + d * j / steps, b)
+      if (!clear(bvh, a, b, .00008)) return null
+      a.copy(b)
+    }
+  }
+  const body = follow(bvh, sway, normals, side, radius)
+  return body && {points, size, length, normals, rise: (last.y - first.y) / length, ...body}
 }
 
 // The way of the body along one strand, or null if the spider does not fit.

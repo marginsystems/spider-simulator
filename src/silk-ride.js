@@ -24,16 +24,22 @@ function place(r, out) {
 // Take hold of a strand, from the ground or, `flying`, in the middle of a fall. Null if it is out of reach.
 export function mount(bvh, player, path, radius, flying = false) {
   if (!path?.at) return null
-  const {pos, vel, orientation} = player, line = path.sway, {length} = line, near = line.near(pos, pos); if (near.d > (flying ? GRAB : REACH) + 1e-6) return null
+  const {pos, vel, orientation} = player, line = path.sway, {length} = line, near = line.reach(pos, pos); if (near.d > (flying ? GRAB : REACH) + 1e-6) return null
   const r = {path, line, at: near.a, v: 0, way: 1, face: 0, spin: 0, swing: 0, rock: 0, give: new V(), jerk: new V(), arm: HANG, lag: new V(), turn: new Q(), key: null, back: 0, heads: 1, fresh: 0, push: null, time: 0, flying,
     hang: 0, grip: new V(), distance: 0, t: 0, blend: 0, zip: 0, charge: 0, load: 0}
   if (flying) r.at = clamp(r.at, min(.004, length / 2), length - min(.004, length / 2))
   else path.ends.forEach((end, e) => { if (abs(r.at - e * length) < .006) { const off = clamp(tmp.subVectors(pos, end.knot).dot(end.off), 0, end.room); if (off) r.at = e ? length + off : -off } })
-  place(r, tmp2); if (!clear(bvh, pos, flying ? knot : tmp2, flying ? .0001 : .0018)) return null
+  // The last rider can be gone while the strand is still vibrating.
+  line.give(spot(r), r.give).clampLength(0, .036)
+  place(r, tmp2)
+  // Check the path to the displaced grip. Keep the resting knot intact
+  // for the swing frame computed from the route below.
+  const target = flying ? line.at(r.at, tmp) : tmp2
+  if (!clear(bvh, pos, target, flying ? .0001 : .0018)) return null
   r.way = r.at < length / 2 ? 1 : -1; r.fresh = flying ? 0 : r.way
   if (flying) {
     // It keeps the side it came from and swings down from there.
-    tmp.subVectors(pos, knot).addScaledVector(u, -u.dot(tmp.subVectors(pos, knot))); const far = tmp.length(); if (far > .0015) arm.normalize(); else tmp.copy(Y).applyQuaternion(orientation).addScaledVector(u, -u.dot(tmp))
+    tmp.subVectors(pos, knot); tmp.addScaledVector(u, -u.dot(tmp)); const far = tmp.length(); if (far > .0015) arm.normalize(); else tmp.copy(Y).applyQuaternion(orientation).addScaledVector(u, -u.dot(tmp))
     arm.addScaledVector(u, -u.dot(arm)).normalize(); tmp.normalize(); r.swing = Math.atan2(x.crossVectors(arm, tmp).dot(u), clamp(arm.dot(tmp), -1, 1)) * at.hang
     r.v = clamp(vel.dot(u) * .8, -.6, .6); r.jerk.copy(vel).addScaledVector(u, -vel.dot(u)).multiplyScalar(.85)
     r.rock = clamp(vel.dot(x.crossVectors(u, tmp)) * .5 / max(.012, far), -13, 13) * at.hang
@@ -69,7 +75,18 @@ export function climb(player, dt, input, yaw, radius, closest) {
   const drop = -u.y * sign(to || r.v), steep = smoothstep(drop, -.1, .7); r.zip = steep * smoothstep(abs(r.v), .2, .34)
   to *= lerp(HAUL, ZIP, steep) * (1 + .14 * Math.cos(4 * PI * r.at / PACE) * (1 - steep)) // it hauls itself up pull by pull
   const most = (to || r.v ? (to || r.v) > 0 ? at.out : at.home : 1) * (at.hang > .9 ? 1 : 1 - .6 * min(1, abs(r.spin) / 9)); to = clamp(to, -most, most)
-  const more = to * r.v >= 0 && abs(to) > abs(r.v), rate = more ? lerp(2.4, 1.5, steep) : 2.8; r.v += clamp(to - r.v, -rate * dt, rate * dt); r.v = clamp(r.v, -max(most, abs(r.v) - 6 * dt), max(most, abs(r.v) - 6 * dt)); r.at += r.v * dt
+  const more = to * r.v >= 0 && abs(to) > abs(r.v), rate = more ? lerp(2.4, 1.5, steep) : 2.8; r.v += clamp(to - r.v, -rate * dt, rate * dt); r.v = clamp(r.v, -max(most, abs(r.v) - 6 * dt), max(most, abs(r.v) - 6 * dt))
+  // Brake before the next spider on this strand. Backing away and
+  // jumping stay responsive even when two catches nearly coincide.
+  for (const other of player.crowd || []) {
+    if (other.riding?.line !== line) continue
+    const gap = other.riding.at - r.at
+    // Positions on the wire are rounded to a millimetre. For a tie the
+    // two clients get opposite sides from the stable player ID ordering.
+    const ahead = abs(gap) < .001 ? -other.side : sign(gap)
+    if (ahead * r.v > 0) r.v = sign(r.v) * min(abs(r.v), max(0, abs(gap) - .021) * 18)
+  }
+  r.at += r.v * dt
   if (r.at <= path.start && r.v < 0 || r.at >= path.stop && r.v > 0) return r.at <= path.start ? 1 : 2
 
   // It backs up a little way as it is. For more it turns round.

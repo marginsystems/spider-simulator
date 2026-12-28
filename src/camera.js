@@ -97,7 +97,11 @@ export function createCamera(camera, orbit) {
       cam.fov = damp(cam.fov, (portrait ? 74 : 60) + clamp(speed - .25, 0, 1.4) * 4 - (cam.first || 0) * 14, 5, dt);
       // Hold the hunter sharp, and the hunted with it.
       const own = depth(player.pos), prey = game.prey?.alive ? depth(game.prey.pos) : 0, first = (cam.first || 0) > .5
-      if (first) focus(real, .04, .5, .8); else focus(real, own - .008, Math.max(own, prey < .3 ? prey : 0) + .006, lerp(.95, .7, clamp(cam.dist * 8 - .5, 0, 1)))
+      // Shooting along a line can put the next spider just beyond the
+      // focus plane. Keep both sets of claws sharp without steering the view.
+      const other = rides && player.companion ? depth(player.companion) : own
+      if (first) focus(real, .04, .5, .8)
+      else focus(real, Math.min(own, other > .02 ? other : own) - .008, Math.max(own, other, prey < .3 ? prey : 0) + .006, lerp(.95, .7, clamp(cam.dist * 8 - .5, 0, 1)))
     }
     if (Math.abs(camera.fov - cam.fov) > .01) { camera.fov = cam.fov; camera.updateProjectionMatrix() }
     camera.updateMatrixWorld()

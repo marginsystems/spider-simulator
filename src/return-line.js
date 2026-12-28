@@ -14,8 +14,16 @@ export function createReturnLine({player, skills, button, toast, sound, hint = (
   let path = null, drawn = null, end = 0, replace = 0, last = '', armed = false, held = false, taught = 0, told = 0, was = null, warned = 0
   const unlocked = () => skills.level >= WEAVE_LEVEL
   const set = value => { player.weave = armed = value }
-  function gone() { if (player.riding && player.drop()) sound('snapped'); path?.sway.free(); path = drawn = player.line = null; warned = 0 }
+  const routes = new WeakMap()
+  let shared = []
+  function snap() { if (player.drop()) sound('snapped') }
+  function gone() {
+    if (player.riding?.path === path) snap()
+    path?.sway.free(); path = drawn = player.line = null
+  }
   function clear() {
+    if (player.riding) player.drop()
+    shared = []; player.shared.length = 0
     path = drawn = was = player.line = null
     end = replace = warned = 0; held = false
     set(false); player.reach(false)
@@ -23,13 +31,41 @@ export function createReturnLine({player, skills, button, toast, sound, hint = (
   }
   function expire(t) {
     if (!path || t < end) return
-    // It gives way under whoever is still on it, a moment later than it fades for a new trip.
-    if (!player.riding || t >= end + GRACE) gone()
+    // During the last shiver existing riders can finish, but no one can board.
+    player.lineClosing = true
+    if (t >= end + GRACE || !(path.sway.loaded || player.riding?.path === path || drawn.grip)) gone()
   }
-  // How far along the strand it could take hold from where it stands, or -1.
-  function anchor() {
-    if (!path || player.mode !== 'ground' || player.charging || player.fire || player.down || player.climb) return -1
-    const {d, a} = path.sway.near(player.pos, player.pos); return d <= REACH ? a : -1
+  // Called before motion. Check the knots and sweep a body against our
+  // kitchen once per nearby strand, never on every network heartbeat.
+  function sync(net) {
+    expire(now())
+    shared = net?.lines || []
+    player.shared.length = 0
+    const ride = player.riding
+    if (ride && ride.path !== path && !shared.some(line => line.sway === ride.line)) snap()
+    if (!unlocked()) return
+    for (const line of shared) {
+      if (line.left <= 0) continue
+      if (!routes.has(line)) {
+        if (line.sway.near(player.pos, player.pos).d > .13) continue
+        const route = player.route(line)
+        routes.set(line, route)
+        if (route) line.normals = route.normals
+      }
+      const route = routes.get(line)
+      if (route) player.shared.push(route)
+    }
+  }
+  function targets() {
+    const air = player.mode === 'air', hits = []
+    if (!unlocked() || player.down || !air && (player.mode !== 'ground' || player.charging || player.fire || player.climb)) return hits
+    function check(route, line) {
+      const {d, a} = route.sway.reach(player.pos, player.pos)
+      if (d <= (air ? near : REACH)) hits.push({route, line, a, d})
+    }
+    if (player.line && !player.lineClosing) check(player.line, drawn)
+    for (const line of shared) if (line.left > 0 && routes.get(line)) check(routes.get(line), line)
+    return hits.sort((a, b) => a.d - b.d)
   }
   // Pressed: from the ground onto the strand, or the next pounce spins a new one. In the air it feels for the strand as long as it is held.
   function press() {
@@ -39,8 +75,9 @@ export function createReturnLine({player, skills, button, toast, sound, hint = (
     if (player.mode !== 'silk') player.reach(true)
     if (player.mode !== 'ground' || player.down || player.fire || player.climb) return
     if (armed) { set(false); return }
-    if (anchor() >= 0) {
-      if (player.ride(path)) sound('grip', 1); else toast('No room to climb on here')
+    const hits = targets()
+    if (hits.length) {
+      if (hits.some(hit => player.ride(hit.route))) sound('grip', 1); else toast('No room to climb on here')
       return
     }
     if (t < replace) { toast('Your line is still fresh'); return }
@@ -51,7 +88,7 @@ export function createReturnLine({player, skills, button, toast, sound, hint = (
   function woven(route) {
     const t = now()
     if (!route) { toast('No clear path · Try a longer jump'); return false }
-    path?.sway.free(); path = player.line = route; warned = 0
+    path?.sway.free(); path = player.line = route; player.lineClosing = false; warned = 0
     end = t + LIFE
     replace = t + COOLDOWN
     drawn = {local: true, sway: route.sway, points: route.points, normals: route.normals, grip: null, glow: 0, at: route.points[0].clone(), age: 0, left: LIFE}
@@ -84,40 +121,59 @@ export function createReturnLine({player, skills, button, toast, sound, hint = (
     const t = now()
     expire(t)
     if (!playing && (armed || held)) { set(false); release() }
-    let close = -1, reach = 0
+    const riding = player.riding, air = player.mode === 'air'
+    const target = targets()[0], close = target && (!air || target.d < GRAB)
+    const lit = target?.line, active = riding ? (riding.path === path ? drawn : shared.find(line => line.sway === riding.line)) : lit
+    let reach = 0
     if (drawn) {
-      const {sway} = path, riding = player.riding, spot = riding ? -1 : anchor()
       drawn.left = Math.max(0, end - t)
-      drawn.age = LIFE - Math.max(0, end - t)
-      drawn.grip = riding?.grip || null
-      // In reach it lights up where the claws would take hold.
-      let k = 0
-      if (spot >= 0) { close = spot; sway.at(spot, drawn.at); k = 1 }
-      else if (player.mode === 'air' && !player.down) { const n = sway.near(player.pos, player.pos); if (n.d < near) { sway.at(n.a, drawn.at); k = 1 - n.d / near * .5; if (player.grab) reach = Math.min(1, (near - n.d) / .02); if (n.d < GRAB) close = n.a } }
-      feel.at = drawn.at
-      drawn.glow += (k - drawn.glow) * (1 - Math.exp(-dt * 11))
-      // Its last seconds: it creaks and shivers, faster and faster.
-      const left = end + GRACE - t
-      if (riding && end - t < 5 && playing) { if (!warned) { warned = left; toast('Your line is giving way'); hint('') } if (warned - left > .28 + left * .11) { warned = left; sway.pluck(riding.distance, {x: (Math.random() - .5) * .1, y: -.09, z: (Math.random() - .5) * .1}); sound('creak', 1 - left / 8) } }
-      sway.step(dt); if (player.tether && player.leaping && !riding) sway.at(player.tether, player.tie) // the thread of a leap from the strand moves with it
+      drawn.age = LIFE + t - end
+      drawn.sway.step(dt)
     }
+    function light(line) {
+      let k = 0
+      line.grip = riding?.line === line.sway ? riding.grip : null
+      if (!line.grip && line.sway.loaded) {
+        for (const r of net?.rivals?.values() || []) {
+          if (r.body?.riding?.line === line.sway) { line.grip = r.body.riding.grip; break }
+        }
+      }
+      if (line === lit) {
+        line.sway.at(target.a, line.at)
+        k = air ? 1 - target.d / near * .5 : 1
+        if (air && player.grab) reach = Math.min(1, (near - target.d) / .02)
+        feel.at = line.at
+      }
+      line.glow += (k - line.glow) * (1 - Math.exp(-dt * 11))
+    }
+    if (drawn) light(drawn)
+    for (const line of shared) light(line)
+    if (riding !== was) warned = 0
+    if (riding && active && active.left < 5 && playing) {
+      const left = LIFE + GRACE - active.age
+      if (!warned) { warned = left; toast('The line is giving way'); hint('') }
+      if (warned - left > .28 + left * .11) {
+        warned = left; active.sway.pluck(riding.distance, {x: (Math.random() - .5) * .1, y: -.09, z: (Math.random() - .5) * .1}); sound('creak', 1 - left / 8)
+      }
+    }
+    if (player.tetherLine && player.leaping && !riding) player.tetherLine.at(player.tether, player.tie)
     feel.k += (reach - feel.k) * (1 - Math.exp(-dt * 24))
     // The first two times it says how.
     if (player.riding && !was && playing && taught < 2) { taught++; hint(touch ? 'Stick up or down to climb · Let go to hang · Hold Pounce to leap off' : 'W up · S down · Let go to hang · Hold Space to leap off', 6500) }
-    if (was && !player.riding && player.leaping && playing && told < 2) { told++; hint(touch ? 'Hold Grab in the air to catch your line again' : 'Hold F in the air to catch your line again', 3500) }
+    if (was && !player.riding && player.leaping && playing && told < 2) { told++; hint(touch ? 'Hold Grab in the air to catch any silk line' : 'Hold F in the air to catch any silk line', 3500) }
     was = player.riding
     net?.showLine(path, drawn?.left || 0)
     if (!net || !playing || !unlocked()) button.hidden = true
     else {
-      const seconds = Math.ceil(drawn?.left || 0)
+      const seconds = Math.ceil((active || drawn)?.left || 0)
       if (player.riding) display(seconds ? 'On silk' : 'Breaking', seconds, true, false)
       else if (armed) display('Ready', 0, true, false)
-      else if (player.mode === 'air' && path && !player.down) display(held ? 'Reaching' : touch ? 'Grab' : 'Hold to grab', seconds, close >= 0 || held, false)
-      else if (close >= 0) display(path.rise * (close < path.length / 2 ? 1 : -1) > .1 ? 'Climb' : 'Ride', seconds, true, false)
+      else if (air && (player.line && !player.lineClosing || player.shared.length) && !player.down) display(held ? 'Reaching' : touch ? 'Grab' : 'Hold to grab', seconds, !!close || held, false)
+      else if (close) display(target.route.rise * (target.a < target.route.length / 2 ? 1 : -1) > .1 ? 'Climb' : 'Ride', seconds, true, false)
       else if (t < replace) display('Line', seconds, false, false)
       else display(path ? 'Reweave' : 'Weave', seconds, false, false)
     }
     return drawn
   }
-  return {press, release, frame, clear, woven, launched() { armed = false }, get path() { return path }, get feel() { return feel.at && feel.k > .02 && !player.riding ? feel : null }}
+  return {press, release, sync, frame, clear, woven, launched() { armed = false }, get path() { return path }, get feel() { return feel.at && feel.k > .02 && !player.riding ? feel : null }}
 }

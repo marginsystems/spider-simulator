@@ -68,6 +68,8 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   const equipped = () => Number.isInteger(game.coat) && game.coat > 0 && game.coat <= COLOURS.length ? game.coat : 0
   let me = 1, chosen = equipped(), colour = chosen || 1, sent = 0, status = 'connecting', board = '', seated = false, moving = 0, clearing = 0, shown = 0, now = 0, due = 0
   const clock = createClock(Date.now() - performance.now()), here = () => clock.at(performance.now())
+  const roomLines = []
+  let visibleLines = []
   const silk = createLines(rivals, e => wire.event(e))
 
   const table = createTable({
@@ -278,7 +280,13 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   }
   function standings() {
     settle()
-    const all = [...(run.entered ? [{id: 0, me: true, name: 'You', colour, score: game.score}] : []), ...[...rivals.values()].filter(listed).map(r => ({id: r.id, name: r.name, recorded: !!r.recorded, note: r.recorded ? note(r) : paused(r) ? 'paused' : peaceful(r) ? 'peaceful' : '', colour: r.colour, score: r.state.score}))].sort((a, b) => b.score - a.score)
+    const all = run.entered ? [{id: 0, me: true, name: 'You', level: skills.level, colour, score: game.score}] : []
+    for (const r of rivals.values()) if (listed(r)) all.push({
+      id: r.id, name: r.name, recorded: !!r.recorded, level: r.recorded ? 0 : r.state.level,
+      note: r.recorded ? note(r) : paused(r) ? 'paused' : peaceful(r) ? 'peaceful' : '',
+      colour: r.colour, score: r.state.score
+    })
+    all.sort((a, b) => b.score - a.score)
     const top = all.length < (run.entered ? 2 : 1) ? [] : all.slice(0, ROWS); if (top.length && run.entered && !top.some(r => r.me)) top[ROWS - 1] = all.find(r => r.me)
     const text = JSON.stringify(top); if (text === board) return; board = text
     list.classList.toggle('bare', !top.length); clearTimeout(clearing); if (!top.length) { clearing = setTimeout(() => { list.replaceChildren(); rows.clear() }, 320); return }
@@ -289,10 +297,15 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
       if (fresh) {
         li = document.createElement('li')
         const range = document.createElement('span'); range.className = 'range'; range.hidden = true
-        li.append(document.createElement('i'), document.createElement('span'), document.createElement('small'), range, document.createElement('b'))
+        const badge = document.createElement('em'); badge.className = 'level'
+        li.append(document.createElement('i'), document.createElement('span'), badge, document.createElement('small'), range, document.createElement('b'))
         rows.set(r.id, li)
       }
-      li.children[0].style.setProperty('--c', css(r.colour)); li.children[1].textContent = r.name; li.children[2].textContent = r.note || ''; li.children[2].hidden = !r.note; li.lastChild.textContent = r.score.toLocaleString('en'); li.className = (r.me ? 'me' : '') + (r.recorded ? ' recorded' : '')
+      const [dot, name, level, status] = li.children
+      dot.style.setProperty('--c', css(r.colour)); name.textContent = r.name
+      level.hidden = !r.level; level.textContent = r.level ? 'Lv ' + r.level : ''
+      status.textContent = r.note || ''; status.hidden = !r.note
+      li.lastChild.textContent = r.score.toLocaleString('en'); li.className = (r.me ? 'me' : '') + (r.recorded ? ' recorded' : '')
       list.append(li); if (fresh && was.size) li.animate([{opacity: 0}, {}], {duration: 300, easing: 'ease-out'})
     }
     for (const [id, y] of was) { const li = rows.get(id), d = li ? y - li.offsetTop : 0; if (d) li.animate([{transform: `translateY(${d}px)`}, {transform: 'none'}], {duration: 420, easing: 'cubic-bezier(.2,.9,.25,1)'}) }
@@ -369,6 +382,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
       const d = b.pos.distanceTo(player.pos); if (d > REACH) continue
       const s = r.solid ||= {pos: b.pos, forward: new V()}, aim = r.aim ||= {alive: true, trip: 1, extra: .12, foe: r.id, pos: new V()}; s.pos = b.pos; s.forward.copy(FORWARD).applyQuaternion(b.spider.root.quaternion); if (d < .07 && !r.state.away && !r.state.over) {
         s.side = me < r.id ? -1 : 1
+        s.riding = b.riding
         s.latest = r.recorded ? null : r.state.at
         s.fresh = t - r.state.t < 350
         solid.push(s)
@@ -458,9 +472,18 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     }
     if (t - sent >= (run.entered && game.screen === 'play' ? SEND : IDLE)) share(t)
     if (active && clock.set && status === 'online') silk.step(t, run.life)
+    player.companion = null
+    roomLines.length = 0
+    if (player.line) roomLines.push(player.line)
+    visibleLines = silk.read(t)
+    for (const line of visibleLines) { line.sway.step(real); roomLines.push(line) }
     frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const dots = camera.projectionMatrix.elements[5] * hairScreen.value.y / 2; let hairs = 0
     for (const r of [...rivals.values(), ...leaving]) if (r.body) {
-      r.body.eating = table.flies.some(f => f?.kind === CAUGHT && f.by === r.id && t - table.round.start - f.t < 1500); r.body.update(real, t, frustum, camera.position, dots, space, r.silk); if (r.body.drawn.visible) hairs += r.body.worn
+      r.body.eating = table.flies.some(f => f?.kind === CAUGHT && f.by === r.id && t - table.round.start - f.t < 1500); r.body.update(real, t, frustum, camera.position, dots, space, r.here && !r.recorded ? roomLines : []); if (r.body.drawn.visible) hairs += r.body.worn
+      if (r.here && !r.state.over && player.riding && r.body.riding?.line === player.riding.line) {
+        const gap = player.pos.distanceTo(r.body.pos)
+        if (gap < .18 && (!player.companion || gap < player.pos.distanceTo(player.companion))) player.companion = r.body.pos
+      }
       if (r.state.shield && !r.shell) r.shell = createShell(scene, LAYER)
       if (r.state.bionic && !r.legs) r.legs = createLegs(scene, LAYER)
       const visible = r.body.drawn.visible && !r.state.beaten && !r.state.flat
@@ -560,7 +583,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   }
   const along = () => others().length ? [] : guests.length ? guests : [...tapes].sort((a, b) => a.used - b.used).slice(0, most)
   return {step, afterFrame, flight, died, absorb: session.absorb, supply, legSupply, leave, flies, swatter, table, wire, rivals, run, get me() { return me }, get status() { return status },
-    showLine: silk.show, get lines() { return silk.read(here()) },
+    showLine: silk.show, get lines() { return visibleLines },
     // The kind of spider that is right next to this one and in the picture, 1 to 12, or 0.
     beside(at) { let best = MEET, kind = 0; for (const r of rivals.values()) if (r.body?.shown && r.body.colour <= SPECIES.length && r.body.size > .9 && !r.state?.flat && !r.state?.beaten) { const d = r.body.pos.distanceTo(at); if (d < best && (v.copy(r.body.pos).project(camera), v.z < 1 && Math.abs(v.x) < .85 && Math.abs(v.y) < .85)) { best = d; kind = r.body.colour } } return kind },
     // Whoever could be pounced on, where they will be by then: the same handles as a fly. And how many hits this player still takes.

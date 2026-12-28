@@ -372,7 +372,7 @@ let tubes = null // the eyes seen through the head, made when that page is first
 const still = new T.Vector2(), spinner = new V(), idleLook = new T.Vector2(), idle = new T.Vector2(), idle0 = new T.Vector2()
 const seen = () => ({game, player, spider, view, bvh: world.bvh, clock})
 function tick(real) {
-  signals.update(); net?.step(real); together.step(real)
+  signals.update(); net?.step(real); strand?.sync(net); together.step(real)
   if (game.screen === 'pause' && !net) {
     // Time stands still. The lens only finishes its move, then rests.
     wardrobe.wear(game.coat); wardrobe.update(real)

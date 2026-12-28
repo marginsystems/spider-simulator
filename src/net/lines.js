@@ -1,8 +1,9 @@
-// A strand belongs to its sender for one life. It is scenery for everyone
-// else, never a source of movement, damage, or collision geometry.
+// Only the weaver advertises the strand. A visitor checks it against the
+// local kitchen before climbing, and never sends or renews a borrowed line.
 import {Vector3} from 'three'
 import {present, PRESENT_MS} from './track.js'
-import {LIFE as SECONDS, WEAVE_LEVEL} from '../return-line.js'
+import {LIFE as SECONDS, WEAVE_LEVEL, GRACE} from '../return-line.js'
+import {HANG} from '../line-path.js'
 import {createSway} from '../sway.js'
 
 const MAX = 48, SCALE = 10000, LIFE = SECONDS * 1000, REPEAT = 2000
@@ -53,6 +54,29 @@ export function along(sway, ride, hold) {
 }
 const v = new Vector3()
 
+// Match both the claw distance and the fraction of the strand. That
+// distinguishes crossings without changing the wire format.
+const hold = new Vector3(), point = new Vector3()
+export function riderLine(lines, pose, body, last) {
+  const ride = pose.riding
+  if (!ride && !(pose.mode === 'air' && (pose.reach || pose.soon))) return null
+  hold.copy(body.pos)
+  if (ride) hold.addScaledVector(body.up, .0028 * (ride.charge || 0) - HANG)
+  let best = null, score = .06
+  for (const {sway} of lines) {
+    const {length} = sway
+    let error
+    if (ride) {
+      const a = ride.t * length
+      const mismatch = min(Math.abs(a - ride.distance), Math.abs(length - a - ride.distance))
+      error = sway.rest(a, point).distanceTo(hold) + mismatch
+      if (sway === last) error -= .003
+    } else error = sway.reach(hold, hold).d
+    if (error < score) { best = sway; score = error }
+  }
+  return best
+}
+
 const active = (r, now) => r?.here && !r.recorded && r.state?.level >= WEAVE_LEVEL && present(r.state, now) && !r.state.over && !r.state.beaten && !r.state.flat
 
 export function createLines(rivals, send) {
@@ -88,7 +112,7 @@ export function createLines(rivals, send) {
     if (!line || line.path !== e.path || line.run !== e.run) {
       const shape = decode(e.path)
       if (!shape) return
-      line = r.silk = {...shape, sway: createSway(shape), path: e.path, run: e.run, local: false, until: Infinity}
+      line = r.silk = {...shape, sway: createSway(shape), path: e.path, run: e.run, local: false, until: Infinity, at: new Vector3(), glow: 0}
     }
     line.until = min(line.until, e.at + e.left, now + LIFE)
     r.silkStamp = e.at
@@ -98,11 +122,11 @@ export function createLines(rivals, send) {
     for (const r of rivals.values()) {
       const line = r.silk
       if (!line) continue
-      const finishing = r.state?.riding && now - line.until < PRESENT_MS
-      if (!active(r, now) || r.state.run !== line.run || (now >= line.until ? !finishing : now - r.silkStamp >= PRESENT_MS)) { r.silk = null; continue }
+      const finishing = (r.state?.riding || line.sway.loaded || line.grip) && now - line.until < GRACE * 1000
+      if (!active(r, now) || r.state.run !== line.run || now - r.silkStamp >= PRESENT_MS || (now >= line.until && !finishing)) { r.silk = null; continue }
       line.left = max(0, (line.until - now) / 1000)
-      line.age = LIFE / 1000 - line.left
-      line.grip = r.body?.pose?.run === line.run && r.body.pose.riding ? r.body.riding?.grip || null : null
+      line.age = (now - line.until + LIFE) / 1000
+      line.grip = r.body?.pose?.run === line.run && r.body.pose.riding && (!r.body.riding?.line || r.body.riding.line === line.sway) ? r.body.riding?.grip || null : null
       visible.push(line)
     }
     return visible
