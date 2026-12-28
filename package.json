@@ -8,9 +8,11 @@
   "scripts": {
     "dev": "vite --port 5199",
     "build": "vite build --base=./",
+    "build:portal": "node tools/portal.mjs",
     "preview": "vite preview --port 5198",
     "test": "node --test test/*.test.js",
-    "check": "node tools/check.mjs"
+    "check": "node tools/check.mjs",
+    "check:portal": "node tools/check-portal.mjs"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.3.1",

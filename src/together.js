@@ -1,12 +1,13 @@
 // The two ways to play, in the menu: in the open kitchen with everybody who is there, or a hunt alone against the clock.
 import {$, flow, show, swap} from './hud.js'
 import {roomOf, OPEN} from './net/wire.js'
+import {HOME, LINKED, PORTAL} from './portal.js'
 
 const WORDS = ['amber', 'apple', 'apricot', 'basil', 'berry', 'biscuit', 'brioche', 'cedar', 'cider', 'clover', 'cocoa', 'copper', 'cream', 'crumb', 'fig', 'ginger', 'hazel', 'honey', 'maple', 'mint', 'nutmeg', 'oat', 'olive', 'peach', 'pear', 'pebble', 'plum', 'sage', 'silk', 'thyme', 'toast', 'walnut']
 const ALPHABET = '0123456789abcdefghjkmnpqrstvwxyz'
 
 // The link for a friend. Everybody is in the same kitchen, so it only names a room if this is one of its own.
-export const link = room => { const name = roomOf(room); return 'https://openwebarcade.com/games/spider-simulator' + (name === OPEN ? '' : '?room=' + name) }
+export const link = room => { const name = roomOf(room); return (PORTAL && !LINKED ? '' : HOME) + (name === OPEN ? '' : '?room=' + name) }
 export const isPrivate = room => roomOf(room) !== OPEN
 export function privateRoom(random) {
   let indices
@@ -37,7 +38,7 @@ export function parseRoom(input) {
   const slug = raw.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30).replace(/^-+|-+$/g, '')
   return slug ? roomOf(slug) : ''
 }
-export const STORY = 'One kitchen, open to everybody.\nHunt flies. Pounce on rivals. Level up.'
+export const STORY = (PORTAL ? 'Eight legs. One breakfast.' : 'One kitchen, open to everybody.') + '\nHunt flies. Pounce on rivals. Level up.'
 const OVER = {none: 'Only on Open Web Arcade', full: 'It is full right now', elsewhere: 'Open in another tab', refused: 'It could not be reached'}
 // Who is there, in a few words. `net` is null for who hunts alone.
 export function company(net, room = OPEN) {
@@ -68,7 +69,7 @@ export function createTogether({room, able, screen, net, change, start}) {
   $('#table').hidden = !able
   if (able) {
     $('#story').textContent = STORY; $('#label').textContent = 'Play'; $('#togetherLabel').textContent = 'Timed hunt'
-    show($('#invite'), true); if (roomBtn) show(roomBtn, true)
+    show($('#invite'), !PORTAL); if (roomBtn) show(roomBtn, !PORTAL)
   } // while it loads nobody sees them change
   function syncDialog() {
     if (!dialog) return
@@ -81,9 +82,9 @@ export function createTogether({room, able, screen, net, change, start}) {
     if (!able) return
     const at = busy ? {status: 'connecting'} : net()
     swap($('#company'), at ? company(at, current) : why)
-    swap($('#togetherLabel'), at ? 'Timed hunt' : 'Open kitchen')
-    show($('#invite'), !!at)
-    if (roomBtn) show(roomBtn, true)
+    swap($('#togetherLabel'), at ? 'Timed hunt' : PORTAL ? 'Kitchen hunt' : 'Open kitchen')
+    show($('#invite'), !!at && !PORTAL)
+    if (roomBtn) show(roomBtn, !PORTAL)
     syncDialog()
     if (screen() !== 'menu') return
     const text = at ? STORY : alone; if ($('#story').textContent !== text) flow($('#menu'), () => { swap($('#story'), text); swap($('#label'), at ? 'Play' : hunt) })

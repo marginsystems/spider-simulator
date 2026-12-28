@@ -5,6 +5,7 @@ import {levels, XP} from './skills.js'
 import {REMIX} from './remix.config.js'
 import {createArcade} from './arcade.js'
 import {createNameplate} from './nameplate.js'
+import {PORTAL} from './portal.js'
 
 const counters = [['catches', 'Catch', 'Catches'], ['hits', 'Hit', 'Hits'], ['wins', 'Win', 'Wins'], ['rescues', 'Rescue', 'Rescues'], ['days', 'Daily hunt', 'Daily hunts']]
 const emblems = [
@@ -37,7 +38,7 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
   const button = $('#mySpider'), hint = $('#dailyHint'), back = $('#journalBack')
   const plate = createNameplate($('#journalAccount'))
   const owns = owned => { plate.supporter(owned); onOwnership?.(owned) }
-  const arcade = REMIX.openKitchen && window.OWA?.realtime && window !== window.parent ? createArcade(window, owns) : null
+  const arcade = !PORTAL && REMIX.openKitchen && window.OWA?.realtime && window !== window.parent ? createArcade(window, owns) : null
   let from = 'menu', opener = null, worn = -1
   const isOpen = () => game.screen === 'spider'
   // How much of the window the words leave to the animal. Offsets, because they ignore the slide into view.

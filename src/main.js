@@ -42,6 +42,7 @@ import {createTogether} from './together.js'
 import {LOOK, files} from './phone.js'
 import {createTape, keep} from './net/tape.js'
 import {tellVisit} from './visit.js'
+import {PORTAL, createPortal} from './portal.js'
 import {REMIX} from './remix.config.js'
 
 const V = T.Vector3, {clamp, lerp, smoothstep, damp} = T.MathUtils, {texts} = REMIX
@@ -69,7 +70,9 @@ let clock = 0, wasStep = 0, strand, tied = false
 const strands = []
 const tmp = new V(), tmp2 = new V(), spin = new V(), at = new V()
 
+const portal = createPortal(window)
 function setScreen(name) {
+  portal(name)
   if (name !== game.screen && game.screen !== 'loading') { orbit.home(); cam.settle = cam.side = 0 }
   game.screen = name; document.body.dataset.screen = name
   // While the menu fades it keeps the lines it had.
@@ -245,10 +248,10 @@ async function enter(room) {
   }
   if (TEST) Object.assign(window, {net, flies, swatter})
 }
-const able = REMIX.openKitchen && (!!window.OWA?.realtime || query.has('room'))
-const together = createTogether({room: query.get('room'), able, screen: () => game.screen, net: () => net, change: enter, start() { if (game.screen !== 'play') { setScreen('menu'); begin() } }})
+const able = REMIX.openKitchen && (!!PORTAL || !!window.OWA?.realtime || query.has('room'))
+const together = createTogether({room: PORTAL ? null : query.get('room'), able, screen: () => game.screen, net: () => net, change: enter, start() { if (game.screen !== 'play') { setScreen('menu'); begin() } }})
 // The arcade's frame opens no new windows by itself: the page around it does it for the game.
-if (window.OWA?.open) $('#maker').onclick = e => { e.preventDefault(); OWA.open($('#maker').href) }; else if (window.OWA) $('#maker').removeAttribute('href')
+if (!PORTAL && window.OWA?.open) $('#maker').onclick = e => { e.preventDefault(); OWA.open($('#maker').href) }; else if (window.OWA) $('#maker').removeAttribute('href')
 
 // ---------------------------------------------------------------- input
 function leap(down) {
