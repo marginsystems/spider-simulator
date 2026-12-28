@@ -10,7 +10,8 @@
     "build": "vite build --base=./",
     "preview": "vite preview --port 5198",
     "test": "node --test test/*.test.js",
-    "check": "node tools/check.mjs"
+    "check": "node tools/check.mjs",
+    "check:rooms": "node tools/check-rooms.mjs"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.3.1",

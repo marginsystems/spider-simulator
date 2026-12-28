@@ -8,6 +8,7 @@ const ALPHABET = '0123456789abcdefghjkmnpqrstvwxyz'
 // The link for a friend. Everybody is in the same kitchen, so it only names a room if this is one of its own.
 export const link = room => { const name = roomOf(room); return 'https://openwebarcade.com/games/spider-simulator' + (name === OPEN ? '' : '?room=' + name) }
 export const isPrivate = room => roomOf(room) !== OPEN
+export const roomMessage = room => ({owa: 'room', room: isPrivate(room) ? roomOf(room) : ''})
 export function privateRoom(random) {
   let indices
   if (!random && globalThis.crypto?.getRandomValues) {
@@ -88,6 +89,10 @@ export function createTogether({room, able, screen, net, change, start}) {
     if (screen() !== 'menu') return
     const text = at ? STORY : alone; if ($('#story').textContent !== text) flow($('#menu'), () => { swap($('#story'), text); swap($('#label'), at ? 'Play' : hunt) })
   }
+  function notifyRoom(next) {
+    if (!able) return
+    try { if (typeof window !== 'undefined' && window.parent && window.parent !== window) window.parent.postMessage(roomMessage(next), '*') } catch {}
+  }
   async function go(there) {
     why = ''; busy = there; draw()
     try { await change(there ? current : null) } catch (e) { console.error(e); why = OVER.refused } finally { busy = false }
@@ -98,6 +103,7 @@ export function createTogether({room, able, screen, net, change, start}) {
     current = roomOf(next)
     const ok = await go(true)
     if (!ok && !net()) { current = OPEN; draw() }
+    notifyRoom(current)
     return ok
   }
   async function invite() {
@@ -140,7 +146,14 @@ export function createTogether({room, able, screen, net, change, start}) {
     await switchRoom(target)
   }
   // The other way to play, at once.
-  $('#together').onclick = async () => { if (!busy && await go(!net())) start() }; $('#invite').onclick = invite
+  $('#together').onclick = async () => {
+    if (busy) return
+    const entering = !net()
+    if (!await go(entering)) return
+    if (!entering) { current = OPEN; notifyRoom(OPEN); draw() }
+    start()
+  }
+  $('#invite').onclick = invite
   return {
     draw,
     get openDialog() { return !!dialog?.open },
@@ -150,7 +163,7 @@ export function createTogether({room, able, screen, net, change, start}) {
     // Looks now and then. A kitchen that is gone for good is left when nobody is hunting in it, and Play is the timed hunt again.
     step(real) {
       if (!able || (last += real) < .4 || busy || dialog?.open || ['play', 'pause', 'loading', 'notes', 'coats', 'spider'].includes(screen())) return; last = 0
-      if (ended(net())) { why = company(net()); change(null); draw() }
+      if (ended(net())) { why = company(net()); current = OPEN; change(null); notifyRoom(current); draw() }
       if (net()) swap($('#company'), company(net(), current))
     }
   }

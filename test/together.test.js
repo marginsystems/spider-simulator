@@ -1,7 +1,7 @@
 // What the menu says about the open kitchen.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {company, ended, isPrivate, link, parseRoom, privateRoom} from '../src/together.js'
+import {company, ended, isPrivate, link, parseRoom, privateRoom, roomMessage} from '../src/together.js'
 import * as wire from '../src/net/wire.js'
 
 const table = (status, here = 0, recorded = 0, bots = 0) => ({status, here, recorded, bots})
@@ -59,4 +59,9 @@ test('private room codes normalize cleanly, parse invite links, and label the me
   assert.equal(company(table('online', 0), 'amber-42'), 'Room amber-42 · Just you so far')
   assert.equal(company(table('online', 2), 'amber-42'), 'Room amber-42 · 2 others here now')
   assert.equal(company(table('refused'), 'amber-42'), 'It could not be reached')
+
+  assert.deepEqual(roomMessage(OPEN), {owa: 'room', room: ''})
+  assert.deepEqual(roomMessage('breakfast'), {owa: 'room', room: ''})
+  assert.deepEqual(roomMessage('amber-42'), {owa: 'room', room: 'amber-42'})
+  assert.deepEqual(roomMessage('Tea Time!'), {owa: 'room', room: 'tea-time'})
 })
