@@ -16,6 +16,7 @@ export function createInput({screen, orbit, coarse, free, on}) {
       if (e.code === 'KeyK' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) on.skills()
       return
     }
+    if (screen() === 'rooms' || document.activeElement?.matches('input,textarea')) return
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && (screen() === 'play' || !document.activeElement?.matches('button'))) e.preventDefault()
     if (e.repeat) return
     keys.add(e.code)
@@ -33,7 +34,7 @@ export function createInput({screen, orbit, coarse, free, on}) {
     else if (screen() === 'play') { if (e.code === 'Space') on.leap(true); else if (e.code === 'KeyE') on.eyes(1); else if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey && !e.altKey) on.weave(); else if (e.code === 'KeyQ') on.signal(1); else if (/^Digit[1-4]$/.test(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) on.signal(Number(e.code.at(-1))); else if (e.code === 'Escape' || e.code === 'KeyP') on.pause() }
     else if (screen() === 'pause' && e.code === 'KeyR') on.restart()
     else if ((screen() === 'menu' || screen() === 'loading') && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) orbit.push(e.code === 'ArrowLeft' ? -2.4 : 2.4)
-    else if ((e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyR' && screen() === 'over') && !$('#play').disabled && document.activeElement !== $('#play') && !document.activeElement?.matches('#sound,#open,#again,#together,#invite,#shut,#collection,#skills,#tips,#mySpider,#dailyHint')) on.begin()
+    else if ((e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyR' && screen() === 'over') && !$('#play').disabled && document.activeElement !== $('#play') && !document.activeElement?.matches('#sound,#open,#again,#together,#invite,#privateRoom,#shut,#collection,#skills,#tips,#mySpider,#dailyHint')) on.begin()
   }, {signal})
   addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space') on.leap(false); if (e.code === 'KeyE') on.eyes(0) }, {signal})
   { const b = $('#eyes'), hold = down => { b.classList.toggle('down', down); on.eyes(down ? 1 : 0) }; b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); hold(true) }, {signal}); b.addEventListener('lostpointercapture', () => hold(false), {signal}) }

@@ -1,7 +1,7 @@
 // What the menu says about the open kitchen.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {company, ended, link} from '../src/together.js'
+import {company, ended, isPrivate, link, parseRoom, privateRoom} from '../src/together.js'
 import * as wire from '../src/net/wire.js'
 
 const table = (status, here = 0, recorded = 0, bots = 0) => ({status, here, recorded, bots})
@@ -25,4 +25,38 @@ test('the link of an invitation leads to the same kitchen, whatever the room was
 test('recordings are called recordings, and only count while nobody else is here', () => {
   assert.deepEqual([[0, 1], [0, 2], [1, 2], [0, 0]].map(([l, r]) => company(table('online', l, r))), ['1 recorded rival', '2 recorded rivals', '1 other here now', 'Just you so far'])
   assert.deepEqual([[0, 1, 1], [0, 2, 2], [0, 2, 1], [1, 2, 2]].map(([l, r, b]) => company(table('online', l, r, b))), ['You and 1 bot', 'You and 2 bots', '1 recorded, 1 bot', '1 other here now'], 'nobody takes a bot for a player')
+})
+test('private room codes normalize cleanly, parse invite links, and label the menu status', () => {
+  const {roomOf, OPEN} = wire
+  assert.equal(isPrivate(OPEN), false)
+  assert.equal(isPrivate('breakfast'), false)
+  assert.equal(isPrivate(''), false)
+  assert.equal(isPrivate('amber-42'), true)
+
+  for (const seed of [0, 0.25, 0.5, 0.999999]) {
+    const code = privateRoom(() => seed)
+    assert.ok(isPrivate(code), code)
+    assert.match(code, /^[a-z]+-[0-9a-z]{8}$/)
+    assert.equal(roomOf(code), code)
+    assert.equal(link(code), 'https://openwebarcade.com/games/spider-simulator?room=' + code)
+  }
+  const generated = new Set(Array.from({length: 16}, () => privateRoom()))
+  assert.equal(generated.size, 16)
+  for (const code of generated) assert.match(code, /^[a-z]+-[0-9a-z]{8}$/)
+
+  assert.equal(parseRoom('amber-42'), 'amber-42')
+  assert.equal(parseRoom('  Tea Time!  '), 'tea-time')
+  assert.equal(parseRoom('https://openwebarcade.com/games/spider-simulator?room=amber-42'), 'amber-42')
+  assert.equal(parseRoom('https://openwebarcade.com/games/spider-simulator?room=Tea%20Time!'), 'tea-time')
+  assert.equal(parseRoom('?room=cedar-19&foo=1'), 'cedar-19')
+  assert.equal(parseRoom('kitchen'), OPEN)
+  assert.equal(parseRoom('breakfast'), OPEN)
+  assert.equal(parseRoom(''), '')
+  assert.equal(parseRoom('   '), '')
+  assert.equal(parseRoom('!!!'), '')
+  assert.equal(parseRoom('https://openwebarcade.com/games/spider-simulator'), '')
+
+  assert.equal(company(table('online', 0), 'amber-42'), 'Room amber-42 · Just you so far')
+  assert.equal(company(table('online', 2), 'amber-42'), 'Room amber-42 · 2 others here now')
+  assert.equal(company(table('refused'), 'amber-42'), 'It could not be reached')
 })

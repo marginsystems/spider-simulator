@@ -121,3 +121,28 @@ body.quiet .tag.target:before {display:none}
   #signals button {width:30px}
 }
 @media(prefers-reduced-motion:reduce) {.signal {animation:none}}
+
+/* Private room switcher dialog matches #training's warm glass and typography. */
+#rooms {
+  color:var(--paper);background:radial-gradient(ellipse at 0 0,#59391ff5,transparent 70%),#21120cf5;
+  margin:auto;padding:24px;border:1px solid #ffdf9680;border-radius:19px;
+  box-shadow:0 24px 80px #08030299;width:min(420px,94vw);max-height:92dvh;max-width:94vw;
+  font:500 16px/1.35 Barlow,sans-serif;overscroll-behavior:contain
+}
+#rooms::backdrop {background:#14090099;backdrop-filter:blur(7px)}
+#rooms header {display:flex;align-items:center;justify-content:space-between;gap:10px}
+#rooms h2 {font:800 clamp(24px,6vw,32px)/1.12 Fraunces,serif;letter-spacing:-.045em}
+#roomCurrent {margin:10px 0 16px;font-size:15px;color:#fff2e1d4}
+#roomActions {display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+#rooms button {border:0;border-radius:9px;cursor:pointer;color:inherit;background:#ffebd217;font:700 15px/1 Barlow,sans-serif;min-height:40px;padding:0 14px}
+#rooms button:hover:enabled {background:#fff3de29}
+#rooms button:focus-visible,#roomCode:focus-visible {outline:2px solid var(--paper);outline-offset:2px}
+#roomCreate {color:var(--ink);background:var(--butter)}
+#roomCreate:hover:enabled {background:#ffe3a8}
+#roomPublic[hidden] {display:none}
+#roomForm {border-top:1px solid #fff3cc30;padding-top:15px;display:grid;gap:8px}
+#roomForm label {font-size:14px;color:#fff2e1cf}
+#roomForm div {display:flex;gap:8px}
+#roomCode {flex:1;min-width:0;height:40px;padding:0 12px;border:1px solid #ffdf9655;border-radius:9px;background:#14090499;color:var(--paper);font:500 15px/1 Barlow,sans-serif;user-select:text;-webkit-user-select:text}
+#roomError {min-height:1.2em;font-size:14px;color:#ff9b7d}
+#roomError:empty {display:none}

@@ -29,6 +29,19 @@
   <p id="trainingGuide">Each fly gives 10 XP, or 15 in midair, and restores 1 HP in fights. A hit earns 50 points and 5 XP. A knockout earns 300 points, 25 XP and full HP. The teal shell blocks one swat. Violet legs boost running by 25% and extend jumps until you die. Level 3 unlocks Weave in the open kitchen. Tap Weave or press F before a jump. For 45 seconds, use it at either end to ride back. <span></span></p>
   <footer><button id="refund">Reset skills</button><button id="skillsBack" autofocus>Back</button></footer>
 </dialog>
+<dialog id="rooms" aria-labelledby="roomsTitle">
+  <header><h2 id="roomsTitle">Private kitchen</h2><button id="roomsBack" type="button" autofocus>Back</button></header>
+  <p id="roomCurrent"></p>
+  <div id="roomActions">
+    <button id="roomCreate" type="button">Create private kitchen</button>
+    <button id="roomPublic" type="button" hidden>Back to open kitchen</button>
+  </div>
+  <form id="roomForm">
+    <label for="roomCode">Join a room by code or invite link</label>
+    <div><input id="roomCode" type="text" maxlength="160" placeholder="amber-42" autocomplete="off" spellcheck="false"><button type="submit">Join</button></div>
+    <p id="roomError" role="status" aria-label="Room error"></p>
+  </form>
+</dialog>
 <dialog id="journal" aria-labelledby="journalHeading">
   <header>
     <div id="portrait"></div>
@@ -72,7 +85,7 @@
   <p id="story">{{story}}</p>
   <dl id="results"></dl>
   <div id="go"><div id="wait" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><p><span id="stage">Waking the spider</span><b id="percent">0%</b></p><div id="line"><i id="thread"></i><i id="bead"></i></div></div><button id="play" disabled><span id="label">{{start}}</span></button><button id="again" hidden><span>Start over</span></button><button id="open" disabled><span>Field notes</span><b id="have">0/36</b></button><button id="mySpider" aria-haspopup="dialog" title="My spider and daily hunt (J)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 14-3 8 7-3 7 3-3-8"/><circle cx="12" cy="9" r="7"/><path d="m9 9 2 2 4-4"/></svg>My spider</button></div>
-  <div id="table" hidden><button id="together"><span id="togetherLabel">Play together</span></button><button id="invite" hidden><span id="inviteLabel">Invite a friend</span></button><span id="company" role="status"></span></div>
+  <div id="table" hidden><button id="together"><span id="togetherLabel">Play together</span></button><button id="invite" hidden><span id="inviteLabel">Invite a friend</span></button><button id="privateRoom" hidden aria-haspopup="dialog"><span id="privateRoomLabel">Private room</span></button><span id="company" role="status" aria-label="Kitchen status"></span></div>
   <button id="dailyHint" aria-haspopup="dialog" disabled></button>
   <div id="keys"><p class="desk"><span><kbd>WASD</kbd> Move</span><span><kbd>Mouse</kbd> Look</span><span><kbd>Shift</kbd> Stalk</span></p><p class="desk"><span><kbd>Space</kbd> Hold, let go to pounce</span><span><kbd>E</kbd> Spider vision</span></p><p class="desk"><span><kbd>Drag</kbd> Turn the spider around</span></p><p class="touch">Drag to turn the spider around. In the game, left thumb crawls, right thumb looks. Hold Pounce to crouch, let go to leap.</p></div>
 </main>

@@ -95,7 +95,7 @@ try {
   // Through an invitation or not: Play is the open kitchen. The timed hunt is one press away, and so is the way back, also from the pause.
   const guest = await open(); await guest.addInitScript(() => { window.OWA = {realtime: {session: () => new Promise(() => {})}} })
   await guest.goto(url + '?room=tea', {waitUntil: 'commit'}); await at(guest, 'menu'); const says = p => p.evaluate(() => ['#label', '#story', '#company', '#togetherLabel'].map(k => document.querySelector(k).textContent)), clock = p => p.evaluate(() => getComputedStyle(document.querySelector('#clock')).display !== 'none')
-  assert.deepEqual(await says(guest), ['Play', STORY, 'Opening the kitchen', 'Timed hunt']); await guest.click('#together'); await at(guest, 'play'); assert.equal(await clock(guest), true)
+  assert.deepEqual(await says(guest), ['Play', STORY, 'Room tea · Opening the kitchen', 'Timed hunt']); await guest.click('#together'); await at(guest, 'play'); assert.equal(await clock(guest), true)
   // The first hunt waits 40 game seconds. Slow software rendering advances at most 50 ms per frame.
   await guest.waitForFunction(() => +document.querySelector('#time').textContent < 75, null, {timeout: 180000, polling: 100})
   await guest.keyboard.press('KeyP'); await at(guest, 'pause'); assert.equal((await says(guest))[3], 'Open kitchen'); assert.equal(await guest.evaluate(() => document.querySelector('#again').hidden), false)
@@ -229,10 +229,10 @@ try {
         seen.forEach(([k, a], i) => { if (a.left < -1 || a.right > innerWidth + 1 || a.top < -1 || a.bottom > innerHeight + 1) hits.add(name + ': ' + k + ' leaves the screen'); for (const [l, b] of seen.slice(i + 1)) if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) hits.add(name + ': ' + k + ' on ' + l) })
       }
       const menu = (screen, a, b, story, label, results = [], company = '11 others here now', alone = false) => {
-        document.body.dataset.screen = screen; $('#rivals').className = ''; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = screen !== 'pause' || !alone; $('#table').hidden = false; $('#invite').hidden = alone
+        document.body.dataset.screen = screen; $('#rivals').className = ''; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = screen !== 'pause' || !alone; $('#table').hidden = false; $('#invite').hidden = alone; $('#privateRoom').hidden = false
         put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '36/36', '#togetherLabel': alone ? 'Open kitchen' : 'Timed hunt', '#inviteLabel': 'Invite a friend', '#company': company}); $('#results').classList.toggle('show', results.length > 0)
         $('#results').innerHTML = results.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
-        const parts = ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#mySpider', '#dailyHint', '#together', '#invite', '#company', '#keys', '#maker', '#corner', '#collection', '#skills', '#tips', '#rivals', '#card']
+        const parts = ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#mySpider', '#dailyHint', '#together', '#invite', '#privateRoom', '#company', '#keys', '#maker', '#corner', '#collection', '#skills', '#tips', '#rivals', '#card']
         look(screen, parts)
         if (!$('#card').classList.contains('on')) {
           document.body.classList.add('quiet'); look(screen + ' without tips', parts); document.body.classList.remove('quiet')
@@ -257,7 +257,7 @@ try {
   // The arcade opens a box in the corner while the game starts, down to 212 px. On a laptop the title keeps clear of it, and the menu of the maker's line.
   for (const [width, height] of [[1440, 800], [1536, 730], [1280, 720], [1366, 650]]) {
     await desk.setViewportSize({width, height})
-    const [title, end, maker] = await desk.evaluate(STORY => { document.body.classList.add('arcade'); document.body.dataset.screen = 'menu'; document.querySelector('#titleA').textContent = 'Spider'; document.querySelector('#titleB').textContent = 'Simulator'; document.querySelector('#story').textContent = STORY; document.querySelector('#again').hidden = true; document.querySelector('#menu').classList.remove('round'); document.querySelector('#results').classList.remove('show'); document.querySelector('#table').hidden = document.querySelector('#invite').hidden = false; const r = s => document.querySelector(s).getBoundingClientRect(); return [r('#menu h1').top, r('#keys').bottom, r('#maker').top] }, STORY)
+    const [title, end, maker] = await desk.evaluate(STORY => { document.body.classList.add('arcade'); document.body.dataset.screen = 'menu'; document.querySelector('#titleA').textContent = 'Spider'; document.querySelector('#titleB').textContent = 'Simulator'; document.querySelector('#story').textContent = STORY; document.querySelector('#again').hidden = true; document.querySelector('#menu').classList.remove('round'); document.querySelector('#results').classList.remove('show'); document.querySelector('#table').hidden = document.querySelector('#invite').hidden = document.querySelector('#privateRoom').hidden = false; const r = s => document.querySelector(s).getBoundingClientRect(); return [r('#menu h1').top, r('#keys').bottom, r('#maker').top] }, STORY)
     assert.ok(title >= 212 && end < maker, width + ' by ' + height + ': the title starts at ' + title + ', the menu ends at ' + end + ' of ' + maker)
   }
   await desk.close()

@@ -254,7 +254,7 @@ function leap(down) {
 const onResize = () => { game.still = 0 }
 addEventListener('resize', onResize)
 function sound() { const on = audio.toggle(), b = $('#sound'); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on') }
-const hands = createInput({screen: () => profile.open ? 'journal' : training.open ? 'skills' : game.screen, orbit, coarse, free: TEST, on: {
+const hands = createInput({screen: () => profile.open ? 'journal' : training.open ? 'skills' : together.openDialog ? 'rooms' : game.screen, orbit, coarse, free: TEST, on: {
   coats: collection.toggle, browse: collection.browse, skills: training.toggle, journal: profile.toggle, signal: signals.send,
   weave() { if (net && !game.over && game.screen === 'play') strand.action() },
   begin, restart, pause, sound, leap, shut, look: cam.turn, close: closeNotes, leaf: by => page(game.note + by), eyes: v => { game.look = v },
