@@ -2,8 +2,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createTable, settle, pack, unpack, spot, COUNT, STALE, CALM, VACANT, BYTES, SILENT, CAUGHT, FLY, PUT} from '../src/net/table.js'
-import {createTrack, between, pack as packState, unpack as unpackState, STATE, LAG} from '../src/net/track.js'
+import {createTrack, present, between, pack as packState, unpack as unpackState, STATE, LAG} from '../src/net/track.js'
 import {createClock, createWire, read, ticket, worldOf, roomOf, OPEN, EVENTS} from '../src/net/wire.js'
+
+test('a hidden or silent guest cannot occupy a place on the table', () => {
+  const t = 1_800_009_999_990, p = {here: true, away: false, t}
+  assert.equal(present(p, t), true)
+  assert.equal(present({...p, away: true}, t), false)
+  assert.equal(present({...p, here: false}, t), false)
+  assert.equal(present({...p, over: true}, t + 500), true, 'a foreground pause can still host')
+  for (const now of [t + 5000, t + 6000]) assert.equal(present(p, now), false, 'an echoed pose is still old')
+  assert.equal(present({...p, t: t + 6100}, t + 6200), true)
+})
 
 const dice = (n = 7) => () => (n = n * 16807 % 2147483647) / 2147483647
 // Players in one kitchen. `late` is how long a message takes from one to another, `lose` decides which ones never arrive. Who is only in the `menu` is

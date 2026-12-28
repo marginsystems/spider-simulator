@@ -3,6 +3,7 @@ import {coat} from './coats.js'
 import {createTrials, trialFor, trials} from './trials.js'
 import {swatch} from './swatch.js'
 import {REMIX} from './remix.config.js'
+import {mastery} from './journal.js'
 
 const name = n => n ? coat(n).name : 'Original coat'
 const progress = (t, v) => (['combo', 'score', 'haul', 'jump', 'height'].includes(t.key) ? 'Best ' : '') + v + ' / ' + t.goal
@@ -16,6 +17,10 @@ export function createCollection({game, screen, pause, notes, best}) {
   const buttons = trials.map(({coat: n}) => {
     const b = document.createElement('button')
     b.innerHTML = swatch(n)
+    if (!coat(n).latin) {
+      b.className = 'special'
+      b.append(name(n))
+    }
     b.onclick = () => select(n)
     rack.append(b)
     return b
@@ -30,22 +35,26 @@ export function createCollection({game, screen, pause, notes, best}) {
   function select(n) {
     preview = n
     const t = trialFor(n), earned = book.earned(n), worn = book.worn === n, active = book.focus()
+    const route = t && book.route(t), other = t?.alt && (route === t ? t.alt : t)
     $('#coatCount').textContent = 'Coats  ·  ' + book.total + ' of ' + trials.length + ' earned'
     $('#species').textContent = name(n)
-    $('#latin').textContent = n ? coat(n).latin : 'Your first spider'
-    $('#task').textContent = earned ? worn ? 'Wearing now' : 'Ready to wear' : t.task
-    $('#progress').textContent = earned ? '✓' : progress(t, book.value(t))
-    $('#threadBar i').style.transform = 'scaleX(' + (earned ? 1 : book.value(t) / t.goal) + ')'
-    $('#tip').textContent = !earned ? t.tip : !n ? 'Your own markings, just as you started.' : 'Earned · ' + (t.key === 'score' ? '1,500 points or a duel win' : t.task)
+    $('#latin').textContent = n ? coat(n).latin || 'Special coat' : 'Your first spider'
+    $('#task').textContent = earned ? worn ? 'Wearing now' : 'Ready to wear' : route.task
+    $('#progress').textContent = earned ? '✓' : progress(route, book.value(route))
+    $('#threadBar i').style.transform = 'scaleX(' + (earned ? 1 : book.value(route) / route.goal) + ')'
+    if (!n) $('#tip').textContent = 'Your own markings, just as you started.'
+    else if (earned) $('#tip').textContent = 'Earned · ' + (t.key === 'score' ? '1,500 points or a duel win' : route.task)
+    else $('#tip').textContent = other ? 'Or ' + other.task.toLowerCase() + ' · ' + progress(other, book.value(other)) : t.tip
     action.textContent = earned ? worn ? 'Wearing' : 'Wear coat' : t === active ? 'Tracking' : 'Track goal'
     action.disabled = earned ? worn : t === active
     buttons.forEach((b, i) => {
-      const trial = trials[i], k = trial.coat, have = book.earned(k)
+      const trial = trials[i], k = trial.coat, have = book.earned(k), mastered = game.mastery?.[k] === mastery
+      b.classList.toggle('mastered', mastered)
       b.classList.toggle('locked', !have)
       b.classList.toggle('equipped', book.worn === k)
       b.classList.toggle('tracked', active === trial)
       b.setAttribute('aria-pressed', k === n)
-      b.title = name(k) + ' · ' + (have ? book.worn === k ? 'Wearing' : 'Earned' : trial.task)
+      b.title = name(k) + ' · ' + (have ? book.worn === k ? 'Wearing' : 'Earned' : trial.task + (trial.alt ? ' or ' + trial.alt.task.toLowerCase() : '')) + (mastered ? ' · Mastered' : '')
       b.setAttribute('aria-label', b.title)
     })
     $('#original').setAttribute('aria-pressed', n === 0)
@@ -76,7 +85,13 @@ export function createCollection({game, screen, pause, notes, best}) {
   function browse(by) {
     const i = trials.findIndex(t => t.coat === preview)
     // Original is outside the grid. Enter it at the near end in either direction.
-    const next = i < 0 ? (by < 0 ? trials.length - 1 : 0) : (i + by + trials.length) % trials.length
+    let next = i < 0 ? (by < 0 ? trials.length - 1 : 0) : (i + by + trials.length) % trials.length
+    if (i >= 0 && Math.abs(by) === 6) {
+      // Two rows of species, then three double-width special coats.
+      const row = (Math.floor(i / 6) + Math.sign(by) + 3) % 3
+      const col = i >= 12 ? (i - 12) * 2 : i % 6
+      next = row * 6 + (row === 2 ? Math.floor(col / 2) : col)
+    }
     select(trials[next].coat)
     buttons[next].focus({preventScroll: true})
   }
@@ -105,13 +120,13 @@ export function createCollection({game, screen, pause, notes, best}) {
         if (!remaining) rewards.shift()
       }
     }
-    const value = book.value(t), id = t.coat + '-' + value
+    const route = book.route(t), value = book.value(route), id = t.coat + '-' + route.key + '-' + value
     if (showing === id) return
     showing = id
     tracker.classList.toggle('won', won)
     tracker.querySelector('span').innerHTML = swatch(t.coat)
-    tracker.querySelector('strong').textContent = won ? 'New coat · ' + name(t.coat) : t.task
-    tracker.querySelector('small').textContent = won ? shortcut : name(t.coat) + '  ·  ' + progress(t, value)
+    tracker.querySelector('strong').textContent = won ? 'New coat · ' + name(t.coat) : route.task
+    tracker.querySelector('small').textContent = won ? shortcut : name(t.coat) + '  ·  ' + progress(route, value)
   }
   return {book, update, toggle, browse, get preview() { return preview || REMIX.spider.coat }}
 }

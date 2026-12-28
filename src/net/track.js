@@ -3,15 +3,19 @@
 // measured: as long as one snapshot has to last until the next one comes in.
 const MODES = ['ground', 'push', 'air', 'reel'], WRAP = 1e7, KEEP = 16
 export const LAG = {least: 90, most: 450}, JUMP = .25 // ms; m, further than anything moves between two snapshots
-export const STATE = 16, HUES = 12 // numbers a player sends; colours to pick from
+// A relay can keep echoing a sleeping peer's last pose. Count its timestamp, never
+// the number of messages. Active players send roughly 75 poses in this window.
+export const PRESENT_MS = 5000
+export const present = (p, now) => p.here && !p.away && Math.abs(now - p.t) < PRESENT_MS
+export const STATE = 16, HUES = 15 // numbers a player sends; colours to pick from
 const {round, abs, hypot, max, min} = Math, clamp = (v, a, b) => max(a, min(b, v))
 
 // `nerve` is how many hits it still takes, 0 for somebody who cannot be fought: an older version of the game, or one that is out.
-// The high bits carry an emote, level and pounce strength. Keep the low bits and the
+// The high bits carry an emote, level and pounce strength, then a title ID. Keep the low bits and the
 // 16-number message usable by older clients. Level zero identifies their snapshots.
-export function pack({t, at, q, mode, flight, crouch, ready, here, chosen, flat, away, over, learning, nerve = 0, safe, hurt, beaten, wave, threat, score, run, caught, colour, signal = 0, level = 0, spring = 0}) {
+export function pack({t, at, q, mode, flight, crouch, ready, here, chosen, flat, away, over, learning, nerve = 0, safe, hurt, beaten, wave, threat, score, run, caught, colour, signal = 0, level = 0, spring = 0, title = 0}) {
   const flags = MODES.indexOf(mode) | here << 2 | !!chosen << 3 | flat << 4 | away << 5 | over << 6 | learning << 7 | (nerve & 3) << 8 | safe << 10 | hurt << 11 | beaten << 12 | wave << 13 | threat << 14
-    | (signal & 7) << 15 | (level & 15) << 18 | (spring & 3) << 22
+    | (signal & 7) << 15 | (level & 15) << 18 | (spring & 3) << 22 | (title & 15) << 24
   return [((round(t) % WRAP) + WRAP) % WRAP, ...at.map(v => round(v * 1e5)), ...q.map(v => round(v * 1000)), flags, round(clamp(flight, 0, 2) * 100), round(crouch * 100), round(ready * 100), score, run, caught, colour]
 }
 export function unpack(a, now) {
@@ -21,7 +25,7 @@ export function unpack(a, now) {
   return {t: stamp + round((now - stamp) / WRAP) * WRAP, at: [x / 1e5, y / 1e5, z / 1e5], q: [qx / size, qy / size, qz / size, qw / size], mode: MODES[flags & 3],
     here: !!(flags & 4), chosen: !!(flags & 8), flat: !!(flags & 16), away: !!(flags & 32), over: !!(flags & 64), learning: !!(flags & 128),
     nerve: flags >> 8 & 3, safe: !!(flags & 1024), hurt: !!(flags & 2048), beaten: !!(flags & 4096), wave: !!(flags & 8192), threat: !!(flags & 16384),
-    signal: (flags >> 15 & 7) <= 4 ? flags >> 15 & 7 : 0, level: min(10, flags >> 18 & 15), spring: flags >> 22 & 3,
+    signal: (flags >> 15 & 7) <= 4 ? flags >> 15 & 7 : 0, level: min(10, flags >> 18 & 15), spring: flags >> 22 & 3, title: flags >> 24 & 15,
     flight: clamp(flight / 100, 0, 2), crouch: clamp(crouch / 100, 0, 1), ready: clamp(ready / 100, 0, 1), score: max(0, round(score)), run: max(0, round(run)), caught: max(0, round(caught)), colour: clamp(round(colour), 0, HUES)}
 }
 // The short way round between two orientations, straight and then set to length. Fine for steps this small.

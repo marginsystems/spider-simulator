@@ -1,6 +1,8 @@
 import './style.css'
 import './collection.css'
 import './social.css'
+import './profile.css'
+import {createProfile} from './profile.js'
 import {createTraining} from './training.js'
 import {createSignals} from './signals.js'
 import * as T from 'three'
@@ -54,6 +56,8 @@ const game = {screen: 'loading', note: 0, nest: new V(), ...blank()}
 const collection = createCollection({game, screen: setScreen, pause, notes: found(), best: Math.max(store.get(), life.get())})
 const trials = collection.book
 const training = createTraining({game, pause, catches: trials.catches}), {skills} = training
+const profile = createProfile({game, pause, skills, trials})
+const record = profile.record
 const signals = createSignals(game, () => !!net)
 const watch = new T.Vector2(), watchTo = new T.Vector2(), gaze = new T.Vector2(), gazeTo = new T.Vector2(), movers = Array.from({length: 8}, () => new T.Vector3())
 const input = new T.Vector2()
@@ -141,12 +145,12 @@ function earn(points, p) {
   if (game.over) return; game.score += points; treasure(); trials.score(game.score); $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); floater(p, '+' + points, camera)
 }
 function caught(p, air, bite) {
-  const far = Math.hypot(p.x - player.launch.x, p.z - player.launch.z), {points, record} = take(game, air, far); tape.caught(bite, points); treasure()
+  const far = Math.hypot(p.x - player.launch.x, p.z - player.launch.z), {points, record: longest} = take(game, air, far); tape.caught(bite, points); treasure()
   trials.catch(game, air)
-  skills.gain(air ? 'air' : 'fly')
+  record(air ? 'air' : 'fly')
   $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); $('#combo').textContent = '×' + game.combo; $('#combo').style.setProperty('--left', 1); $('#combo').classList.add('on'); bump($('#combo'))
   floater(p, '+' + points, camera); audio.play('snap', game.combo); if (air) learn('ruler')
-  if (record) toast(`Longest yet: ${(far * 100).toFixed(1)} cm`); else if (game.combo === 5) toast('Feast')
+  if (longest) toast(`Longest yet: ${(far * 100).toFixed(1)} cm`); else if (game.combo === 5) toast('Feast')
   if (game.caught === 8) learn('many')
 }
 
@@ -225,7 +229,7 @@ async function enter(room) {
   const mine = ++asked; if (net) { net.leave(); net = null; ({flies, swatter} = own) }
   if (room !== null) {
     const {join} = await import('./net/join.js'); if (mine !== asked) return
-    own = {flies, swatter}; net = join({room, skills, dev: import.meta.env.DEV, game, scene, camera, bvh: world.bvh, player, flies, swatter, caught, beaten: name => finish('fight', name), earn, onBeat: trials.win, tufts, struckFrom, dressTag, toast, hint, audio, exposed: at => exposed(at), coarse, tape, shelf: window.OWA?.ghosts}); ({flies, swatter} = net)
+    own = {flies, swatter}; net = join({room, skills, dev: import.meta.env.DEV, game, scene, camera, bvh: world.bvh, player, flies, swatter, caught, beaten: name => finish('fight', name), earn, record, onBeat: trials.win, tufts, struckFrom, dressTag, toast, hint, audio, exposed: at => exposed(at), coarse, tape, shelf: window.OWA?.ghosts}); ({flies, swatter} = net)
   }
   if (TEST) Object.assign(window, {net, flies, swatter})
 }
@@ -243,8 +247,8 @@ function leap(down) {
 const onResize = () => { game.still = 0 }
 addEventListener('resize', onResize)
 function sound() { const on = audio.toggle(), b = $('#sound'); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on') }
-const hands = createInput({screen: () => training.open ? 'skills' : game.screen, orbit, coarse, free: TEST, on: {
-  coats: collection.toggle, browse: collection.browse, skills: training.toggle, signal: signals.send,
+const hands = createInput({screen: () => profile.open ? 'journal' : training.open ? 'skills' : game.screen, orbit, coarse, free: TEST, on: {
+  coats: collection.toggle, browse: collection.browse, skills: training.toggle, journal: profile.toggle, signal: signals.send,
   begin, restart, pause, sound, leap, shut, look: cam.turn, close: closeNotes, leaf: by => page(game.note + by), eyes: v => { game.look = v },
   point(x, y) { watchTo.set(x, y); game.watched = clock }
 }})
@@ -263,7 +267,7 @@ const events = {
   land: (fell, leapt) => {
     audio.play('land', clamp(fell, .2, 1)); const d = Math.hypot(player.pos.x - player.launch.x, player.pos.z - player.launch.z)
     if (!leapt) return
-    if (game.screen === 'play' && !game.over && player.launch.distanceTo(player.pos) > .008) { game.longest = Math.max(game.longest, d); trials.land(d); learn('pump'); if (player.launch.y - player.pos.y > .035) learn('brake'); if (d > .05) learn('push') }
+    if (game.screen === 'play' && !game.over && player.launch.distanceTo(player.pos) > .008) { game.longest = Math.max(game.longest, d); trials.land(d); if (d >= .06) record('long'); learn('pump'); if (player.launch.y - player.pos.y > .035) learn('brake'); if (d > .05) learn('push') }
     slacken() },
   back: slacken,
   rescue: () => { toast('Saved by the dragline'); if (found().has('line') && ++game.falls) learn('hang'); learn('line'); audio.play('thwip'); game.combo = 0; $('#combo').classList.remove('on') }
@@ -447,6 +451,7 @@ function disposeAll() {
   if (net) { try { net.leave() } catch {} net = null }
   try { hands.dispose() } catch {}
   try { together.dispose() } catch {}
+  try { profile.dispose() } catch {}
   try { training.dispose() } catch {}
   try { wait.dispose() } catch {}
   try { room?.dispose() } catch {}
@@ -527,7 +532,7 @@ async function start() {
   world.scene.visible = true; world.show(scene); const dark = room; room = createRoom(renderer, scene, sun, undefined, scenery); dark.dispose(); eyesight.forget()
   player = createPlayer(bvh, events); player.reset(); tape = createTape(player); view = createView(bvh); ({remains, silk, flies, swatter, crumbs, tufts, arc} = parts); flies.reset(START.at)
   ground?.geometry?.dispose?.(); ground = null
-  await together.open(); if (lifecycle.disposed) return; dawn.open(); setScreen('menu'); wait.done(); $('#skills').disabled = $('#collection').disabled = tips.disabled = false
+  await together.open(); if (lifecycle.disposed) return; dawn.open(); setScreen('menu'); wait.done(); profile.refresh(); $('#dailyHint').disabled = $('#mySpider').disabled = $('#skills').disabled = $('#collection').disabled = tips.disabled = false
   // Sharper pictures slide in one by one, slower while somebody plays.
   const rest = ms => new Promise(r => { if (lifecycle.disposed) return r(); sharpenTimer = setTimeout(() => { sharpenTimer = 0; r() }, ms) })
   rest(1500).then(() => { if (!lifecycle.disposed) return world.sharpen(async () => { await rest(game.screen === 'play' ? 120 : 30); if (!lifecycle.disposed) await frame() }) }).catch(e => { if (!lifecycle.disposed) console.info('It stays a little softer:', e.message) })

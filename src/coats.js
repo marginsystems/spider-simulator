@@ -1,4 +1,4 @@
-// What the other spiders wear: the coats of twelve real jumping spiders, painted from photographs. Every hair is dyed by
+// Twelve real jumping spiders painted from photographs, followed by three fantasy coats. Every hair is dyed by
 // where it stands on the body, in millimetres (+Z forward, +Y up; the head ends at z 8.5, the abdomen runs from -1 to -12.7).
 import * as T from 'three'
 
@@ -113,15 +113,63 @@ export const COATS = [
       tail(o, p, n, r) { const s = abs(p.x); o.copy(bark).lerp(dust, mottle(p, r)).lerp(moss, .4 * band(s, 1.4, 2.6)).lerp(WHITE, .9 * max(spot(s, p.z, 1.5, -4.3, .4, .5), spot(s, p.z, 1.1, -9, .35, .4), band(p.z, -1.9, -1.2, .2) * ramp(n.y, .2, .5))) },
       leg(o, p, n, r, part) { rings(o, p, n, r, part); o.lerp(SOOT, r * .45) },
       palp(o, p, n, r) { o.copy(dust).lerp(WHITE, r * .6) }
-    }))(C(0x4a3424), C(0x9c8468), C(0x3a2a20))}
+    }))(C(0x4a3424), C(0x9c8468), C(0x3a2a20))},
+  // The three special coats are rewards, never used for a species in the field notes.
+  {id: 'wildfire', name: 'Wildfire', ring: 0xff5736, skin: [0x341124, .42, .28], jaws: 0xff9236,
+    dye: ((coal, red, fire) => ({
+      head(o, p, n, r) {
+        const brow = p.z - abs(p.x) * .5 + ragged(p)
+        o.copy(coal).lerp(red, ramp(brow, 1.2, 4.2)).lerp(fire, band(brow, 4.8, 6.1) * (.65 + r * .35))
+      },
+      tail(o, p, n, r) {
+        // Three curling chevrons with hot tips, like flames climbing the back.
+        const x = abs(p.x), z = p.z + x * .86 + ragged(p), top = ramp(n.y, -.5, .25)
+        const blaze = max(band(z, -3.5, -1.4), band(z, -6.7, -4.7), band(z, -9.6, -8))
+        o.copy(coal).lerp(red, top * (.12 + .88 * blaze)).lerp(fire, top * blaze * (1 - ramp(x, .45, 2.9)) * (.75 + .25 * r))
+      },
+      leg(o, p, n, r, {bone, t}) { o.copy(coal).lerp(red, bone === 1 ? .8 : .25).lerp(fire, band(t, .63, .88, .09)) },
+      palp(o, p, n, r) { o.copy(red).lerp(fire, r) }
+    }))(C(0x38142f), C(0xe02432), C(0xffb533))},
+  {id: 'moonveil', name: 'Moonveil', ring: 0xbbacff, skin: [0x252451, .38, .4], jaws: 0xb2deff,
+    dye: ((night, lilac, ice) => ({
+      head(o, p, n, r) {
+        const edge = abs(p.x) + ragged(p)
+        o.copy(night).lerp(lilac, max(ramp(edge, 1.6, 3.6), .9 * ramp(p.z, 3.4, 7.3))).lerp(ice, ramp(-p.y, -.1, 1.4))
+      },
+      tail(o, p, n, r) {
+        const x = abs(p.x), z = p.z + ragged(p) * .5
+        const moon = spot(x, z, 0, -6.3, 3.1, 3.4) * (1 - spot(x, z, 0, -4.8, 2.65, 2.5))
+        const stars = max(spot(x, z, 1.9, -3.1, .5, .52), spot(x, z, 1.2, -10.6, .38, .4), spot(x, z, 0, -5, .57, .62))
+        o.copy(night).lerp(lilac, .7 * ramp(x, 2.4, 4.2)).lerp(ice, max(moon, stars) * ramp(n.y, 0, .36))
+      },
+      leg(o, p, n, r, {bone, t}) { o.copy(night).lerp(lilac, bone === 2 ? .7 : .65 * r).lerp(ice, band(t, .1, .45, .08)) },
+      palp(o, p, n, r) { o.copy(ice).lerp(lilac, r * .4) }
+    }))(C(0x211955), C(0x9c87eb), C(0xd6f5ff))},
+  {id: 'sun-crown', name: 'Sun crown', ring: 0xffc34f, skin: [0x17413c, .31, .48], jaws: 0xffd559,
+    dye: ((jade, amber, gold) => ({
+      head(o, p, n, r) {
+        const edge = p.z - 1.3 * abs(sin(p.x * 1.44)) + ragged(p)
+        o.copy(jade).lerp(shine(amber, gold, p, r), ramp(edge, .75, 1.25)).lerp(CREAM, band(edge, 1.1, 1.65))
+      },
+      tail(o, p, n, r) {
+        // The eight rays alternate in length so the sun reads even from across the table.
+        const x = abs(p.x), z = (p.z + 6.6) * .8, radius = hypot(x, z)
+        const rays = max(band(x, -1, .45, .16), band(abs(z), -1, .45, .16), band(abs(abs(z) - x), -1, .51, .18) * (1 - ramp(radius, 2.55, 3.05)))
+        const sun = max(1 - ramp(radius, 1.45, 1.8), rays) * ramp(n.y, -.05, .4)
+        o.copy(jade).lerp(shine(amber, gold, p, r), sun).lerp(WHITE, .87 * sun * (1 - ramp(radius, .3, 1.4)))
+      },
+      leg(o, p, n, r, {bone, t}) { o.copy(jade).lerp(shine(amber, gold, p, r), bone === 0 ? 1 : band(t, .42, .84, .09)) },
+      palp(o, p, n, r) { o.copy(amber).lerp(gold, r) }
+    }))(C(0x09504e), C(0xea8521), C(0xffdc67))}
 ]
+export const SPECIES = COATS.filter(c => c.latin)
 // Scales that shimmer: the colour wanders from one to the other along the body.
 const sheen = new T.Color()
 function shine(a, b, p, r) { return sheen.copy(a).lerp(b, .5 + .5 * sin(p.z * .9 + p.x * .8 + p.y * 1.3)).multiplyScalar(.75 + r * .6) }
 function mottle(p, r) { return ramp(sin(p.x * 3.1 + 1.3 * sin(p.z * 1.7)) + sin(p.z * 3.7 + p.y * 2.9) + r * 1.4, .3, 1.7) }
 
-// Players pick 1 to 12 before they send anything. Any other number wraps around, so that a rival always wears something.
-export const coat = n => COATS[(n + COATS.length - 1) % COATS.length]
+// Coats are one-based. Before a rival has picked a colour, keep the original fallback species.
+export const coat = n => n ? COATS[(n + COATS.length - 1) % COATS.length] : SPECIES.at(-1)
 // Lets the player's own spider wear one of them for a while, for the notebook. The hairs change over one after the other.
 export function createWardrobe(spider) {
   let list = null, on = 0, k = 1; const skins = [spider.hide, spider.pale, spider.jaw], own = skins.map(m => m.color.clone()), old = own.map(c => c.clone()), next = own.map(c => c.clone()), feel = [spider.hide.roughness, spider.hide.metalness], was = [...feel], will = [...feel]

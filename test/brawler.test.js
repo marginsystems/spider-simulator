@@ -8,7 +8,14 @@ import {EDGE} from '../src/player.js'
 import {shape} from '../tools/table.mjs'
 const V = T.Vector3, dt = 1 / 60, g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(await shape(), 3)); const bvh = new MeshBVH(g)
 const seeded = seed => { let s = seed * 7919 % 2147483647; return () => (s = s * 16807 % 2147483647) / 2147483647 }
-const HOME = [-.245, .0052, .335], OPEN = [-.4, .0052, .06], other = (x, z) => ({id: 7, pos: new V(x, .0052, z), vel: new V(), safe: false, leaping: false}), near = () => other(HOME[0] - .18, HOME[2] - .088) // 20 cm away
+const HOME = [-.245, .0052, .335], OPEN = [-.4, .0052, .06], other = (x, z) => ({id: 7, pos: new V(x, .0052, z), vel: new V(), safe: false, leaping: false})
+// At the point 20 cm away, the tabletop is under another surface. Stand on top of it.
+function near() {
+  const foe = other(HOME[0] - .18, HOME[2] - .088)
+  const surface = bvh.raycastFirst(new T.Ray(foe.pos.clone().setY(.3), new V(0, -1, 0)), T.DoubleSide)
+  foe.pos.y += surface.point.y
+  return foe
+}
 const brawler = (seed, skill = .5, at = HOME) => createBrawler({bvh, pose: {at, q: [0, 0, 0, 1]}, skill, random: seeded(seed)})
 // Lets it fight for some seconds, looks at every pose, and counts its leaps and its hits.
 function fight(b, foe, seconds, each = () => {}) {
@@ -38,6 +45,16 @@ test('one that keeps running gets away a good part of the time, more often from 
   const dull = rate(.1), fair = rate(.5), keen = rate(1); assert.ok(fair > .1 && fair < .75, `hits ${Math.round(fair * 100)}%`); assert.ok(dull < keen, `${dull} and ${keen}`)
 })
 test('it does nothing to one that is safe', () => { const foe = {...near(), safe: true}; foe.pos.set(HOME[0] + .05, .0052, HOME[2]); const r = fight(brawler(3), foe, 12); assert.equal(r.hits + r.leaps, 0) })
+test('a recorded rival cannot pounce through a thin wall or hit while leaping away', () => {
+  const wall = new MeshBVH(new T.PlaneGeometry(1, 1).toNonIndexed())
+  for (const z of [-.008, .004, .020]) {
+    const b = createBrawler({bvh: wall, pose: {at: [0, .0052, .012], q: [0, 0, 0, 1]}})
+    b.player.leaping = true
+    b.player.vel.set(0, 0, -.2)
+    const foe = other(0, z)
+    assert.equal(b.step(dt, [foe]), z === .004 ? foe : null)
+  }
+})
 test('it goes for the nearest one that is not safe', () => {
   const b = brawler(2), safe = {...near(), id: 1, safe: true}, foe = near(); safe.pos.set(HOME[0] - .05, .0052, HOME[2]); let hit = null; for (let i = 0; i < 900 && !hit; i++) hit = b.step(dt, [safe, foe]); assert.equal(hit, foe)
 })

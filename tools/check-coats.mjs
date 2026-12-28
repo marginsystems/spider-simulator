@@ -9,7 +9,15 @@ export async function checkCoats(page, url) {
   await page.click('#collection')
   await at('coats')
   assert.equal(await page.textContent('#species'), 'Zebra spider')
-  assert.equal(await page.locator('#swatches .locked').count(), 12)
+  assert.equal(await page.locator('#swatches .locked').count(), 15)
+  await page.keyboard.press('ArrowUp')
+  assert.equal(await page.textContent('#species'), 'Wildfire')
+  assert.match(await page.textContent('#tip'), /3 hits/)
+  await page.keyboard.press('ArrowRight')
+  assert.equal(await page.textContent('#species'), 'Moonveil')
+  await page.keyboard.press('ArrowRight')
+  assert.equal(await page.textContent('#species'), 'Sun crown')
+  assert.match(await page.textContent('#task'), /10 daily hunts/)
   for (const [key, edge] of [['ArrowLeft', 'last'], ['ArrowUp', 'last'], ['ArrowRight', 'first'], ['ArrowDown', 'first']]) {
     await page.click('#original')
     await page.keyboard.press(key)
@@ -89,12 +97,13 @@ export async function fitCoats(page) {
   await page.tap('#collection')
   await page.waitForSelector('#closet:not([inert])')
   await page.addStyleTag({content: '#closet{transition:none!important}'})
-  for (const [width, height] of [[390, 844], [320, 568], [844, 390], [568, 320], [340, 213], [1024, 768], [1440, 900]]) {
+  for (const [width, height] of [[390, 844], [320, 568], [844, 390], [568, 320], [340, 213], [1024, 768], [1440, 900], [1366, 620], [760, 900]]) {
     await page.setViewportSize({width, height})
     const bad = await page.evaluate(() => {
       const hits = new Set(), start = document.querySelector('#swatches').getBoundingClientRect()
       for (const b of document.querySelectorAll('#swatches button')) {
         b.click()
+        if (b.scrollWidth > b.clientWidth + 1) hits.add('label on ' + b.title)
         if (innerHeight >= 541 && Math.abs(document.querySelector('#swatches').getBoundingClientRect().top - start.top) > 1) hits.add('moving grid')
         for (const e of document.querySelectorAll('#closet button,#species,#task,#tip')) {
           const r = e.getBoundingClientRect()

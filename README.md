@@ -37,7 +37,7 @@ There is nothing to install or build. Without Node.js, `python3 -m http.server 5
 
 On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator) everybody who presses **Play** is in the same kitchen. There is no clock and nobody to invite first: you crawl in, hunt the same flies as everyone else, and the list shows how each life is going. The swatter ends a life, and the next one begins a moment later. The longer you live, the less patience it has with you. If this is your first time, it waits until you have caught a fly, for 40 seconds at most, and one sits right in front of you. **Invite a friend** copies the link, and a link with `?room=any-name` opens a kitchen of your own.
 
-**Fights.** The others are solid, and they can be fought: aim a pounce at one and it flies off. Three hits beat a spider, which ends that life, and a hit is forgotten after a while in peace. A pounce is worth 50 points, winning 300. Knock somebody out from under the swatter instead, and it is worth 250 and does not hurt them. Two that meet in mid leap only bounce. A new spider gets a head start. After a hit you have 1.5 seconds to get away. After losing, you get eight seconds of protection and the winner must leave you alone for 30 seconds unless you attack them first. Even a recorded rival [fights back](src/net/brawler.js) once it is hit. Each spider [settles for itself](src/net/fight.js) whether it was hit, so there is no judge and nothing to wait for.
+**Fights.** The others are solid, and they can be fought: aim a pounce at one and it flies off. Three hits beat a spider, which ends that life, and a hit is forgotten after a while in peace. A pounce is worth 50 points, winning 300. Knock somebody out from under the swatter instead, and it is worth 250 and does not hurt them. Two that meet in mid leap only bounce. A new spider gets a head start. A shield marks a protected rival. After a hit you have 1.5 seconds to get away. After losing, you get eight seconds of protection and the winner must leave you alone for 30 seconds unless you attack them first. Even a recorded rival [fights back](src/net/brawler.js) once it is hit. Each spider [settles for itself](src/net/fight.js) whether it was hit, so there is no judge and nothing to wait for.
 
 **Skills.** Your first fly earns a level. A catch gives 10 XP, or 15 in midair. Confirmed hits give 5 XP, wins 25 and rescues 20. Open **Skills** in the menu or press **K** to spend a point at each new level. Each rank of Pounce adds 8% to the horizontal push, Grip reduces it by 10%, and Mend takes a second off the nine seconds to recover one hit. Each has three ranks. You can reassign points for free. Level 10 takes 900 XP. Your level, skills and peaceful setting stay in this browser across lives and coats. Existing catches in your coat collection count toward your first levels.
 
@@ -45,15 +45,27 @@ On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator) everybody
 
 **Timed hunt** is 75 seconds alone against the alarm clock, for the leaderboard. The download has only this one.
 
+A hidden tab leaves the table and score list until play resumes. A silent connection drops off after five seconds. A spider that pauses with the game still visible stays on the table with a **paused** label.
+
 Nobody else in there? Then [recorded lives](src/net/tape.js) of other players hunt along, marked as recordings, until somebody comes in. While there are too few of those, [bots](tools/recorded.mjs) fill in, marked as bots. The flies are live: eat the one a recording is after, and it leaps at nothing and gets no points. For this, Open Web Arcade keeps the newest ones under the name you play with there.
 
 One of the players [settles who caught what](src/net/table.js). The [server](src/net/wire.js) only passes messages on, and when that player leaves, the next one takes over.
 
+## Come back to your spider
+
+Open **My spider** or press **J**. Your journal keeps catches, hits, wins, rescues and completed daily hunts across lives. A winning hit counts once. Choose an earned title to show above your name in the kitchen. Select it again to take it off. Bots and recordings count for practice and most titles. **Duelist** takes a win against a live player.
+
+Each day at 00:00 UTC a new hunt opens. Complete either the hunting or jumping task, or the listed number of hits and rescues. Both routes award the same 25 bonus XP up to level 10, once a day. You can finish every day in peaceful mode. Miss a day and you keep everything you earned.
+
+Every coat, even the original, has its own mastery. Make ten catches, hits or rescues while wearing it to master it. Master three coats for the **Shapeshifter** title. Your record, titles and coat mastery keep growing at max level, without adding combat power. They stay in this browser. The journal credits the catches remembered by older saves.
+
 ## Wear a different coat
 
-Catch your first fly to earn the zebra spider's stripes. Open **Coats** to try on all twelve species. Drag to turn the spider, then choose **Wear coat** to keep an earned one. The other players see it too.
+Catch your first fly to earn the zebra spider's stripes. Open **Coats** to try on twelve species and three special coats. Drag to turn the spider, then choose **Wear coat** to keep an earned one. The other players see it too.
 
-Pick **Track goal** to keep one challenge in view. All twelve count as you play. Try walking upside down, landing five jumps or making three catches in midair. A duel win earns the fighting spider, and so does a score of 1,500 in one life. You can earn the whole collection alone.
+Pick **Track goal** to keep one challenge in view. All fifteen count as you play. Try walking upside down, landing five jumps or making three catches in midair. A duel win earns the fighting spider, and so does a score of 1,500 in one life. You can earn the whole collection alone.
+
+Earn **Wildfire** with three hits or twelve midair catches, **Moonveil** with three daily hunts and **Sun crown** with ten daily hunts. The three special coats are original designs.
 
 Your coats, best attempts and chosen goal stay with your save across lives. They never change your reach, speed or score.
 
@@ -75,6 +87,7 @@ Stay in one place too long and a red mark appears. Jump clear before the swatter
 | Fight | Pounce at another spider | The same |
 | Emotes | 1–4, or Q to wave | Tap an emote above the table |
 | Skills and peaceful mode | K | Pause, then Skills |
+| My spider and daily hunt | J | Pause, then My spider |
 | Browse coats | C, then arrow keys | Pause, then Coats |
 | Close a fact | X | Tap the cross |
 | Turn the spider around in the menu | Drag, scroll to come closer | Drag, pinch to come closer |
@@ -126,7 +139,7 @@ The 18% is our one fitted number. This is how it compares with filmed spiders:
 
 Some field notes show their fact while you read: legs that fold and fill again, back legs that snap straight, eye tubes that swing inside the head. Each one names its own source. They are all in [`src/notes.js`](src/notes.js).
 
-Every other spider in the kitchen wears the coat of a real species, twelve in all, from the zebra spider on your window sill to the peacock spider of Australia. Get close to one and its page opens. Hair by hair, the colours are painted by [`src/coats.js`](src/coats.js), after photographs.
+Twelve coats are based on real species, from the zebra spider on your window sill to the peacock spider of Australia. Get close to one and its page opens. Hair by hair, the colours are painted by [`src/coats.js`](src/coats.js), after photographs.
 
 <p align="center"><img src="docs/swatted.jpg" alt="A swatted spider on the table: the abdomen has sunk in and all eight legs have curled in under the body"></p>
 

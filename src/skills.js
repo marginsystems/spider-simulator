@@ -1,6 +1,6 @@
 // One spider across all its coats and lives. Only the local hunt can award XP.
 export const levels = [0, 10, 35, 75, 135, 220, 330, 475, 660, 900]
-export const XP = {fly: 10, air: 15, hit: 5, win: 25, rescue: 20}
+export const XP = {fly: 10, air: 15, hit: 5, win: 25, rescue: 20, daily: 25}
 export const traits = ['spring', 'grip', 'mend']
 export const impact = (spring, grip) => (1 + .08 * spring) * (1 - .1 * grip)
 

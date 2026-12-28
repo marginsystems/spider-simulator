@@ -15,11 +15,18 @@ export const trials = [
   {coat: 5, key: 'dodges', goal: 2, task: 'Dodge 2 close swats', tip: 'Stay near the red mark, just outside its edge.'},
   {coat: 1, key: 'score', goal: 1500, task: 'Score 1,500 in one life', tip: REMIX.openKitchen ? 'Or beat a rival in the open kitchen.' : 'Chain catches and pounce from the air.'},
   {coat: 12, key: 'haul', goal: 8, task: 'Catch 8 in one life', tip: 'Keep moving so the swatter leaves you alone.'},
-  {coat: 6, key: 'catches', goal: 30, task: 'Catch 30 ' + many, tip: 'Every catch counts, across all your lives.'}
+  {coat: 6, key: 'catches', goal: 30, task: 'Catch 30 ' + many, tip: 'Every catch counts, across all your lives.'},
+  {coat: 13, key: 'air', goal: 12, task: 'Catch 12 in midair', tip: 'Aim at ' + one + ' from a few centimetres away.',
+    alt: REMIX.openKitchen ? {key: 'hits', goal: 3, task: 'Land 3 hits on rivals'} : null},
+  {coat: 14, key: 'days', goal: 3, task: 'Finish 3 daily hunts', tip: 'Open My spider to see today’s hunt.'},
+  {coat: 15, key: 'days', goal: 10, task: 'Finish 10 daily hunts', tip: 'Every completed day counts, even if you skip a day.'}
 ]
 const KEY = 'spider-coats-v1'
 const limit = {}
-for (const {key, goal} of trials) limit[key] = Math.max(limit[key] || 0, goal)
+for (const {key, goal, alt} of trials) {
+  limit[key] = Math.max(limit[key] || 0, goal)
+  if (alt) limit[alt.key] = alt.goal
+}
 const count = (key, n) => Number.isFinite(n) ? Math.min(limit[key], Math.max(0, Math.floor(n))) : 0
 export const trialFor = n => trials.find(t => t.coat === n)
 
@@ -37,7 +44,9 @@ export function createTrials({storage = () => localStorage, notes = new Set(), b
   if (notes.has('many')) stats.haul = 8
   stats.catches = Math.max(stats.catches, stats.haul, stats.air, notes.has('ruler') ? 1 : 0)
   const value = t => Math.min(stats[t.key], t.goal)
-  const done = t => value(t) === t.goal
+  // For a coat with two routes, track the one nearest completion. Never mix the totals.
+  const route = t => t.alt && value(t.alt) * t.goal > value(t) * t.alt.goal ? t.alt : t
+  const done = t => { const best = route(t); return value(best) === best.goal }
   const earned = n => n === 0 || trials.some(t => t.coat === n && done(t))
   const locked = n => !!trialFor(n) && !earned(n)
   let worn = earned(saved?.worn) ? saved.worn : 0, pin = locked(saved?.pin) ? saved.pin : 0
@@ -48,22 +57,24 @@ export function createTrials({storage = () => localStorage, notes = new Set(), b
   function record(values) {
     const updates = Object.entries(values).filter(([key, n]) => count(key, n) > stats[key])
     if (!updates.length) return
-    const before = focus(), previous = before && value(before)
+    const before = focus(), previous = before && value(route(before))
     const unfinished = trials.filter(t => !done(t))
     for (const [key, n] of updates) stats[key] = count(key, n)
     const unlocked = unfinished.filter(done)
     if (earned(pin)) pin = 0
     save()
-    if (unlocked.length || before && previous !== value(before)) changed(unlocked)
+    if (unlocked.length || before && previous !== value(route(before))) changed(unlocked)
   }
   return {
-    value, earned, focus,
+    value, route, earned, focus,
     get catches() { return stats.catches },
+    get air() { return stats.air },
     get worn() { return worn },
     get total() { return trials.filter(done).length },
     wear(n) { if (earned(n)) { worn = n; save() } },
     track(n) { if (locked(n)) { pin = n; save() } },
     catch({caught, combo, score}, air) { record({catches: stats.catches + 1, air: stats.air + Number(air), haul: caught, combo, score}) },
+    progress({hits, air, days}) { record({hits, air, days}) },
     land(metres) { record({landings: stats.landings + 1, jump: metres * 100}) },
     find(notes) { if (notes.size > stats.notes) record({notes: notes.size}) },
     climb(y, upsideDown) { if (y * 100 >= stats.height + 1 || upsideDown && !stats.inverted) record({height: y * 100, inverted: Number(upsideDown)}) },

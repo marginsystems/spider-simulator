@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {roomColour, guestColour} from '../src/net/join.js'
 import {pack, unpack, STATE, HUES} from '../src/net/track.js'
-import {COATS} from '../src/coats.js'
+import {COATS, SPECIES} from '../src/coats.js'
 
 test('wearing a coat takes one spare bit and leaves the old state intact', () => {
   assert.equal(HUES, COATS.length)
@@ -16,7 +16,7 @@ test('wearing a coat takes one spare bit and leaves the old state intact', () =>
 })
 
 test('chosen coats stay on through a tie and on returning to a crowded kitchen', () => {
-  const all = COATS.map((_, i) => ({id: i + 1, colour: i + 1, state: {chosen: true}}))
+  const all = SPECIES.map((_, i) => ({id: i + 1, colour: i + 1, state: {chosen: true}}))
   assert.equal(roomColour(20, 6, 0, all), 6)
   assert.equal(roomColour(20, 6, 6, all), 6)
   assert.equal(roomColour(20, 3, 6, all), 3)

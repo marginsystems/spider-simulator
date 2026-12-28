@@ -29,6 +29,25 @@
   <p id="trainingGuide">Catch flies for 10 XP, or 15 in midair. Pounce on a rival for 50 points and 5 XP. A third hit wins 300 points and 25 XP. Your level stays with you across lives and coats.</p>
   <footer><button id="refund">Reset skills</button><button id="skillsBack" autofocus>Back</button></footer>
 </dialog>
+<dialog id="journal" aria-labelledby="journalHeading">
+  <header>
+    <div id="portrait"></div>
+    <div><h2 id="journalHeading">My spider</h2><p id="identity"></p></div>
+    <button id="journalBack" autofocus>Back</button>
+  </header>
+  <div id="records"></div>
+  <section id="today">
+    <div><h3 id="huntName"></h3><b id="bonus"></b></div>
+    <div id="routes"></div>
+    <p id="prize"></p>
+  </section>
+  <section id="honours">
+    <div><h3>Titles</h3><strong id="titleCount"></strong></div>
+    <p id="titleHint">Choose an earned title to show other players.</p>
+    <div id="titles" role="group" aria-label="Wear a title"></div>
+  </section>
+  <p id="journalFoot"></p>
+</dialog>
 <section id="closet" aria-label="Spider coats" inert>
   <div id="coatInfo" aria-live="polite">
     <div id="coatHeading"><p id="coatCount"></p><h2 id="species"></h2></div>
@@ -45,8 +64,9 @@
   <h1><span id="titleA">{{titleA}}</span><em id="titleB">{{titleB}}</em></h1>
   <p id="story">{{story}}</p>
   <dl id="results"></dl>
-  <div id="go"><div id="wait" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><p><span id="stage">Waking the spider</span><b id="percent">0%</b></p><div id="line"><i id="thread"></i><i id="bead"></i></div></div><button id="play" disabled><span id="label">{{start}}</span></button><button id="again" hidden><span>Start over</span></button><button id="open" disabled><span>Field notes</span><b id="have">0/24</b></button></div>
+  <div id="go"><div id="wait" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><p><span id="stage">Waking the spider</span><b id="percent">0%</b></p><div id="line"><i id="thread"></i><i id="bead"></i></div></div><button id="play" disabled><span id="label">{{start}}</span></button><button id="again" hidden><span>Start over</span></button><button id="open" disabled><span>Field notes</span><b id="have">0/36</b></button><button id="mySpider" aria-haspopup="dialog" title="My spider and daily hunt (J)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 14-3 8 7-3 7 3-3-8"/><circle cx="12" cy="9" r="7"/><path d="m9 9 2 2 4-4"/></svg>My spider</button></div>
   <div id="table" hidden><button id="together"><span id="togetherLabel">Play together</span></button><button id="invite" hidden><span id="inviteLabel">Invite a friend</span></button><span id="company" role="status"></span></div>
+  <button id="dailyHint" aria-haspopup="dialog" disabled></button>
   <div id="keys"><p class="desk"><span><kbd>WASD</kbd> Move</span><span><kbd>Mouse</kbd> Look</span><span><kbd>Shift</kbd> Stalk</span></p><p class="desk"><span><kbd>Space</kbd> Hold, let go to pounce</span><span><kbd>E</kbd> Spider vision</span></p><p class="desk"><span><kbd>Drag</kbd> Turn the spider around</span></p><p class="touch">Drag to turn the spider around. In the game, left thumb crawls, right thumb looks. Hold Pounce to crouch, let go to leap.</p></div>
 </main>
 <a id="maker" href="https://mergestorm.ai/?utm_source=spider-simulator&amp;utm_medium=game&amp;utm_campaign=built-by" target="_blank" rel="noopener"><svg viewBox="64 64 384 384" width="18" height="18" fill="currentColor" aria-hidden="true"><rect x="103.685" y="79.639" width="336.635" height="32.005"/><rect x="71.68" y="143.816" width="288.545" height="32.005"/><rect x="103.685" y="207.993" width="192.363" height="32.005"/><rect x="151.775" y="272.002" width="176.277" height="32.005"/><rect x="215.952" y="336.179" width="96.182" height="32.005"/><rect x="264.043" y="400.356" width="32.005" height="32.005"/></svg><span>Built by <b>Mergestorm</b></span></a>

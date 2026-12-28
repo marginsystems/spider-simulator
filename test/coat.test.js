@@ -30,8 +30,8 @@ test('every coat dyes every hair but those of the jaws, and no two look alike', 
     for (const g of coats(a)) { const {part} = g.userData, t = g.attributes.tint.array, k = part.is + (part.row ?? '') + (part.bone ?? ''); assert.ok(t.every(v => v >= 0 && v < 1.6), COATS[i].id + ' ' + k); sum[k] = [0, 1, 2].map(c => { let n = 0; for (let j = c; j < t.length; j += 3) n += t[j]; return n * 3 / t.length }) }
     return sum
   })
-  for (let i = 0; i < 12; i++) for (let j = 0; j < i; j++) { const far = ['head', 'tail'].reduce((n, k) => n + Math.hypot(...means[i][k].map((v, c) => v - means[j][k][c])), 0); assert.ok(far > .06, COATS[i].id + ' and ' + COATS[j].id + ' differ by ' + far.toFixed(3)) }
-  assert.equal(new Set(COATS.map(c => c.ring)).size, 12)
+  for (let i = 0; i < COATS.length; i++) for (let j = 0; j < i; j++) { const far = ['head', 'tail'].reduce((n, k) => n + Math.hypot(...means[i][k].map((v, c) => v - means[j][k][c])), 0); assert.ok(far > .06, COATS[i].id + ' and ' + COATS[j].id + ' differ by ' + far.toFixed(3)) }
+  assert.equal(new Set(COATS.map(c => c.ring)).size, COATS.length)
 })
 test('the notebook spider changes its coat without a jump, and gets its own back', () => {
   const s = createSpider({density: .05}), w = createWardrobe(s), all = coats({spider: s}), read = () => all.map(g => g.attributes.tint.array.slice()), own = read(), skin = s.hide.color.getHex()

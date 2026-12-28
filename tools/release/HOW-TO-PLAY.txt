@@ -10,7 +10,7 @@ With Python instead:
   python3 -m http.server 5188
 Then open http://localhost:5188
 
-Press K for skills and C for coats. Catch flies to earn XP in a timed hunt.
+Press J for My spider and today's hunt, K for skills and C for coats. Catch flies to earn XP in a timed hunt.
 For multiplayer, play at https://openwebarcade.com/games/spider-simulator
 
 Source: https://github.com/marginsystems/spider-simulator

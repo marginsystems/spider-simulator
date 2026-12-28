@@ -34,6 +34,35 @@ test('two that meet in mid leap only bounce, and a hit from under the swatter is
   const k = ring(), [a, b] = k.all; b.leaping = true; hit(k, a, b); assert.deepEqual([b.thrown[0][1], a.answered[0][1], b.fight.nerve.left], [CLASH, CLASH, MOST])
   b.leaping = false; b.saved = true; b.fight.nerve.come(k.t); hit(k, a, b); assert.deepEqual([b.thrown[1][1], a.answered[1][1], b.fight.nerve.left], [SAVED, SAVED, MOST])
 })
+test('when both pounces have already bounced locally, crossing claims still clash without a second knock or damage', () => {
+  for (const late of [20, 150, 280]) {
+    const k = ring(['a', 'b'], late), [a, b] = k.all
+    // Each client's local bounce clears leaping before either hit message arrives.
+    a.fight.strike(b.id, b.at, [1, 0, 0], k.t)
+    b.fight.strike(a.id, a.at, [-1, 0, 0], k.t)
+    k.run(650)
+    for (const p of [a, b]) {
+      assert.deepEqual(p.thrown, [])
+      assert.deepEqual(p.answered, [[p === a ? b.id : a.id, CLASH, MOST]])
+      assert.equal(p.fight.nerve.left, MOST)
+      assert.ok(p.fight.nerve.safe(k.t))
+    }
+  }
+})
+test('a pounce grants no shield against a third player, or a later attack when the reply went missing', () => {
+  for (const [from, delay] of [[3, 30], [2, 800]]) {
+    const k = ring(['a', 'b', 'c'], 2000), [a, b] = k.all
+    a.fight.strike(b.id, b.at, [1, 0, 0], k.t)
+    assert.equal(a.fight.suffer(from, a.at, [-1, 0, 0], k.t + delay), STRUCK)
+  }
+})
+test('a leaping recorded rival also clashes, without losing a hit', () => {
+  const n = createNerve()
+  assert.equal(n.take(0, true), CLASH)
+  assert.equal(n.left, MOST)
+  assert.equal(n.take(MERCY - 1), NOTHING)
+  assert.equal(n.take(MERCY), STRUCK)
+})
 test('nobody can be hit from afar, while they are away, or by rubbish', () => {
   const k = ring(), [a, b] = k.all; a.at = [.7, 0, 0]; hit(k, a, b); assert.equal(b.fight.nerve.left, MOST); a.at = [0, .005, 0]; a.fight.strike(2, [.5, 0, .4], [1, 0, 0], k.t); k.run(200); assert.equal(b.fight.nerve.left, MOST)
   b.up = false; hit(k, a, b); assert.equal(b.fight.nerve.left, MOST); b.up = true
@@ -56,4 +85,35 @@ test('whoever won cannot hit the loser again for a while, unless the loser start
   const k = ring(), [a, b, c] = k.all, beat = (p, o) => { for (let n = 0; n < 3; n++) { hit(k, p, o); k.run(MERCY) } }; beat(a, b); assert.equal(b.thrown.at(-1)[1], BEATEN); b.fight.nerve.come(k.t); k.run(SAFE + 100)
   hit(k, a, b); assert.equal(b.fight.nerve.left, MOST); hit(k, c, b); assert.equal(b.fight.nerve.left, 2, 'anybody else can'); k.run(MERCY); hit(k, b, a); k.run(MERCY); hit(k, a, b); assert.equal(b.fight.nerve.left, 1, 'they started again')
   k.run(HEAL * 2 + 1000); beat(a, b); b.fight.nerve.come(k.t); k.run(SETTLED); hit(k, a, b); assert.equal(b.fight.nerve.left, 2)
+})
+test('a winner stops targeting that loser, across lives and clock corrections, until the loser strikes back or the truce ends', () => {
+  const k = ring(), [a, b, c] = k.all
+  for (let n = 0; n < 3; n++) { hit(k, a, b); k.run(MERCY) }
+  a.fight.reset()
+  a.fight.forget(b.id)
+  b.fight.forget(a.id)
+  b.fight.nerve.come(k.t)
+  k.run(SAFE)
+  assert.equal(a.fight.spared(b.id, k.t), true)
+  assert.equal(c.fight.spared(b.id, k.t), false)
+  a.fight.shift(60000)
+  assert.equal(a.fight.spared(b.id, k.t + 60000), true)
+  assert.equal(a.fight.spared(b.id, k.t + 60000 + SETTLED), false)
+  a.fight.shift(-60000)
+  hit(k, b, a)
+  assert.equal(a.fight.spared(b.id, k.t), false)
+})
+test('a recorded rival can fight back after a rematch or when a new spider borrows its seat', () => {
+  for (const rematch of [true, false]) {
+    const k = ring(['a']), [a] = k.all, rival = 900000001
+    const strike = () => a.fight.suffer(rival, a.at, [1, 0, 0], k.t)
+    for (let i = 0; i < MOST; i++) { strike(); k.run(MERCY) }
+    assert.equal(a.fight.nerve.left, 0)
+    a.fight.nerve.come(k.t)
+    k.run(SAFE)
+    assert.equal(strike(), NOTHING)
+    if (rematch) a.fight.challenge(rival, k.t)
+    else a.fight.forget(rival, true)
+    assert.equal(strike(), STRUCK)
+  }
 })

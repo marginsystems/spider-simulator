@@ -8,7 +8,7 @@ import {fuse} from './fused.js'
 import {COATS, coat, dye} from '../coats.js'
 
 const V = T.Vector3, {smoothstep, clamp} = T.MathUtils, still = new Proxy({}, {get: () => () => {}})
-export const COLOURS = COATS.map(c => c.ring), shade = n => coat(n).ring // 1 to 12, the easiest to tell apart first; 0 has not picked one yet
+export const COLOURS = COATS.map(c => c.ring), shade = n => coat(n).ring // 12 species followed by earned special coats; 0 has not picked one yet
 export const LAYER = 4 // the camera sees it, the small camera that films what the eyes reflect does not
 const NEAR = .16, WIDE = .62 // m: closer than this a rival wears its whole coat and is worked out every frame; further than this a fifth of it, every third
 

@@ -37,7 +37,16 @@ const patterns = [
     patch(ivory, 'M0 24L4 27L0 31ZM7 34Q12 44 3 57L4 47L0 39L5 41Z')],
   ['aa9a83', '786352', '887862', // Fringed
     patch('44362e', 'M0 33L8 34L3 39L10 42L4 47L7 52L0 57Z') +
-    patch('d7c8ab', 'M0 23L12 21L5 28ZM0 39L7 36L4 42L7 46L0 43ZM0 52L6 48L4 53L0 55Z')]
+    patch('d7c8ab', 'M0 23L12 21L5 28ZM0 39L7 36L4 42L7 46L0 43ZM0 52L6 48L4 53L0 55Z')],
+  ['e95439', '531228', '3b122c', // Wildfire
+    patch('ff3043', 'M0 13H10L12 25L0 20ZM0 32L10 40V45L0 38ZM0 41L10 48V52L0 46ZM0 49L7 55L4 58L0 54Z') +
+    patch('ffb533', 'M0 18L12 23L12 27L0 22ZM0 32L6 37L0 36ZM0 41L6 45H0ZM0 49L4 53H0Z')],
+  ['b19aff', '322568', '251d59', // Moonveil
+    patch('ad95ff', 'M0 12H11L13 24L10 30L4 21H0Z') +
+    patch('dbfaff', 'M0 46Q7 46 8 39Q11 50 0 52Z') + spots('dbfaff', [[5, 36, 1.7], [3, 55, 1.4], [0, 40, 1.7]])],
+  ['ffca52', '124f4d', '0b514e', // Sun crown
+    patch('ffcf47', 'M0 12H11L13 26L9 23L6 29L3 24L0 29ZM0 32L2 40L7 38L5 43L11 45L5 47L7 52L2 50L0 58Z') +
+    spots(ivory, [[0, 45, 3.5]])]
 ]
 
 export function swatch(n) {

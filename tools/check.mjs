@@ -110,8 +110,22 @@ try {
   await lonely.waitForFunction(() => [...document.querySelectorAll('#rivals .recorded b')].some(b => b.textContent !== '0'), null, {timeout: 60000, polling: 100})
   assert.deepEqual(await lonely.evaluate(() => [document.querySelectorAll('#rivals li').length, [...document.querySelectorAll('#rivals .recorded')].map(e => e.querySelector('span').textContent + ' ' + e.querySelector('small').textContent).sort(), document.querySelectorAll('.tag.recorded').length]), [3, ['Guest-17D1 recorded', 'Mara recorded'], 2]); step('recorded rivals hunt in an empty kitchen')
   await lonely.waitForFunction(() => window.story.includes('leap'), null, {timeout: 120000, polling: 100}); assert.deepEqual(await lonely.evaluate(() => window.story), ['swatted', 'leap']); step('the swatter ends a life, and the next one begins by itself')
-  await lonely.evaluate(() => { const sit = () => window.friend([Date.now() % 1e7, -20000, 400, 20000, 0, 0, 0, 1000, 4, 0, 0, 0, 0, 1, 0, 3]); sit(); setInterval(sit, 66) })
-  await lonely.waitForFunction(() => !document.querySelector('.recorded') && document.querySelectorAll('#rivals li').length === 2, null, {timeout: 20000}); step('recorded rivals make room for a friend'); await lonely.close()
+  await lonely.evaluate(() => {
+    window.flags = 4
+    const sit = () => window.friend([Date.now() % 1e7, -20000, 400, 20000, 0, 0, 0, 1000, window.flags, 0, 0, 0, 4400, 1, 0, 3])
+    sit(); window.sending = setInterval(sit, 66)
+  })
+  await lonely.waitForFunction(() => !document.querySelector('.recorded') && document.querySelectorAll('#rivals li').length === 2, null, {timeout: 20000}); step('recorded rivals make room for a friend')
+  await lonely.evaluate(() => { window.flags |= 32 })
+  await lonely.waitForFunction(() => !document.querySelector('#rivals').textContent.includes('Friend') && !document.querySelector('.tag:not(.recorded)'))
+  await lonely.waitForSelector('#rivals li.recorded')
+  step('a hidden tab loses its score row and body and gives practice rivals their places back')
+  await lonely.evaluate(() => { window.flags = 4 })
+  await lonely.waitForFunction(() => !document.querySelector('.recorded') && document.querySelector('#rivals').textContent.includes('Friend4,400'))
+  await lonely.evaluate(() => clearInterval(window.sending))
+  await lonely.waitForFunction(() => !document.querySelector('#rivals').textContent.includes('Friend') && !document.querySelector('.tag:not(.recorded)'))
+  step('a returning player keeps their score, then expires even if the relay repeats the last pose')
+  await lonely.close()
   // And nobody recorded either: two bots hunt along, and say what they are. Also when Play is pressed at once.
   const first = await open(); await first.addInitScript(arcade, []); await first.addInitScript(() => { window.warned = false; setInterval(() => { if (document.querySelector('#toast')?.textContent === 'Move!') window.warned = true }, 50) }); await first.goto(url, {waitUntil: 'commit'}); await at(first, 'menu')
   await first.click('#play'); await at(first, 'play'); const began = Date.now()
@@ -193,7 +207,7 @@ try {
         document.body.dataset.screen = screen; $('#rivals').className = ''; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = screen !== 'pause' || !alone; $('#table').hidden = false; $('#invite').hidden = alone
         put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '36/36', '#togetherLabel': alone ? 'Open kitchen' : 'Timed hunt', '#inviteLabel': 'Invite a friend', '#company': company}); $('#results').classList.toggle('show', results.length > 0)
         $('#results').innerHTML = results.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
-        const parts = ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#together', '#invite', '#company', '#keys', '#maker', '#corner', '#collection', '#skills', '#tips', '#rivals', '#card']
+        const parts = ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#mySpider', '#dailyHint', '#together', '#invite', '#company', '#keys', '#maker', '#corner', '#collection', '#skills', '#tips', '#rivals', '#card']
         look(screen, parts)
         if (!$('#card').classList.contains('on')) {
           document.body.classList.add('quiet'); look(screen + ' without tips', parts); document.body.classList.remove('quiet')

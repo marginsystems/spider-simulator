@@ -8,6 +8,10 @@ export function createInput({screen, orbit, coarse, free, on}) {
   const keys = new Set(), stick = new Vector2(), ends = new AbortController(), {signal} = ends; let dragging = null
   const lock = () => { if (!coarse && !free) try { $('#world').requestPointerLock?.()?.catch?.(() => {}) } catch {} }
   addEventListener('keydown', e => {
+    if (screen() === 'journal') {
+      if (e.code === 'KeyJ' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) on.journal()
+      return
+    }
     if (screen() === 'skills') {
       if (e.code === 'KeyK' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) on.skills()
       return
@@ -17,6 +21,7 @@ export function createInput({screen, orbit, coarse, free, on}) {
     keys.add(e.code)
     if (e.code === 'KeyM') on.sound()
     else if (e.code === 'KeyX') on.shut()
+    else if (e.code === 'KeyJ' && !e.ctrlKey && !e.metaKey && !e.altKey) on.journal()
     else if (e.code === 'KeyK' && !e.ctrlKey && !e.metaKey && !e.altKey) on.skills()
     else if (e.code === 'KeyC' && !e.ctrlKey && !e.metaKey && !e.altKey) on.coats()
     else if (screen() === 'coats') {
@@ -28,7 +33,7 @@ export function createInput({screen, orbit, coarse, free, on}) {
     else if (screen() === 'play') { if (e.code === 'Space') on.leap(true); else if (e.code === 'KeyE') on.eyes(1); else if (e.code === 'KeyQ') on.signal(1); else if (/^Digit[1-4]$/.test(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) on.signal(Number(e.code.at(-1))); else if (e.code === 'Escape' || e.code === 'KeyP') on.pause() }
     else if (screen() === 'pause' && e.code === 'KeyR') on.restart()
     else if ((screen() === 'menu' || screen() === 'loading') && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) orbit.push(e.code === 'ArrowLeft' ? -2.4 : 2.4)
-    else if ((e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyR' && screen() === 'over') && !$('#play').disabled && document.activeElement !== $('#play') && !document.activeElement?.matches('#sound,#open,#again,#together,#invite,#shut,#collection,#skills,#tips')) on.begin()
+    else if ((e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyR' && screen() === 'over') && !$('#play').disabled && document.activeElement !== $('#play') && !document.activeElement?.matches('#sound,#open,#again,#together,#invite,#shut,#collection,#skills,#tips,#mySpider,#dailyHint')) on.begin()
   }, {signal})
   addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space') on.leap(false); if (e.code === 'KeyE') on.eyes(0) }, {signal})
   { const b = $('#eyes'), hold = down => { b.classList.toggle('down', down); on.eyes(down ? 1 : 0) }; b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); hold(true) }, {signal}); b.addEventListener('lostpointercapture', () => hold(false), {signal}) }

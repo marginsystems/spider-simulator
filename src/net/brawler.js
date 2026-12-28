@@ -4,8 +4,9 @@
 import * as T from 'three'
 import {createPlayer, EDGE} from '../player.js'
 import {posture} from './track.js'
+import {NEAR} from './fight.js'
 const V = T.Vector3, {clamp, lerp} = T.MathUtils, {abs, hypot, atan2, sin, cos, max, min, PI} = Math, UP = new V(0, 1, 0)
-export const REACH = .024, RANGE = [.04, .09] // how near its middle has to come to another's to hit it, and from how far it leaps, m
+export const REACH = NEAR, RANGE = [.04, .09] // same contact distance as players, and from how far it leaps, m
 const RIM = .05, SLOW = .5, LIP = .022, DAZE = .5, STUCK = 2, FAR = .105 // m from the edge of the table; how fast its leaps play; how far from the edge it still aims, or the leap would go over it; s; s; m, the longest leap
 const mute = new Proxy({}, {get: () => () => {}}), sound = v => Number.isFinite(v.x + v.y + v.z)
 
@@ -106,7 +107,10 @@ export function createBrawler({bvh, pose, skill = .5, random = Math.random}) {
   // Did this step of the leap touch somebody?
   function touch(foes) {
     a.subVectors(pos, was); const l = a.lengthSq(); let hit = null, near = REACH
-    for (const f of foes) if (!f.safe && sound(f.pos)) { const k = l ? clamp(b.subVectors(f.pos, was).dot(a) / l, 0, 1) : 0, x = b.copy(was).addScaledVector(a, k).distanceTo(f.pos); if (x < near) { near = x; hit = f } }
+    for (const f of foes) if (!f.safe && sound(f.pos)) {
+      const k = l ? clamp(b.subVectors(f.pos, was).dot(a) / l, 0, 1) : 0, x = b.copy(was).addScaledVector(a, k).distanceTo(f.pos)
+      if (k > 0 && x < near && p.open(was, f.pos)) { near = x; hit = f }
+    }
     return hit
   }
   function step(dt, foes) {
