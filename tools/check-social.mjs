@@ -9,6 +9,7 @@ import {chromium} from 'playwright-core'
 import {createServer} from 'vite'
 
 const fast = process.env.SOCIAL_FAST === '1', portrait = process.env.SOCIAL_PORTRAIT === '1', windows = process.platform === 'win32'
+const silkTest = process.env.SOCIAL_SILK === '1'
 const chrome = process.env.CHROME ? {executablePath: process.env.CHROME} : process.platform === 'linux' ? {} : {channel: 'chrome'}
 const args = ['--mute-audio', '--enable-automation', '--ignore-gpu-blocklist', '--enable-gpu']
 if (process.env.SOCIAL_SWIFT === '1') args.push('--use-angle=swiftshader', '--enable-unsafe-swiftshader')
@@ -53,13 +54,13 @@ async function open(phone) {
   if (!fast && windows && process.env.MERGESTORM_BOX === '1') assert.match(renderer, /NVIDIA/i)
   await page.route('**/*', route => route.request().url().startsWith(url) ? route.continue() : route.abort())
   await page.routeWebSocket(mp, relay)
-  await page.addInitScript(({skip, phone}) => {
+  await page.addInitScript(({skip, phone, silkTest}) => {
     localStorage.setItem('spider-taught', '1')
     localStorage.setItem('spider-tips', 'off')
     // One hit short of the next level. The real pounce must earn it.
-    if (!phone) localStorage.setItem('spider-skills-v1', JSON.stringify({xp: 5}))
+    if (silkTest || !phone) localStorage.setItem('spider-skills-v1', JSON.stringify({xp: silkTest ? 40 : 5}))
     if (skip) for (const draw of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) WebGL2RenderingContext.prototype[draw] = () => {}
-  }, {skip: fast && !(phone && portrait), phone})
+  }, {skip: fast && !(phone && portrait), phone, silkTest})
   const q = new URLSearchParams({test: '1', room: 'kitchen', name: phone ? 'Fern' : 'Pip', mp})
   if (phone && portrait) q.set('phone', '0')
   else if (fast) q.set('phone', '1')
@@ -219,7 +220,8 @@ try {
   const [desk, phone] = await Promise.all([open(false), open(true)])
   await both(p => p.click('#play'))
   await both(p => p.waitForFunction(() => net.here === 1 && net.rivals.get(3 - net.me)?.body?.shown && game.screen === 'play'))
-  if (portrait) await checkEquipment(desk, phone)
+  if (silkTest) await checkLine(desk, phone)
+  else if (portrait) await checkEquipment(desk, phone)
   else await checkPlay(desk, phone)
   assert.deepEqual(errors, [])
 } catch (e) {
@@ -229,6 +231,47 @@ try {
   clearInterval(beat)
   await browser?.close()
   await server.close()
+}
+
+// A touch player weaves, climbs and slides while a desktop peer watches.
+async function checkLine(desk, phone) {
+  await phone.evaluate(() => {
+    player.pos.set(-.599876, .357681, -.210055)
+    cam.yaw = -3 * Math.PI / 4
+    cam.free = 8
+    view.reset()
+  })
+  const point = async (id, selector) => {
+    const b = await phone.locator(selector).boundingBox()
+    return {id, x: b.x + b.width / 2, y: b.y + b.height / 2}
+  }
+  const jump = await point(1, '#leap'), weave = await point(2, '#weave')
+  const session = await phone.context().newCDPSession(phone)
+  await session.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [jump]})
+  await phone.waitForFunction(() => player.charging)
+  await session.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [jump, weave]})
+  await phone.waitForFunction(() => player.weave && player.charging)
+  await phone.waitForFunction(() => player.charge >= .99)
+  await session.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []})
+  await phone.waitForFunction(() => strand.path && player.mode === 'ground')
+  await desk.waitForFunction(() => net.lines.length === 1 && net.lines[0].points.length === 48)
+  console.log('A touch jump produced a visible strand on the second client')
+  await phone.tap('#weave')
+  await desk.waitForFunction(() => net.rivals.get(2)?.state.riding?.blend === 1)
+  await phone.waitForFunction(() => player.mode === 'ground' && player.pos.y > .34)
+  await phone.tap('#weave')
+  await desk.waitForFunction(() => net.rivals.get(2)?.state.riding?.blend === 1 && net.lines[0]?.left > 0)
+  await phone.waitForFunction(() => player.mode === 'ground' && player.pos.y < .01)
+  console.log('A peer received both silk rides')
+  // Pausing shares an inactive pose (over). The owner keeps the countdown,
+  // but peers stop drawing this spider's silk until play resumes.
+  const remaining = await desk.evaluate(() => net.lines[0].left)
+  await phone.click('#pause')
+  await phone.waitForFunction(() => game.screen === 'pause' && strand.path)
+  await desk.waitForFunction(() => net.rivals.get(2)?.state.over && net.lines.length === 0)
+  await phone.click('#play')
+  await desk.waitForFunction(left => !net.rivals.get(2)?.state.over && net.lines[0]?.left < left, remaining)
+  console.log('Paused silk was hidden from the peer and resumed without a timer reset')
 }
 
 async function checkPlay(desk, phone) {

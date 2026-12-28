@@ -3,6 +3,8 @@ import './collection.css'
 import './social.css'
 import './profile.css'
 import './vitality.css'
+import './return-line.css'
+import {createReturnLine} from './return-line.js'
 import {createProfile} from './profile.js'
 import {createTraining} from './training.js'
 import {createSignals} from './signals.js'
@@ -62,7 +64,8 @@ const record = profile.record
 const signals = createSignals(game, () => !!net)
 const watch = new T.Vector2(), watchTo = new T.Vector2(), gaze = new T.Vector2(), gazeTo = new T.Vector2(), movers = Array.from({length: 8}, () => new T.Vector3())
 const input = new T.Vector2()
-let clock = 0, wasStep = 0
+let clock = 0, wasStep = 0, strand, tied = false
+const strands = []
 const tmp = new V(), tmp2 = new V(), spin = new V(), at = new V()
 
 function setScreen(name) {
@@ -82,6 +85,7 @@ function shelve(swatted) { if (game.kept) return; game.kept = true; keep(window.
 const leaving = () => { if (tape?.enough && !game.over) shelve() }
 function fresh() {
   leaving()
+  strand.clear(); tied = false
   player.reset(); const first = flies.reset(null, {from: START.at, look: START.look, shy: lessons.done() ? REMIX.flies.shy : REMIX.flies.shyFirst}), ahead = first ? first.pos.clone().sub(START.at) : START.look
   swatter.reset(); silk.clear(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.whole(); spider.plant(player.surface)
   Object.assign(game, blank(), {had: found().size, kept: false, beat: life.get()}); view.reset(); cam.hold = cam.drift = cam.swing = 0; game.led = false; game.nest.copy(player.pos)
@@ -126,6 +130,7 @@ function menu(kind, a, b, text, label, results) {
 }
 function finish(reason, by = '') {
   if (game.over) return
+  strand.clear()
   net?.died()
   game.over = 1e-6; game.reason = reason; shelve(reason === 'swat'); hint(''); player.calm()
   if (net && game.walked) { const best = game.score > game.beat, points = game.score.toLocaleString('en'); toast(reason === 'fight' ? best ? `Beaten. Best life: ${points}` : `${by} beat you` : !game.score ? 'Swatted' : best ? `Swatted. Your best life: ${points}` : `Swatted with ${points}`, true, 2400) }
@@ -228,7 +233,7 @@ count(); document.body.classList.toggle('arcade', !!window.OWA)
 // The open kitchen takes the places of the flies and the swatter, and gives them back.
 let own = null, asked = 0
 async function enter(room) {
-  const mine = ++asked; if (net) { net.leave(); net = null; ({flies, swatter} = own) }
+  const mine = ++asked; if (net) { strand.clear(); net.leave(); net = null; ({flies, swatter} = own) }
   if (room !== null) {
     const {join} = await import('./net/join.js'); if (mine !== asked) return
     own = {flies, swatter}; net = join({room, skills, spider, dev: import.meta.env.DEV, game, scene, camera, bvh: world.bvh, player, flies, swatter, caught, beaten: name => finish('fight', name), earn, record, onBeat: trials.win, tufts, struckFrom, dressTag, toast, hint, audio, exposed: at => exposed(at), coarse, tape, shelf: window.OWA?.ghosts}); ({flies, swatter} = net)
@@ -251,6 +256,7 @@ addEventListener('resize', onResize)
 function sound() { const on = audio.toggle(), b = $('#sound'); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on') }
 const hands = createInput({screen: () => profile.open ? 'journal' : training.open ? 'skills' : game.screen, orbit, coarse, free: TEST, on: {
   coats: collection.toggle, browse: collection.browse, skills: training.toggle, journal: profile.toggle, signal: signals.send,
+  weave() { if (net && !game.over && game.screen === 'play') strand.action() },
   begin, restart, pause, sound, leap, shut, look: cam.turn, close: closeNotes, leaf: by => page(game.note + by), eyes: v => { game.look = v },
   point(x, y) { watchTo.set(x, y); game.watched = clock }
 }})
@@ -265,12 +271,15 @@ function slacken() {
 }
 const events = {
   flight: (before, pos) => net?.flight(before, pos),
-  jump: () => { audio.play('jump'); game.idle = 0; game.wave = 0; game.film = filmed = game.prey?.foe ? DUEL : FILM }, // another spider does not hold still for slow motion
+  woven(path) { tied = !game.over && !!net && strand.woven(path) },
+  jump: () => { strand.launched(); tied = false; audio.play('jump'); game.idle = 0; game.wave = 0; game.film = filmed = game.prey?.foe ? DUEL : FILM }, // another spider does not hold still for slow motion
   land: (fell, leapt) => {
     audio.play('land', clamp(fell, .2, 1)); const d = Math.hypot(player.pos.x - player.launch.x, player.pos.z - player.launch.z)
     if (!leapt) return
     if (game.screen === 'play' && !game.over && player.launch.distanceTo(player.pos) > .008) { game.longest = Math.max(game.longest, d); trials.land(d); if (d >= .06) record('long'); learn('pump'); if (player.launch.y - player.pos.y > .035) learn('brake'); if (d > .05) learn('push') }
-    slacken() },
+    if (!tied) slacken()
+    tied = false
+  },
   back: slacken,
   rescue: () => { toast('Saved by the dragline'); if (found().has('line') && ++game.falls) learn('hang'); learn('line'); audio.play('thwip'); game.combo = 0; $('#combo').classList.remove('on') }
 }
@@ -381,7 +390,7 @@ function tick(real) {
   game.waves = playing && wave // for the others to see
   spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation)
   const flat = player.squash && (playing || game.screen === 'over' || game.screen === 'pause' || game.screen === 'notes' && NOTES[game.note].id === 'curl') ? 1 : 0; remains?.show(!!flat); if (flat) remains.update(dt)
-  spider.update(dt, {grounded: player.mode === 'ground' || player.mode === 'push', push: player.mode === 'push', flight: player.airTime / Math.max(.02, player.flight), velocity: player.vel, surface: player.foothold, open: player.open, wave, near: player.near, climb: player.haul, curl: tale.curl, reach: tale.reach, twitch: tale.twitch, clean: !wave && !moving && !leaf && (intro || playing) && clock % 11 > 8.4 && (intro || game.idle > 1.5) ? 1 : 0, ready: Math.max(game.pose, tale.ready, player.charging ? smoothstep(player.ready, 0, .16) : 0), squash: flat, beaten: lost ? 1 : 0, hurt: game.hurt > 0 ? 1 : 0, threat: playing && !game.over && !player.charging && game.threat || 0, since: game.over, hold: flies ? flies.holding() : 0, crouch: clamp(Math.max(player.landing, player.charging ? smoothstep(player.ready, 0, .12) : 0, game.pose, tale.crouch), 0, 1), lookYaw: intro ? clamp(watch.x * .22 * Math.cos(orbit.yaw.x) + Math.sin(orbit.yaw.x) * .3, -.24, .24) : idle.x * .17, lookPitch: intro ? clamp(-.05 + watch.y * .09, -.14, .06) : idle.y * .05})
+  spider.update(dt, {riding: player.riding, grounded: player.mode === 'ground' || player.mode === 'push', push: player.mode === 'push', flight: player.airTime / Math.max(.02, player.flight), velocity: player.vel, surface: player.foothold, open: player.open, wave, near: player.near, climb: player.haul, curl: tale.curl, reach: tale.reach, twitch: tale.twitch, clean: !wave && !moving && !leaf && (intro || playing) && clock % 11 > 8.4 && (intro || game.idle > 1.5) ? 1 : 0, ready: Math.max(game.pose, tale.ready, player.charging ? smoothstep(player.ready, 0, .16) : 0), squash: flat, beaten: lost ? 1 : 0, hurt: game.hurt > 0 ? 1 : 0, threat: playing && !game.over && !player.charging && game.threat || 0, since: game.over, hold: flies ? flies.holding() : 0, crouch: clamp(Math.max(player.landing, player.charging ? smoothstep(player.ready, 0, .12) : 0, game.pose, tale.crouch), 0, 1), lookYaw: intro ? clamp(watch.x * .22 * Math.cos(orbit.yaw.x) + Math.sin(orbit.yaw.x) * .3, -.24, .24) : idle.x * .17, lookPitch: intro ? clamp(-.05 + watch.y * .09, -.14, .06) : idle.y * .05})
   if (player.mode === 'ground' && moving && playing && clock - wasStep > .055) { wasStep = clock; audio.play('step', clamp(player.vel.length() / .19, 0, 1)) }
   spider.root.updateMatrixWorld(true)
   let hunt = {near: null, nearest: 9}
@@ -392,6 +401,11 @@ function tick(real) {
     if (playing) { coach(real, hunt.nearest); lead(real, hunt); if (!game.over) chat(real, hunt.nearest) }
     swatter.update(dt, player.pos, player.vel, player.mode === 'ground', swat)
     silk.follow(player, spinner.copy(spider.spinneret).applyMatrix4(spider.tail.matrixWorld), tmp.set(0, -2.6, 11).applyMatrix4(spider.root.matrixWorld))
+    strands.length = 0
+    const line = strand.frame(net, playing && !game.over)
+    if (line) strands.push(line)
+    if (net) strands.push(...net.lines)
+    silk.lines(strands)
     silk.update(dt, clock); crumbs.update(dt); tufts.update(dt)
     nerve(net && playing ? net.nerve : null)
   }
@@ -538,12 +552,13 @@ async function start() {
   for (const o of shown) o.visible = true
   world.scene.visible = true; world.show(scene); const dark = room; room = createRoom(renderer, scene, sun, undefined, scenery); dark.dispose(); eyesight.forget()
   player = createPlayer(bvh, events); player.reset(); tape = createTape(player); view = createView(bvh); ({remains, silk, flies, swatter, crumbs, tufts, arc} = parts); flies.reset(START.at)
+  strand = createReturnLine({player, skills, button: $('#weave'), toast, sound: name => audio.play(name)})
   ground?.geometry?.dispose?.(); ground = null
   await together.open(); if (lifecycle.disposed) return; dawn.open(); setScreen('menu'); wait.done(); profile.refresh(); $('#dailyHint').disabled = $('#mySpider').disabled = $('#skills').disabled = $('#collection').disabled = tips.disabled = false
   // Sharper pictures slide in one by one, slower while somebody plays.
   const rest = ms => new Promise(r => { if (lifecycle.disposed) return r(); sharpenTimer = setTimeout(() => { sharpenTimer = 0; r() }, ms) })
   rest(1500).then(() => { if (!lifecycle.disposed) return world.sharpen(async () => { await rest(game.screen === 'play' ? 120 : 30); if (!lifecycle.disposed) await frame() }) }).catch(e => { if (!lifecycle.disposed) console.info('It stays a little softer:', e.message) })
-  if (TEST) Object.assign(window, {net, view, orbit, audio, game, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close, wardrobe, lifecycle, disposeAll})
+  if (TEST) Object.assign(window, {net, view, orbit, audio, game, strand, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close, wardrobe, lifecycle, disposeAll})
   if (TEST) window.setClock = v => { clock = v; wasStep = 0 }
   if (TEST) window.shot = (p, l, fov = 60, focus = .1, ev = EXPOSURE, ap = 1) => { window.__manual = 1; camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(...l); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); lens.render({time: 1, near: focus - .005, far: focus + .005, aperture: ap, exposure: ev}) }
 }

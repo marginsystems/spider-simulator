@@ -53,6 +53,10 @@ On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator), press **
 
 **Stars.** Level 10 takes 900 XP. Every 500 XP after that earns a star. Stars are for show and give no extra skill points. Your level badge shows other players up to three stars. **Skills** shows your full count and the XP left to your next level or star.
 
+**Return lines.** Level 3 unlocks Weave in the open kitchen. Press F or tap Weave, then charge a pounce. Jump from the alarm clock to the table and the spider will spin a line over the rim. At the lower knot, press F or tap Climb to pull yourself back up. At the top, use Ride to slide back down. The line lasts 45 seconds and a trip in progress can finish safely.
+
+Other players can see the line. Only its owner can ride it. Each spider gets one line at a time. After 10 seconds you can move away from the knots and weave a replacement. A blocked or short jump leaves the previous line intact. A hit can knock you off and a new life starts with no line.
+
 **Peaceful mode.** Switch it on in Skills to hunt and bump shoulders in the same kitchen without hitting anyone or getting hit. Other players see “Peaceful” beside your name. You can always send a wave, a heart, a duel invitation or a “Good game” with the four icons. A duel invitation is just an emote. It never changes anyone’s settings.
 
 **Timed hunt** is 75 seconds alone against the alarm clock, for the leaderboard. The download has only this one.
@@ -104,6 +108,7 @@ Stay in one place too long and a red mark appears. Jump clear before the swatter
 | See through its eyes | Hold E | Hold Eyes |
 | Fight | Pounce at another spider | The same |
 | Collect equipment | Crawl over the teal shell or violet double arrow | The same |
+| Weave or ride silk at level 3 | F before a jump, F at a knot | Tap Weave, then Climb or Ride |
 | Emotes | 1–4, or Q to wave | Tap an emote above the table |
 | Skills and peaceful mode | K | Pause, then Skills |
 | My spider and daily hunt | J | Pause, then My spider |

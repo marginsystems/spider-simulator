@@ -41,7 +41,8 @@ export function encode({id, swatted, steps, catches}) {
   let was = 0
   for (const s of steps) {
     const gap = clamp(round((s.t - was) / TICK), 0, 255); was += gap * TICK // the rounding does not add up
-    v.setUint8(o++, gap); place(s.at); s.q.forEach(small); v.setUint8(o++, MODES.indexOf(s.mode)); v.setUint8(o++, round(clamp(s.flight, 0, 2) * 100)); v.setUint8(o++, round(clamp(s.crouch, 0, 1) * 15) << 4 | round(clamp(s.ready, 0, 1) * 15))
+    // Recordings have no live strand. Keep the original airborne pose and timing.
+    v.setUint8(o++, gap); place(s.at); s.q.forEach(small); v.setUint8(o++, MODES.indexOf(s.mode === 'silk' ? 'air' : s.mode)); v.setUint8(o++, round(clamp(s.flight, 0, 2) * 100)); v.setUint8(o++, round(clamp(s.crouch, 0, 1) * 15) << 4 | round(clamp(s.ready, 0, 1) * 15))
   }
   for (const c of some) {
     v.setUint16(o, round(c.t / 2)); v.setUint16(o + 2, clamp(round(c.points), 0, 65535)); v.setUint8(o + 4, c.sits | c.fled << 1); o += 5; place(c.home); small(c.up[0]); small(c.up[2]); place(c.sits ? [0, 0, 0] : c.from)

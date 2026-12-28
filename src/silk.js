@@ -3,6 +3,7 @@
 // landed [Hill 2006]. It does not pull the spider anywhere. Each thread is an instanced ribbon.
 import * as T from 'three'
 import {screen} from './hair.js'
+import {createLines} from './line-art.js'
 const SEG = 28, MAX = 64
 export function createSilk(scene) {
   const g = new T.InstancedBufferGeometry(), p = [], index = []
@@ -30,7 +31,9 @@ export function createSilk(scene) {
   const mesh = new T.Mesh(g, material); mesh.frustumCulled = false; mesh.renderOrder = 2; scene.add(mesh)
   const left = [], end = new T.Vector3(), SHOWN = .5, THIN = .00006 // strands that stay for a while; m
   const set = (i, a, b, sag, alpha, wobble, width) => { from.setXYZ(i, a.x, a.y, a.z); to.setXYZ(i, b.x, b.y, b.z); look.setXYZW(i, sag, alpha, wobble, width) }
+  const lines = createLines(scene)
   return {
+    lines,
     // The thread the spider is on right now. 0 runs from the spider to where it is glued down, or to the edge of the
     // table if it bends there, and then 1 is the rest.
     follow(player, tail, hands) {
@@ -43,7 +46,7 @@ export function createSilk(scene) {
       if (left.length >= MAX - 2) left.shift()
       left.push({a: a.clone(), from: end.clone(), to: b.clone(), b: end.clone(), sag, life, age: 0})
     },
-    clear() { left.length = 0; look.setY(0, 0); look.setY(1, 0) },
+    clear() { left.length = 0; look.setY(0, 0); look.setY(1, 0); lines([]) },
     update(dt, time) {
       material.uniforms.time.value = time
       for (let i = left.length - 1; i >= 0; i--) { left[i].age += dt; if (left[i].age > left[i].life) left.splice(i, 1) }

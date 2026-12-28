@@ -26,7 +26,7 @@
   <div id="tally"><span id="experience"></span><strong id="unused" role="status" aria-label="Available skill points"></strong></div>
   <div id="traits"></div>
   <div id="duels"><p><strong>Peaceful mode</strong><br>Stay in the kitchen. Skip fights.</p><button id="peace" aria-label="Peaceful mode" aria-pressed="false"></button></div>
-  <p id="trainingGuide">Each fly gives 10 XP, or 15 in midair, and restores 1 HP in fights. A hit earns 50 points and 5 XP. A knockout earns 300 points, 25 XP and full HP. The teal shell blocks one swat. Violet legs boost running by 25% and extend jumps until you die. <span></span></p>
+  <p id="trainingGuide">Each fly gives 10 XP, or 15 in midair, and restores 1 HP in fights. A hit earns 50 points and 5 XP. A knockout earns 300 points, 25 XP and full HP. The teal shell blocks one swat. Violet legs boost running by 25% and extend jumps until you die. Level 3 unlocks Weave in the open kitchen. Tap Weave or press F before a jump. For 45 seconds, use it at either end to ride back. <span></span></p>
   <footer><button id="refund">Reset skills</button><button id="skillsBack" autofocus>Back</button></footer>
 </dialog>
 <dialog id="journal" aria-labelledby="journalHeading">
@@ -108,6 +108,12 @@
   <div id="toast" role="status"></div><div id="hint"></div>
   <div id="reticle"></div><div id="prey"><i></i></div>
   <div id="lab" aria-hidden="true"><p id="labTitle">Aiming</p><dl><div><dt>Gap</dt><dd id="gap"></dd></div><div><dt>Take-off</dt><dd id="speed"></dd></div><div><dt>Angle</dt><dd id="angle"></dd></div><div><dt>In the air</dt><dd id="air"></dd></div></dl><p id="path"></p><p id="why"></p></div>
+  <button id="weave" hidden aria-pressed="false" title="Weave a silk line on your next pounce. Use it from either knot for 45 seconds.">
+    <svg width="25" height="25" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 5q6 16 22 16M3 5l13 1 9 15M10 5q1 7 10 7M8 13l8-7m-1 12 5-6M3 5l13 7 9 9"/>
+      <circle cx="3.5" cy="5" r="2.2" fill="currentColor"/><circle cx="24.5" cy="21" r="2.2" fill="currentColor"/>
+    </svg><kbd>F</kbd><strong>Weave</strong><small hidden></small>
+  </button>
   <button id="eyes" aria-label="Hold to see through its eyes">Eyes</button>
   <div id="stick"><i></i></div><button id="leap" aria-label="Hold to crouch, let go to pounce">Pounce</button>
 </section>

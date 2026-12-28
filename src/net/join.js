@@ -23,6 +23,7 @@ import {createSupply} from './supply.js'
 import {createShell} from './shell.js'
 import {createLegs} from './legs.js'
 import {createBrawler} from './brawler.js'
+import {createLines} from './lines.js'
 
 const V = T.Vector3, UP = new V(0, 1, 0), NOWHERE = new V(0, -9, 0), {smoothstep} = T.MathUtils
 const SEND = 66, IDLE = 500 // ms between states while hunting, and while only watching
@@ -65,6 +66,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   const equipped = () => Number.isInteger(game.coat) && game.coat > 0 && game.coat <= COLOURS.length ? game.coat : 0
   let me = 1, chosen = equipped(), colour = chosen || 1, sent = 0, status = 'connecting', board = '', seated = false, moving = 0, clearing = 0, shown = 0, now = 0, due = 0
   const clock = createClock(Date.now() - performance.now()), here = () => clock.at(performance.now())
+  const silk = createLines(rivals, e => wire.event(e))
 
   const table = createTable({
     ...seats(own),
@@ -99,7 +101,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   // Keep the socket and truce while a tab sleeps, but release its body and seat.
   // A returning spider starts with a fresh track instead of crossing the table.
   function withdraw(r) {
-    r.here = false; r.grown = r.fell = 0; r.mode = null
+    r.here = false; r.grown = r.fell = 0; r.mode = r.silk = null
     drop(r)
   }
   function hear(id, state, known) {
@@ -115,6 +117,8 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
       return
     }
     if (!was?.here && run.entered && !known) toast(`${r.name} is here`)
+    if (!r.here) silk.greet()
+    if (p.beaten || p.flat || p.over || p.run !== was?.run) r.silk = null
     r.here = true; r.body?.track.push(p, t)
   }
   // Whoever goes shrinks out of sight, name first, unless the picture has no time for that.
@@ -144,12 +148,16 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   function arrive(ids, t) { table.arrive(me, ids, t); if (document.hidden) table.step(t, crowd()) }
   function message(m, at) {
     const t = clock.at(at)
+    if (m.t === 'welcome' || m.jump) silk.reset()
     if (m.t === 'welcome') { clear(); me = m.id; for (const p of m.players) meet(p, true); arrive(others().map(r => r.id), t); colour = 0; dress(); if (run.entered && player.pos.distanceTo(seat) < .002) sit(); share(t) } // it came in before it knew who is here
     else if (m.t === 'snap') { if (m.jump) { table.shift(m.jump); fight.shift(m.jump); for (const g of guests) { g.nerve.shift(m.jump); g.calm += m.jump; g.hurt += m.jump } sent = 0; for (const r of rivals.values()) { if (r.fell) r.fell += m.jump; if (!r.recorded && r.body) r.body.track.list.length = 0 } } for (const [id, s] of m.players) if (id !== me) hear(id, s) }
-    else if (m.t === 'join') { meet(m.player); table.greet() }
+    else if (m.t === 'join') { meet(m.player); table.greet(); silk.greet() }
     else if (m.t === 'cosmetics') showSupporter(rivals.get(m.id), m.supporter)
     else if (m.t === 'leave') { const r = rivals.get(m.id); if (r?.here && run.entered) toast(`${r.name} left`, true); part(m.id) }
-    else if (m.t === 'event') { table.hear(m.from, m.e, t); fight.hear(m.from, m.e, t) }
+    else if (m.t === 'event') {
+      if (m.e.k === 'silk') silk.hear(m.from, m.e, t)
+      else { table.hear(m.from, m.e, t); fight.hear(m.from, m.e, t) }
+    }
   }
   // ---------- recorded rivals ----------
   // Nobody else here: rounds of others hunt along, one on a phone and two elsewhere, until somebody comes in. The
@@ -342,6 +350,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   const legSupply = createSupply({scene, bvh, kind: 'legs'}), legs = createLegs(scene)
   function died() {
     session.died()
+    silk.show(null)
     player.bionic = false
     sent = 0
   }
@@ -442,9 +451,10 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
       toast('Bionic legs · Run 25% faster and jump farther', true, 2800)
     }
     if (t - sent >= (run.entered && game.screen === 'play' ? SEND : IDLE)) share(t)
+    if (active && clock.set && status === 'online') silk.step(t, run.life)
     frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const dots = camera.projectionMatrix.elements[5] * hairScreen.value.y / 2; let hairs = 0
     for (const r of [...rivals.values(), ...leaving]) if (r.body) {
-      r.body.eating = table.flies.some(f => f?.kind === CAUGHT && f.by === r.id && t - table.round.start - f.t < 1500); r.body.update(real, t, frustum, camera.position, dots, space); if (r.body.drawn.visible) hairs += r.body.worn
+      r.body.eating = table.flies.some(f => f?.kind === CAUGHT && f.by === r.id && t - table.round.start - f.t < 1500); r.body.update(real, t, frustum, camera.position, dots, space, r.silk); if (r.body.drawn.visible) hairs += r.body.worn
       if (r.state.shield && !r.shell) r.shell = createShell(scene, LAYER)
       if (r.state.bionic && !r.legs) r.legs = createLegs(scene, LAYER)
       const visible = r.body.drawn.visible && !r.state.beaten && !r.state.flat
@@ -541,6 +551,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   }
   const along = () => others().length ? [] : guests.length ? guests : [...tapes].sort((a, b) => a.used - b.used).slice(0, most)
   return {step, afterFrame, flight, died, absorb: session.absorb, supply, legSupply, leave, flies, swatter, table, wire, rivals, run, get me() { return me }, get status() { return status },
+    showLine: silk.show, get lines() { return silk.read(here()) },
     // The kind of spider that is right next to this one and in the picture, 1 to 12, or 0.
     beside(at) { let best = MEET, kind = 0; for (const r of rivals.values()) if (r.body?.shown && r.body.colour <= SPECIES.length && r.body.size > .9 && !r.state?.flat && !r.state?.beaten) { const d = r.body.pos.distanceTo(at); if (d < best && (v.copy(r.body.pos).project(camera), v.z < 1 && Math.abs(v.x) < .85 && Math.abs(v.y) < .85)) { best = d; kind = r.body.colour } } return kind },
     // Whoever could be pounced on, where they will be by then: the same handles as a fly. And how many hits this player still takes.
@@ -548,7 +559,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     // The fly that sits there for somebody new.
     get guide() { return own.flies[table.guiding(me)] },
     // This player goes back to where it only looks.
-    out() { player.bionic = false; run.entered = false; sent = 0; player.crowd = foes = [] },
+    out() { silk.show(null); player.bionic = false; run.entered = false; sent = 0; player.crowd = foes = [] },
     // How many hunt right now, how many recordings would come along, and how many of those are bots, for the menu.
     get here() { return others().length }, get recorded() { return along().length }, get bots() { return along().filter(r => r.bot).length }}
 }

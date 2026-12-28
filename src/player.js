@@ -14,6 +14,7 @@
 import * as T from 'three'
 import {RIDE} from './spider.js'
 import {REMIX} from './remix.config.js'
+import {weavePath, startRide, advanceRide} from './line-path.js'
 const V = T.Vector3, {clamp, lerp} = T.MathUtils, UP = new V(0, 1, 0), X = new V(1, 0, 0), Z = new V(0, 0, 1)
 export const CATCH = .95 // how long it hangs before it climbs, s
 const R = RIDE * .001, WALK = REMIX.spider.walk, SPIN = 9, // m, m/s, how fast it can turn over an edge, rad/s
@@ -48,11 +49,13 @@ export function createPlayer(bvh, events) {
   const pos = START.at.clone(), vel = new V(), up = new V(0, 1, 0), forward = START.facing.clone(), smoothUp = up.clone()
   const target = {point: new V(), distance: 0}, a = new V(), b = new V(), c = new V(), wish = new V(), right = new V(), q = new T.Quaternion(), m = new T.Matrix4(), before = new V(), ray = new T.Ray()
   const s = {mode: 'ground', pos, vel, up: smoothUp, forward, rope: null, haul: 0, tie: START.at.clone(), airTime: 0, squash: 0, charging: false, held: false, fire: false, charge: 0, ready: 0, near: 0, prey: false, pushed: 0, speed: 0, angle: 0, flight: 0, pitch: 0, pitchRate: 0, leap: new V(), lift: new V(), aim: new V(), launch: START.at.clone(), safe: START.at.clone(), landing: 0, leaping: false, from: new V(), orientation: new T.Quaternion(), climb: null, loose: 9, rest: 0, push: 0,
-    bionic: false, crowd: [], touch: 0, thrown: false, down: false, roll: 0, spin: 0} // crowd: the other spiders around, {pos, forward}; touch: how hard it walks into one of them; the rest is for a fight, see knock
+    weave: false, riding: null, bionic: false, crowd: [], touch: 0, thrown: false, down: false, roll: 0, spin: 0} // crowd: the other spiders around, {pos, forward}; touch: how hard it walks into one of them; the rest is for a fight, see knock
+  let weaving = null
   const closest = (p, out) => { bvh.closestPointToPoint(p, target); return out.copy(target.point) }
   const surface = (p, out) => closest(p, out)
 
   function reset() {
+    weaving = s.riding = null; s.weave = false
     s.bionic = false
     pos.copy(START.at); vel.set(0, 0, 0); up.copy(UP); smoothUp.copy(UP); forward.copy(START.facing); s.mode = 'ground'; s.rope = null; s.haul = s.squash = s.landing = s.charge = s.ready = s.near = s.pitch = 0; s.charging = s.held = s.fire = s.leaping = false; s.safe.copy(pos); s.launch.copy(pos); s.root = null; s.airTime = 0; s.climb = null; s.loose = 9; s.thrown = s.down = false; s.roll = s.spin = s.touch = 0; settle(1)
   }
@@ -200,6 +203,7 @@ export function createPlayer(bvh, events) {
   // Struck: whatever it was doing, it is now lying on the nearest surface. On a rim or an edge, where a flat body cannot
   // lie, that is the nearest place beside it where one can.
   function pin() {
+    interrupt()
     closest(pos, a); b.subVectors(pos, a); if (b.lengthSq() > 1e-12) up.copy(b.normalize())
     if (up.y < .8 || bumps(a, up) > .0012) {
       let least = Infinity; const from = a.clone(), place = a.clone(), back = up.clone(), at = new V(), n = new V()
@@ -254,7 +258,7 @@ export function createPlayer(bvh, events) {
     if (s.prey) { s.aim.copy(prey); s.flight = shot.time }
     return v
   }
-  function press() { s.held = true; if (s.mode === 'ground' && !s.fire && !s.climb) { s.charging = true; s.charge = s.ready = 0 } }
+  function press() { if (s.riding) return; s.held = true; if (s.mode === 'ground' && !s.fire && !s.climb) { s.charging = true; s.charge = s.ready = 0 } }
   function let_go() { s.held = false; if (s.charging) s.fire = true }
   function calm() { s.held = s.charging = s.fire = false } // stand down without leaping
   // The dragline is always tied somewhere upright, on top of the table.
@@ -262,6 +266,7 @@ export function createPlayer(bvh, events) {
   // Where it lets go, and where the thread is glued on.
   const root = (tie = closest(pos, new V()).addScaledVector(up, .0004)) => { s.root = {at: pos.clone(), up: up.clone(), forward: forward.clone(), tie: tie.clone()} }
   function spring() {
+    if (s.weave) { weaving = {points: [pos.clone()], normal: up.clone()}; s.weave = false }
     s.charging = s.fire = false; s.leaping = true; s.near = s.pushed = 0; s.mode = 'push'; s.speed = s.leap.length(); vel.set(0, 0, 0)
     s.launch.copy(pos).addScaledVector(up, -R); keep(); s.from.copy(pos)
     // In the crouch the tip of the abdomen touches down behind the feet. That is where the thread is glued on [H].
@@ -273,12 +278,43 @@ export function createPlayer(bvh, events) {
     const fell = -vel.dot(up), leapt = s.leaping
     s.mode = 'ground'; s.root = null; s.leaping = false; s.climb = null; s.loose = 4; s.landing = clamp(fell * 1.1, .15, 1); keep()
     c.copy(vel).addScaledVector(up, -vel.dot(up)); if (c.lengthSq() > .003 && !s.thrown) forward.copy(c).normalize()
+    if (weaving) {
+      const {points, normal} = weaving; weaving = null; points.push(pos.clone())
+      events.woven?.(weavePath(bvh, points, [normal, up.clone()], R))
+    }
     vel.copy(c).clampLength(0, s.thrown ? .3 : WALK * .5); if (s.roll && !s.down) s.roll -= Math.sign(s.roll) * 2 * Math.PI * Math.round(Math.abs(s.roll) / (2 * Math.PI)); s.thrown = false; events.land(fell, leapt); if (s.held) press()
+  }
+  function interrupt() {
+    // An interrupted jump never reached the point of trying a route.
+    // Leave the knockback or rescue feedback on screen.
+    weaving = null
+    if (s.riding) {
+      s.riding = null; up.copy(UP)
+      // Give an exactly upside-down body a side to roll toward in free fall.
+      if (smoothUp.y < -.999) smoothUp.addScaledVector(c.crossVectors(smoothUp, forward), .05).normalize()
+    }
+  }
+  function ride(path, reverse = false) {
+    if (s.mode !== 'ground' || s.climb || s.charging || s.fire || s.down) return false
+    s.riding = startRide(bvh, s, path, reverse, R)
+    if (!s.riding) return false
+    calm(); s.weave = false; s.mode = 'silk'; s.roll = s.pitch = s.near = s.airTime = 0
+    vel.set(0, 0, 0); keep(); return true
+  }
+  function riding(dt) {
+    before.copy(pos)
+    const done = advanceRide(s, dt)
+    vel.subVectors(pos, before).divideScalar(Math.max(dt, 1e-6))
+    smoothUp.copy(UP).applyQuaternion(s.orientation); forward.copy(Z).applyQuaternion(s.orientation)
+    if (done) {
+      up.copy(smoothUp); vel.set(0, 0, 0); s.mode = 'ground'; s.riding = null; s.loose = 4; s.rest = 0; s.landing = .3; keep()
+    }
   }
   // Hit by another spider: the feet let go and it flies off with the speed `v`, turning over on the way. It comes down on its feet, or
   // on its back if it is `down` for good.
   function knock(v, down = false) {
     if (s.mode === 'reel') return false
+    interrupt()
     if (s.mode === 'ground') root(); const off = v.dot(up); vel.copy(v); if (off < .25) vel.addScaledVector(up, .25 - off)
     s.charging = s.held = s.fire = s.leaping = s.prey = false; s.climb = null; s.mode = 'air'; s.airTime = s.pitch = s.pitchRate = s.near = s.roll = 0; s.flight = Math.max(.06, 2 * vel.y / G); s.thrown = true; s.down = s.down || down
     s.spin = vel.dot(c.crossVectors(smoothUp, forward)) > 0 ? -1 : 1; return true
@@ -286,6 +322,7 @@ export function createPlayer(bvh, events) {
   // Its own pounce found another spider: it springs back off it and keeps facing it. `n` points away from the other one.
   function bounce(n) {
     if (s.mode !== 'air') return; vel.copy(n).setY(0); if (vel.lengthSq() < 1e-6) vel.copy(forward).negate().setY(0); vel.setLength(.26); vel.y = .45
+    interrupt()
     s.leaping = s.prey = false; s.airTime = s.spin = 0; s.flight = 2 * vel.y / G; s.thrown = true
   }
   // An ellipse on the surface the spider is walking on. Keep a little room for the knees.
@@ -333,6 +370,7 @@ export function createPlayer(bvh, events) {
   // round, and climbs the thread hand over hand, front legs first [H]. A real one hangs 5 to 15 seconds.
   const FLIP = .28, HAUL = .42 // s, m/s
   function dragline() {
+    interrupt()
     const root = s.mode === 'air' && s.root && s.root.up.y < .5 && s.root.tie.y < -.001 ? s.root : null, w = new V()
     const [way, turns, poses, gap] = root ? homeward(root, w) : ashore(w), hang = way[0], size = [0]
     for (let i = 1; i < way.length; i++) size.push(size[i - 1] + way[i].distanceTo(way[i - 1]))
@@ -369,6 +407,7 @@ export function createPlayer(bvh, events) {
     if (k.x >= end) { up.copy(k.normal); vel.set(0, 0, 0); s.rope = s.root = null; s.mode = 'ground'; s.loose = 4; s.haul = s.near = s.airTime = 0; s.landing = .3; events.back() }
   }
   function step(dt, input, yaw) {
+    if (s.mode === 'silk') return riding(dt)
     if (s.mode !== 'air') s.pitch *= Math.exp(-dt * 26)
     if (s.mode === 'ground') {
       if (s.climb) { climbing(dt); if (!s.climb && s.held) press(); return }
@@ -452,6 +491,7 @@ export function createPlayer(bvh, events) {
         b.multiplyScalar(1 / Math.max(d, 1e-6)); pos.copy(a).addScaledVector(b, R); if (b.dot(vel) > 0 && d > 1e-4) continue
         up.copy(b); land(); break
       }
+      if (weaving && weaving.points.at(-1).distanceToSquared(pos) > .002 ** 2) weaving.points.push(pos.clone())
     }
     if (s.mode !== 'ground') {
       // Belly toward the target through the middle of the flight, then the dragline
@@ -470,5 +510,5 @@ export function createPlayer(bvh, events) {
     s.landing *= Math.exp(-dt * 11); if (!s.charging) s.charge *= Math.exp(-dt * 30)
     if (s.roll && s.mode === 'ground') { const to = s.down ? Math.sign(s.roll) * Math.PI : 0; s.roll += (to - s.roll) * (1 - Math.exp(-dt * 24)); if (Math.abs(s.roll - to) < 1e-3) s.roll = to; face() } // what is left of the turn
   }
-  return Object.assign(s, {update, plan, press, release: let_go, calm, reset, pin, knock, bounce, surface, closest, foothold, over, open: free_line})
+  return Object.assign(s, {update, plan, press, release: let_go, calm, reset, ride, pin, knock, bounce, surface, closest, foothold, over, open: free_line})
 }
