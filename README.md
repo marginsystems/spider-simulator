@@ -37,7 +37,7 @@ There is nothing to install or build. Without Node.js, `python3 -m http.server 5
 
 On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator), press **Play** to hunt the same flies as everyone else, with no clock. **Invite a friend** copies the link. A link with `?room=any-name` opens a kitchen of your own.
 
-**Find a friend.** The score list shows how each life is going. Turn until the arrow beside a live player points up, then crawl forward. Double arrows point directly above or below you. Wider screens also show the distance in centimetres.
+**Find a friend.** The score list shows how each life is going. Turn until the arrow beside a live player points up, then crawl forward. Double arrows point directly above or below you. Wider screens also show the distance in centimetres. Walk straight into another spider to climb over its back. Stop on top to ride along, keep walking to step down, or jump off. Walking over a spider deals no damage.
 
 **Fights.** Aim a pounce at another spider to knock it back. Each hit takes 1 HP. Each fly you catch restores 1 HP, up to 3. If two spiders go for the same fly, only the winner heals. Three hits without healing win the fight. A hit earns 50 points. A knockout earns 300 and refills your HP. Knock somebody out from under the swatter for 250 points and they escape unharmed. Even a recorded rival [fights back](src/net/brawler.js) once hit.
 
@@ -59,7 +59,7 @@ Hold F in the air, or hold the button, to grab any live player’s line anywhere
 
 The line lasts 45 seconds. Riding it, leaping off and catching it again never add time. In its last seconds it creaks, and a moment later it gives way under whoever still hangs there. Several spiders can climb the same line. A hit knocks you off. Riding someone else’s line leaves your own in place. If the weaver leaves, pauses or replaces it, let go and grab another. The player list shows your level and each live rival’s level. Each spider gets one line at a time. After 10 seconds you can weave a replacement away from the old one. A blocked or short jump leaves the previous line intact. A new life starts with no line.
 
-**Peaceful mode.** Switch it on in Skills to hunt and bump shoulders in the same kitchen without hitting anyone or getting hit. Other players see “Peaceful” beside your name. You can always send a wave, a heart, a duel invitation or a “Good game” with the four icons. A duel invitation is just an emote. It never changes anyone’s settings.
+**Peaceful mode.** Switch it on in Skills to hunt and climb over each other in the same kitchen without hitting anyone or getting hit. Other players see “Peaceful” beside your name. You can always send a wave, a heart, a duel invitation or a “Good game” with the four icons. A duel invitation is just an emote. It never changes anyone’s settings.
 
 **Timed hunt** is 75 seconds alone against the alarm clock, for the leaderboard. The download has only this one.
 

@@ -91,12 +91,22 @@ async function lineUp() {
   await both(p => p.evaluate(() => {
     const dir = net.me === 1 ? 1 : -1
     player.reset()
-    player.pos.set(-.245, player.pos.y, .366 + dir * .034)
+    // Keep both marks clear of the old spawn during delayed playback.
+    player.pos.set(-.245, .0052, .404 + dir * .034)
     player.forward.set(0, 0, -dir)
     cam.yaw = dir === 1 ? 0 : Math.PI
     cam.free = 5
     game.idle = 0
     view.reset()
+  }))
+  // Resetting after a walk-over teleports the walker back across its peer.
+  // Let that old path leave both playback buffers before fixing the marks.
+  await both(p => p.waitForFunction(() => {
+    const r = net.rivals.get(3 - net.me), z = net.me === 1 ? .37 : .438
+    return r?.body?.shown && Math.abs(r.body.pos.z - z) < .024 && !r.body.pose.speed && !player.vel.length()
+  }))
+  await both(p => p.evaluate(() => {
+    player.pos.set(-.245, .0052, net.me === 1 ? .438 : .37)
   }))
   await both(p => p.waitForFunction(() => {
     const r = net.rivals.get(3 - net.me)
@@ -219,6 +229,11 @@ try {
     for (const tell of peers.values()) tell(snap)
   }, 50)
   const [desk, phone] = await Promise.all([open(false), open(true)])
+  // Only the two scripted swats in checkEquipment should fire here. A random
+  // host strike (or its old locked target) can otherwise redirect either one.
+  if (!silkTest) await both(p => p.evaluate(() => {
+    Object.defineProperty(net.table, 'strike', {get: () => null, set() {}})
+  }))
   await both(p => p.click('#play'))
   await both(p => p.waitForFunction(() => net.here === 1 && net.rivals.get(3 - net.me)?.body?.shown && game.screen === 'play'))
   if (silkTest) await checkLine(desk, phone)
@@ -421,19 +436,20 @@ async function checkPlay(desk, phone) {
   await checkBearing(desk)
   await desk.keyboard.down('KeyW')
   const distance = await desk.evaluate(() => new Promise(resolve => {
-    let frames = 0, gap = Infinity, touch = 0
+    let frames = 0, gap = Infinity, touch = 0, peak = 0
     const start = performance.now()
     function sample() {
       gap = Math.min(gap, player.pos.z - net.rivals.get(2).body.pos.z)
       touch = Math.max(touch, player.touch)
-      if (++frames >= 15 && performance.now() - start >= 650) resolve({frames, gap, touch})
+      peak = Math.max(peak, player.backStep)
+      if (++frames >= 15 && performance.now() - start >= 650) resolve({frames, gap, touch, peak})
       else requestAnimationFrame(sample)
     }
     sample()
   }))
   await desk.keyboard.up('KeyW')
   console.log('Walking into a stationary rival', distance)
-  assert.ok(distance.gap >= .012 && distance.gap <= .025 && distance.touch > 0)
+  assert.ok(distance.gap < -.02 && distance.peak > .6 && !distance.touch)
 
   await lineUp()
   await both(p => p.waitForFunction(() => net.foes.some(f => f.foe === 3 - net.me) && !net.nerve.safe))
@@ -491,7 +507,9 @@ async function checkPlay(desk, phone) {
   await phone.waitForFunction(() => net.rivals.get(1).tag.dataset.title === 'Pouncer')
   console.log('One confirmed hit earns the Pouncer title, visible to the other client')
   await phone.keyboard.press('KeyP')
+  await phone.waitForSelector('body[data-screen=pause]')
   await phone.tap('#mySpider')
+  await phone.waitForSelector('body[data-screen=spider]')
   assert.equal(await phone.textContent('#records div:nth-child(2) b'), '0', 'the defender does not earn the hit')
   await phone.tap('#journalBack')
   await phone.tap('#skills')

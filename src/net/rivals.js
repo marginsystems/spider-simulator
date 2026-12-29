@@ -51,7 +51,7 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
   }
   // What is drawn is `drawn`. The spider itself stays out of the scene and only moves.
   const drawn = fuse(spider, mould, hairs); drawn.group.traverse(o => { o.layers.set(LAYER) }); scene.add(drawn.group)
-  const start = new V(), end = new V()
+  const start = new V(), end = new V(), offset = new V()
   const open = (a, b) => ghost.open(start.fromArray(a), end.fromArray(b))
   const me = {id, name, colour: -1, spider, drawn: drawn.group, hairs, track: createTrack(open), pose: null, pos: ghost.pos, mouth: new V(), facing: new T.Quaternion(), shown: false, worn: 0, eating: false, climb: 0, hung: 0, size: 1}, whole = spider.root.scale.x
   function paint(n) {
@@ -61,12 +61,24 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
   }
   paint(colour)
   const velocity = new V(), seat = createSeat(), sphere = new T.Sphere(new V(), .02); let owed = 0, turn = id, fresh = true, was = false
+  // The displayed center is updated even on a skipped animation frame.
+  // Keep me.pos in relay coordinates for combat and silk.
+  const adjusted = me.display = new V()
   // `frustum` and `eye` say what can be seen; what cannot is not worked out. For `dots` and `space` see detail().
-  function update(dt, now, frustum, eye, dots = 1100, space = 1, lines = []) {
+  function update(dt, now, frustum, eye, dots = 1100, space = 1, lines = [], carrying = false, local = null) {
     const p = me.pose = me.track.at(now), {root} = spider
     if (!p?.here) return hide()
-    ghost.pos.fromArray(p.at); const far = eye.distanceTo(ghost.pos); sphere.center.copy(ghost.pos); me.shown = true; root.visible = drawn.group.visible = me.size > .02 && (far < NEAR || frustum.intersectsSphere(sphere))
-    owed += dt; const every = p.riding ? 1 + (far > NEAR) : 1 + thrift + (far > NEAR) + (far > WIDE), back = root.visible && !was; was = root.visible
+    ghost.pos.fromArray(p.at)
+    adjusted.copy(ghost.pos)
+    if (p.mode === 'ground' && p.support && !p.cut && local?.mode === 'ground' && !local.backStep && !local.down) {
+      offset.fromArray(p.support).sub(local.pos)
+      if (offset.lengthSq() < .16 ** 2) {
+        adjusted.addScaledVector(offset, -smoothstep(p.flight, .04, .9))
+        if (!ghost.open(ghost.pos, adjusted)) adjusted.copy(ghost.pos)
+      }
+    }
+    const far = eye.distanceTo(adjusted); sphere.center.copy(adjusted); me.shown = true; root.visible = drawn.group.visible = me.size > .02 && (far < NEAR || frustum.intersectsSphere(sphere))
+    owed += dt; const every = carrying || p.mode === 'ground' && p.flight > 0 ? 1 : p.riding ? 1 + (far > NEAR) : 1 + thrift + (far > NEAR) + (far > WIDE), back = root.visible && !was; was = root.visible
     // Keep a spider outside the camera attached to visible silk. Always
     // release its load when the spider leaps or loses its strand.
     if (!fresh && !p.cut && !back && (!root.visible || ++turn % every)) {
@@ -76,7 +88,7 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
       }
       return
     }
-    root.scale.setScalar(whole * Math.max(.02, me.size)); root.position.copy(ghost.pos); root.quaternion.fromArray(p.q); ghost.up.set(0, 1, 0).applyQuaternion(root.quaternion); ghost.forward.set(0, 0, 1).applyQuaternion(root.quaternion)
+    root.scale.setScalar(whole * Math.max(.02, me.size)); root.position.copy(adjusted); root.quaternion.fromArray(p.q); ghost.up.set(0, 1, 0).applyQuaternion(root.quaternion); ghost.forward.set(0, 0, 1).applyQuaternion(root.quaternion)
     me.worn = drawn.show(detail(far, dots, space), far < close) // feelers, fangs and the small eyes are not drawn from afar
     if (me.flat && !p.flat) { spider.whole(); fresh = true } drawn.squash(me.flat = !!p.flat) // back for another life
     if (me.beaten && !p.beaten) { spider.calm(); fresh = true } me.beaten = !!p.beaten
@@ -87,7 +99,7 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
     me.climb += ((climbs ? 1 : 0) - me.climb) * (1 - Math.exp(-owed * (climbs ? 14 : 20)))
     // Never move the collision target to the strand: the strand bends to the body.
     const sway = riderLine(lines, p, ghost, me.riding?.line); me.riding = seat.ride(dt, p, sway, ghost); const feel = me.riding ? null : seat.feel(owed, p, sway, ghost)
-    spider.update(Math.min(.1, owed), {riding: me.riding, feel, grounded: ground, push: p.mode === 'push', flight: p.flight, near: ground ? 0 : smoothstep(p.flight, .58, .95), velocity: velocity.fromArray(p.vel), surface: ghost.foothold, open: far < close && !p.beaten ? ghost.open : null, climb: me.climb, crouch: p.crouch, ready: p.ready, squash: p.flat ? 1 : 0, hold: me.eating ? 1 : 0, wave: p.wave ? 1 : 0, threat: p.threat ? 1 : 0, hurt: p.hurt ? 1 : 0, beaten: p.beaten ? 1 : 0, sparing: true})
+    spider.update(Math.min(.1, owed), {backStep: p.mode === 'ground' ? Math.min(1, p.flight || 0) : 0, riding: me.riding, feel, grounded: ground, push: p.mode === 'push', flight: p.flight, near: ground ? 0 : smoothstep(p.flight, .58, .95), velocity: velocity.fromArray(p.vel), surface: ghost.foothold, open: far < close && !p.beaten ? ghost.open : null, climb: me.climb, crouch: p.crouch, ready: p.ready, squash: p.flat ? 1 : 0, hold: me.eating ? 1 : 0, wave: p.wave ? 1 : 0, threat: p.threat ? 1 : 0, hurt: p.hurt ? 1 : 0, beaten: p.beaten ? 1 : 0, sparing: true})
     wind.value.copy(air); puff.value = up; owed = 0; root.updateMatrixWorld(true); drawn.pose(); hold()
   }
   // Ready for somebody else, who comes in by growing.

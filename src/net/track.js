@@ -53,14 +53,24 @@ export function between(a, b, k) { const s = a[0] * b[0] + a[1] * b[1] + a[2] * 
 
 // How the player's spider holds itself, for everyone else.
 const ease = (v, most) => { v = clamp(v / most, 0, 1); return v * v * (3 - 2 * v) }
-export function posture(p) {
+export function posture(p, now) {
   const {mode, riding} = p
   if (mode === 'silk' && riding) {
     // A tape stores an airborne pose, and a rider may hang there for as long as it likes: legs halfway between leaping and landing.
     return {mode, riding, flight: .4, crouch: 0, ready: 0, reach: false}
   }
   const air = mode === 'air' || mode === 'push'
-  return {mode, riding, flight: air ? p.airTime / max(.02, p.flight) : 0,
+  // Ground poses have no flight progress. On the wire, the 200 nonzero
+  // values carry ten grip levels and the age of the support pose in 20 ms
+  // bins. The actual height stays in the full precision position. Local
+  // recordings need only the grip, since the other player isn't replayed.
+  let flight = air ? p.airTime / max(.02, p.flight) : mode === 'ground' ? p.backStep || 0 : 0
+  if (mode === 'ground' && flight && now != null) {
+    const age = now - (p.onBack?.sampled ?? NaN)
+    const bin = Number.isFinite(age) ? clamp(round((age - 100) / 20), 0, 18) : 19
+    flight = (10 * bin + clamp(round(flight * 10), 1, 10)) / 100
+  }
+  return {mode, riding, flight,
     crouch: max(p.landing, p.charging ? ease(p.ready, .12) : 0), ready: p.charging ? ease(p.ready, .16) : 0, reach: air && !!p.grab}
 }
 // The pose between two that are known. `speed` in m/s and `vel` come from the two.
@@ -70,6 +80,12 @@ export function amid(a, b, t) {
   if (far > JUMP || !a.here) return {...b, vel: [0, 0, 0], speed: 0, cut: true}
   const early = t < a.t, k = clamp((t - a.t) / (span * 1000), 0, 1), vel = !early ? b.at.map((v, n) => (v - a.at[n]) / span) : [0, 0, 0], mix = n => a[n] + (b[n] - a[n]) * k
   const pose = {...a, at: a.at.map((v, n) => v + (b.at[n] - v) * k), q: between(a.q, b.q, k), flight: a.mode === b.mode ? max(a.flight, mix('flight')) : a.flight, crouch: mix('crouch'), ready: mix('ready'), score: b.score, caught: b.caught, run: b.run, vel, speed: early ? 0 : far / span, cut: false}
+  pose.sampled = early ? a.t : t
+  if (a.mode === 'ground' && b.mode === 'ground') {
+    pose.flight = mix('flight')
+    if (a.support && b.support) pose.support = a.support.map((v, i) => v + (b.support[i] - v) * k)
+    else pose.support = a.support || b.support
+  }
   // It holds on until the pose without a strand is due. `leaving`: it leaps somewhere on the way there. `soon`: it is about to take hold.
   pose.soon = b.riding && !a.riding ? k : 0
   if (a.riding) { const from = a.riding, to = b.riding || from, m = n => from[n] + (to[n] - from[n]) * k; pose.riding = {t: m('t'), distance: m('distance'), blend: m('blend'), charge: m('charge'), leaving: b.mode === 'air'} }

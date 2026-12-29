@@ -14,6 +14,7 @@ import {coat, SPECIES} from '../coats.js'
 import {titles} from '../journal.js'
 import {found} from '../notes.js'
 import {pack, unpack, posture, present, PRESENT_MS} from './track.js'
+import {createSupportHistory} from './support.js'
 import {borrow, bots, aside, createReel} from './tape.js'
 import {seats} from './seats.js'
 import {createFight, createNerve, passed, AFTER, SAFE, MOST, MERCY, NEAR, HIT, BEAT, RESCUE, STRUCK, BEATEN, CLASH, SAVED} from './fight.js'
@@ -62,6 +63,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   list.id = 'rivals'; document.body.append(list); camera.layers.enable(LAYER)
   const run = {life: 0, entered: false, away: document.hidden} // how often this player has come in, and whether it is in or only in the menu
   const seat = new V(9, 9, 9)
+  const history = createSupportHistory()
   const start = new V(), end = new V()
   const open = (a, b) => player.open(start.fromArray(a), end.fromArray(b))
   const ends = new AbortController()
@@ -114,6 +116,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   }
   function hear(id, state, known) {
     const t = here(), r = rivals.get(id), p = unpack(state, t); if (!r || !p) return
+    history.receive(p, run.life)
     const was = r.state
     if (was?.here && p.t < was.t && Math.abs(t - was.t) < PRESENT_MS) return
     const changed = p.colour !== r.colour || p.chosen !== r.state?.chosen; r.state = p
@@ -229,7 +232,8 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   // Returning to a paused tab is still away until the player resumes.
   function share(t) {
     const p = player
-    wire.state(pack({t: clock.set ? t : 0, at: p.pos.toArray(), q: p.orientation.toArray(), ...posture(p),
+    if (clock.set && playing() && run.entered && p.mode === 'ground' && !p.backStep) history.save(t, p.pos.toArray(), run.life)
+    wire.state(pack({t: clock.set ? t : 0, at: p.pos.toArray(), q: p.orientation.toArray(), ...posture(p, t),
       here: clock.set && run.entered, chosen, flat: !!p.squash && !!game.over, away: run.away, over: !playing(), learning: learning(), nerve: run.entered && !skills.peace ? fight.nerve.left : 0, safe: fight.nerve.safe(t) || beginner() || skills.peace,
       title: game.title, shield: session.shield, bionic: player.bionic, stars: skills.stars, level: skills.level, spring: skills.ranks.spring, signal: playing() ? game.signal : 0, hurt: game.hurt > 0, beaten: !!game.over && game.reason === 'fight', wave: !!game.waves, threat: game.threat > 0, score: game.score, run: run.life, caught: game.caught, colour}))
     sent = t
@@ -378,7 +382,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
 
   // Aim a little ahead of rivals that are already on their way.
   function meetings(real, t) {
-    const hunting = playing() && run.entered, solid = []; foes = []; let close = THREAT
+    const hunting = playing() && run.entered; foes = []; let close = THREAT
     // Compute both kinds of display before sharing the pose with other players.
     game.threat = hunting && game.signal === 3 ? 1 : 0
     game.hurt = Math.max(0, (game.hurt || 0) - real)
@@ -386,20 +390,13 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     if (hunting) for (const r of rivals.values()) {
       const b = r.body; if (!b?.shown || r.grown < .9 || r.state.flat || r.state.beaten || r.fell) continue
       const d = b.pos.distanceTo(player.pos); if (d > REACH) continue
-      const s = r.solid ||= {pos: b.pos, forward: new V()}, aim = r.aim ||= {alive: true, trip: 1, extra: .12, foe: r.id, pos: new V()}; s.pos = b.pos; s.forward.copy(FORWARD).applyQuaternion(b.spider.root.quaternion); if (d < .07 && !r.state.away && !r.state.over) {
-        s.side = me < r.id ? -1 : 1
-        s.riding = b.riding
-        s.latest = r.recorded ? null : r.state.at
-        s.fresh = t - r.state.t < 350
-        solid.push(s)
-      }
+      const aim = r.aim ||= {alive: true, trip: 1, extra: .12, foe: r.id, pos: new V()}
       if (!ready() || !fights(r)) continue
       aim.pos.copy(b.pos); if (b.pose?.vel) aim.pos.addScaledVector(v.fromArray(b.pose.vel).clampLength(0, .22), .04 + d / .45); foes.push(aim)
       if (d < .11 && !game.over) nearby()
       if (d < close && side.subVectors(b.pos, player.pos).normalize().dot(player.forward) > .4) { close = d; game.threat = 1 }
     }
     first = null; let top = run.entered ? game.score : 0; for (const r of rivals.values()) if (listed(r) && r.state.score > top) { top = r.state.score; first = r }
-    player.crowd = solid
     if (hunting && player.touch > .45 && (bumped -= real) < 0) { bumped = .3; audio.play('bump', Math.min(1, player.touch)) }
     fight.step(t, skills.ranks.mend)
   }
@@ -482,13 +479,32 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     if (t - sent >= (run.entered && game.screen === 'play' ? SEND : IDLE)) share(t)
     if (active && clock.set && status === 'online') silk.step(t, run.life)
     player.companion = null
+    player.crowd.length = 0
     roomLines.length = 0
     if (player.line) roomLines.push(player.line)
     visibleLines = silk.read(t)
     for (const line of visibleLines) { line.sway.step(real); roomLines.push(line) }
     frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const dots = camera.projectionMatrix.elements[5] * hairScreen.value.y / 2; let hairs = 0
     for (const r of [...rivals.values(), ...leaving]) if (r.body) {
-      r.body.eating = table.flies.some(f => f?.kind === CAUGHT && f.by === r.id && t - table.round.start - f.t < 1500); r.body.update(real, t, frustum, camera.position, dots, space, r.here && !r.recorded ? roomLines : []); if (r.body.drawn.visible) hairs += r.body.worn
+      r.body.eating = table.flies.some(f => f?.kind === CAUGHT && f.by === r.id && t - table.round.start - f.t < 1500); r.body.update(real, t, frustum, camera.position, dots, space, r.here && !r.recorded ? roomLines : [], player.onBack === r.solid, player); if (r.body.drawn.visible) hairs += r.body.worn
+      // Sample after playback so the feet follow the exact spider on screen,
+      // including on phones where a distant rig can skip an animation frame.
+      const p = r.body.pose
+      if (playing() && run.entered && rivals.get(r.id) === r && listed(r) && r.body.shown && r.grown >= .9 && !r.fell && !r.state.away && !r.state.over &&
+          !r.state.flat && !r.state.beaten && player.pos.distanceToSquared(r.body.display) < .07 ** 2) {
+        const s = r.solid ||= {id: r.id, forward: new V(), up: new V(), vel: new V(), turn: new T.Quaternion()}
+        s.pos = r.body.display; s.turn.fromArray(p.q)
+        s.forward.copy(FORWARD).applyQuaternion(s.turn); s.up.copy(UP).applyQuaternion(s.turn)
+        s.side = r.recorded || me < r.id ? -1 : 1; s.life = r.state.run; s.riding = r.body.riding
+        s.latest = r.recorded ? null : r.state.at
+        s.fresh = r.recorded || Math.abs(t - r.state.t) < 350
+        s.sampled = r.recorded ? null : p.sampled ?? p.t
+        s.walkable = s.fresh && !p.cut && !p.flat && !p.beaten && !p.over && p.mode === 'ground' &&
+          r.state.mode === 'ground' && (r.recorded || p.run === r.state.run)
+        s.backStep = p.mode === 'ground' && !r.recorded ? p.flight : 0
+        if (p.vel) s.vel.fromArray(p.vel); else s.vel.set(0, 0, 0)
+        player.crowd.push(s)
+      }
       if (r.here && !r.state.over && player.riding && r.body.riding?.line === player.riding.line) {
         const gap = player.pos.distanceTo(r.body.pos)
         if (gap < .18 && (!player.companion || gap < player.pos.distanceTo(player.companion))) player.companion = r.body.pos
@@ -498,7 +514,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
       const visible = r.body.drawn.visible && !r.state.beaten && !r.state.flat
       r.shell?.update(real, r.body.spider.tail, r.state.shield, visible)
       r.legs?.update(real, r.body.spider, r.state.bionic, visible)
-      v.copy(r.body.pos).addScaledVector(UP, .013).project(camera); const near = r.body.shown && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && ['play', 'pause', 'over'].includes(game.screen) && r.grown > .9
+      v.copy(r.body.display).addScaledVector(UP, .013 + (player.onBack === r.solid ? .012 * player.backStep : 0)).project(camera); const near = r.body.shown && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && ['play', 'pause', 'over'].includes(game.screen) && r.grown > .9
       if (r.grown > .9 && r.body.shown) listen(r, real)
       if (!r.tag) continue
       const target = near && playing() && game.prey?.foe === r.id && fights(r) && ready()

@@ -13,6 +13,7 @@
 //       the dragline brakes that pitch before contact.
 import * as T from 'three'
 import {RIDE} from './spider.js'
+import {createWalkover} from './walkover.js'
 import {REMIX} from './remix.config.js'
 import {weavePath, sharedPath} from './line-path.js'
 import {mount, climb as crawl, shove, leave, GRAB} from './silk-ride.js'
@@ -62,6 +63,7 @@ export function createPlayer(bvh, events) {
   const surface = (p, out) => closest(p, out)
 
   function reset() {
+    crossing.clear()
     s.riding?.line.free(); weaving = s.riding = s.tetherLine = null; s.shared.length = 0; s.weave = shy = false; perch.set(0, 0); s.grab = twisting = 0
     s.bionic = false
     pos.copy(START.at); vel.set(0, 0, 0); up.copy(UP); smoothUp.copy(UP); forward.copy(START.facing); s.mode = 'ground'; s.rope = null; s.haul = s.squash = s.landing = s.charge = s.ready = s.near = s.pitch = 0; s.charging = s.held = s.fire = s.leaping = false; s.safe.copy(pos); s.launch.copy(pos); s.root = null; s.airTime = 0; s.climb = null; s.loose = 9; s.thrown = s.down = false; s.roll = s.spin = s.touch = 0; settle(1)
@@ -203,6 +205,7 @@ export function createPlayer(bvh, events) {
     out.copy(want); return false
   }
   const free_line = (p, q) => { b.subVectors(q, p); const l = b.length(); return l < 1e-5 || sight(p, b.divideScalar(l), l) > l - .0004 }
+  const crossing = createWalkover(s, up, free_line, sight)
   // How far the ground around `at` is from flat, for a body lying there with its back along `n`, m.
   const tip = new T.Quaternion()
   // The abdomen reaches much further back than the head reaches forward, so the ground is felt further out behind.
@@ -283,7 +286,8 @@ export function createPlayer(bvh, events) {
   function spring() {
     s.tetherLine = null; s.tether = 0; if (s.grab < Infinity) s.grab = 0; approach = new WeakMap(); shy = false
     s.charging = s.fire = false; s.leaping = true; s.near = s.pushed = 0; s.mode = 'push'; s.speed = s.leap.length(); vel.set(0, 0, 0)
-    s.launch.copy(pos).addScaledVector(up, -R); keep(); s.from.copy(pos)
+    s.launch.copy(pos).addScaledVector(up, -R); if (!s.backStep) keep(); s.from.copy(pos)
+    crossing.clear()
     // In the crouch the tip of the abdomen touches down behind the feet. That is where the thread is glued on [H].
     a.copy(s.launch).addScaledVector(forward, -.0125).addScaledVector(up, .001); closest(a, s.tie); if (a.distanceTo(s.tie) > .005) s.tie.copy(s.launch); if (s.weave) { weaving = {points: [pos.clone()], up: up.clone(), knot: s.tie.clone()}; s.weave = false } s.tie.addScaledVector(up, .0004); root(s.tie)
     s.angle = Math.asin(clamp(s.leap.y / s.speed, -1, 1)); s.pitchRate = Math.min(1.5, .74 + 7.2 * s.launch.distanceTo(s.aim)) * 1000 * Math.PI / 180 // backward pitch in flight [H, fig. 9C]
@@ -304,6 +308,7 @@ export function createPlayer(bvh, events) {
   // Which way a surface faces at one point of it.
   function facing(at, n) { probe.copy(at).addScaledVector(n, .003); const out = probe.clone().sub(closest(probe, land1)); return out.lengthSq() > 1e-8 ? out.normalize() : out.copy(n) }
   function interrupt() {
+    crossing.clear()
     // An interrupted jump never reached the point of trying a route.
     // Leave the knockback or rescue feedback on screen.
     weaving = null
@@ -312,10 +317,12 @@ export function createPlayer(bvh, events) {
   // Onto its strand from the ground, wherever that is in reach.
   function ride(path) {
     if (s.mode !== 'ground' || s.climb || s.charging || s.fire || s.down) return false
-    keep(); const r = mount(bvh, s, path, R); if (!r) return false
+    if (!s.backStep) keep()
+    const r = mount(bvh, s, path, R); if (!r) return false
     board(r); return true
   }
   function board(r) {
+    crossing.clear()
     calm(); weaving = s.root = s.tetherLine = null; s.riding = r; s.mode = 'silk'; s.weave = s.leaping = s.thrown = s.prey = shy = false; s.grab = twisting = 0
     s.roll = s.pitch = s.pitchRate = s.near = s.airTime = s.spin = 0; s.climb = null
   }
@@ -388,6 +395,7 @@ export function createPlayer(bvh, events) {
   const stride = new V(), recent = new V()
   function jostle(dt) {
     stride.copy(vel)
+    crossing.carry(stride, dt)
     for (const o of s.crowd) {
       n1.subVectors(pos, o.pos); const high = n1.dot(up); if (Math.abs(high) > .011) continue
       n1.addScaledVector(up, -high); const d = n1.length()
@@ -396,6 +404,7 @@ export function createPlayer(bvh, events) {
       else n1.copy(Math.abs(up.x) < .9 ? X : Z).projectOnPlane(up).normalize().multiplyScalar(o.side || 1)
       const width = half(forward, n1) + half(o.forward, n1)
       let gap = d - width
+      if (crossing.pass(o, n1, gap, width, -vel.dot(n1), dt)) continue
       // The other player is drawn a little behind their latest position. A fresh approach can stop
       // our next step early, but only the visible body can push us. Ignore jumps and opposite sides.
       if (gap > 0 && o.fresh && o.latest && stride.dot(n1) < 0) {
@@ -464,7 +473,7 @@ export function createPlayer(bvh, events) {
     vel.subVectors(pos, before).divideScalar(Math.max(dt, 1e-4)).clampLength(0, 1)
     if (k.x >= end) { up.copy(k.normal); vel.set(0, 0, 0); s.rope = s.root = null; s.mode = 'ground'; s.loose = 4; s.haul = s.near = s.airTime = 0; s.landing = .3; events.back() }
   }
-  function step(dt, input, yaw) {
+  function step(dt, input, yaw, fraction) {
     if (s.mode === 'silk') return riding(dt, input, yaw)
     // The key that brought it up onto a narrow perch does not carry it off again on the other side.
     if (perch.lengthSq()) { if (s.mode !== 'ground' || input.dot(perch) < .5 * perch.length()) perch.set(0, 0); else input = NOWHERE }
@@ -472,6 +481,7 @@ export function createPlayer(bvh, events) {
     if (s.mode === 'ground') {
       if (s.climb) { climbing(dt); if (!s.climb && s.held) press(); return }
       if (s.charging) { s.ready += dt; s.charge = Math.min(1, s.ready / REMIX.spider.crouchSeconds); if (s.fire && s.ready > .1) return spring() }
+      crossing.lower(fraction)
       steer(s.charging ? AHEAD : input, yaw, smoothUp, wish); if (s.charging) wish.copy(s.leap); wish.addScaledVector(up, -wish.dot(up))
       const k = wish.length()
       if (k > .05) {
@@ -567,7 +577,13 @@ export function createPlayer(bvh, events) {
   }
   function update(dt, input, yaw) {
     if (dt > 0) s.touch = 0; if (twisting) twisting = Math.max(0, twisting - dt / twistTime)
-    const n = Math.max(1, Math.ceil(dt / (s.mode === 'ground' || s.mode === 'reel' ? .0085 : .003))); for (let i = 0; i < n; i++) step(dt / n, input, yaw)
+    if (dt > 0) crossing.frame(dt)
+    const n = Math.max(1, Math.ceil(dt / (s.mode === 'ground' || s.mode === 'reel' ? .0085 : .003)))
+    for (let i = 0; i < n; i++) {
+      step(dt / n, input, yaw, (i + 1) / n)
+      if (s.mode !== 'ground' || s.climb || s.down) crossing.clear()
+      else crossing.raise(dt / n)
+    }
     s.landing *= Math.exp(-dt * 11); if (!s.charging) s.charge *= Math.exp(-dt * 30)
     if (s.roll && s.mode === 'ground') { const to = s.down ? Math.sign(s.roll) * Math.PI : 0; s.roll += (to - s.roll) * (1 - Math.exp(-dt * 24)); if (Math.abs(s.roll - to) < 1e-3) s.roll = to; face() } // what is left of the turn
   }

@@ -384,7 +384,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
   // surface(point, out) returns the closest walkable point in world space. Feeling for the ground and for what is in the way is
   // half the work of a spider. In a full kitchen the others are `sparing` with it: they feel what is in the way with four legs
   // at a time, and once they stand still with one, and then they do not look for the ground again under a foot that has it.
-  function update(dt, {grounded, velocity, surface, open, wave = 0, near = 0, flight = 0, push = 0, squash = 0, since = 0, climb = 0, riding = null, curl = 0, reach = 0, twitch = 0, clean = 0, crouch = 0, ready = 0, hold = 0, threat = 0, hurt = 0, beaten = 0, feel = null, lookYaw = 0, lookPitch = 0, sparing = false}) {
+  function update(dt, {grounded, velocity, surface, open, wave = 0, near = 0, flight = 0, push = 0, squash = 0, since = 0, climb = 0, riding = null, curl = 0, reach = 0, twitch = 0, clean = 0, crouch = 0, ready = 0, hold = 0, threat = 0, hurt = 0, beaten = 0, feel = null, lookYaw = 0, lookPitch = 0, sparing = false, backStep = 0, carry = null}) {
     state.clock += dt
     const time = state.clock
     if (squash > 0) return collapse(dt, surface, since)
@@ -434,7 +434,17 @@ export function createSpider({density = 1, seed = 7} = {}) {
       for (const l of legs) {
         // Where this foot would like to land: ahead of its resting place by half of what the body covers while it stands.
         want.copy(l.rest); if (l.row > 1) want.z *= 1 - ready * .25; want.add(q.set(v.x, 0, v.z).setLength(speed > 1 ? stride * Math.min(1, speed / 20) : 0)).applyMatrix4(root.matrixWorld)
-        if (!sparing || state.air > .5 || l.want.distanceToSquared(want) > 1e-14) { still = false; l.want.copy(want); l.bare = surface(want, l.ideal) === false } // nothing there to stand on
+        if (backStep || !sparing || state.air > .5 || l.want.distanceToSquared(want) > 1e-14) {
+          still = false; l.want.copy(want); l.bare = surface(want, l.ideal) === false
+          // Pull the feet in from the table to grip the narrow, rounded back.
+          // A planted foot travels with its support, even halfway through a stride.
+          if (backStep) {
+            q.set(l.side * 4.3, -RIDE - 1.4, l.rest.z * .64).applyMatrix4(root.matrixWorld)
+            l.ideal.lerp(q, smoothstep(backStep, .04, .88))
+            l.bare = false
+            if (carry) { l.planted.add(carry); l.from.add(carry); l.to.add(carry) }
+          }
+        }
         if (state.air > .5) { l.planted.copy(l.ideal); l.step = 1 }
         l.far = l.ideal.distanceTo(l.planted) * 1000
         if (l.step < 1) busy = true; behind[l.group] = Math.max(behind[l.group], l.far)
@@ -486,7 +496,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
       if (l.row === 0 && ready > .01) hit.lerp(q.set(l.side * 7.6, -1.6, 14), ready * .75) // front legs up, measuring the gap
       // Over a sharp edge the nearest foothold can lie under the face. No foot is ever put there, except on silk, which lies in the middle.
       const hook = l.hook, wide = l.side * Math.max(l.side * hit.x, l.row ? 6.2 : 5.2); if (grounded && hook) l.hook = hook > .001 ? hook * Math.exp(-dt * 26) : 0
-      hit.x = lerp(wide, hit.x, hook); if (l.row < 3) hit.y = Math.min(hit.y, lerp(1.5, 12, raised) + Math.max(0, l.side * hit.x - 8))
+      hit.x = lerp(wide, hit.x, Math.max(hook, backStep)); if (l.row < 3) hit.y = Math.min(hit.y, lerp(1.5, 12, raised) + Math.max(0, l.side * hit.x - 8))
       hit.sub(body.position); const straight = Math.max(l.straight, raised * .8) * (1 - hook), lift = raised * .7 * (1 - hook)
       solve(l, hit, straight, lift, hook)
       // A leg that would go through a plate, or has nothing under it, is drawn in and set down again where there is room.
