@@ -58,6 +58,12 @@ https://polyhaven.com/a/vintage_electric_kettle
 Wall Clock by PierreB3D
 https://polyhaven.com/a/wall_clock
 
+Rough Linen, Denim Fabric 05, Wool Boucle and Polar Fleece by colormass, Rico Cilliers
+https://polyhaven.com/a/rough_linen
+https://polyhaven.com/a/denim_fabric_05
+https://polyhaven.com/a/wool_boucle
+https://polyhaven.com/a/polar_fleece
+
 Wicker Basket 01 by Kuutti Siitonen
 https://polyhaven.com/a/wicker_basket_01
 
@@ -81,6 +87,9 @@ https://polyhaven.com/a/yellow_plaster
 
 Garden Nook HDRI
 https://polyhaven.com/a/garden_nook
+
+The person at breakfast: Male_Adult_08 and three motions from Microsoft Rocketbox (github.com/microsoft/Microsoft-Rocketbox).
+Copyright (c) 2020 Microsoft, MIT License. Dressed, reshaped and animated for this game. The licence is in data/cook/LICENSE-rocketbox.txt.
 
 AgX tone mapping by Troy Sobotka. Polynomial fit by Benjamin Wrensch.
 

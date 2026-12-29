@@ -8,7 +8,6 @@ import {crowd} from './street/crowd.js'
 import {footfalls,sampleWalker} from './street/footfalls.js'
 import {itinerary} from './street/traffic.js'
 import soles from './street/soles.json' with {type:'json'}
-import {cookFootprints,poseCook} from './cook.js'
 import {ORIGIN} from './world.js'
 
 async function data(name) {
@@ -142,33 +141,4 @@ test('a planted scan hits once across a dropped frame, while jumping and respawn
   steps.resetContacts()
   assert.ok(at(mid,x,z))
   assert.equal(at(mid+.01,x,z),false)
-})
-
-test('fitted cook shoes and shadows match the two collision footprints during a swat',async t=>{
-  const [cast,scans]=await fixtures(t),swatter={}
-  const {model,update}=poseCook(cast,null,swatter,scans)
-  const footwear=model.getObjectByName('Footwear posed')
-  const contacts=model.children.filter(o=>o.name==='Sole contact')
-  assert.equal(contacts.length,2)
-  for(const visible of [false,true,false]){
-    swatter.g={visible}
-    update(.34,new T.Vector3())
-    model.updateMatrixWorld(true)
-    const positions=footwear.geometry.attributes.position
-    for(const [side,foot] of cookFootprints.entries()){
-      contacts[side].getWorldPosition(point).sub(ORIGIN)
-      assert.ok(Math.hypot(point.x-foot.x,point.z-foot.z)<1e-6)
-      let low=Infinity
-      for(let i=side*positions.count/2;i<(side+1)*positions.count/2;i++){
-        point.fromBufferAttribute(positions,i).applyMatrix4(footwear.matrixWorld).sub(ORIGIN)
-        low=Math.min(low,point.y)
-        const x=point.x-foot.x,z=point.z-foot.z
-        const c=Math.cos(foot.yaw),s=Math.sin(foot.yaw)
-        assert.ok(Math.abs(x*c-z*s)<=foot.halfWidth+.0001)
-        assert.ok(Math.abs(x*s+z*c)<=foot.halfLength+.0001)
-        assert.ok(point.y<=foot.height+.0001)
-      }
-      assert.ok(Math.abs(low)<.00001)
-    }
-  }
 })

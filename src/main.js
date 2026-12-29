@@ -56,7 +56,7 @@ if (TEST) { window.errs = []; for (const k of ['error', 'warn']) { const f = con
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(58, 1, .0035, 14)
 const audio = createAudio(), orbit = createOrbit(), cam = createCamera(camera, orbit)
 const daylight = createSun(), {sun, close, lights} = daylight, wait = createWait()
-let journey, eyesight, lens, world, sky, coming, ground, spider, wardrobe, player, silk, flies, swatter, view, remains, dust, crumbs, tufts, arc, tape, net = null // net: only in the open kitchen, see src/net
+let journey, eyesight, lens, world, sky, coming, ground, spider, wardrobe, player, silk, flies, swatter, view, remains, dust, crumbs, tufts, arc, tape, cook = null, net = null // cook: whoever holds the swatter. net: only in the open kitchen, see src/net
 
 // ---------------------------------------------------------------- interface
 const best = key => ({get() { try { return Number(localStorage.getItem(key)) || 0 } catch { return this.v || 0 } }, set(v) { this.v = v; try { localStorage.setItem(key, v) } catch {} }}), store = best('spider-best'), life = best('spider-life') // of a timed hunt, and of a life in the open kitchen
@@ -412,6 +412,7 @@ function tick(real) {
       spider.update(real,{grounded:true,velocity:player.vel,surface:journey.surface,flight:0,wave:0})
     }else journey.move(real)
     spider.root.updateMatrixWorld(true)
+    if(world.scene.visible)cook?.update(real) // breakfast goes on while the spider is on the floor
     const focus=-tmp.copy(player.pos).applyMatrix4(camera.matrixWorldInverse).z
     cam.near=focus-.013;cam.far=focus+.021
     cam.open=damp(cam.open,.19,12,real)
@@ -482,7 +483,7 @@ function tick(real) {
     hunt = flies.update(dt, clock, playing && !game.over ? player.pos : spinner.set(0, -9, 0), {airborne: player.mode === 'air', speed: player.vel.length(), mouth: tmp.set(0, -3.3, 9.9).applyMatrix4(spider.head.matrixWorld), quat: spider.head.getWorldQuaternion(quat)}, (p, f) => caught(p, player.mode === 'air' && player.leaping, tape.bite(f)), () => { game.scared = 2.6; if (!game.lesson) learn('fly'); if (!game.spooked++ && !game.lesson) hint(`Running scares ${texts.prey[1]}. ` + (coarse ? 'Push gently' : 'Hold Shift to creep closer')) })
     const guide = playing && game.lesson && net?.guide; if (guide?.alive && guide.trip >= 1 && hunt.nearest > .1) hunt = {near: guide, nearest: guide.pos.distanceTo(player.pos)} // the arrow, the hint and the view all mean this one
     if (playing) { coach(real, hunt.nearest); lead(real, hunt); if (!game.over) chat(real, hunt.nearest) }
-    swatter.update(dt, player.pos, player.vel, player.mode === 'ground', swat)
+    swatter.update(dt, player.pos, player.vel, player.mode === 'ground', swat); cook?.update(dt)
     silk.follow(player, spinner.copy(spider.spinneret).applyMatrix4(spider.tail.matrixWorld), tmp.set(0, -2.6, 11).applyMatrix4(spider.root.matrixWorld))
     strands.length = 0
     if (playing) silkSounds(real)
@@ -564,6 +565,7 @@ function disposeAll() {
   clearHudTimers()
   removeEventListener('resize', onResize)
   leaving()
+  try { cook?.dispose() } catch {}
   journey?.dispose()
   lifecycle.dispose()
   if (net) { try { net.leave() } catch {} net = null }
@@ -664,7 +666,7 @@ async function start() {
   strand = createReturnLine({player, skills, button: $('#weave'), toast, sound: (name, ...a) => audio.play(name, ...a), hint: (text, ms) => hint(text, ms), touch: coarse})
   ground?.geometry?.dispose?.(); ground = null
   await together.open(); if (lifecycle.disposed) return
-  if(able) journey=await createJourney({pause,nerve,struckFrom,extension,kitchen:world.scene,daylight,scene,camera,player,bvh,net,cam,lens,spider,swatter,game,toast,hint,coarse,input,wardrobe,audio,learn,earn,shadeGround,eyesight,
+  if(able) journey=await createJourney({pause,nerve,struckFrom,extension,kitchen:world.scene,daylight,scene,camera,player,bvh,net,cam,lens,spider,swatter:parts.swatter,shoes:()=>cook?.shoes,game,toast,hint,coarse,input,wardrobe,audio,learn,earn,shadeGround,eyesight,
     clear(){
       if(tape.enough)shelve(false)
       strand.clear();silk.clear();shut();clearTimeout(cardTimer);cardTimer=cards.length=0;game.prey=null;game.film=1;game.combo=0
@@ -676,6 +678,12 @@ async function start() {
   const rest = ms => new Promise(r => { if (lifecycle.disposed) return r(); sharpenTimer = setTimeout(() => { sharpenTimer = 0; r() }, ms) })
   const begun = async () => { while (LIGHT_MENU && game.screen !== 'play' && !lifecycle.disposed) await rest(250) }
   rest(1500).then(begun).then(() => { if (!lifecycle.disposed) return world.sharpen(async () => { await rest(game.screen === 'play' ? 120 : 30); if (!lifecycle.disposed) await frame() }) }).catch(e => { if (!lifecycle.disposed) console.info('It stays a little softer:', e.message) })
+  // Last of all, once a round runs, so that nothing on the way to the menu waits for them.
+  rest(2500).then(begun).then(() => lifecycle.disposed ? null : import('./cook/index.js')).then(m => {
+    if (!m || lifecycle.disposed) return
+    cook = m.createCook({scene, room: world.scene, renderer: lens.renderer, swatter: parts.swatter}); if (TEST) window.cook = cook
+    return cook.ready
+  }).catch(e => { if (!lifecycle.disposed) console.info('Nobody is at breakfast:', e.message) })
   if (TEST) Object.assign(window, {journey,caught,net, view, orbit, audio, game, strand, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close, wardrobe, lifecycle, disposeAll})
   if (TEST) window.setClock = v => { clock = v; wasStep = 0 }
   if (TEST) window.shot = (p, l, fov = 60, focus = .1, ev = EXPOSURE, ap = 1) => { window.__manual = 1; camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(...l); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); lens.render({time: 1, near: focus - .005, far: focus + .005, aperture: ap, exposure: ev}) }

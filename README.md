@@ -228,6 +228,7 @@ Make it your own: tell your agent "remix this game, but make the flies cats". [R
 | A calm camera | [One spring with a speed limit](src/view.js). The mouse turns it one to one. It looks a moment ahead, slides round what comes between it and the spider, and only looks through what is thin. |
 | A spider that is there first | [The spider is built in code](src/spider.js) in a moment, so it turns on [a dark floor](src/stage.js) while the kitchen downloads around it. |
 | What a flyswatter leaves | [The soft abdomen sinks and keeps the print of the net, the hard head only tips over](src/crushed.js). Then all eight legs slowly curl in: muscles pull a spider's legs in, blood pressure pushes them out [5], and the pressure is gone [6]. How long that takes has not been published, so the speed is a guess. |
+| Somebody at breakfast | [They only watch the swatter](src/cook/plan.js): where it is says where they stand, how they reach and when they hesitate, so a strike the room moves takes the hand along. The net lands exactly where the game says. [The hand stays on the handle and the feet stay down](test/cook.test.js). |
 | Sunlight that bounces | [Cycles](blender/bake.py) bakes indirect light and six-way probes. The sun and its shadows stay live. |
 | Detail at a spider's scale | [Shader relief](src/light.js) adds wood pores, crumb and glaze finer than the scanned textures hold. |
 | Weight | The spider's body and feet, and the nearest flies, shade the baked light under them. |

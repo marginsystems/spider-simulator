@@ -4,12 +4,18 @@ import {Vector3} from 'three'
 import {constrain,hemCrossed,inDrain,letter} from './travel.js'
 import {streetPose,readStreet} from '../src/net/crossing.js'
 import {pack,unpack} from '../src/net/track.js'
-import {cookFootprints} from './cook.js'
+import {createFeet,home,solid} from '../src/cook/plan.js'
+import {ORIGIN} from './world.js'
+
+// Somebody at breakfast, as they stand between two strikes.
+const cook=createFeet()
+cook.put(home({x:0},{}))
+const shoes=solid(cook.feet).map(f=>({...f,x:f.x-ORIGIN.x,z:f.z-ORIGIN.z}))
 
 function step(p,x,z){
   const last=p.z
   p.x+=x;p.z+=z
-  constrain(p,last,cookFootprints)
+  constrain(p,last,shoes)
   return hemCrossed(p,last)
 }
 test('The towel only catches a spider walking onto its leading hem',()=>{
@@ -46,13 +52,16 @@ test('Fast contacts stay outside the lathed chair, table foot and bobbin',()=>{
     assert(nearest>=r+.008&&nearest<r+.016,'closest contact at '+[x,z,nearest])
   }
 })
-test('Walk around both grounded shoes without entering the leather',()=>{
-  for(const foot of cookFootprints){
-    const c=Math.cos(foot.yaw),s=Math.sin(foot.yaw)
-    const p=new Vector3(foot.x+c*.082,.0052,foot.z-s*.082)
+test('Walk up to both slippers and trouser legs without entering the cloth',()=>{
+  assert.equal(shoes.length,4)
+  for(const foot of shoes){
+    // Slippers are met at the toes, where the leg above them is not in the way.
+    const c=Math.cos(foot.yaw),s=Math.sin(foot.yaw),toes=foot.halfLength>.12?.07:0
+    const x=foot.x-s*toes,z=foot.z-c*toes
+    const p=new Vector3(x+c*.09,.0052,z-s*.09)
     for(let i=0;i<80;i++)step(p,-c*.0015,s*.0015)
-    const d=Math.hypot(p.x-foot.x,p.z-foot.z)
-    assert(d>=foot.halfWidth+.01&&d<foot.halfWidth+.014)
+    const d=(p.x-x)*c-(p.z-z)*s
+    assert(d>=foot.halfWidth+.01&&d<foot.halfWidth+.014,'stopped at '+d+' of '+foot.halfWidth)
   }
 })
 test('Use the side beam, move into the stream and reach the garden off the centre line',()=>{

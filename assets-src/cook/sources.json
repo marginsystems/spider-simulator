@@ -1,0 +1,209 @@
+{
+  "name": "The cook",
+  "sources": [
+    {
+      "asset": "Male_Adult_08",
+      "source": "https://github.com/microsoft/Microsoft-Rocketbox",
+      "commit": "0943055db6ec570bcef9f2c8b41c9e5467c808f9",
+      "provider": "Microsoft Rocketbox",
+      "authors": {
+        "Microsoft Corporation": "Avatar, skeleton, pictures and motion"
+      },
+      "license": "MIT",
+      "kind": "rigged person",
+      "files": [
+        {
+          "role": "licence",
+          "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+          "bytes": 1066,
+          "sha256": "17474e386e0b9e1a700cc3d06b2b0882a2c376d9c6b49c7f8274409b8f8d2352"
+        },
+        {
+          "role": "entry",
+          "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_08/Export/Male_Adult_08.fbx",
+          "bytes": 508784,
+          "sha256": "e0d979315a5f11050945522f9f084932807af2edeefbdb380a2c9aa36c9f9bb3"
+        },
+        {
+          "role": "picture",
+          "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_08/Textures/m014_body_color.tga",
+          "bytes": 12582956,
+          "sha256": "9b6cef05b86497ffca6f131842950341302fa170e5ce3de1c2446501be774b91"
+        },
+        {
+          "role": "picture",
+          "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_08/Textures/m014_body_normal.tga",
+          "bytes": 12582956,
+          "sha256": "e77af685914352cf75755d45254cdab57d3af3c6fa848a1f2f871250eb87d3ab"
+        },
+        {
+          "role": "picture",
+          "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_08/Textures/m014_body_specular.tga",
+          "bytes": 12582956,
+          "sha256": "16afa1e387ff944626e2399d00de4fb0428ed25d01a1b1288723b41fe807a8d2"
+        },
+        {
+          "role": "picture",
+          "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_08/Textures/m014_head_color.tga",
+          "bytes": 12582956,
+          "sha256": "5d3723b8d6f6175b26adb1f2d46ade55b19630c2cee1bd2e43dbd293c6fa7d38"
+        },
+        {
+          "role": "picture",
+          "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_08/Textures/m014_head_normal.tga",
+          "bytes": 12582956,
+          "sha256": "0a43fbc692b1cf9237f21c869eb2192e16057aa62e34117e569f9b0c0a2b9796"
+        },
+        {
+          "role": "picture",
+          "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_08/Textures/m014_head_specular.tga",
+          "bytes": 12582956,
+          "sha256": "74506bb81943954c6923108a80c82bd647de5bbb3c834d14847471e9b5e89afa"
+        },
+        {
+          "role": "picture",
+          "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_08/Textures/m014_opacity_color.tga",
+          "bytes": 16777260,
+          "sha256": "282684b09dd7e3b7b521387240855773f419a90c67ba58ff9ad478a7ec01cc93"
+        },
+        {
+          "role": "motion",
+          "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Animations/all_animations_max_motextr_static/m_drink_idle.max.fbx",
+          "bytes": 5229184,
+          "sha256": "44a8183dd457dbbac3e56b8dc93dcec99eb26e9eb10c36d73987ab70beb1f2b2",
+          "use": "standing with a cup, mirrored"
+        },
+        {
+          "role": "motion",
+          "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Animations/all_animations_max_motextr_static/m_drink_drinking.max.fbx",
+          "bytes": 5859792,
+          "sha256": "577292a3d7bde584d42bda4dfa98a612a371fa401af73f1634123c6d9fa88799",
+          "use": "a sip, mirrored"
+        },
+        {
+          "role": "motion",
+          "url": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Animations/all_animations_max_motextr_static/m_umbrella_idle_01.max.fbx",
+          "bytes": 6778816,
+          "sha256": "c9fb6a09eb672924e960d733bb6eb8dba9f05b7f19c4f915554664fa9594287f",
+          "use": "thumb and closed hand, mirrored"
+        }
+      ]
+    },
+    {
+      "asset": "rough_linen",
+      "source": "https://polyhaven.com/a/rough_linen",
+      "provider": "Poly Haven",
+      "authors": {
+        "colormass": "Photography",
+        "Rico Cilliers": "Processing"
+      },
+      "license": "CC0",
+      "kind": "texture",
+      "variant": "1k",
+      "files": [
+        {
+          "role": "nor_gl",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rough_linen/rough_linen_nor_gl_1k.jpg",
+          "bytes": 916843,
+          "sha256": "e2402166d1a489f7414814e69e1836ab672aa24e30bec2d41fea356f81687e53"
+        },
+        {
+          "role": "rough",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rough_linen/rough_linen_rough_1k.jpg",
+          "bytes": 1083725,
+          "sha256": "734ad6718841a6e296aacaa6e9ee2e1686eed5f62bb8d71c915c5605e162bcb4"
+        }
+      ]
+    },
+    {
+      "asset": "denim_fabric_05",
+      "source": "https://polyhaven.com/a/denim_fabric_05",
+      "provider": "Poly Haven",
+      "authors": {
+        "colormass": "Photography",
+        "Rico Cilliers": "Processing"
+      },
+      "license": "CC0",
+      "kind": "texture",
+      "variant": "1k",
+      "files": [
+        {
+          "role": "nor_gl",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/denim_fabric_05/denim_fabric_05_nor_gl_1k.jpg",
+          "bytes": 1038846,
+          "sha256": "7ee9ec3f1ed43665c446df0cb25f0bf66c20a22376d872384104a027c5c3e01e"
+        },
+        {
+          "role": "rough",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/denim_fabric_05/denim_fabric_05_rough_1k.jpg",
+          "bytes": 916552,
+          "sha256": "a84887be5e1492676f338e30cf3f2894419a76f850bf00f7fd02ff44a7f3bb66"
+        }
+      ]
+    },
+    {
+      "asset": "wool_boucle",
+      "source": "https://polyhaven.com/a/wool_boucle",
+      "provider": "Poly Haven",
+      "authors": {
+        "colormass": "Photography",
+        "Rico Cilliers": "Processing"
+      },
+      "license": "CC0",
+      "kind": "texture",
+      "variant": "1k",
+      "files": [
+        {
+          "role": "nor_gl",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wool_boucle/wool_boucle_nor_gl_1k.jpg",
+          "bytes": 1266355,
+          "sha256": "2cc13a2be4d0bb942a59a86d613665c0d24ff201560daa4d841cee597af0c752"
+        },
+        {
+          "role": "rough",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wool_boucle/wool_boucle_rough_1k.jpg",
+          "bytes": 1272361,
+          "sha256": "f09f24bd26378b03bb798d4b75010ac8cc0fd1e4b858959e97e6d8d74fa3f6d8"
+        },
+        {
+          "role": "diff",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wool_boucle/wool_boucle_diff_1k.jpg",
+          "bytes": 1284379,
+          "sha256": "fee39653b3c78efe89636508f2c10ceb38ecb10c0d735ae8dd4e9935cf26540e"
+        }
+      ]
+    },
+    {
+      "asset": "polar_fleece",
+      "source": "https://polyhaven.com/a/polar_fleece",
+      "provider": "Poly Haven",
+      "authors": {
+        "colormass": "Photography",
+        "Rico Cilliers": "Processing"
+      },
+      "license": "CC0",
+      "kind": "texture",
+      "variant": "1k",
+      "files": [
+        {
+          "role": "nor_gl",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/polar_fleece/polar_fleece_nor_gl_1k.jpg",
+          "bytes": 538860,
+          "sha256": "2c698788b2586445419a5473404abfac2c8778001b7164e399e6ab17772f5558"
+        },
+        {
+          "role": "rough",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/polar_fleece/polar_fleece_rough_1k.jpg",
+          "bytes": 991619,
+          "sha256": "5693b1956ae4ccfce64720a846091d61973cb7a10a2396b50fa4168cc2b0bc3c"
+        }
+      ]
+    }
+  ],
+  "made_here": [
+    "slippers, socks, cup and coffee, swatter wire and handle: tools/cook/build.py, src/cook/prop.js",
+    "skin_weave (pores): tools/cook/textures.py",
+    "the grip of the right hand: tools/cook/grasp.py, kept in tools/cook/grip.json",
+    "probes.bin, the light where the cook stands: tools/cook/light.sh, tools/cook/light.py"
+  ]
+}

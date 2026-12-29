@@ -17,7 +17,6 @@ import {waterView} from './optics.js'
 import {createSpiderContact} from './contact.js'
 import {createPassage,illuminate} from './passage.js'
 import {createGarden} from './garden.js'
-import {cookFootprints} from './cook.js'
 import {constrain,letter,hemCrossed,inDrain} from './travel.js'
 
 const $=s=>document.querySelector(s), V=T.Vector3
@@ -81,6 +80,13 @@ export async function loadPath(ctx,book){
   camera.layers.enable(4)
   for(const light of [sun,close])light.shadow.camera.layers.enable(4)
   const p=new V(),local=()=>p.subVectors(player.pos,ORIGIN)
+  // Whoever is at breakfast stands on this floor too, wherever the last strike left them.
+  const shoes=[]
+  function underfoot(){
+    const now=ctx.shoes?.()??[]
+    shoes.length=now.length
+    now.forEach((shoe,i)=>{Object.assign(shoes[i]??={},shoe,{x:shoe.x-ORIGIN.x,z:shoe.z-ORIGIN.z})})
+  }
   const pip=createPip(world,path.ground)
   const friends=new Map(),pool=[]
   const ring=document.createElement('i');ring.id='threadAim';ring.hidden=true
@@ -334,7 +340,7 @@ export async function loadPath(ctx,book){
       const k=i/22
       sample.copy(p).addScaledVector(offset,k)
       const x=sample.x,z=sample.z
-      constrain(sample,p.z+offset.z*(i-1)/22,cookFootprints,true)
+      constrain(sample,p.z+offset.z*(i-1)/22,shoes,true)
       pip.resolve(sample,true)
       if(Math.abs(sample.x-x)+Math.abs(sample.z-z)+Math.abs(sample.y-p.y-offset.y*k)>.00001){
         clear=(i-1)/22
@@ -346,7 +352,7 @@ export async function loadPath(ctx,book){
       camera.position.copy(player.pos).addScaledVector(offset,Math.max(.055,arm))
       camera.position.y+=.062*(1-arm)
       sample.subVectors(camera.position,ORIGIN)
-      constrain(sample,p.z,cookFootprints,true)
+      constrain(sample,p.z,shoes,true)
       pip.resolve(sample,true)
       camera.position.copy(sample).add(ORIGIN)
       look.lerp(player.pos,1-arm)
@@ -356,6 +362,7 @@ export async function loadPath(ctx,book){
   function update(dt){
     const frame=net.streetView(),playing=game.screen==='play'&&net.status==='online'
     local()
+    underfoot()
     const t=frame.time
     if(playing){
       immunity=Math.max(0,immunity-dt)
@@ -370,7 +377,7 @@ export async function loadPath(ctx,book){
           if(player.mode==='ground')player.plan(input,cam.yaw,target)
           player.update(1/120,input,cam.yaw)
           const rise=player.pos.y
-          constrain(local(),last,cookFootprints)
+          constrain(local(),last,shoes)
           resolveRoaches(p,frame.actors,player.leaping)
           pip.resolve(p)
           if(p.y+ORIGIN.y<rise-.000001&&player.vel.y>0)player.vel.y=0

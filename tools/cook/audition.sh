@@ -1,0 +1,3 @@
+# Usage: audition.sh "clip mirror pictures" ...
+export CLIPS="$(for a in "$@"; do set -- $a; echo $1; done | sort -u | tr '\n' ' ')"; bash tools/cook/fetch.sh /tmp/src; rm -rf .cook-out/clips; mkdir -p .cook-out/clips
+for a in "$@"; do ( set -- $a; blender -b --factory-startup -t 1 --python-exit-code 1 -P tools/cook/audition.py -- /tmp/src .cook-out/clips $1 $2 $3 > /tmp/$1.log 2>&1 || tail -8 /tmp/$1.log; ffmpeg -v error -y -i .cook-out/clips/$1-%d.png -vf tile=$3x1 .cook-out/clips/$1.jpg; rm -f .cook-out/clips/$1-*.png ) & while [ $(jobs -r | wc -l) -ge 4 ]; do wait -n; done; done; wait; cat /tmp/m_*.log | grep '^##' > .cook-out/clips/log.txt

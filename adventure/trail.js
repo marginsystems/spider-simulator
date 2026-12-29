@@ -1,6 +1,5 @@
 import * as T from 'three'
 import {cloth, end, createTowel} from './towel.js'
-import {createCook} from './cook.js'
 
 const V=T.Vector3, Q=T.Quaternion
 const {smoothstep:smooth,clamp,lerp}=T.MathUtils
@@ -8,10 +7,9 @@ export const EXIT=new V(.44,.0052,-.448)
 
 // Body and feet follow the same surface as the woven stripes. The frame is
 // averaged over a body length so a single raised thread cannot turn the camera.
-export function createTrail({scene,camera,player,bvh,swatter,input,cam}){
+export function createTrail({scene,camera,player,swatter,input,cam}){
   const towel=typeof document==='undefined'?null:createTowel()
   if(towel)scene.add(towel)
-  const cook=towel?createCook({scene,bvh,swatter}):null
   const center=new V(),prev=new V(),delta=new V(),forward=new V(),up=new V(),right=new V()
   const a=new V(),b=new V(),side=new V(),basis=new T.Matrix4(),view=new V()
   const from=new T.Spherical(),to=new T.Spherical(),look=new V(),target=new V()
@@ -64,7 +62,6 @@ export function createTrail({scene,camera,player,bvh,swatter,input,cam}){
     camera.updateProjectionMatrix();camera.updateMatrixWorld()
   }
   function update(dt,unlocked,playing=true){
-    cook?.update(dt,player.pos)
     const p=player.pos
     const cos=Math.cos(cam.yaw),sin=Math.sin(cam.yaw)
     const along=playing?input.y*cos+input.x*sin:0
@@ -100,7 +97,6 @@ export function createTrail({scene,camera,player,bvh,swatter,input,cam}){
   }
   function reset(){descending=false}
   function dispose(){
-    cook?.dispose()
     towel?.removeFromParent()
     towel?.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}})
   }

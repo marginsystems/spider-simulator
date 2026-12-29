@@ -2,7 +2,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 // Heights guide the trouser cuff above each imported shoe collar.
-const collars=[.106,.141,.182,.115,.19,.231,.086,.106,.095]
+const collars=[.106,.141,.182,.115,.19,.231,.086,.106]
 const cache=new WeakMap()
 
 // A close rubber contact and a softer penumbra. The moving daylight shadow
@@ -101,7 +101,7 @@ const finishes=[
    if(foot.y>78.&&foot.y<167.&&foot.z<80.&&abs(foot.x)>26.)
      diffuseColor.rgb=min(diffuseColor.rgb,vec3(.082,.04,.025));`,
  `if(foot.y<25.&&diffuseColor.r>diffuseColor.g*1.18)diffuseColor.rgb=vec3(.52);`,
- '', '', '', '', ''
+ '', '', '', ''
 ]
 function scanMaterial(source,index){
  const material=source.material.clone()
