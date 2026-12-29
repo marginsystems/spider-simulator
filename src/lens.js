@@ -60,27 +60,28 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
     }
     gl_FragColor=c/7.;
   }`)
-  const mPre = pass({held, pixel: common.pixel, beams: u(beams.texture)}, `
-  uniform sampler2D held,beams;uniform vec2 pixel;${squeeze}
+  const mPre = pass({held, frame: common.frame, pixel: common.pixel, beams: u(beams.texture)}, `
+  uniform sampler2D held,frame,beams;uniform vec2 pixel;${squeeze}
   void main(){
-    // Weigh down fireflies while shrinking, and keep the nearest blur.
-    vec3 c=vec3(0.);float w=0.,b=1.;
-    for(int i=0;i<4;i++){vec2 o=vec2(float(i&1)-.5,float(i>>1)-.5)*pixel;vec4 t=texture2D(held,vUv+o);vec3 s=min(opened(t.rgb),vec3(40.));float k=1./(1.+max(s.r,max(s.g,s.b)));c+=s*k;w+=k;b=min(b,t.a/BLUR);}
+    // Weigh down fireflies while shrinking, and keep the nearest blur. A blur above one says that silk is in it.
+    vec3 c=vec3(0.);float w=0.,b=1.,silk=0.;
+    for(int i=0;i<4;i++){vec2 o=vec2(float(i&1)-.5,float(i>>1)-.5)*pixel;vec4 t=texture2D(held,vUv+o);vec3 s=min(opened(t.rgb),vec3(40.));float k=1./(1.+max(s.r,max(s.g,s.b)));c+=s*k;w+=k;b=min(b,t.a/BLUR);silk=max(silk,max(texture2D(frame,vUv+o*2.).a,texture2D(frame,vUv+(i<2?vec2(o.x,0.):vec2(0.,o.x))*4.).a));}
     c=c/w+texture2D(beams,vUv).rgb*vec3(1.,.8,.56);
-    gl_FragColor=vec4(c,b);
+    gl_FragColor=vec4(c,silk>1.01?2.:b);
   }`)
-  const mBokeh = pass({map: u(pre.texture), ratio: u(1), time: common.time}, `
-  uniform sampler2D map;uniform float ratio;${zfn}
+  const mBokeh = pass({map: u(pre.texture), ratio: u(1), time: common.time, eyes: u(0)}, `
+  uniform sampler2D map;uniform float ratio,eyes;${zfn}
   void main(){
     vec4 mid=texture2D(map,vUv);float reach=.013,spin=hash(gl_FragCoord.xy)*6.2832;
-    vec3 sum=mid.rgb;float w=1.,nearSum=0.,front=0.;
+    // Silk is laid over the blurred picture later, so it stays out of it here. Only the six wide eyes see it in this one.
+    bool silk=mid.a>.02;float w=silk?max(eyes,.0001):1.,front=0.;vec3 sum=mid.rgb*w;
     for(int i=1;i<49;i++){
       float r=sqrt(float(i)/48.),a=float(i)*2.399963+spin;
       vec2 o=vec2(cos(a)*ratio,sin(a))*r*reach;vec4 s=texture2D(map,vUv+o);
-      float rad=r*reach,size=abs(s.a);
+      bool thread=s.a>.02;float rad=r*reach,size=thread?0.:abs(s.a);
       // Things behind the focus cannot bleed over sharp things in front of them.
-      if(s.a>mid.a&&s.a>0.)size=min(size,abs(mid.a)*1.6);
-      float k=smoothstep(rad-.0016,rad+.0004,size);
+      if(!silk&&s.a>mid.a&&s.a>0.)size=min(size,abs(mid.a)*1.6);
+      float k=smoothstep(rad-.0016,rad+.0004,size)*(thread?eyes:1.);if(silk&&!thread)k+=.02*(1.-r); // whatever is nearest beside it, if nothing there is blurred this far
       sum+=s.rgb*k;w+=k;if(s.a<0.)front+=k;
     }
     gl_FragColor=vec4(sum/w,clamp(front/18.,0.,1.));
@@ -117,7 +118,7 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
     if(speed>.01){sharp=vec3(0.);for(int i=0;i<8;i++)sharp+=opened(texture2D(held,q-p*speed*float(i)*.0065*smoothstep(.02,.3,r)).rgb);sharp/=8.;}
     sharp+=texture2D(beams,q).rgb*vec3(1.,.8,.56);
     vec4 soft=texture2D(bokeh,q);
-    float k=max(smoothstep(.0009,.0028,abs(b)),soft.a);
+    float k=max(smoothstep(SOFT.x,SOFT.y,abs(b)),soft.a);
     vec3 c=mix(sharp,soft.rgb,k)+texture2D(bloom,q).rgb*.055;
     if(eyes>.001){
       // Six wide eyes: a soft picture in which anything that moves lights up.
@@ -176,7 +177,7 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
     draw(mBeam, beams); steady.blend(draw, animal); held.value = steady.texture()
     mSoft.uniforms.paired.value = W % 2 === 0; mSoft.uniforms.map.value = beams.texture; mSoft.uniforms.step.value.set(2 / W, 0); draw(mSoft, beams2)
     mSoft.uniforms.paired.value = H % 2 === 0; mSoft.uniforms.map.value = beams2.texture; mSoft.uniforms.step.value.set(0, 2 / H); draw(mSoft, beams)
-    draw(mPre, pre); draw(mBokeh, rough); mFill.uniforms.step.value.set(1 / rough.width, 1 / rough.height); draw(mFill, bokeh)
+    mBokeh.uniforms.eyes.value = eyes; draw(mPre, pre); draw(mBokeh, rough); mFill.uniforms.step.value.set(1 / rough.width, 1 / rough.height); draw(mFill, bokeh)
     let from = pre
     mips.forEach((t, i) => { mDown.uniforms.map.value = from.texture; mDown.uniforms.first.value = i ? 0 : 1; mDown.uniforms.pixel.value.set(1 / from.width, 1 / from.height); draw(mDown, t); from = t })
     for (let i = 3; i >= 0; i--) { mUp.uniforms.map.value = (i === 3 ? mips[4] : ups[i + 1]).texture; mUp.uniforms.base.value = mips[i].texture; const t = mUp.uniforms.map.value.image; mUp.uniforms.pixel.value.set(1 / t.width, 1 / t.height); draw(mUp, ups[i]) }

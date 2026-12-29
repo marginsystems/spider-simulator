@@ -147,29 +147,45 @@ try {
   await step(120)
   assert.equal((await info()).at, hanging.at, 'it stays exactly where it stopped')
   // A thumb's width from the lens it is still a thread: what changes in the picture when the silk is taken out of it.
+  // And while it sweeps by it stays one thread, with no dotted second one beside it.
   if (!fast) {
-    const wide = await page.evaluate(() => {
+    const {wide, dotted} = await page.evaluate(() => {
       const {line, at} = player.riding, p = line.at(at - .05, new T.Vector3()), along = line.at(at - .06, new T.Vector3()).sub(p).normalize()
       const out = new T.Vector3(0, 1, 0).cross(along).normalize(), eye = p.clone().addScaledVector(out, .026), to = p.clone().addScaledVector(out, -.05)
       const cords = scene.children.find(o => o.geometry?.attributes.ply), size = 240, canvas = document.createElement('canvas'), ink = canvas.getContext('2d', {willReadFrequently: true})
       canvas.width = canvas.height = size
-      const picture = seen => {
+      const side = out.clone().cross(along).normalize()
+      const picture = (seen, sweep = 0) => {
         const from = lens.renderer.domElement
         cords.visible = seen; drawFrames(true); lens.forget()
-        for (let i = 0; i < 6; i++) window.shot(eye.toArray(), to.toArray(), 60, .072, .9, .95)
+        for (let i = 0, n = sweep ? 16 : 6; i < n; i++) { cords.position.copy(side).multiplyScalar(sweep * (i + 1 - n)); window.shot(eye.toArray(), to.toArray(), 60, .072, .9, .95) }
         ink.drawImage(from, (from.width - size) / 2, (from.height - size) / 2, size, size, 0, 0, size, size); drawFrames(false)
         return ink.getImageData(0, 0, size, size).data
       }
+      const changed = (a, b) => { const change = []; for (let i = 0; i < a.length; i += 4) change.push(Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]))); return change }
       const a = picture(true), b = picture(false), from = p.clone().project(camera), to2 = p.clone().addScaledVector(along, .002).project(camera)
-      cords.visible = true
       const x = Math.abs(to2.x - from.x) * camera.aspect, y = Math.abs(to2.y - from.y), length = size * Math.hypot(x, y) / Math.max(x, y)
-      const change = []
-      for (let i = 0; i < a.length; i += 4) change.push(Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])))
-      const most = Math.max(...change)
-      return most < 12 ? 0 : change.filter(c => c > most * .35).length / length
+      const change = changed(a, b), most = Math.max(...change), wide = most < 12 ? 0 : change.filter(c => c > most * .35).length / length
+      // Straight across the strand, line by line: away from its middle the light may only fall. Where it falls and climbs again there is a second line.
+      let lines = 0, twice = 0
+      for (const sweep of [-.0001, -.00005, .00005, .0001]) {
+        const moving = changed(picture(true, sweep), picture(false, sweep))
+        for (let i = 0; i < size; i++) {
+          const row = Array.from({length: size}, (_, k) => moving[x > y ? k * size + i : i * size + k]), top = Math.max(...row), mid = row.indexOf(top)
+          if (top < 40 || mid < 14 || mid > size - 15) continue
+          for (const way of [-1, 1]) {
+            const away = Array.from({length: 13}, (_, k) => row[mid + k * way]); let low = top, climb = 0
+            away.forEach((c, k) => { low = Math.min(low, c); climb = Math.max(climb, Math.min(c - low, c - Math.min(...away.slice(k)))) })
+            lines++; if (climb > top * .15) twice++
+          }
+        }
+      }
+      cords.visible = true
+      return {wide, dotted: lines < 200 ? -1 : 100 * twice / lines}
     })
-    console.log(`Silk 26 mm from the lens is ${wide.toFixed(1)} pixels wide`)
+    console.log(`Silk 26 mm from the lens is ${wide.toFixed(1)} pixels wide, and ${dotted.toFixed(1)}% of it has a second line beside it as it sweeps by`)
     assert.ok(wide > 1 && wide < 9, 'silk right in front of the lens stays a thread')
+    assert.ok(dotted >= 0 && dotted < 3, 'silk that sweeps by stays one thread')
   }
   for (const [name, offset] of [['clock', [.19, .022, -.055]], ['kitchen', [-.06, .022, .06]]]) await shoot(name, offset)
 

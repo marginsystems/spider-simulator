@@ -6,10 +6,12 @@ import * as T from 'three'
 export const PARTS = 32
 const HALTON = Array.from({length: 16}, (_, i) => [2, 3].map(b => { let f = 1, r = 0, n = i + 1; while (n) { f /= b; r += f * (n % b); n = Math.floor(n / b) } return r - .5 }))
 // Colours are squeezed below one before they are averaged, so one glint cannot outweigh its neighbours.
+// SOFT: up to the first blur the picture is all sharp, from the second on it is all blurred.
 export const squeeze = `
 vec3 squeezed(vec3 c){c=clamp(c,0.,64.);return c/(1.+max(c.r,max(c.g,c.b)));}
 vec3 opened(vec3 c){c=max(c,0.);return c/max(1.-max(c.r,max(c.g,c.b)),.0154);}
-const float BLUR=50.;`
+const float BLUR=50.,SILK=1.5;
+const vec2 SOFT=vec2(.0009,.0028);`
 
 export function createSteady(pass, frame, common, camera, coc, zfn) {
   const u = value => ({value}), make = () => new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false})
@@ -27,15 +29,18 @@ export function createSteady(pass, frame, common, camera, coc, zfn) {
     vec4 s=texture2D(past,vec2(p1.x,p0.y))*bc.x*a.y+texture2D(past,vec2(p0.x,p1.y))*a.x*bc.y+texture2D(past,p1)*bc.x*bc.y+texture2D(past,vec2(p2.x,p1.y))*d.x*bc.y+texture2D(past,vec2(p1.x,p2.y))*bc.x*d.y;
     return s/(bc.x*a.y+a.x*bc.y+bc.x*bc.y+d.x*bc.y+bc.x*d.y);
   }
+  float edge(float silk){return mix(SOFT.y,SOFT.x,min(silk*SILK,1.))*BLUR;}
   void main(){
-    vec3 sum=vec3(0.),mean=vec3(0.),square=vec3(0.);float weight=0.,front=2.,low=9.,high=-9.,own=0.;vec2 lead=vec2(0.);
+    vec3 sum=vec3(0.),mean=vec3(0.),square=vec3(0.);float weight=0.,front=2.,back=0.,low=9.,high=-9.,own=0.,least=1.,most=0.,mine=0.;vec2 lead=vec2(0.);
     for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){
       vec2 o=vec2(x,y),q=vUv+o*pixel;vec4 t=texture2D(frame,q);vec3 c=split(squeezed(t.rgb));
       vec2 d=o-nudge;float w=exp(-2.3*dot(d,d));sum+=c*w;weight+=w;mean+=c;square+=c*c;
-      if((x+y&1)==0){float z=texture2D(depth,q).x,b=blurOf(metres(z))*BLUR;b*=1.-clamp((t.a-1.)*4.,0.,1.); // silk stays sharp, see thread.js
-        low=min(low,b);high=max(high,b);if(x==0&&y==0)own=b;if(z<front){front=z;lead=q;}}
+      float silk=clamp(t.a-1.,0.,1.);least=min(least,silk);most=max(most,silk);mine+=silk*w;
+      if((x+y&1)==0){float z=texture2D(depth,q).x,b=blurOf(metres(z))*BLUR;low=min(low,b);high=max(high,b);if(x==0&&y==0)own=b;if(z<front){front=z;lead=q;}back=max(back,z);}
     }
-    sum/=weight;mean/=9.;vec3 spread=sqrt(max(square/9.-mean*mean,0.));
+    sum/=weight;mean/=9.;mine/=weight;vec3 spread=sqrt(max(square/9.-mean*mean,0.));
+    // Silk stays sharp, see thread.js. A point it covers in part is sharp in part, against the blur of what is behind it.
+    if(most>0.){float b=blurOf(metres(back))*BLUR,s=sign(b);b=abs(b);own=s*min(b,edge(mine));float p=s*min(b,edge(least)),q=s*min(b,edge(most));low=min(p,q);high=max(p,q);}
     vec4 w=inverse*vec4(lead*2.-1.,front*2.-1.,1.);vec3 p=w.xyz/w.w,from=p;float loose=1.7;
     // On the animal: find the part this point belongs to and undo that part's own movement.
     bool near=distance(p,ball.xyz)<ball.w;
@@ -52,6 +57,9 @@ export function createSteady(pass, frame, common, camera, coc, zfn) {
     // A leg that moves across the picture leaves bits of table in what was there before, and those would stand around it
     // as loose dots. There the past counts for less, and the neighbours stand in for the frames that are missing.
     if(near){float loss=max(clamp((far-.9)*1.5,0.,1.),smoothstep(.6,3.,length((uv-vUv)/pixel)));k*=1.-.62*loss;sum=mix(sum,mean,.9*loss);}
+    // Beside a strand that sweeps by, the past still shows the strand where it was: a dotted second line. So the past
+    // only counts there while next to nothing moves, and where it agrees with what is there now.
+    if(most>0.)k*=(1.-smoothstep(.4,2.,length((uv-vUv)/pixel)))*(1.-smoothstep(.6,1.4,abs(h.x-sum.x)/(spread.x+.004)));
     gl_FragColor=vec4(joined(mix(sum,h,k)),mix(own,clamp(old.a,low,high),k));
   }`)
   const plain = new T.Matrix4(), clean = new T.Matrix4()
