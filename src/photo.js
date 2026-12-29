@@ -7,9 +7,10 @@ const PAPER = '#fff6e6', BUTTER = '#ffd98a'
 export const PRINT = [1200, 1500]
 const HEART = 'M10 17C7 14 1 10 1 5.5a5 5 0 0 1 9-3 5 5 0 0 1 9 3C19 10 13 14 10 17Z'
 
-// What is written on it. An account without a name of its own is called p- and a number, and nobody wants that on a picture.
+// What is written on it. An account without a name of its own is called p- and a number, a guest Guest- and a number.
+// Nobody wants that on a picture.
 export function wording({name = '', title = '', coat, level, stars = 0, supporter = false}) {
-  return {name: /^p-[0-9a-f]{8,}$/.test(name) || !name ? 'My spider' : name, title, line: coat + '  ·  Level ' + level + (stars ? ' ★' + stars : ''), supporter}
+  return {name: /^(p-[0-9a-f]{8,}|Guest-[0-9A-F]{4,})$/.test(name) || !name ? 'My spider' : name, title, line: coat + '  ·  Level ' + level + (stars ? ' ★' + stars : ''), supporter}
 }
 // `game` and `place` say where it comes from. A site that names no other site gets no `place`.
 export function print(shot, {name, title, line, supporter}, {game, place}) {

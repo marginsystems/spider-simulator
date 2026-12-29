@@ -6,6 +6,8 @@ test('the print carries a name people chose, and never the number of an account'
   assert.deepEqual(wording({name: 'Pip', title: 'Pouncer', coat: 'Moonveil', level: 7, stars: 2, supporter: true}), {name: 'Pip', title: 'Pouncer', line: 'Moonveil  ·  Level 7 ★2', supporter: true})
   assert.deepEqual(wording({name: 'p-e17707d7851e', coat: 'Original coat', level: 1}), {name: 'My spider', title: '', line: 'Original coat  ·  Level 1', supporter: false})
   assert.equal(wording({name: '', coat: 'Original coat', level: 1}).name, 'My spider')
+  assert.equal(wording({name: 'Guest-7C88', coat: 'Original coat', level: 1}).name, 'My spider')
+  assert.equal(wording({name: 'Guest-star', coat: 'Original coat', level: 1}).name, 'Guest-star')
   assert.equal(wording({name: 'p-nut', coat: 'Original coat', level: 1}).name, 'p-nut')
 })
 
