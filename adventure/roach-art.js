@@ -64,11 +64,45 @@ function shell(source) {
       #include <map_fragment>
       vec3 shell = diffuseColor.rgb;
       diffuseColor.rgb = vec3(shell.r*.69 + shell.g*.11, shell.r*.147 + shell.g*.48, shell.r*.043 + shell.b*.51);
+      // Keep the markings visible through a hit, even on the shaded side.
+      totalEmissiveRadiance *= .04 + min(1., 3. * shell.r);
     `)
   }
   lit(m)
   m.customProgramCacheKey = () => 'roach-shell'
   return m
+}
+
+// A miniature version of the bobbin on the far bank. Turn the bore, warm
+// wooden ends and tightly wound silk as a single surface in one draw.
+function silkSpool() {
+  // Profile in mm, [radius, distance along axle, sRGB].
+  const end = [
+    [.49, -3.75, 0x472010], [.52, -3.99, 0x88522a], [.67, -4.08, 0xe6b379],
+    [1.95, -4.08, 0xcb8d55], [2.18, -4.03, 0xf4c58b], [2.34, -3.90, 0xe2ad73],
+    [2.38, -3.78, 0xc58648], [2.38, -3.48, 0xcf8d4b], [2.26, -3.34, 0xf5c283],
+    [1.72, -3.30, 0x925124]
+  ]
+  const profile = [...end]
+  const wraps = 12, pitch = 6.6 / wraps
+  for (let i = 0; i < wraps; i++) {
+    const x = (i - wraps / 2) * pitch
+    const r = 1.80 + .12 * (x / 3.3) ** 2
+    profile.push([r - .10, x, 0x80162d], [r, x + pitch * .33, 0xb92c43],
+      [r, x + pitch * .67, 0xb92c43])
+  }
+  profile.push([1.82, 3.30, 0x80162d], ...end.reverse().map(([r, x, color]) => [r, -x, color]), profile[0])
+  const section = profile.map(([r, x]) => new T.Vector2(r * .001, x * .001))
+  const g = new T.LatheGeometry(section, 24).rotateZ(-Math.PI / 2)
+  const colors = profile.map(([, , c]) => new T.Color(c))
+  const tint = new T.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3)
+  for (let i = 0; i < tint.count; i++) colors[i % colors.length].toArray(tint.array, 3 * i)
+  g.setAttribute('color', tint)
+  const mesh = new T.Mesh(g, lit(new T.MeshStandardMaterial({vertexColors: true, roughness: .60})))
+  mesh.name = 'Crimson silk spool'
+  mesh.rotation.y = .15
+  mesh.castShadow = mesh.receiveShadow = true
+  return mesh
 }
 
 // Only a committed charge paints a direction ahead of the feelers.
@@ -138,9 +172,7 @@ function raider({scene, clip}, index, stage) {
   const shadow = contactPatches(stage, 9), center = new T.Vector3()
   const warn = {value: 0}, state = {value: new T.Vector3()}
   const arrow = warning(warn), health = seeds(state)
-  const strand = new T.CatmullRomCurve3([[-12, -2, 2], [-7, 0, 4], [0, 0, 0], [6, 1, 1], [10, -2, 4]].map(p => new T.Vector3(...p).multiplyScalar(.00072)))
-  const thread = new T.Mesh(new T.TubeGeometry(strand, 20, .00039, 7), lit(new T.MeshStandardMaterial({color: 0xeb281b, roughness: .86})))
-  thread.castShadow = thread.receiveShadow = true
+  const thread = silkSpool()
   root.add(model, arrow, health, thread)
   function update(dt, actor, origin) {
     root.visible = !!actor?.visible && actor.phase !== 'away'
@@ -170,14 +202,20 @@ function raider({scene, clip}, index, stage) {
       shadow.add(center, center.y - y, .0033, .96, .0011, y)
     }
     shadow.finish()
-    body.material.emissiveIntensity = 1.3 * flash
+    body.material.emissiveIntensity = .18 * flash * flash
     warn.value = phase === 'windup' ? .45 + .55 * progress : phase === 'charge' ? .9 : 0
     arrow.visible = warn.value > 0
     health.visible = !fleeing && hp > 0
     state.value.set(hp, dazed ? 1 : 0, flash)
     health.position.x = dazed ? .004 * Math.sin(progress * Math.PI * 6) : 0
     thread.visible = actor.thread !== false && !fleeing
-    if (thread.visible) root.worldToLocal(mouth.getWorldPosition(thread.position))
+    if (thread.visible) {
+      root.worldToLocal(mouth.getWorldPosition(thread.position))
+      // The jaw holds the near side of the winding. Clear the street even
+      // when the insect dips its head during the alternating tripod gait.
+      thread.position.z += .00135
+      thread.position.y = Math.max(.00250, thread.position.y)
+    }
   }
   function dispose() {
     root.removeFromParent()

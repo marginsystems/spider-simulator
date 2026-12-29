@@ -5,14 +5,14 @@ import * as T from 'three'
 import {createLines} from './line-art.js'
 import {marked, threadGLSL, threadUniforms} from './thread.js'
 const SEG = 28, MAX = 64, WIDEST = .0019
-export function createSilk(scene) {
+export function createStrands(scene, count) {
   const g = new T.InstancedBufferGeometry(), p = [], index = []
   for (let i = 0; i <= SEG; i++) p.push(-1, i / SEG, 0, 1, i / SEG, 0)
   for (let i = 0; i < SEG; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
   g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setIndex(index)
-  const from = new T.InstancedBufferAttribute(new Float32Array(MAX * 3), 3), to = from.clone(), look = new T.InstancedBufferAttribute(new Float32Array(MAX * 4), 4)
+  const from = new T.InstancedBufferAttribute(new Float32Array(count * 3), 3), to = from.clone(), look = new T.InstancedBufferAttribute(new Float32Array(count * 4), 4)
   for (const a of [from, to, look]) a.setUsage(T.DynamicDrawUsage)
-  g.setAttribute('from', from); g.setAttribute('to', to); g.setAttribute('look', look); g.instanceCount = MAX
+  g.setAttribute('from', from); g.setAttribute('to', to); g.setAttribute('look', look); g.instanceCount = count
   const material = new T.ShaderMaterial({
     // It has a depth of its own, or the lens would blur it together with whatever is far behind it.
     ...marked, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -40, uniforms: {...threadUniforms, time: {value: 0}, sunDir: {value: new T.Vector3()}},
@@ -28,8 +28,17 @@ export function createSilk(scene) {
     fragmentShader: `varying float vA,vT,vSpark;void main(){if(vA<.03)discard;float bead=.7+.3*sin(vT*240.);gl_FragColor=vec4(vec3(1.7,1.55,1.3)*(.55+vSpark*bead),vA);}`
   })
   const mesh = new T.Mesh(g, material); mesh.frustumCulled = false; mesh.renderOrder = 2; scene.add(mesh)
-  const left = [], end = new T.Vector3(), SHOWN = .5, THIN = .00006 // strands that stay for a while; m
   const set = (i, a, b, sag, alpha, wobble, width) => { from.setXYZ(i, a.x, a.y, a.z); to.setXYZ(i, b.x, b.y, b.z); look.setXYZW(i, sag, alpha, wobble, width) }
+  function upload(time) {
+    material.uniforms.time.value = time
+    from.needsUpdate = to.needsUpdate = look.needsUpdate = true
+  }
+  return {mesh, set, look, upload}
+}
+
+export function createSilk(scene) {
+  const {set, look, upload} = createStrands(scene, MAX)
+  const left = [], end = new T.Vector3(), SHOWN = .5, THIN = .00006 // strands that stay for a while; m
   const lines = createLines(scene)
   return {
     lines,
@@ -47,14 +56,13 @@ export function createSilk(scene) {
     },
     clear() { left.length = 0; look.setY(0, 0); look.setY(1, 0); lines([]) },
     update(dt, time) {
-      material.uniforms.time.value = time
       for (let i = left.length - 1; i >= 0; i--) { left[i].age += dt; if (left[i].age > left[i].life) left.splice(i, 1) }
       for (let i = 0; i < MAX - 2; i++) {
         const s = left[i]
         if (s) { const k = 1 - Math.exp(-s.age * 7) * (1 + s.age * 7); set(i + 2, s.a, s.b.lerpVectors(s.from, s.to, k), s.sag * k, Math.min(1, (s.life - s.age) / 1.8) * SHOWN, 0, THIN) }
         else look.setY(i + 2, 0)
       }
-      from.needsUpdate = to.needsUpdate = look.needsUpdate = true
+      upload(time)
     }
   }
 }

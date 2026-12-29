@@ -31,6 +31,7 @@ test('both visible shell meshes follow the shipped rig in the translated street'
   const p=new T.Vector3(), expected=new T.Vector3(), bounds=new T.Box3()
   const disposed=new Set()
   for(let tick=0;tick<12;tick++){
+    actors[0].flash=Math.max(0,1-tick/3)
     for(const actor of actors){
       actor.yaw+=.45
       actor.speed=.09
@@ -47,8 +48,20 @@ test('both visible shell meshes follow the shipped rig in the translated street'
       if(!tick)mesh.geometry.addEventListener('dispose',()=>disposed.add(mesh))
       const {geometry:g,material:m}=mesh
       assert.ok(m.map && m.normalMap && m.roughnessMap && m.visible && m.opacity===1)
+      if(actor.flash)assert.ok(m.emissiveIntensity>0 && m.emissiveIntensity<.25)
+      else assert.equal(m.emissiveIntensity,0)
       assert.equal(g.index.count,88362)
       const center=root.getWorldPosition(new T.Vector3())
+      const spool=root.getObjectByName('Crimson silk spool')
+      assert.ok(spool.visible && spool.castShadow && spool.receiveShadow)
+      const jaw=root.getObjectByName('head_e_02').getWorldPosition(expected)
+      assert.ok(spool.getWorldPosition(p).distanceTo(jaw)<.0025,'silk stays in the jaws')
+      bounds.setFromObject(spool,true)
+      assert.ok(bounds.min.y>center.y,'spool clears the road')
+      // A world-aligned box grows as the raider turns. Measure the local spool itself.
+      spool.geometry.computeBoundingSphere()
+      assert.ok(spool.geometry.boundingSphere.radius<.0048,'no long thread trailing from the spool')
+      if(!tick)spool.geometry.addEventListener('dispose',()=>disposed.add(spool))
       camera.position.copy(center).add(new T.Vector3(0,.045,.1))
       camera.lookAt(center)
       camera.updateMatrixWorld()
@@ -68,10 +81,17 @@ test('both visible shell meshes follow the shipped rig in the translated street'
       assert.ok(bounds.max.x>.011 && bounds.min.x<-.011)
     }
   }
+  actors[0].thread=false
+  actors[1].phase='flee'
+  art.update(.01,actors)
+  for(const i of [1,2])assert.equal(stage.getObjectByName('Crumb raider '+i).getObjectByName('Crimson silk spool').visible,false)
+  actors[0].thread=true
+  art.update(.01,actors)
+  assert.equal(stage.getObjectByName('Crumb raider 1').getObjectByName('Crimson silk spool').visible,true)
   actors[0].visible=false
   art.update(.01,actors)
   assert.equal(stage.getObjectByName('Crumb raider 1').visible,false)
   art.dispose()
-  assert.equal(disposed.size,2)
+  assert.equal(disposed.size,4)
   assert.equal(stage.children.length,0)
 })

@@ -4,6 +4,7 @@ import {createWardrobe} from '../src/coats.js'
 import {resolveRoaches} from './raiders.mjs'
 import {pipeView} from './pipes.js'
 import {scavenger,gardenView} from './gutter.js'
+import {createSling,CAST,ARRIVE} from './sling.js'
 import {ORIGIN} from './world.js'
 import {createPip, NEST} from './pip.js'
 import {LOOK} from '../src/phone.js'
@@ -21,7 +22,7 @@ import {constrain,letter,hemCrossed,inDrain} from './travel.js'
 
 const $=s=>document.querySelector(s), V=T.Vector3
 const {clamp,smoothstep,damp}=T.MathUtils
-const up=new V(0,1,0),ahead=new V(0,0,-1)
+const ahead=new V(0,0,-1)
 const opening=-.395,refuge=-1.065
 const place=new V()
 function pin(el,at,camera,h){
@@ -188,34 +189,24 @@ export async function loadPath(ctx,book){
     }
   }
   const launch=new V(),land=new V(.013,.0052,.87)
-  const silk=new T.Mesh(new T.CylinderGeometry(.00028,.00036,1,8),new T.MeshStandardMaterial({color:0xffefd0,emissive:0xffdeb0,emissiveIntensity:.68}))
-  silk.visible=false;scene.add(silk)
+  const silk=createSling(scene,hero,land)
   let firing=0
   function cast(){
     if(weave.hidden||firing||player.mode!=='ground'||net.status!=='online')return
     player.calm();launch.copy(local());firing=.001
-    audio.play('thwip');silk.visible=true
+    silk.start();audio.play('thwip')
   }
   function sling(dt){
     firing+=dt
-    const to=new V().lerpVectors(launch,land,Math.min(1,firing/.2))
-    silk.position.lerpVectors(launch,to,.5)
-    silk.scale.y=to.distanceTo(launch)
-    silk.quaternion.setFromUnitVectors(up,to.sub(launch).normalize())
-    const t=smoothstep(firing,.2,1.54)
+    const t=smoothstep(firing,CAST,ARRIVE)
     p.lerpVectors(launch,land,t)
     const arch=Math.sin(Math.PI*t)
     // The held thread pulls taut, then bends at the spider over the stream.
     p.x+=.119*arch;p.y+=.022*arch
     player.pos.copy(p).add(ORIGIN)
-    if(t>0){
-      silk.position.lerpVectors(p,land,.5)
-      silk.scale.y=Math.max(.0005,p.distanceTo(land))
-      silk.quaternion.setFromUnitVectors(up,to.subVectors(land,p).normalize())
-    }
     player.vel.set(0,0,-.23)
-    if(firing>1.54){
-      firing=0;player.vel.set(0,0,0);silk.visible=false
+    if(firing>ARRIVE){
+      firing=0;player.vel.set(0,0,0)
       toast('Your first long cast!');learn('line')
     }
   }
@@ -428,8 +419,9 @@ export async function loadPath(ctx,book){
     audio.route(p,cam.yaw,playing,t,player.vel.length())
     if(returning){leave();return true}
     hurt=Math.max(0,hurt-dt)
-    pose(hero,dt,player.pos,player.orientation,player.vel,firing?.56:player.mode==='air'?player.airTime/Math.max(.02,player.flight):0,player.charge,
+    pose(hero,dt,player.pos,player.orientation,player.vel,firing?clamp((firing-CAST)/(ARRIVE-CAST),0,1):player.mode==='air'?player.airTime/Math.max(.02,player.flight):0,player.charge,
       game.wave>0?1:0,{grounded:!firing&&(player.mode==='ground'||player.mode==='push'),push:player.mode==='push',near:player.near,hurt,open:player.open,surface:player.foothold})
+    silk.update(firing)
     ring.hidden=!player.charging
     if(player.charging){ring.classList.toggle('lock',!!target);pin(ring,target||player.aim,camera,target?.011:.001)}
   }
