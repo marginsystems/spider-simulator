@@ -2,9 +2,9 @@
 // taut from there to the tip of the abdomen for as long as the spider is in the air, and goes slack once it has
 // landed [Hill 2006]. It does not pull the spider anywhere. Each thread is an instanced ribbon.
 import * as T from 'three'
-import {screen} from './hair.js'
 import {createLines} from './line-art.js'
-const SEG = 28, MAX = 64
+import {marked, threadGLSL, threadUniforms} from './thread.js'
+const SEG = 28, MAX = 64, WIDEST = .0019
 export function createSilk(scene) {
   const g = new T.InstancedBufferGeometry(), p = [], index = []
   for (let i = 0; i <= SEG; i++) p.push(-1, i / SEG, 0, 1, i / SEG, 0)
@@ -15,16 +15,15 @@ export function createSilk(scene) {
   g.setAttribute('from', from); g.setAttribute('to', to); g.setAttribute('look', look); g.instanceCount = MAX
   const material = new T.ShaderMaterial({
     // It has a depth of its own, or the lens would blur it together with whatever is far behind it.
-    transparent: true, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -40, uniforms: {screen, time: {value: 0}, sunDir: {value: new T.Vector3()}},
-    vertexShader: `attribute vec3 from,to;attribute vec4 look;uniform vec2 screen;uniform float time;varying float vA,vT,vSpark;
+    ...marked, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -40, uniforms: {...threadUniforms, time: {value: 0}, sunDir: {value: new T.Vector3()}},
+    vertexShader: `attribute vec3 from,to;attribute vec4 look;uniform float time;varying float vA,vT,vSpark;${threadGLSL}
     vec3 at(float t){vec3 q=mix(from,to,t);float s=4.*t*(1.-t);q.y-=look.x*s;
       vec3 d=normalize(to-from+1e-6),a=normalize(cross(d,vec3(.31,.2,.93)));
       return q+a*sin(t*18.-time*34.)*look.z*s*.012;}
     void main(){float t=position.y;vec3 c=at(t),d=normalize(at(min(1.,t+.02))-at(max(0.,t-.02))+1e-7),e=normalize(cameraPosition-c);
       vec3 side=normalize(cross(d,e)+1e-7);float dist=-(viewMatrix*vec4(c,1.)).z;
-      float px=dist/(projectionMatrix[1][1]*screen.y)*2.,w=max(look.w,px*1.45);
-      // Right in front of the lens it would be blurred into a broad band.
-      vA=look.y*min(1.,.3+look.w/px*.6)*smoothstep(.014,.046,dist);vT=t;
+      float px=pixelAt(dist),w=max(thinned(look.w,dist,${WIDEST}),px*1.45);
+      vA=look.y*min(1.,.3+look.w/px*.6)*smoothstep(.006,.024,dist);vT=t;
       vSpark=pow(max(1.-abs(dot(d,e)),0.),3.);gl_Position=projectionMatrix*viewMatrix*vec4(c+side*position.x*w*.5,1.);if(look.y<=0.)gl_Position=vec4(2.,2.,2.,1.);}`,
     fragmentShader: `varying float vA,vT,vSpark;void main(){if(vA<.03)discard;float bead=.7+.3*sin(vT*240.);gl_FragColor=vec4(vec3(1.7,1.55,1.3)*(.55+vSpark*bead),vA);}`
   })

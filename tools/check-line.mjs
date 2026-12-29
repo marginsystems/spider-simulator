@@ -146,6 +146,31 @@ try {
   assert.ok(hanging.hang === 1 && hanging.claws >= 7 && Math.abs(hanging.at - climbing.at) < .03)
   await step(120)
   assert.equal((await info()).at, hanging.at, 'it stays exactly where it stopped')
+  // A thumb's width from the lens it is still a thread: what changes in the picture when the silk is taken out of it.
+  if (!fast) {
+    const wide = await page.evaluate(() => {
+      const {line, at} = player.riding, p = line.at(at - .05, new T.Vector3()), along = line.at(at - .06, new T.Vector3()).sub(p).normalize()
+      const out = new T.Vector3(0, 1, 0).cross(along).normalize(), eye = p.clone().addScaledVector(out, .026), to = p.clone().addScaledVector(out, -.05)
+      const cords = scene.children.find(o => o.geometry?.attributes.ply), size = 240, canvas = document.createElement('canvas'), ink = canvas.getContext('2d', {willReadFrequently: true})
+      canvas.width = canvas.height = size
+      const picture = seen => {
+        const from = lens.renderer.domElement
+        cords.visible = seen; drawFrames(true); lens.forget()
+        for (let i = 0; i < 6; i++) window.shot(eye.toArray(), to.toArray(), 60, .072, .9, .95)
+        ink.drawImage(from, (from.width - size) / 2, (from.height - size) / 2, size, size, 0, 0, size, size); drawFrames(false)
+        return ink.getImageData(0, 0, size, size).data
+      }
+      const a = picture(true), b = picture(false), from = p.clone().project(camera), to2 = p.clone().addScaledVector(along, .002).project(camera)
+      cords.visible = true
+      const x = Math.abs(to2.x - from.x) * camera.aspect, y = Math.abs(to2.y - from.y), length = size * Math.hypot(x, y) / Math.max(x, y)
+      const change = []
+      for (let i = 0; i < a.length; i += 4) change.push(Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])))
+      const most = Math.max(...change)
+      return most < 12 ? 0 : change.filter(c => c > most * .35).length / length
+    })
+    console.log(`Silk 26 mm from the lens is ${wide.toFixed(1)} pixels wide`)
+    assert.ok(wide > 1 && wide < 9, 'silk right in front of the lens stays a thread')
+  }
   for (const [name, offset] of [['clock', [.19, .022, -.055]], ['kitchen', [-.06, .022, .06]]]) await shoot(name, offset)
 
   // The other way, and back again.
@@ -168,7 +193,7 @@ try {
   assert.ok(caught.mode === 'silk' && caught.claws >= 6 && seconds(caught) < seconds(before))
 
   // Out of a long fall beside it, faster than a frame can see.
-  await page.evaluate(() => { player.drop(); const at = strand.path.sway.at(strand.path.length * .6, new T.Vector3()); player.pos.copy(at); player.pos.y += .06; player.vel.set(0, -4, 0); player.mode = 'air' })
+  await page.evaluate(() => { player.drop(); step(1); const at = strand.path.sway.at(strand.path.length * .6, new T.Vector3()); player.pos.copy(at); player.pos.y += .06; player.vel.set(0, -4, 0); player.mode = 'air'; player.airTime = .3 })
   await down('KeyF'); await step(3); await up('KeyF'); await step(50)
   assert.equal((await say('Caught out of a fall')).mode, 'silk')
 

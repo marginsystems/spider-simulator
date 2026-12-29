@@ -3,31 +3,31 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {lit} from './light.js'
-import {screen} from './hair.js'
+import {marked, threadGLSL, threadUniforms} from './thread.js'
 import {DRAWN} from './sway.js'
 
 const V = T.Vector3, {smoothstep} = T.MathUtils, TAU = Math.PI * 2
 const LINES = 16, POINTS = DRAWN + 4, SIDES = 8, RING = SIDES + 1
-const radius = .00018, up = new V(0, 1, 0)
+const radius = .00018, WIDEST = .0038, up = new V(0, 1, 0)
 
 // Fine helices wind around the core. Average the ribbing into a smooth
 // pearl response as soon as a pixel starts to span more than one turn.
 function silkMaterial() {
-  const m = lit(new T.MeshStandardMaterial({roughness: .32, transparent: true, alphaTest: .025}))
+  const m = lit(new T.MeshStandardMaterial({roughness: .32, ...marked, alphaTest: .025}))
   const before = m.onBeforeCompile
   m.onBeforeCompile = function (shader, renderer) {
     before.call(this, shader, renderer)
-    shader.uniforms.silkScreen = screen
+    Object.assign(shader.uniforms, threadUniforms)
     const vary = 'varying vec2 thread; varying vec4 sheen;\n'
-    shader.vertexShader = vary + 'uniform vec2 silkScreen; attribute vec4 ply;\n' +
+    shader.vertexShader = vary + threadGLSL + 'attribute vec4 ply;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
         float zSilk = -(modelViewMatrix * vec4(position,1.)).z;
-        float pixel = 2. * zSilk / (projectionMatrix[1][1] * silkScreen.y);
-        transformed += normal * max(0., pixel * .76 - ${radius});
+        float pixel = pixelAt(zSilk);
+        transformed += normal * (max(pixel * .76, thinned(${radius}, zSilk, ${WIDEST / 2})) - ${radius});
         thread = uv;
         sheen = ply;
-        sheen.a *= smoothstep(.012,.034,zSilk) * (.32 + .68 * min(1., .00032 / max(pixel,1e-6)));
+        sheen.a *= smoothstep(.005,.014,zSilk) * (.32 + .68 * min(1., .00032 / max(pixel,1e-6)));
       `)
     shader.fragmentShader = vary + shader.fragmentShader.replace('#include <color_fragment>', `
         #include <color_fragment>

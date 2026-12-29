@@ -30,9 +30,10 @@ export function createSteady(pass, frame, common, camera, coc, zfn) {
   void main(){
     vec3 sum=vec3(0.),mean=vec3(0.),square=vec3(0.);float weight=0.,front=2.,low=9.,high=-9.,own=0.;vec2 lead=vec2(0.);
     for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){
-      vec2 o=vec2(x,y),q=vUv+o*pixel;vec3 c=split(squeezed(texture2D(frame,q).rgb));
+      vec2 o=vec2(x,y),q=vUv+o*pixel;vec4 t=texture2D(frame,q);vec3 c=split(squeezed(t.rgb));
       vec2 d=o-nudge;float w=exp(-2.3*dot(d,d));sum+=c*w;weight+=w;mean+=c;square+=c*c;
-      if((x+y&1)==0){float z=texture2D(depth,q).x,b=blurOf(metres(z))*BLUR;low=min(low,b);high=max(high,b);if(x==0&&y==0)own=b;if(z<front){front=z;lead=q;}}
+      if((x+y&1)==0){float z=texture2D(depth,q).x,b=blurOf(metres(z))*BLUR;b*=1.-clamp((t.a-1.)*4.,0.,1.); // silk stays sharp, see thread.js
+        low=min(low,b);high=max(high,b);if(x==0&&y==0)own=b;if(z<front){front=z;lead=q;}}
     }
     sum/=weight;mean/=9.;vec3 spread=sqrt(max(square/9.-mean*mean,0.));
     vec4 w=inverse*vec4(lead*2.-1.,front*2.-1.,1.);vec3 p=w.xyz/w.w,from=p;float loose=1.7;

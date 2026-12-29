@@ -4,6 +4,7 @@ import * as T from 'three'
 import {createSilk} from '../src/silk.js'
 import {createSway, DRAWN} from '../src/sway.js'
 import {disposeScene} from '../src/lifecycle.js'
+import {createDust} from '../src/effects.js'
 
 const V = T.Vector3
 test('a full room shares the same two draws, without joining adjacent lines', () => {
@@ -53,4 +54,13 @@ test('a strand in use is drawn through the claws, with its knots where they were
   sway.bear(.2, new V(0, -.012, 0)); line.grip = sway.at(.2, new V()); silk.lines([line]); assert.ok(low() < .2885 && low() > .287); assert.ok(bright() > .4)
   for (const i of [0, 1]) { pins.getMatrixAt(i, m); assert.ok(Math.abs(new V().setFromMatrixPosition(m).y - .3) < 1e-6) }
   line.grip = null; sway.free(); line.glow = 1; silk.lines([line]); assert.ok(bright() > .5); disposeScene(scene)
+})
+
+test('only silk leaves the mark that keeps it sharp in front of the lens', () => {
+  const scene = new T.Scene(); createSilk(scene); const threads = scene.children.filter(o => o.material.blending === T.CustomBlending)
+  assert.equal(threads.length, 2, 'the safety threads and the lines')
+  for (const {material: m} of threads) assert.deepEqual([m.transparent, m.blendSrc, m.blendDst, m.blendSrcAlpha, m.blendDstAlpha], [true, T.SrcAlphaFactor, T.OneMinusSrcAlphaFactor, T.OneFactor, T.OneFactor])
+  const air = new T.Scene(); createDust(air)
+  for (const {material: m} of air.children) assert.deepEqual([m.blendSrc, m.blendDst, m.blendSrcAlpha, m.blendDstAlpha], [T.SrcAlphaFactor, T.OneFactor, T.ZeroFactor, T.OneFactor])
+  disposeScene(scene); disposeScene(air)
 })

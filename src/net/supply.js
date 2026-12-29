@@ -4,6 +4,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {lit} from '../light.js'
 import {START} from '../player.js'
+import {added} from '../thread.js'
 
 export const SUPPLY_MS = 30_000
 const V = T.Vector3, MM = .001, TURN = Math.PI / 3, REACH = .016
@@ -131,7 +132,7 @@ export function createSupply({scene, bvh, kind = 'shell'}) {
   const glow = legs ? new T.Color(1.32, .68, 4.15) : new T.Color(.36, 2.8, 2.25)
   const halo = new T.Mesh(new T.TorusGeometry(10.3, .21, 6, 64), new T.MeshBasicMaterial({
     color: legs ? new T.Color(1.13, .39, 3.8) : new T.Color(.28, 2.6, 1.87),
-    transparent: true, depthWrite: false, blending: T.AdditiveBlending
+    ...added
   }))
   halo.rotation.x = -Math.PI / 2
   const ripple = halo.clone()
