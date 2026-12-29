@@ -43,6 +43,8 @@ let toastTimer, hintTimer
 export function toast(text, bad = false, ms = 1100) { const t = $('#toast'); t.textContent = text; t.classList.toggle('low', $('#card').classList.contains('on')); t.classList.toggle('bad', bad); t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), ms) }
 // One line at a time: the old one leaves before the next comes in. `ms` = 0 keeps it until something else is said.
 let said = ''
+// Upright, the panels below a hint make room for every line it has. The styles need its height for that.
+if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { const h = $('#hint').offsetHeight; if (h) document.body.style.setProperty('--hint', h + 'px') }).observe($('#hint'))
 export function hint(text, ms = 5200) {
   const h = $('#hint'), was = h.classList.contains('on'); if (text === said && was) return
   said = text; clearTimeout(hintTimer); h.classList.remove('on'); if (!text) return

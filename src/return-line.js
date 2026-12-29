@@ -8,6 +8,12 @@ export const GRACE = 3 // s a strand still holds the spider that is on it after 
 const SPRING = 'cubic-bezier(.22,1.18,.36,1)'
 const near = Math.max(GRAB, .05) // m: from here on a strand lights up for a spider in the air
 
+// What a hint says about silk, with keys and with thumbs. The game check measures these against everything else on the screen.
+export const SAY = {
+  ride: ['W up · S down · Let go to hang · Hold Space to leap off', 'Stick up or down to climb · Let go to hang · Hold Pounce to leap off'].map(t => t.replace(/ ·/g, '\u00a0·').replace('Let go to hang', 'Let\u00a0go\u00a0to\u00a0hang')), // no line starts with a dot
+  grab: ['Hold F in the air to catch any silk line', 'Hold Grab in the air to catch any silk line']
+}
+
 export function createReturnLine({player, skills, button, toast, sound, hint = () => {}, touch = false, now = () => performance.now() / 1000}) {
   const label = button.querySelector('strong'), timer = button.querySelector('small'), key = button.querySelector('kbd')
   const feel = {at: null, k: 0} // what its front legs reach for in the air
@@ -159,8 +165,8 @@ export function createReturnLine({player, skills, button, toast, sound, hint = (
     if (player.tetherLine && player.leaping && !riding) player.tetherLine.at(player.tether, player.tie)
     feel.k += (reach - feel.k) * (1 - Math.exp(-dt * 24))
     // The first two times it says how.
-    if (player.riding && !was && playing && taught < 2) { taught++; hint(touch ? 'Stick up or down to climb · Let go to hang · Hold Pounce to leap off' : 'W up · S down · Let go to hang · Hold Space to leap off', 6500) }
-    if (was && !player.riding && player.leaping && playing && told < 2) { told++; hint(touch ? 'Hold Grab in the air to catch any silk line' : 'Hold F in the air to catch any silk line', 3500) }
+    if (player.riding && !was && playing && taught < 2) { taught++; hint(SAY.ride[+touch], 6500) }
+    if (was && !player.riding && player.leaping && playing && told < 2) { told++; hint(SAY.grab[+touch], 3500) }
     was = player.riding
     net?.showLine(path, drawn?.left || 0)
     if (!net || !playing || !unlocked()) button.hidden = true

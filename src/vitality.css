@@ -46,7 +46,7 @@
 }
 /* In short landscapes the leap panel sits beside the stick. Stack health
    under the score, leaving the centre clear for emote buttons. */
-@media(max-width:900px) and (max-height:385px) and (min-aspect-ratio:1/1) and (pointer:coarse) {
+@media(max-width:900px) and (max-height:385px) and (min-aspect-ratio:1/1) and (pointer:coarse),(max-width:640px) and (max-height:480px) and (min-aspect-ratio:1/1) and (pointer:coarse) {
   #score:has(#nerve:not([hidden])) {left:max(14px,env(safe-area-inset-left));font-size:24px;gap:6px}
   #score:has(#nerve:not([hidden])) #combo {font-size:16px}
   #nerve:not([hidden]) {left:0;top:calc(100% + 6px);transform:none}

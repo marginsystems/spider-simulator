@@ -6,6 +6,7 @@ import {chromium} from 'playwright-core'
 import {preview} from 'vite'
 import assert from 'node:assert/strict'
 import {JUMPS, NOTES, told} from '../src/notes.js'
+import {SAY} from '../src/return-line.js'
 import {encode} from '../src/net/tape.js'
 import {arcade} from './arcade.js'
 import {kitchen} from './beginner.mjs'
@@ -223,23 +224,26 @@ try {
     const list = document.createElement('ul'); list.id = 'rivals'; list.className = 'playing'; document.querySelector('#rivals').replaceWith(list)
     list.innerHTML = ['You', 'Maximiliana the Great', 'Guest-17D1', 'Guest-B48A', 'Guest-6DE1', 'Guest-A0C2'].map((name, i) => `<li style="--c:#7ab8ff" class="${i === 1 ? 'recorded' : ''}"><i></i><span>${name}</span>${i === 1 ? '<small>recorded</small>' : ''}<b>${(12840 - i * 610).toLocaleString('en')}</b></li>`).join('')
   })
-  for (const [width, height, who = pocket] of [[390, 800], [375, 553], [320, 568], [844, 390], [820, 280], [734, 283], [667, 331], [568, 320], [366, 229], [390, 844, desk], [540, 960, desk], [760, 900, desk]]) {
+  for (const [width, height, who = pocket] of [[390, 800], [375, 553], [360, 640], [320, 568], [844, 390], [820, 280], [734, 283], [667, 375], [667, 331], [568, 320], [568, 360], [480, 360], [366, 229], [340, 213], [1024, 768], [1024, 600], [390, 844, desk], [540, 960, desk], [760, 900, desk], [800, 450, desk], [640, 360, desk]]) {
     await who.setViewportSize({width, height})
-    assert.deepEqual(await who.evaluate(([notes, why, vitality]) => {
+    assert.deepEqual(await who.evaluate(async ([notes, why, vitality, long]) => {
       const $ = s => document.querySelector(s), hits = new Set()
       const put = o => { for (const k in o) { $(k).textContent = o[k] } }
       put({'#points': '1840', '#combo': 'x4', '#labTitle': 'Slowed 10 times', '#gap': '12.3 cm', '#speed': '0.88 m/s', '#angle': '42°', '#air': '120 ms', '#why': why, '#toast': 'Saved by the dragline'})
-      $('#nerve').innerHTML = vitality
-      $('#nerve').className = 'safe armed'
-      $('#hpBar').lastElementChild.className = 'lost'
-      $('#winStreak').hidden = false
-      put({'#hpValue': '2/3', '#kd': '21/12', '#streakCount': '12'})
+      const health = () => {
+        $('#nerve').innerHTML = vitality
+        $('#nerve').className = 'safe armed'
+        $('#hpBar').lastElementChild.className = 'lost'
+        $('#winStreak').hidden = false
+        put({'#hpValue': '2/3', '#kd': '21/12', '#streakCount': '12'})
+      }
+      health()
       for (const k of ['#combo', '#lab', '#toast']) $(k).classList.add('on')
       $('#toast').classList.add('low')
       const words = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect() }, meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
       const look = (card, hint) => {
         $('#card').classList.toggle('on', card); $('#hint').classList.toggle('on', hint)
-        const seen = ['#card', '#hint', '#lab', '#toast', '#eyes', '#leap', '#stick', '#clock', '#score', '#level', '#nerve', '#signals', '#corner', '#rivals'].filter(k => getComputedStyle($(k)).display !== 'none' && getComputedStyle($(k)).opacity !== '0').map(k => [k, $(k).getBoundingClientRect()])
+        const seen = ['#card', '#hint', '#lab', '#toast', '#eyes', '#leap', '#stick', '#clock', '#score', '#level', '#nerve', '#signals', '#corner', '#rivals', '#weave', '#tracker'].filter(k => getComputedStyle($(k)).display !== 'none' && getComputedStyle($(k)).opacity !== '0').map(k => [k, $(k).getBoundingClientRect()])
         if (!card && !seen.some(([k]) => k === '#rivals')) hits.add('#rivals is missing')
         if (document.body.classList.contains('world')) {
           for (const part of ['#nerve', '#hpValue', '#hpBar b', '#guard', '#kd', '#winStreak', '#signals']) {
@@ -260,10 +264,27 @@ try {
         for (const text of ['Close enough. Hold Pounce to crouch', 'Got it! Drag Pounce to aim again', 'Got it! Now mind the swatter', 'WASD to crawl, mouse to look', 'It heard you run. Hold Shift to creep', 'Pounce on another spider to fight it']) { put({'#hint': text, '#toast': 'You saved Maximilia…'}); look(false, true) }
         put({'#toast': 'Saved by the dragline'})
       }
+      // On silk, with the longest hints, the button, the next coat's task and a fact. The panels move once the hint is measured.
+      const weave = $('#weave'), tracker = $('#tracker'), label = weave.querySelector('strong'), timer = weave.querySelector('small'), was = [label.textContent, timer.textContent, timer.hidden, weave.hidden, tracker.hidden], task = tracker.innerHTML
+      // The game goes on during those frames and may write to any of this, so it is all put back before it is measured.
+      const ride = text => {
+        health(); $('#nerve').hidden = weave.hidden = tracker.hidden = timer.hidden = false; weave.classList.add('lit'); label.textContent = 'On silk'; timer.textContent = '45s'
+        tracker.innerHTML = '<span><svg viewBox="0 0 34 34"></svg></span><div><strong>New coat · Hairy-legged jumper</strong><small>Fighting spider  ·  Best 1480 / 1500</small></div>'
+        put({'#points': '1840', '#combo': 'x4', '#toast': 'Saved by the dragline', '#hint': text}); for (const k of ['#combo', '#hint']) $(k).classList.add('on')
+      }
+      for (const text of long) {
+        for (let i = 0; i < 20; i++) { ride(text); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); if ($('#hint').textContent === text && $('#hint').classList.contains('on')) break }
+        ride(text)
+        for (const jump of [true, false]) {
+          $('#lab').classList.toggle('on', jump); $('#toast').classList.toggle('on', jump); look(false, true)
+          for (const n of notes) { put({'#cardFigure': n.figure, '#cardTitle': n.title, '#cardText': n.text}); look(true, true) }
+        }
+      }
+      [label.textContent, timer.textContent, timer.hidden, weave.hidden, tracker.hidden] = was; weave.classList.remove('lit'); tracker.innerHTML = task
       document.body.classList.remove('world')
       $('#nerve').hidden = true
       return [...hits]
-    }, [NOTES.map(({figure, title, text}) => ({figure, title, text})), JUMPS.reduce((a, b) => b.length > a.length ? b : a), vitality]), [], width + ' by ' + height + (who === desk ? ' with a mouse' : ''))
+    }, [NOTES.map(({figure, title, text}) => ({figure, title, text})), JUMPS.reduce((a, b) => b.length > a.length ? b : a), vitality, [...Object.values(SAY).map(t => t[+(who === pocket)]), who === pocket ? 'Aim at a spider. Hold Pounce, then release.' : 'Aim at a spider. Hold Space, then release.']]), [], width + ' by ' + height + (who === desk ? ' with a mouse' : ''))
   }
   // The menu, a round's end, the pause and the notebook, the same way. Text counts as wide as its words.
   for (const [width, height, who = pocket] of [[390, 800], [375, 553], [320, 568], [844, 390], [734, 283], [667, 331], [568, 320], [366, 229], [340, 213], [390, 844, desk], [540, 960, desk], [760, 900, desk]]) {
