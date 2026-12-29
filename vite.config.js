@@ -11,6 +11,6 @@ const fill = {name: 'words', transformIndexHtml: {order: 'pre', handler: html =>
 const portal = portalOf(process.env.PORTAL)
 export default defineConfig({
   plugins: [fill, portalPage(portal), cutUp(files.filter(f => PARTS.test(f)))],
-  define: {__PORTAL__: JSON.stringify(portal), __Y8_APP__: JSON.stringify(process.env.Y8_APP_ID || ''), __VERSION__: JSON.stringify(JSON.parse(readFileSync('package.json')).version), __SIZES__: Object.fromEntries(files.map(f => ['public/data/' + f, f]).map(([path, f]) => [f, existsSync(path) ? statSync(path).size : 0]))},
+  define: {__PORTAL__: JSON.stringify(portal), __Y8_APP__: JSON.stringify(process.env.Y8_APP_ID || ''), __Y8_GAME__: JSON.stringify(process.env.Y8_GAME_ID || ''), __VERSION__: JSON.stringify(JSON.parse(readFileSync('package.json')).version), __SIZES__: Object.fromEntries(files.map(f => ['public/data/' + f, f]).map(([path, f]) => [f, existsSync(path) ? statSync(path).size : 0]))},
   build: {outDir: portal ? 'dist-' + portal : 'dist', target: 'es2022', chunkSizeWarningLimit: 1200}
 })

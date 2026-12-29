@@ -39,10 +39,10 @@ test('the game goes on when that SDK is blocked, fails or runs somewhere else', 
   }
   console.warn = warn; assert.equal(called, 0)
 })
-test('Y8 gets its app id once its script is there', () => {
+test('Y8 gets both its ids once its script is there', () => {
   const ears = {}, added = [], got = []
-  y8({addEventListener: (k, f) => { ears[k] = f }, y8: {sdk: () => ({init: c => got.push(c)})}, document: {createElement: () => ({}), head: {append: s => added.push(s.src)}}}, 'abc')
-  assert.deepEqual(added, [Y8_SCRIPT]); assert.ok(PORTALS.y8.own.includes(Y8_SCRIPT)); ears['y8sdk.ready'](); assert.deepEqual(got, [{appId: 'abc', autoLogin: false}])
+  y8({addEventListener: (k, f) => { ears[k] = f }, y8: {sdk: () => ({init: (...c) => got.push(c)})}, document: {createElement: () => ({}), head: {append: s => added.push(s.src)}}}, 'abc', '7')
+  assert.deepEqual(added, [Y8_SCRIPT]); assert.ok(PORTALS.y8.own.includes(Y8_SCRIPT)); ears['y8sdk.ready'](); assert.deepEqual(got, [[{appId: 'abc', autoLogin: false}, {gameId: '7', preloadAdBreaks: 'auto'}]])
 })
 test('the corner leads to the arcade where links are allowed, and is empty elsewhere', () => {
   const html = readFileSync('index.html', 'utf8')

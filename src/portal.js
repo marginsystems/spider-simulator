@@ -23,8 +23,9 @@ export function crazygames(win) {
   say('loadingStart')
   return {ready: () => say('loadingStop'), playing: yes => say(yes ? 'gameplayStart' : 'gameplayStop')}
 }
-export function y8(win, appId) {
-  win.addEventListener('y8sdk.ready', () => { try { win.y8.sdk().init({appId, autoLogin: false}) } catch (e) { console.warn('Y8:', e) } }, {once: true})
+// Y8 sends a game back that starts without its Game ID. The game asks for no ads, so none are fetched ahead.
+export function y8(win, appId, gameId) {
+  win.addEventListener('y8sdk.ready', () => { try { win.y8.sdk().init({appId, autoLogin: false}, {gameId, preloadAdBreaks: 'auto'}) } catch (e) { console.warn('Y8:', e) } }, {once: true})
   fetchScript(win, Y8_SCRIPT)
   return {ready() {}, playing() {}}
 }
@@ -40,6 +41,6 @@ export function follow(host) {
 }
 export function createPortal(win) {
   if (PORTAL === 'crazygames') return follow(crazygames(win))
-  if (PORTAL === 'y8') return follow(y8(win, __Y8_APP__))
+  if (PORTAL === 'y8') return follow(y8(win, __Y8_APP__, __Y8_GAME__))
   return () => {}
 }

@@ -8,7 +8,7 @@ import {CRAZYGAMES_SCRIPT, Y8_SCRIPT} from '../src/portal.js'
 
 export const PORTALS = {
   itch: {from: 'itch.io'}, gamejolt: {from: 'gamejolt.com'}, gamepix: {},
-  crazygames: {own: [CRAZYGAMES_SCRIPT]}, y8: {own: [Y8_SCRIPT], needs: 'Y8_APP_ID'}
+  crazygames: {own: [CRAZYGAMES_SCRIPT]}, y8: {own: [Y8_SCRIPT], needs: ['Y8_APP_ID', 'Y8_GAME_ID']}
 }
 export function portalOf(name = '') {
   if (name && !Object.hasOwn(PORTALS, name)) throw new Error(`No portal called ${name}. There are ${Object.keys(PORTALS).join(', ')}.`)
@@ -36,8 +36,8 @@ const BINARY = /\.(webp|glb|ktx2|basis|wasm|bin|br|gz|png|jpg|woff2?|hdr|exr)$/
 const walk = dir => readdirSync(dir, {withFileTypes: true}).flatMap(e => e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)])
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const name = portalOf(process.argv[2]); if (!name) throw new Error('Which one? ' + Object.keys(PORTALS).join(', '))
-  const {from, own, needs} = PORTALS[name], dir = 'dist-' + name, zip = `spider-simulator-${name}.zip`
-  if (needs && !process.env[needs]) throw new Error(`Set ${needs} first: ${name} refuses a game without it.`)
+  const {from, own, needs = []} = PORTALS[name], missing = needs.filter(k => !process.env[k]), dir = 'dist-' + name, zip = `spider-simulator-${name}.zip`
+  if (missing.length) throw new Error(`Set ${missing.join(' and ')} first: ${name} refuses a game without it.`)
   execFileSync('npx', ['vite', 'build', '--base=./'], {stdio: 'inherit', env: {...process.env, PORTAL: name}})
   const all = walk(dir)
   if (!from) {

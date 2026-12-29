@@ -22,7 +22,7 @@ try {
     if (!own.includes(at)) { away.push(at); return r.abort() }
     r.fulfill({contentType: 'text/javascript', body: name === 'crazygames'
       ? `window.said=[];window.CrazyGames={SDK:{init:async()=>{},environment:'local',game:Object.fromEntries(['loadingStart','loadingStop','gameplayStart','gameplayStop'].map(k=>[k,()=>said.push(k)]))}}`
-      : `window.said=[];window.y8={sdk:()=>({init:c=>said.push(c.appId)})};dispatchEvent(new Event('y8sdk.ready'))`})
+      : `window.said=[];window.y8={sdk:()=>({init:(c,ads)=>said.push(c.appId,ads.gameId)})};dispatchEvent(new Event('y8sdk.ready'))`})
   })
   await page.goto(around, {waitUntil: 'commit'})
   const game = await (await page.waitForSelector('iframe')).contentFrame()
@@ -32,10 +32,10 @@ try {
   for (const q of ['#invite', '#privateRoom', '#support', '#guestSave']) assert.equal(await shown(q), false, q)
   assert.equal(await shown('#maker'), !!from); step('the menu offers nothing this site cannot do')
   await game.click('#play'); await at('play')
-  await game.waitForFunction(() => [...document.querySelectorAll('#rivals li')].filter(l => /bot$/.test(l.children[2].textContent)).length >= 2, null, {timeout: 60000, polling: 200}); step('two bots hunt along')
+  await game.waitForFunction(() => [...document.querySelectorAll('#rivals li')].filter(l => /bot$/.test(l.querySelector('small').textContent)).length >= 2, null, {timeout: 60000, polling: 200}); step('two bots hunt along')
   await page.keyboard.down('KeyW'); await page.waitForTimeout(1500); await page.keyboard.up('KeyW')
   await page.keyboard.press('KeyP'); await at('pause'); await game.waitForFunction(() => /^You and \d bots?$/.test(document.querySelector('#company').textContent), null, {timeout: 10000}); step('pauses, and says who is there')
-  if (own.length) { const said = await game.evaluate(() => window.said); assert.deepEqual(said.slice(0, 4), name === 'crazygames' ? ['loadingStart', 'loadingStop', 'gameplayStart', 'gameplayStop'] : [process.env.Y8_APP_ID]); step('tells the site when somebody plays') }
+  if (own.length) { const said = await game.evaluate(() => window.said); assert.deepEqual(said.slice(0, 4), name === 'crazygames' ? ['loadingStart', 'loadingStop', 'gameplayStart', 'gameplayStop'] : [process.env.Y8_APP_ID, process.env.Y8_GAME_ID]); step('tells the site when somebody plays') }
   assert.deepEqual(away, [], 'asked another site'); assert.deepEqual(bad, []); step('no errors, and nothing from anywhere else')
 } catch (e) {
   for (const f of browser.contexts().flatMap(c => c.pages()).flatMap(p => p.frames())) console.log(f.url(), await f.evaluate(() => [document.body?.dataset.screen, document.querySelector('#stage')?.textContent, document.querySelector('#percent')?.textContent, window.draws].join(' | ')).catch(e => e.message))
