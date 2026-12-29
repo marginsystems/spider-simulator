@@ -13,6 +13,8 @@ export const CALM = 13_000, VACANT = 2500 // ms the swatter leaves somebody alon
 export const AHEAD = 120 // flies and swatter are announced this long before they move, so everyone sees it start at once
 export const CONTEST = 150, REACH = .1, FAR = .15 // how long a catch stays open for an earlier one, how near a rival has to be for that, and how far off a claim may be
 export const BEAT = 500, FLUSH = 66, SILENT = 2000, RETRY = 400, GIVE_UP = 3000, BYTES = 480
+export const SUPPLY_MS = 30_000
+const FRESH_POSE = 350
 export const PUT = 0, FLY = 1, CAUGHT = 2
 
 const {abs, floor, hypot, max, min, round, sin, sqrt, PI} = Math
@@ -49,7 +51,7 @@ export const swatTimes = speed => ({hover: 1350 / speed, lock: 300 + 140 / speed
 // ahead(at, way) finds a place in plain sight for somebody at `at`: {home, up}, or nothing.
 // cast(at) is asked while nobody else is here. It names recorded rivals who start now, `at` ms after the start, with the times of their own
 // round: {catches: [{by, t, home, up, ...}], blows: [{by, t, at}]}, see tape.js.
-export function createTable({seat, send, ahead = () => null, cast = () => null, exposed = () => true, random = Math.random, won = () => {}, lost = () => {}}) {
+export function createTable({seat, send, touches, ahead = () => null, cast = () => null, exposed = () => true, random = Math.random, won = () => {}, lost = () => {}}) {
   const s = {me: 1, host: 1, term: 0, round: {n: 0, start: 0}, flies: Array(COUNT).fill(null), strike: null}
   let heard = 0, last = 0, flushed = 0, beaten = 0, turn = 0, ready = 0, blows = 0, vacant = 0
   let people = []
@@ -65,10 +67,77 @@ export function createTable({seat, send, ahead = () => null, cast = () => null, 
   const calm = p => p.learning ? .4 : 1
   const tell = (to, e) => to === s.me ? hear(s.me, e, last) : recorded(to) || send(e)
 
+  // One shell and one pair of legs per stop. Only the host judges contacts,
+  // using actual player poses, never a claim about a site or a rendered rival.
+  // Repeat [slot, player, life] on every beat for late arrivals and successors.
+  // Keep adjacent stops separate. The old contest can finish while somebody
+  // else is already touching the next stop. Two alternating pairs suffice.
+  const drops = Array(4).fill(null), waiting = Array(4).fill(null)
+  const index = (i, slot) => i + (slot % 2) * 2
+  let shared = false
+  function supplies(now, hunters, slot) {
+    for (let i = 0; i < 2; i++) {
+      const key = index(i, slot)
+      if (drops[key]?.[0] >= slot) continue
+      let pending = waiting[key]
+      if (pending && pending.slot !== slot) pending = waiting[key] = null
+      if (pending) for (const c of pending.all.values()) c.seen = false
+      // Allow an earlier contact to arrive over the wire. Keep it if the spider
+      // ran past, but discard it if it died, paused, left or started a new life.
+      let eligible = 0
+      for (const p of hunters) {
+        if (p.recorded || p.down || p.mode === 'reel' || (i ? p.bionic : p.shield) || !whole(p.life, 1, TOP)) continue
+        eligible++
+        const prior = pending?.all.get(p.id)
+        if (prior?.life === p.life) { prior.seen = true; continue }
+        // Two snapshots can arrive between frames. Check the earlier one
+        // first. Freshness matters on admission, not while awaiting a verdict.
+        const a = p.earlier
+        let stamp = p.id === s.me ? now : p.t
+        if (a && a.run === p.life && !a.over && !a.away && !a.beaten && !a.flat && a.mode !== 'reel' &&
+            !(i ? a.bionic : a.shield) && contact(i, slot, a.at, a.t, now)) stamp = a.t
+        else if (!contact(i, slot, p.at, stamp, now)) continue
+        if (!pending) pending = waiting[key] = {slot, since: now, all: new Map()}
+        pending.all.set(p.id, {id: p.id, life: p.life, t: min(round(stamp), round(now)), seen: true})
+      }
+      if (!pending) continue
+      for (const [id, c] of pending.all) if (!c.seen) pending.all.delete(id)
+      if (!pending.all.size) { waiting[key] = null; continue }
+      if (pending.all.size < eligible && now - pending.since < CONTEST) continue
+      const first = settle([...pending.all.values()])
+      drops[key] = [slot, first.id, first.life]
+      // Publish before equipping locally, even if the host leaves next frame.
+      waiting[key] = null; flushed = beaten = 0
+    }
+  }
+  function contact(i, slot, pos, stamp, now) {
+    const at = stamp - s.round.start
+    return abs(now - stamp) <= FRESH_POSE && floor(at / SUPPLY_MS) === slot && touches(i, pos, at)
+  }
+  function suppliesIn(records, at) {
+    if (!Array.isArray(records) || records.length !== 2) return
+    shared = true
+    for (const [i, d] of records.entries()) {
+      if (!Array.isArray(d) || d.length !== 3 || !whole(d[0], 0, floor((at + FRESH_POSE) / SUPPLY_MS)) ||
+          !whole(d[1], 1, 36 ** 8 - 1) || !whole(d[2], 1, TOP)) continue
+      const key = index(i, d[0])
+      if (!drops[key] || drops[key][0] < d[0]) drops[key] = d.slice()
+    }
+  }
+  function drop(i, now, life, previous = false) {
+    if (!s.host || !hosting() && !shared) return 'taken'
+    const at = now - s.round.start, slot = floor(at / SUPPLY_MS) - Number(previous)
+    if (slot < 0 || previous && at % SUPPLY_MS > GIVE_UP) return 'taken'
+    const d = drops[index(i, slot)]
+    if (!d || d[0] < slot) return 'open'
+    return d[0] === slot && d[1] === s.me && d[2] === life ? 'won' : 'taken'
+  }
+
   // ---------- coming and going ----------
   // `others` are the ids already hunting here. Who is only in the menu is not among them. With nobody there this player keeps what it had and hosts.
   function arrive(me, others, t) {
     const alone = !others.length
+    waiting.fill(null); shared = false
     s.me = me; s.host = alone ? me : 0; heard = t; claims.clear(); if (!alone) s.term = 0
     if (alone) { renumber(); for (let i = 0; i < COUNT; i++) changed.add(i) }
   }
@@ -88,6 +157,7 @@ export function createTable({seat, send, ahead = () => null, cast = () => null, 
 
   // ---------- the host ----------
   function begin(t, alone, fresh) {
+    drops.fill(null); waiting.fill(null)
     s.round = {n: next(s.round.n), start: round(t)}; s.strike = null; claims.clear(); verdicts.clear(); nests.clear(); guides.clear(); ready = t + 6000; catches = []; blowsDue = []
     for (let i = 0; i < COUNT; i++) s.flies[i] = null
     if (alone) invite(0); else vacant = VACANT
@@ -209,6 +279,15 @@ export function createTable({seat, send, ahead = () => null, cast = () => null, 
   function flush(t) {
     if (t - flushed < FLUSH || !changed.size && t - beaten < BEAT) return
     const e = {k: 'b', h: s.term, n: s.round.n, s: s.round.start, f: []}, k = strikeOut(); if (k) e.w = k
+    if (touches) {
+      const at = t - s.round.start, slot = floor(at / SUPPLY_MS)
+      const pair = n => [0, 1].map(i => { const d = drops[index(i, n)]; return d?.[0] === n ? d : null })
+      e.d = pair(slot)
+      if (slot > 0 && at % SUPPLY_MS <= GIVE_UP) {
+        const previous = pair(slot - 1)
+        if (previous.some(Boolean)) e.p = previous
+      }
+    }
     const g = [...guides].filter(([, g]) => g.i >= 0).map(([id, g]) => [id, g.i]); if (g.length) e.g = g // so that those players know as well which one sits there for them
     let size = JSON.stringify(e).length; const add = i => { const r = s.flies[i]; if (!r) return true; const a = pack(i, r), n = JSON.stringify(a).length + 1; if (size + n > BYTES) return false; size += n; e.f.push(a); return true }
     const sent = new Set(); for (const i of [...changed].sort((a, b) => a - b)) { if (!add(i)) break; changed.delete(i); sent.add(i) }
@@ -221,7 +300,9 @@ export function createTable({seat, send, ahead = () => null, cast = () => null, 
       // Someone who does not know yet that the host changed. Who knows of no host, back from the menu or another tab, believes the first that speaks.
       if (s.host && (e.h < s.term || e.h === s.term && from > s.host)) return
       const anew = e.h !== s.term || from !== s.host; s.host = from; s.term = e.h; heard = t; if (anew) { claims.clear(); changed.clear(); for (let i = 0; i < COUNT; i++) old.add(i) }
-      if (e.n !== s.round.n || e.s !== s.round.start) { if (e.n !== s.round.n || abs(e.s - s.round.start) > 1000) { s.flies.fill(null); s.strike = null; verdicts.clear() } s.round = {n: e.n, start: e.s} }
+      if (anew) { waiting.fill(null); shared = false }
+      if (e.n !== s.round.n || e.s !== s.round.start) { if (e.n !== s.round.n || abs(e.s - s.round.start) > 1000) { s.flies.fill(null); s.strike = null; verdicts.clear(); drops.fill(null) } s.round = {n: e.n, start: e.s} }
+      if (touches) { suppliesIn(e.d, t - e.s); if (e.p) suppliesIn(e.p, t - e.s) }
       for (const a of e.f.slice(0, COUNT)) { const got = unpack(a); if (got && got.r.v <= TOP && got.r.dur <= EARLY && got.r.t <= t - e.s + EARLY && (old.delete(got.i) || !s.flies[got.i] || got.r.v > s.flies[got.i].v)) { s.flies[got.i] = got.r; care[got.i].wait = care[got.i].stay = 0 } }
       if (e.w) strikeIn(e.w, t - e.s)
       guides.clear(); if (Array.isArray(e.g)) for (const g of e.g.slice(0, COUNT)) if (Array.isArray(g) && whole(g[0], 1, 1e15) && whole(g[1], 0, COUNT - 1)) guides.set(g[0], {i: g[1]})
@@ -259,11 +340,18 @@ export function createTable({seat, send, ahead = () => null, cast = () => null, 
       const hunters = crowd.filter(p => p.hunting && !p.away), alone = live.length === 1, mine = hunters.some(p => p.id === s.me)
       if (s.round.n ? t - s.round.start > STALE || s.round.start > t + EARLY : hunters.some(p => !p.recorded)) begin(t, alone && mine, hunters.find(p => p.learning && !p.recorded)) // the first needs somebody who hunts, a new one is due either way
       const at = t - s.round.start; if (!alone || crowd.length > 1) vacant = at + VACANT; else if (mine && at >= vacant && running(t)) invite(at)
-      if (running(t)) { judge(at, hunters); replay(at, t, hunters); guide(at, hunters); tend(dt, at, hunters); hunt(t, hunters) }
-    }
+      if (running(t)) {
+        if (touches) {
+          const slot = floor(at / SUPPLY_MS)
+          if (slot && at % SUPPLY_MS <= GIVE_UP) supplies(t, hunters, slot - 1)
+          supplies(t, hunters, slot)
+        }
+        judge(at, hunters); replay(at, t, hunters); guide(at, hunters); tend(dt, at, hunters); hunt(t, hunters)
+      }
+    } else waiting.fill(null)
     chase(t); if (hosting()) flush(t)
   }
-  return Object.assign(s, {step, hear, arrive, bite, lock, hosting, running, biting: i => bites.has(i), guiding: id => guides.get(id)?.i ?? -1,
+  return Object.assign(s, {step, hear, arrive, bite, lock, drop, hosting, running, biting: i => bites.has(i), guiding: id => guides.get(id)?.i ?? -1,
     // What a recorded rival really caught, and what it was worth back then.
     earned: id => catches.reduce((a, c) => c.by === id && c.got ? {score: a.score + c.points, caught: a.caught + 1} : a, {score: 0, caught: 0}),
     // It is out, for instance under the swatter.

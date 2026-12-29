@@ -5,8 +5,8 @@ export const GAME = 'spider-simulator', AGAIN = [1000, 2000, 4000, 8000, 15000],
 // to before there was one kitchen for all was called breakfast, so that link leads here too.
 export const OPEN = 'kitchen'
 export const roomOf = room => { const name = String(room ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30).replace(/^-+|-+$/g, ''); return !name || name === 'breakfast' ? OPEN : name }
-// Its name on the server. The -w keeps a page that is still open with the old game, with its rounds and its clock, away from this one.
-export const worldOf = room => { const name = roomOf(room); return name === OPEN ? OPEN : name + '-w' }
+// Keep old, per-player pickups in their own rooms. Public links and private codes stay the same.
+export const worldOf = room => roomOf(room) + '-s'
 const isObject = v => typeof v === 'object' && v !== null && !Array.isArray(v), number = id => typeof id === 'string' && /^[0-9a-z]{1,8}$/.test(id) ? parseInt(id, 36) : 0
 // Only the relay can add this flag. Profiles, events and snapshots are player-controlled.
 const player = p => isObject(p) && number(p.id) ? {id: number(p.id), name: String(p.name ?? '').slice(0, 24) || 'Spider', supporter: p.supporter === true, state: Array.isArray(p.state) ? p.state : []} : null

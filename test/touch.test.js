@@ -1,0 +1,115 @@
+// The two thumbs can move, lift and lose capture independently.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import {MeshBVH} from 'three-mesh-bvh'
+import {createInput} from '../src/input.js'
+import {createCamera} from '../src/camera.js'
+import {createOrbit} from '../src/orbit.js'
+import {createPlayer} from '../src/player.js'
+import {sighted} from '../src/hunt.js'
+import {REMIX} from '../src/remix.config.js'
+
+const flat = new MeshBVH(new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2))
+function controls(t, scale = 1) {
+  const win = new EventTarget(), doc = new EventTarget(), buttons = new Map()
+  doc.querySelector = selector => {
+    if (!buttons.has(selector)) buttons.set(selector, Object.assign(new EventTarget(), {setPointerCapture() {}}))
+    return buttons.get(selector)
+  }
+  doc.body = {classList: {remove() {}}}
+  const pad = doc.querySelector('#stick'), nub = pad.firstElementChild = {style: {}}
+  pad.getBoundingClientRect = () => ({left: 100 - 56 * scale, top: 100 - 56 * scale, width: 112 * scale, height: 112 * scale})
+  globalThis.document = doc
+  globalThis.addEventListener = win.addEventListener.bind(win)
+  const orbit = createOrbit(), cam = createCamera(new T.PerspectiveCamera(), orbit)
+  const player = createPlayer(flat, {}), actions = []
+  player.reset()
+  const hands = createInput({screen: () => 'play', orbit, coarse: true, free: true, on: {
+    look: cam.turn, pause() {}, eyes() {}, weave() {},
+    leap(down) { actions.push(down ? 'press' : 'release'); if (down) player.press(); else player.release() },
+    cancelLeap() { actions.push('cancel'); player.calm() }
+  }})
+  t.after(() => { hands.dispose(); delete globalThis.document; delete globalThis.addEventListener })
+  const finger = selector => (type, id, x = 0, y = 0) => doc.querySelector(selector).dispatchEvent(Object.assign(new Event(type), {
+    pointerType: 'touch', pointerId: id, clientX: 100 + x * scale, clientY: 100 + y * scale
+  }))
+  const key = (type, code) => win.dispatchEvent(Object.assign(new Event(type), {code}))
+  return {hands, cam, player, actions, win, key, nub, stick: finger('#stick'), pounce: finger('#leap'), way: () => hands.way(new T.Vector2())}
+}
+
+for (const scale of [1, .8]) test('the stick has a quiet inner throw and still reaches full speed at scale ' + scale, t => {
+  const {stick, way, nub} = controls(t, scale)
+  stick('pointerdown', 1, 2, -2)
+  assert.equal(way().length(), 0)
+  stick('pointermove', 1, 12, -16)
+  assert.ok(way().length() > .2 && way().length() * REMIX.spider.walk < .06)
+  assert.ok(way().normalize().distanceTo(new T.Vector2(.6, .8)) < 1e-8)
+  stick('pointermove', 1, 0, -22)
+  assert.ok(Math.abs(way().y - REMIX.spider.stalk) < 1e-8)
+  stick('pointerdown', 2, -50)
+  stick('lostpointercapture', 2)
+  assert.ok(way().y > 0, 'another finger cannot take over the stick')
+  stick('pointermove', 1, 0, -38)
+  assert.ok(way().y > .9999)
+  stick('pointermove', 1, -100, 100)
+  assert.ok(Math.abs(way().length() - 1) < 1e-8)
+  stick('pointercancel', 1)
+  assert.equal(way().length(), 0)
+  assert.equal(nub.style.transform, '')
+})
+
+test('dragging Pounce acquires a fly without lifting the other thumb, and releases once', t => {
+  const {cam, player, actions, stick, pounce, way} = controls(t)
+  const fly = (x, z) => ({alive: true, trip: 1, pos: player.pos.clone().add(new T.Vector3(x, 0, z))})
+  const behind = fly(0, .04), ahead = fly(.05, -.05)
+  const target = () => sighted([behind, ahead], player, cam.yaw, flat)
+  stick('pointerdown', 1, 0, -18)
+  pounce('pointerdown', 2)
+  pounce('pointermove', 2, 3, 4)
+  assert.equal(cam.yaw, 0)
+  assert.equal(target(), null)
+  pounce('pointerdown', 3)
+  pounce('pointerup', 3)
+  pounce('pointermove', 2, 35)
+  pounce('pointermove', 2, 135)
+  assert.ok(Math.abs(cam.yaw + .78) < 1e-8)
+  assert.equal(target(), ahead)
+  player.plan(way(), cam.heading(), target().pos)
+  assert.ok(player.charging && player.prey)
+  pounce('pointerup', 2, 135)
+  pounce('lostpointercapture', 2)
+  assert.ok(player.fire && !player.held)
+  assert.deepEqual(actions, ['press', 'release'])
+  assert.ok(way().y > 0)
+  stick('pointerup', 1)
+  assert.equal(way().length(), 0)
+})
+
+test('cancel, lost capture, pause and blur abandon the press and ignore late events', t => {
+  const {hands, cam, player, actions, win, stick, pounce, way} = controls(t)
+  for (const stop of ['pointercancel', 'lostpointercapture', 'pause', 'blur']) {
+    stick('pointerdown', 1, 0, -38)
+    pounce('pointerdown', 2)
+    if (stop === 'pause') hands.clear()
+    else if (stop === 'blur') win.dispatchEvent(new Event('blur'))
+    else { pounce(stop, 2); assert.equal(way().y, 1); stick(stop, 1) }
+    pounce('pointermove', 2, 60)
+    pounce('pointerup', 2, 60)
+    stick('pointermove', 1, 0, -38)
+    assert.deepEqual(actions.splice(0), ['press', 'cancel'])
+    assert.ok(!player.charging && !player.held && !player.fire)
+    assert.equal(cam.yaw, 0)
+    assert.equal(way().length(), 0)
+  }
+})
+
+test('keyboard and touch share one crouch until the last release', t => {
+  const {key, actions, pounce, way} = controls(t)
+  key('keydown', 'KeyW'); key('keydown', 'ShiftLeft')
+  assert.equal(way().y, REMIX.spider.stalk)
+  key('keydown', 'Space'); pounce('pointerdown', 1)
+  key('keyup', 'Space'); assert.deepEqual(actions, ['press'])
+  pounce('pointerup', 1)
+  assert.deepEqual(actions, ['press', 'release'])
+})

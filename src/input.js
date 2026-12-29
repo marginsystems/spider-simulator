@@ -5,7 +5,9 @@ import {REMIX} from './remix.config.js'
 
 // screen() names the one that is open. `free`: the mouse is never caught, for tests.
 export function createInput({screen, orbit, coarse, free, on}) {
-  const keys = new Set(), stick = new Vector2(), ends = new AbortController(), {signal} = ends; let dragging = null
+  const keys = new Set(), stick = new Vector2(), ends = new AbortController(), {signal} = ends
+  const pad = $('#stick'), nub = pad.firstElementChild, pounce = $('#leap')
+  let dragging = null, steering = null, aiming = null
   const lock = () => { if (!coarse && !free) try { $('#world').requestPointerLock?.()?.catch?.(() => {}) } catch {} }
   addEventListener('keydown', e => {
     if (screen() === 'skills') {
@@ -28,16 +30,16 @@ export function createInput({screen, orbit, coarse, free, on}) {
     }
     else if (screen() === 'spider') { if (e.code === 'Escape') on.journal(); else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') orbit.push(e.code === 'ArrowLeft' ? -2.4 : 2.4) }
     else if (screen() === 'notes') { if (e.code === 'ArrowLeft') on.leaf(-1); else if (e.code === 'ArrowRight') on.leaf(1); else if (e.code === 'Escape') on.close() }
-    else if (screen() === 'play') { if (e.code === 'Space') on.leap(true); else if (e.code === 'KeyE') on.eyes(1); else if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey && !e.altKey) on.weave(true); else if (e.code === 'KeyQ') on.signal(1); else if (/^Digit[1-4]$/.test(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) on.signal(Number(e.code.at(-1))); else if (e.code === 'Escape' || e.code === 'KeyP') on.pause() }
+    else if (screen() === 'play') { if (e.code === 'Space' && !aiming) on.leap(true); else if (e.code === 'KeyE') on.eyes(1); else if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey && !e.altKey) on.weave(true); else if (e.code === 'KeyQ') on.signal(1); else if (/^Digit[1-4]$/.test(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) on.signal(Number(e.code.at(-1))); else if (e.code === 'Escape' || e.code === 'KeyP') on.pause() }
     else if (screen() === 'pause' && e.code === 'KeyR') on.restart()
     else if ((screen() === 'menu' || screen() === 'loading') && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) orbit.push(e.code === 'ArrowLeft' ? -2.4 : 2.4)
     else if ((e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyR' && screen() === 'over') && !$('#play').disabled && document.activeElement !== $('#play') && !document.activeElement?.matches('#sound,#open,#again,#together,#invite,#privateRoom,#shut,#collection,#skills,#tips,#mySpider,#dailyHint')) on.begin()
   }, {signal})
-  addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Space') on.leap(false); if (e.code === 'KeyE') on.eyes(0); if (e.code === 'KeyF') on.weave(false) }, {signal})
+  addEventListener('keyup', e => { const held = keys.delete(e.code); if (e.code === 'Space' && held && !aiming) on.leap(false); if (e.code === 'KeyE') on.eyes(0); if (e.code === 'KeyF') on.weave(false) }, {signal})
   { const b = $('#eyes'), hold = down => { b.classList.toggle('down', down); on.eyes(down ? 1 : 0) }; b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); hold(true) }, {signal}); b.addEventListener('lostpointercapture', () => hold(false), {signal}) }
   // At once, not as a click: while the other thumb is on the stick a phone sends none.
   $('#shut').addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') { e.preventDefault(); on.shut() } }, {signal})
-  const away = () => { keys.clear(); on.eyes(0); on.weave(false); on.pause(); on.leap(false) } // paused first, or letting go would leap
+  const away = () => { clear(); on.eyes(0); on.weave(false); on.pause() }
   addEventListener('blur', away, {signal})
   document.addEventListener('visibilitychange', () => { if (document.hidden) away() }, {signal}) // a phone does not always say blur
   document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && screen() === 'play' && !coarse && !free) on.pause() }, {signal})
@@ -50,11 +52,58 @@ export function createInput({screen, orbit, coarse, free, on}) {
   addEventListener('blur', () => { orbit.release(); document.body.classList.remove('turning') }, {signal})
   addEventListener('wheel', e => { if (lobby() && !e.target.closest?.('#ledger')) orbit.closer(-e.deltaY * (e.deltaMode ? 16 : 1) * .0016) }, {passive: true, signal})
   $('#world').addEventListener('pointerdown', e => { if (screen() !== 'play') return; if (!coarse && !document.pointerLockElement) lock(); dragging = {id: e.pointerId, x: e.clientX, y: e.clientY} }, {signal})
-  addEventListener('pointerup', e => { if (dragging?.id === e.pointerId) dragging = null }, {signal})
-  const pad = $('#stick'), nub = pad.firstElementChild
-  const steer = e => { const r = pad.getBoundingClientRect(); stick.set((e.clientX - r.left - r.width / 2) / 40, -(e.clientY - r.top - r.height / 2) / 40).clampLength(0, 1); nub.style.transform = `translate(${stick.x * 34}px,${-stick.y * 34}px)` }
-  pad.addEventListener('pointerdown', e => { pad.setPointerCapture(e.pointerId); steer(e) }, {signal}); pad.addEventListener('pointermove', e => { if (pad.hasPointerCapture(e.pointerId)) steer(e) }, {signal}); pad.addEventListener('lostpointercapture', () => { stick.set(0, 0); nub.style.transform = '' }, {signal})
-  $('#leap').addEventListener('pointerdown', e => { e.preventDefault(); $('#leap').setPointerCapture(e.pointerId); on.leap(true) }, {signal}); $('#leap').addEventListener('lostpointercapture', () => on.leap(false), {signal})
+  const endsTouch = ['pointerup', 'pointercancel', 'lostpointercapture']
+  for (const type of endsTouch) addEventListener(type, e => { if (dragging?.id === e.pointerId) dragging = null }, {signal})
+
+  // Work in the unscaled 112 px pad, even on a small phone. The first half
+  // of the throw is for creeping up on a fly, the rim still gives full speed.
+  function rest() { steering = null; stick.set(0, 0); nub.style.transform = '' }
+  function steer(e) {
+    if (e.pointerId !== steering) return
+    const r = pad.getBoundingClientRect()
+    if (!r.width || !r.height || screen() !== 'play') return rest()
+    stick.set(e.clientX - r.left - r.width / 2, r.top + r.height / 2 - e.clientY).multiplyScalar(112 / r.width)
+    const d = Math.min(38, stick.length()), slow = REMIX.spider.stalk
+    if (d <= 4) { stick.set(0, 0); nub.style.transform = ''; return }
+    stick.setLength(Math.min(d, 34))
+    nub.style.transform = `translate(${stick.x}px,${-stick.y}px)`
+    stick.setLength(d <= 22 ? slow * (d - 4) / 18 : slow + (1 - slow) * (d - 22) / 16)
+  }
+  pad.addEventListener('pointerdown', e => {
+    if (steering !== null || screen() !== 'play') return
+    pad.setPointerCapture(e.pointerId); steering = e.pointerId; steer(e)
+  }, {signal})
+  pad.addEventListener('pointermove', steer, {signal})
+  for (const type of endsTouch) pad.addEventListener(type, e => { if (steering === e.pointerId) rest() }, {signal})
+
+  // The thumb holding Pounce can also turn the view. Ignore the first
+  // five pixels of a press so resting a thumb does not spoil a good aim.
+  pounce.addEventListener('pointerdown', e => {
+    if (aiming || screen() !== 'play') return
+    e.preventDefault(); pounce.setPointerCapture(e.pointerId)
+    aiming = {id: e.pointerId, x: e.clientX, y: e.clientY, moved: false}
+    if (!keys.has('Space')) on.leap(true)
+  }, {signal})
+  function aim(e) {
+    if (aiming?.id !== e.pointerId || screen() !== 'play' || e.pointerType === 'mouse') return
+    const dx = e.clientX - aiming.x, dy = e.clientY - aiming.y, distance = Math.hypot(dx, dy)
+    const slack = aiming.moved ? 0 : 5
+    if (distance <= slack) return
+    on.look(dx, dy, .006 * (1 - slack / distance))
+    aiming.x = e.clientX; aiming.y = e.clientY; aiming.moved = true
+  }
+  pounce.addEventListener('pointermove', aim, {signal})
+  for (const type of endsTouch) pounce.addEventListener(type, e => {
+    if (aiming?.id !== e.pointerId) return
+    const fire = type === 'pointerup' && screen() === 'play'
+    if (fire) aim(e)
+    aiming = null // releasing capture after pointerup must not cancel the jump
+    if (!keys.has('Space')) { if (fire) on.leap(false); else on.cancelLeap() }
+  }, {signal})
+  function clear() {
+    if (aiming || keys.has('Space')) on.cancelLeap()
+    aiming = dragging = null; keys.clear(); rest()
+  }
   // Act on contact even if the other thumb holds Pounce or the stick. Holding on keeps the front legs out for the strand.
   // A primary finger may also generate a click. Reserve that for the
   // mouse, keyboard and assistive technology.
@@ -77,8 +126,8 @@ export function createInput({screen, orbit, coarse, free, on}) {
   return {
     keys, lock,
     // Everything let go, when a menu opens.
-    clear() { keys.clear(); stick.set(0, 0) },
-    dispose() { if (ends.signal.aborted) return; ends.abort(); keys.clear(); stick.set(0, 0); dragging = null },
+    clear,
+    dispose() { if (ends.signal.aborted) return; ends.abort(); clear() },
     // Which way to walk, x right and y ahead, 1 at most. Shift stalks.
     way(out) { out.set(down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft'), down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown')).add(stick).clampLength(0, 1); return keys.has('ShiftLeft') || keys.has('ShiftRight') ? out.multiplyScalar(REMIX.spider.stalk) : out }
   }

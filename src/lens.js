@@ -47,7 +47,19 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
     float g=.62,c=dot(ray,sunDir),phase=(1.-g*g)/pow(1.+g*g-2.*g*c,1.5);
     gl_FragColor=vec4(vec3(sum*(.35+phase)*.05*mist),1.);
   }`)
-  const mSoft = pass({map: u(null), step: u(new T.Vector2())}, `uniform sampler2D map;uniform vec2 step;void main(){vec4 c=vec4(0.);for(int i=-3;i<=3;i++)c+=texture2D(map,vUv+step*float(i));gl_FragColor=c/7.;}`)
+  // A linear read halfway between two adjacent texels is their average. Keep
+  // the original seven positions when an odd viewport makes the step fractional.
+  const mSoft = pass({map: u(null), step: u(new T.Vector2()), paired: u(false)}, `
+  uniform sampler2D map;uniform vec2 step;uniform bool paired;
+  void main(){
+    vec4 c=vec4(0.);
+    if(paired){
+      c=2.*(texture2D(map,vUv-2.5*step)+texture2D(map,vUv-.5*step)+texture2D(map,vUv+1.5*step))+texture2D(map,vUv+3.*step);
+    }else{
+      for(int i=-3;i<=3;i++)c+=texture2D(map,vUv+step*float(i));
+    }
+    gl_FragColor=c/7.;
+  }`)
   const mPre = pass({held, pixel: common.pixel, beams: u(beams.texture)}, `
   uniform sampler2D held,beams;uniform vec2 pixel;${squeeze}
   void main(){
@@ -74,7 +86,14 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
     gl_FragColor=vec4(sum/w,clamp(front/18.,0.,1.));
   }`)
   // The spin noise is balanced over every 3x3 block, so one small box filter removes it.
-  const mFill = pass({map: u(rough.texture), step: u(new T.Vector2())}, `uniform sampler2D map;uniform vec2 step;void main(){vec4 c=vec4(0.);for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)c+=texture2D(map,vUv+vec2(x,y)*step);gl_FragColor=c/9.;}`)
+  // Read the centre once and the eight neighbours in four pairs around it.
+  const mFill = pass({map: u(rough.texture), step: u(new T.Vector2())}, `
+  uniform sampler2D map;uniform vec2 step;
+  void main(){
+    vec4 ring=texture2D(map,vUv+vec2(-.5,-1.)*step)+texture2D(map,vUv+vec2(1.,-.5)*step)
+             +texture2D(map,vUv+vec2(.5,1.)*step)+texture2D(map,vUv+vec2(-1.,.5)*step);
+    gl_FragColor=(texture2D(map,vUv)+2.*ring)/9.;
+  }`)
   const mDown = pass({map: u(null), pixel: u(new T.Vector2()), first: u(0)}, `uniform sampler2D map;uniform vec2 pixel;uniform float first;
   vec3 s(vec2 o){vec3 c=min(texture2D(map,vUv+o*pixel).rgb,vec3(30.));if(first>.5){float l=max(c.r,max(c.g,c.b));c*=smoothstep(.9,3.2,l);}return c;}
   void main(){gl_FragColor=vec4((s(vec2(0.))*4.+s(vec2(1.,1.))+s(vec2(-1.,1.))+s(vec2(1.,-1.))+s(vec2(-1.,-1.))+(s(vec2(1.4,0.))+s(vec2(-1.4,0.))+s(vec2(0.,1.4))+s(vec2(0.,-1.4)))*2.)/16.,1.);}`)
@@ -155,8 +174,8 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
     b.mist.value = mist; b.shadowMap.value = sun.shadow.map.texture; b.shadowMatrix.value.copy(sun.shadow.matrix); b.eye.value.copy(camera.position); b.sunDir.value.copy(sun.position).sub(sun.target.position).normalize()
     b.inverse.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
     draw(mBeam, beams); steady.blend(draw, animal); held.value = steady.texture()
-    mSoft.uniforms.map.value = beams.texture; mSoft.uniforms.step.value.set(2 / W, 0); draw(mSoft, beams2)
-    mSoft.uniforms.map.value = beams2.texture; mSoft.uniforms.step.value.set(0, 2 / H); draw(mSoft, beams)
+    mSoft.uniforms.paired.value = W % 2 === 0; mSoft.uniforms.map.value = beams.texture; mSoft.uniforms.step.value.set(2 / W, 0); draw(mSoft, beams2)
+    mSoft.uniforms.paired.value = H % 2 === 0; mSoft.uniforms.map.value = beams2.texture; mSoft.uniforms.step.value.set(0, 2 / H); draw(mSoft, beams)
     draw(mPre, pre); draw(mBokeh, rough); mFill.uniforms.step.value.set(1 / rough.width, 1 / rough.height); draw(mFill, bokeh)
     let from = pre
     mips.forEach((t, i) => { mDown.uniforms.map.value = from.texture; mDown.uniforms.first.value = i ? 0 : 1; mDown.uniforms.pixel.value.set(1 / from.width, 1 / from.height); draw(mDown, t); from = t })

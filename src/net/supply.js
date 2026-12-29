@@ -1,12 +1,13 @@
-// A supply belongs to a place and a half minute of kitchen time. Everyone can
-// collect each upgrade once per stop, even when two spiders arrive together.
+// Each supply belongs to a place and a half minute of kitchen time. The
+// host checks the same moving target that everyone sees, even when paused.
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {lit} from '../light.js'
 import {START} from '../player.js'
 import {added} from '../thread.js'
+import {SUPPLY_MS, GIVE_UP} from './table.js'
 
-export const SUPPLY_MS = 30_000
+export {SUPPLY_MS}
 const V = T.Vector3, MM = .001, TURN = Math.PI / 3, REACH = .016
 const {sin, cos, hypot} = Math, {smoothstep} = T.MathUtils
 
@@ -143,21 +144,39 @@ export function createSupply({scene, bvh, kind = 'shell'}) {
   root.add(body, shadow, halo, ripple)
   scene.add(root)
 
-  let claimed = -1, taken = -Infinity, available = false, disposed = false, bearing = 0
-  function step(t, active, player, armed) {
-    root.visible = available = false
+  // A host can check a pose from a few frames ago without moving the badge.
+  const target = new V(), height = t => 12 + 1.2 * sin(t / 1000 * 3)
+  const siteAt = slot => !sites.length || sites.length === 1 && legs !== (slot % 2 === 1) ? null : sites[(slot + offset) % sites.length]
+  function touches(t, pos, open) {
+    const site = siteAt(Math.floor(t / SUPPLY_MS))
+    if (!site || hypot(pos.x - site.x, pos.z - site.z) > REACH) return false
+    target.copy(site); target.y += MM * height(t)
+    return Math.abs(pos.y - target.y) <= .014 && open(pos, target)
+  }
+
+  const touched = [-Infinity, -Infinity]
+  let claimed = -1, taken = -Infinity, available = false, disposed = false, bearing = 0, contact = false
+  function step(t, active, player, armed, verdict = 'solo', wonPrevious = false) {
+    root.visible = available = contact = false
+    if (!active || player.down || armed) touched.fill(-Infinity)
     if (disposed || !active || player.down || !sites.length || !Number.isFinite(t) || t < 0) return false
     const slot = Math.floor(t / SUPPLY_MS), age = t % SUPPLY_MS
     // A new kitchen clock can start over. Small clock corrections must never
     // grant a second pickup just before the boundary of a drop.
     if (t < taken - SUPPLY_MS) { claimed = -1; taken = -Infinity }
-    // In a custom kitchen with only one safe spot, let the drops take turns.
-    if (sites.length === 1 && legs !== (slot % 2 === 1)) return false
+    // A late confirmation belongs only to the old site. Do not flash or
+    // consume the new badge, even if somebody already took it.
+    if (wonPrevious && slot > 0 && claimed < slot - 1 && recent(slot - 1, t)) {
+      claimed = slot - 1; taken = t
+      return true
+    }
+    const site = siteAt(slot)
+    if (!site || verdict === 'taken') return false
     const collecting = slot === claimed && t >= taken && t - taken < 450
     if (!collecting && (armed || slot <= claimed)) return false
-    const site = sites[(slot + offset) % sites.length], seconds = t / 1000
+    const seconds = t / 1000
     const arrival = smoothstep(age, 0, 520), flash = collecting ? smoothstep(t - taken, 0, 450) : 0
-    const pulse = .5 + .5 * sin(seconds * 3.9), rise = 12 + 1.2 * sin(seconds * 3) + 16 * flash
+    const pulse = .5 + .5 * sin(seconds * 3.9), rise = height(t) + 16 * flash
     const dx = player.pos.x - site.x, dz = player.pos.z - site.z
     root.visible = true
     root.position.copy(site)
@@ -180,12 +199,24 @@ export function createSupply({scene, bvh, kind = 'shell'}) {
     ripple.scale.setScalar(.72 + wave * (collecting ? 1.45 : .64))
     ripple.material.opacity = (1 - wave) * (collecting ? 1 : .48)
     if (collecting) return false
-    if (player.mode !== 'reel' && hypot(dx, dz) <= REACH && Math.abs(player.pos.y - centre.y) <= .014 && player.open(player.pos, centre)) {
+    contact = player.mode !== 'reel' && touches(t, player.pos, player.open)
+    if (contact) touched[slot % 2] = t
+    // The host may confirm after we have run past. A replay or a recycled
+    // player id must never equip somebody who hasn't touched this pickup.
+    if (verdict === 'won' && !recent(slot, t)) {
+      root.visible = false; claimed = slot
+      return false
+    }
+    if (verdict === 'won' || verdict === 'solo' && contact) {
       claimed = slot; taken = t
       return true
     }
     available = true
     return false
+  }
+  function recent(slot, t) {
+    const last = touched[slot % 2]
+    return Math.floor(last / SUPPLY_MS) === slot && t - last <= GIVE_UP
   }
   function dispose() {
     if (disposed) return
@@ -195,5 +226,5 @@ export function createSupply({scene, bvh, kind = 'shell'}) {
     root.traverse(o => { if (o.isMesh) { geometries.add(o.geometry); o.material.dispose() } })
     for (const g of geometries) g.dispose()
   }
-  return {step, get pos() { return available ? centre : null }, dispose}
+  return {step, touches, get contact() { return contact }, get pos() { return available ? centre : null }, dispose}
 }

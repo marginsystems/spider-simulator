@@ -13,6 +13,25 @@ test('the dots lie on the path of the leap, and go away after it', () => {
   player.charging = false; for (let i = 0; i < 60; i++) arc(1 / 60, player, true); assert.ok(!dots.visible)
   player.charging = true; for (let i = 0; i < 60; i++) arc(1 / 60, player, false); assert.ok(!dots.visible, 'dots outside a round')
 })
+test('crumbs draw only live instances and leave the GPU buffer alone between bursts', () => {
+  const scene = new T.Scene(), crumbs = createCrumbs(scene), mesh = scene.children[0], p = new T.Vector3()
+  const idle = () => {
+    const before = mesh.instanceMatrix.version
+    crumbs.update(1 / 60)
+    assert.equal(mesh.count, 0)
+    assert.equal(mesh.instanceMatrix.version, before)
+  }
+  idle()
+  for (const amount of [4, 60]) {
+    crumbs.burst(p, 0, amount); crumbs.update(1 / 60)
+    assert.equal(mesh.count, amount)
+    crumbs.burst(p, 0, 40); crumbs.update(1 / 60)
+    assert.equal(mesh.count, Math.min(amount + 40, 90))
+    for (let i = 0; i < 400; i++) crumbs.update(1 / 60)
+    idle()
+  }
+})
+
 test('crumbs fly up and never fall through the table', () => {
   const scene = new T.Scene(), crumbs = createCrumbs(scene), mesh = scene.children[0]; crumbs.burst(new T.Vector3(.2, 0, .1), .05); let top = 0
   for (let k = 0; k < 120; k++) { crumbs.update(1 / 60); for (let i = 0; i < 60; i++) { const y = at(mesh, i).y; top = Math.max(top, y); assert.ok(y > .05, 'crumb ' + i + ' at ' + y) } }

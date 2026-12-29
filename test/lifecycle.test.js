@@ -746,9 +746,12 @@ test('createSky dispose removes contextrestored listener, disposes cubemap once,
     makeCube
   })
   assert.equal(listeners, 1)
-  await sky.fill()
+  await Promise.all([sky.fill(), sky.fill()])
   assert.equal(sky.texture, fakeCube.texture)
-  assert.equal(closed, 1)
+  assert.equal(closed, 1, 'the two startup paths share one panorama decode')
+  domElement.dispatchEvent(new Event('webglcontextrestored'))
+  await sky.fill()
+  assert.equal(closed, 2, 'restoration must upload the panorama again')
 
   sky.dispose()
   sky.dispose()

@@ -38,9 +38,15 @@ export async function checkCoats(page, url) {
   await at('play')
   await page.keyboard.down('Shift')
   await page.keyboard.down('KeyW')
-  await page.waitForFunction(() => document.querySelector('#prey.close') && document.querySelector('#hint.on')?.textContent.startsWith('Close enough'))
+  // Stop on the frame that shows the cue. Walking through a slow automation
+  // round trip can put the fly behind the spider before Space reaches it.
+  await page.waitForFunction(() => {
+    if (!document.querySelector('#prey.close') || !document.querySelector('#hint.on')?.textContent.startsWith('Close enough')) return false
+    dispatchEvent(new KeyboardEvent('keyup', {code: 'KeyW', bubbles: true}))
+    return true
+  })
   await page.keyboard.down('Space')
-  await page.keyboard.up('KeyW')
+  await page.keyboard.up('KeyW') // also release the physical key in Playwright
   await page.keyboard.up('Shift')
   await page.waitForFunction(() => document.querySelector('#labTitle').textContent === 'Locked on', null, {timeout: 5000}).catch(async e => {
     console.error('Aim:', await page.textContent('#hint'), await page.textContent('#lab'))

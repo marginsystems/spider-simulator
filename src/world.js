@@ -54,10 +54,15 @@ export function loadWorld(level, renderer, onProgress, onWait) {
     getProbes: () => dressed?.probes,
     onCleanup: () => dressed?.cleanup?.()
   })
-  // The shapes have the line to themselves until they are nearly here: they are what the most work is waiting for.
-  const [first, ...others] = files(LOOK); let near; const nearly = new Promise(r => { near = r }), limit = .85 * __SIZES__[first]
-  const load = n => (PARTS.test(n) ? getPieces : get)(at('data/' + n), {whole: __SIZES__[n], onBytes: b => { if (own.disposed) return; onProgress(bytes += b); if (bytes > limit) near() }, onWait: w => { if (own.disposed) return; late[w ? 'add' : 'delete'](n); onWait(late.size > 0) }})
-  const glb = load(first), rest = others.map(n => nearly.then(() => load(n)))
+  // Give the geometry first choice of bandwidth, but don't make the sky and pictures
+  // wait for its last packets before starting their own round trips.
+  const [first, ...others] = files(LOOK)
+  const load = n => (PARTS.test(n) ? getPieces : get)(at('data/' + n), {
+    whole: __SIZES__[n], priority: n === first ? 'high' : 'auto',
+    onBytes: b => { if (!own.disposed) onProgress(bytes += b) },
+    onWait: w => { if (own.disposed) return; late[w ? 'add' : 'delete'](n); onWait(late.size > 0) }
+  })
+  const glb = load(first), rest = others.map(load)
   const shape = glb.then(async file => {
     if (own.disposed) return null
     const out = await build(level, renderer, atlas, file)
@@ -70,7 +75,6 @@ export function loadWorld(level, renderer, onProgress, onWait) {
     }
     return {...out, dispose: own.dispose}
   })
-  glb.then(near, near)
   const sky = rest.at(-2).then(b => {
     const s = createSky(renderer, new Blob([b], {type: 'image/webp'}))
     skyRef = s

@@ -40,7 +40,13 @@ try {
   await page.route('**/data/pictures-3.*', async r => { await held; await r.continue() })
   // The sky is refused once on the way, as a bad connection would.
   await page.route('**/data/sky.webp', r => cut++ ? r.continue() : r.abort())
-  await page.goto(url, {waitUntil: 'commit'}); await at(page, 'menu'); assert.equal(cut, 2); step('loads, and asks again for a file that failed')
+  // Hold the first geometry piece until an independent download starts.
+  let release
+  const gate = new Promise(r => { release = r })
+  await page.route('**/data/kitchen.0.glb', async r => { await gate; await r.continue() })
+  const requested = page.waitForRequest('**/data/sky.webp', {timeout: 30000})
+  try { await page.goto(url, {waitUntil: 'commit'}); await requested } finally { release() }
+  await at(page, 'menu'); assert.equal(cut, 2); step('overlaps geometry and sky, and asks again for a file that failed')
   expected(/ERR_FAILED.*\/data\/sky\.webp$/)
   await drawn(page); step('draws the menu')
   await page.keyboard.press('Enter'); await at(page, 'play'); await page.keyboard.down('KeyW'); await drawn(page); await page.keyboard.up('KeyW'); step('starts a round and walks')
@@ -169,8 +175,27 @@ try {
   await fitCoats(pocket); step('all the coat controls fit on phones')
   await pocket.tap('#play'); await at(pocket, 'play'); await drawn(pocket)
   assert.ok(asked.includes('/data/pictures-1.0.bin') && asked.includes('/data/phone/light.webp') && asked.includes('/data/sky.webp') && !asked.some(p => /pictures-3|^\/data\/(light|phone\/sky)/.test(p))); assert.equal(await pocket.evaluate(() => window.resets), 1); step('a phone plays with the shared sky after a graphics reset while loading')
-  const thumb = kind => pocket.evaluate(kind => { const l = document.querySelector('#leap'); l.setPointerCapture = () => {}; l.dispatchEvent(new PointerEvent(kind, {pointerId: 6, bubbles: true})) }, kind)
-  await thumb('pointerdown'); await pocket.waitForTimeout(500); await thumb('lostpointercapture'); await pocket.waitForFunction(() => document.querySelector('#card.on') && getComputedStyle(document.querySelector('#card')).opacity === '1', null, {timeout: 30000}); await pocket.tap('#shut'); assert.equal((await fact(pocket))[1], false); step('a tap on the cross closes a fact')
+  // Use real pointer capture. Both thumbs can move past the buttons, and an
+  // interruption must cancel a crouch without taking the first leap.
+  const touch = await pocket.context().newCDPSession(pocket)
+  const send = (type, ...touchPoints) => touch.send('Input.dispatchTouchEvent', {type, touchPoints})
+  const [left, right] = await pocket.evaluate(() => ['#stick', '#leap'].map((selector, id) => {
+    const b = document.querySelector(selector).getBoundingClientRect()
+    return {id: id + 1, x: b.left + b.width / 2, y: b.top + b.height / 2}
+  }))
+  await send('touchStart', left)
+  await send('touchStart', left, right)
+  await send('touchMove', {...left, y: left.y - 18}, {...right, x: right.x - 72})
+  await pocket.waitForFunction(() => document.querySelector('#leap.down') && document.querySelector('#stick i').style.transform && document.querySelector('#reticle').style.getPropertyValue('--o') === '1')
+  await send('touchCancel')
+  await pocket.waitForFunction(() => !document.querySelector('#leap.down') && !document.querySelector('#stick i').style.transform && document.querySelector('#reticle').style.getPropertyValue('--o') === '0')
+  await send('touchStart', right)
+  await send('touchMove', {...right, x: right.x + 72})
+  await pocket.waitForFunction(() => document.querySelector('#reticle').style.getPropertyValue('--o') === '1')
+  await send('touchEnd'); await touch.detach()
+  await pocket.waitForFunction(() => document.querySelector('#labTitle').textContent === 'Landed')
+  step('two thumbs steer and aim, cancel safely and release Pounce outside the button')
+  await pocket.waitForFunction(() => document.querySelector('#card.on') && getComputedStyle(document.querySelector('#card')).opacity === '1', null, {timeout: 30000}); await pocket.tap('#shut'); assert.equal((await fact(pocket))[1], false); step('a tap on the cross closes a fact')
   // Everything a round can show at once, with the longest texts, on phones held both ways. The arcade adds its own class.
   // And the same in a narrow window on a computer, which has a mouse and no buttons for thumbs.
   const desk = await open(false); await desk.goto(url, {waitUntil: 'commit'}); await at(desk, 'menu'); await desk.click('#play'); await at(desk, 'play')
@@ -214,7 +239,7 @@ try {
         $('#nerve').hidden = !world
         document.body.classList.toggle('arcade', arcade)
         for (const n of notes) { put({'#cardFigure': n.figure, '#cardTitle': n.title, '#cardText': n.text, '#hint': 'Left thumb crawls, right thumb looks'}); look(true, true) }
-        for (const text of ['Close enough. Hold Pounce to crouch', 'Got it! More, before the alarm rings', 'Got it! Now mind the swatter', 'WASD to crawl, mouse to look', 'It heard you run. Hold Shift to creep', 'Pounce on another spider to fight it']) { put({'#hint': text, '#toast': 'You saved Maximilia…'}); look(false, true) }
+        for (const text of ['Close enough. Hold Pounce to crouch', 'Got it! Drag Pounce to aim again', 'Got it! More, before the alarm rings', 'Got it! Now mind the swatter', 'WASD to crawl, mouse to look', 'It heard you run. Hold Shift to creep', 'Pounce on another spider to fight it']) { put({'#hint': text, '#toast': 'You saved Maximilia…'}); look(false, true) }
         put({'#toast': 'Saved by the dragline'})
       }
       document.body.classList.remove('world')

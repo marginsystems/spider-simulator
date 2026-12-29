@@ -216,7 +216,7 @@ test('the clock follows the least late message', () => {
 test('only what the protocol allows gets in', () => {
   for (const bad of ['', '{', '[]', '{"t":"join"}', '{"t":"event","from":"1"}', '{"t":"snap","players":[]}', '{"t":"welcome","id":7}', '{"t":"what"}']) assert.equal(read(bad), null)
   assert.deepEqual(read('{"t":"snap","time":5,"players":[["a",1,2],["!",3]]}').players, [[10, [1, 2]]]); assert.equal(read('{"t":"join","player":{"id":"z","name":"Mia"}}').player.id, 35)
-  assert.equal(roomOf('Mia & Bo\'s table!'), 'mia-bo-s-table'); assert.equal(worldOf('Mia & Bo\'s table!'), 'mia-bo-s-table-w'); for (const all of ['', null, 'Kitchen', 'breakfast']) assert.equal(worldOf(all), OPEN, 'everybody is in the same one'); assert.match(worldOf('ü'.repeat(80) + 'x'.repeat(80)), /^[a-z0-9-]{1,32}$/)
+  assert.equal(roomOf('Mia & Bo\'s table!'), 'mia-bo-s-table'); assert.equal(worldOf('Mia & Bo\'s table!'), 'mia-bo-s-table-s'); for (const all of ['', null, 'Kitchen', 'breakfast']) assert.equal(worldOf(all), OPEN + '-s', 'everybody is in the same one'); assert.match(worldOf('ü'.repeat(80) + 'x'.repeat(80)), /^[a-z0-9-]{1,32}$/)
 })
 test('no ticket, no connection', async () => {
   const win = {location: {search: '?room=x&mp=ws://127.0.0.1:1/v1/spider-simulator'}}; win.parent = win; assert.equal(await ticket(win), null, 'a shipped game takes no server from its address'); assert.equal((await ticket(win, {dev: true})).server, 'ws://127.0.0.1:1/v1/spider-simulator')

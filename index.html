@@ -6,8 +6,8 @@
 <link rel="preload" href="%BASE_URL%data/level.json" as="fetch" crossorigin>
 <link rel="preload" href="%BASE_URL%data/kitchen.0.glb" as="fetch" crossorigin fetchpriority="high">
 <link rel="preload" href="%BASE_URL%data/kitchen.1.glb" as="fetch" crossorigin fetchpriority="high">
-<link rel="preload" href="%BASE_URL%data/kitchen.2.glb" as="fetch" crossorigin fetchpriority="low" media="(pointer: coarse)">
-<link rel="preload" href="%BASE_URL%basis/basis_transcoder.wasm" as="fetch" crossorigin fetchpriority="low" media="(pointer: coarse)">
+<link rel="preload" href="%BASE_URL%data/kitchen.2.glb" as="fetch" crossorigin fetchpriority="high">
+<link rel="preload" href="%BASE_URL%basis/basis_transcoder.wasm" as="fetch" crossorigin fetchpriority="low">
 <link rel="preload" href="%BASE_URL%data/pictures-1.0.bin" as="fetch" crossorigin fetchpriority="low" media="(pointer: coarse)">
 <link rel="preload" href="%BASE_URL%data/pictures-1.1.bin" as="fetch" crossorigin fetchpriority="low" media="(pointer: coarse)">
 <link rel="icon" href="data:,"><title>{{name}}</title>
@@ -97,7 +97,7 @@
   <div id="go"><div id="wait" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><p><span id="stage">Waking the spider</span><b id="percent">0%</b></p><div id="line"><i id="thread"></i><i id="bead"></i></div></div><button id="play" disabled><span id="label">{{start}}</span></button><button id="again" hidden><span>Start over</span></button><button id="open" disabled><span>Field notes</span><b id="have">0/36</b></button><button id="mySpider" title="My spider and daily hunt (J)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 14-3 8 7-3 7 3-3-8"/><circle cx="12" cy="9" r="7"/><path d="m9 9 2 2 4-4"/></svg>My spider</button></div>
   <div id="table" hidden><button id="together"><span id="togetherLabel">Play together</span></button><button id="invite" hidden><span id="inviteLabel">Invite a friend</span></button><button id="privateRoom" hidden aria-haspopup="dialog"><span id="privateRoomLabel">Private room</span></button><span id="company" role="status" aria-label="Kitchen status"></span></div>
   <button id="dailyHint" disabled></button>
-  <div id="keys"><p class="desk"><span><kbd>WASD</kbd> Move</span><span><kbd>Mouse</kbd> Look</span><span><kbd>Shift</kbd> Stalk</span></p><p class="desk"><span><kbd>Space</kbd> Hold, let go to pounce</span><span><kbd>E</kbd> Spider vision</span></p><p class="desk"><span><kbd>Drag</kbd> Turn the spider around</span></p><p class="touch">Drag to turn the spider around. In the game, left thumb crawls, right thumb looks. Hold Pounce to crouch, let go to leap.</p></div>
+  <div id="keys"><p class="desk"><span><kbd>WASD</kbd> Move</span><span><kbd>Mouse</kbd> Look</span><span><kbd>Shift</kbd> Stalk</span></p><p class="desk"><span><kbd>Space</kbd> Hold, let go to pounce</span><span><kbd>E</kbd> Spider vision</span></p><p class="desk"><span><kbd>Drag</kbd> Turn the spider around</span></p><p class="touch">Drag to turn the spider around. Left thumb crawls, right thumb looks. Hold Pounce, drag to aim, let go to leap.</p></div>
 </main>
 <a id="maker" href="https://mergestorm.ai/?utm_source=spider-simulator&amp;utm_medium=game&amp;utm_campaign=built-by" target="_blank" rel="noopener"><svg viewBox="64 64 384 384" width="18" height="18" fill="currentColor" aria-hidden="true"><rect x="103.685" y="79.639" width="336.635" height="32.005"/><rect x="71.68" y="143.816" width="288.545" height="32.005"/><rect x="103.685" y="207.993" width="192.363" height="32.005"/><rect x="151.775" y="272.002" width="176.277" height="32.005"/><rect x="215.952" y="336.179" width="96.182" height="32.005"/><rect x="264.043" y="400.356" width="32.005" height="32.005"/></svg><span>Built by <b>Mergestorm</b></span></a>
 <section id="notes" inert>
@@ -138,7 +138,7 @@
     </svg><kbd>F</kbd><strong>Weave</strong><small hidden></small>
   </button>
   <button id="eyes" aria-label="Hold to see through its eyes">Eyes</button>
-  <div id="stick"><i></i></div><button id="leap" aria-label="Hold to crouch, let go to pounce">Pounce</button>
+  <div id="stick"><i></i></div><button id="leap" aria-label="Hold to crouch, drag to aim, let go to pounce">Pounce</button>
 </section>
 <aside id="card" role="status"><b id="cardFigure"></b><div><strong id="cardTitle"></strong><p id="cardText"></p></div><small id="kept">Kept in your Field notes</small><button id="shut" aria-label="Close this fact"><kbd>X</kbd><span>Close</span><svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg></button></aside>
 <aside id="guestSave" aria-labelledby="guestTitle" hidden>

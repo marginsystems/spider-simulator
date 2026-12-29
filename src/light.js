@@ -7,9 +7,14 @@ import * as T from 'three'
 // Light 1 follows the spider at a tenth of a millimetre per texel. It adds no
 // light of its own. Every material takes the darker of the two shadows.
 const sunLine = /directLight\.color \*= \( directLight\.visible && receiveShadow \) \? getShadow\( directionalShadowMap\[ i \][^;]*;/
+const direct = /getDirectionalLightInfo\( directionalLight, directLight \);[^]*?RE_Direct\( directLight,[^;]+;/
 const chunk = T.ShaderChunk.lights_fragment_begin
-if (!sunLine.test(chunk)) throw new Error('Three.js light chunk changed')
-T.ShaderChunk.lights_fragment_begin = chunk.replace(sunLine, line => `{ vec3 sunlit = directLight.color;
+if (!sunLine.test(chunk.match(direct)?.[0] ?? '')) throw new Error('Three.js light chunk changed')
+// The black light still renders its shadow map for the sun. Skip its own shadow
+// lookup and material evaluation. This condition is uniform across the draw.
+T.ShaderChunk.lights_fragment_begin = chunk.replace(direct, `if (any(notEqual(directionalLight.color, vec3(0.)))) {
+    $&
+  }`).replace(sunLine, line => `{ vec3 sunlit = directLight.color;
     ` + line + `
     #if UNROLLED_LOOP_INDEX == 0 && NUM_DIR_LIGHT_SHADOWS > 1
       directLight.color = min( directLight.color, sunlit * closeShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize.x, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, directionalLightShadows[ 1 ].shadowIntensity, vDirectionalShadowCoord[ 1 ] ) );

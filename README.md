@@ -45,9 +45,9 @@ On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator), press **
 
 **Keep score.** The three bars beside your score show your HP. **K/D** counts your knockouts and deaths in this room session. Getting swatted counts as a death. A flame marks a streak of two or more wins in one life.
 
-**Beat the swatter.** The longer you live, the less patience it has with you. On your first visit it waits up to 40 seconds for you to catch the fly in front of you. Crawl over the glowing turquoise and gold shell near the apple to arm a shield. It absorbs one swat automatically, even in peaceful mode. Pounces still do full damage. The shell moves every 30 seconds. Each player can take one per drop and carry one at a time. When a life ends, the next begins a moment later.
+**Beat the swatter.** The longer you live, the less patience it has with you. On your first visit it waits up to 40 seconds for you to catch the fly in front of you. Crawl over the glowing turquoise and gold shell near the apple to arm a shield. It absorbs one swat automatically, even in peaceful mode. Pounces still do full damage. The first spider to collect the shell takes it for the whole room. You can carry one at a time. When a life ends, the next begins a moment later.
 
-**Bionic legs.** Look for the violet double arrow on the table. Run 25% faster and jump about 3 cm farther at full charge. You can still stalk at the same speed. Each spider can pick up both upgrades, and other players see them too. The legs stay on after a shield blocks a swat and come off when you die. Both drops move every 30 seconds.
+**Bionic legs.** Look for the violet double arrow on the table. Run 25% faster and jump about 3 cm farther at full charge. You can still stalk at the same speed. The legs and shell have separate winners, so you can carry both. The legs stay on after a shield blocks a swat and come off when you die. Every 30 seconds a new pair of pickups appears. The kitchen host settles competing claims.
 
 **Skills.** Your first fly earns a level. A catch gives 10 XP, or 15 in midair. Confirmed hits give 5 XP, wins 25 and rescues 20. Open **Skills** in the menu or press **K** to spend a point at each new level. Each rank of Pounce adds 8% to the horizontal push, Grip reduces it by 10%, and Mend takes a second off the nine seconds to recover one hit. Each has three ranks. You can reassign points for free. Existing catches in your coat collection count toward your first levels.
 
@@ -108,13 +108,13 @@ Stay in one place too long and a red mark appears. Jump clear before the swatter
 | Crawl | WASD or arrow keys | Left stick |
 | Stalk | Hold Shift | Tilt the stick gently |
 | Look | Mouse | Drag |
-| Pounce | Hold Space, let go | Hold Pounce, let go |
+| Pounce | Hold Space, let go | Hold and drag Pounce to aim, release to jump |
 | See through its eyes | Hold E | Hold Eyes |
 | Fight | Pounce at another spider | The same |
 | Collect equipment | Crawl over the teal shell or violet double arrow | The same |
 | Weave a silk line at level 3 | F, then a pounce | Tap Weave, then pounce |
 | Climb on, move, hang | F at a knot, W and S, let go | Tap Climb or Ride, stick, let go |
-| Leap off the silk | Hold Space, let go | Hold Pounce, let go |
+| Leap off the silk | Hold Space, let go | Hold and drag Pounce, then release |
 | Grab any player’s line in the air | Hold F | Hold the silk button |
 | Emotes | 1–4, or Q to wave | Tap an emote above the table |
 | Skills and peaceful mode | K | Pause, then Skills |

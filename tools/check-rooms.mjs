@@ -98,7 +98,7 @@ try {
   const clientA = await openClient('Pip', true)
   const a = clientA.target
   await a.waitForFunction(() => document.querySelector('#company').textContent && !document.querySelector('#company').textContent.startsWith('Opening'), null, {timeout: 30000})
-  assert.equal(rooms.get('kitchen')?.size, 1)
+  assert.equal(rooms.get('kitchen-s')?.size, 1)
   step('client A joins the open kitchen inside a host frame')
 
   // Typing game shortcut letters inside #roomCode must not trigger shortcuts or close the modal.
@@ -125,16 +125,16 @@ try {
   assert.equal(eventsAfterCreate.length, 1)
   const code = eventsAfterCreate[0].room
   assert.match(code, /^[a-z]+-[0-9a-z]{8}$/)
-  const world = code + '-w'
+  const world = code + '-s'
   assert.equal(rooms.get(world)?.size, 1)
-  assert.equal(rooms.has('kitchen'), false)
+  assert.equal(rooms.has('kitchen-s'), false)
   step('creating a private kitchen switches rooms and notifies the parent host')
 
   // Client B starts in the public kitchen, isolated from Client A's private room.
   const clientB = await openClient('Fern', false)
   const b = clientB.target
   await b.waitForFunction(() => document.querySelector('#company').textContent && !document.querySelector('#company').textContent.startsWith('Opening'), null, {timeout: 30000})
-  assert.equal(rooms.get('kitchen')?.size, 1)
+  assert.equal(rooms.get('kitchen-s')?.size, 1)
   assert.equal(rooms.get(world)?.size, 1)
   step('a second player starts isolated in the public kitchen')
 
@@ -145,7 +145,7 @@ try {
   await b.click('#roomForm button[type="submit"]')
   await b.waitForFunction(c => { const t = document.querySelector('#company').textContent; return t.startsWith(`Room ${c} · `) && !t.endsWith('Opening the kitchen') }, code, {timeout: 30000})
   assert.equal(rooms.get(world)?.size, 2)
-  assert.equal(rooms.has('kitchen'), false)
+  assert.equal(rooms.has('kitchen-s'), false)
   // Client B enters play so Client A sees 1 live rival in the shared private room.
   await b.click('#play')
   await b.waitForFunction(() => document.body.dataset.screen === 'play', null, {timeout: 30000})
@@ -158,14 +158,14 @@ try {
   await a.click('#roomPublic')
   await a.waitForFunction(() => { const t = document.querySelector('#company').textContent; return t && !t.startsWith('Room ') && !t.startsWith('Opening') }, null, {timeout: 30000})
   await clientA.page.waitForFunction(() => window.roomEvents.length >= 2, null, {timeout: 10000})
-  assert.equal(rooms.get('kitchen')?.size, 1)
+  assert.equal(rooms.get('kitchen-s')?.size, 1)
   assert.equal(rooms.get(world)?.size, 1)
   const eventsAfterPublic = await clientA.page.evaluate(() => window.roomEvents.slice())
   assert.deepEqual(eventsAfterPublic.at(-1), {owa: 'room', room: ''})
   step('returning to the open kitchen leaves the private room and clears the host room')
 
   // Asynchronous server refusal (full room) resets active room to open kitchen and clears host ?room=.
-  refuseWorld = 'full-room-w'
+  refuseWorld = 'full-room-s'
   await a.click('#privateRoom')
   await a.waitForSelector('#rooms[open]')
   await a.fill('#roomCode', 'full-room')

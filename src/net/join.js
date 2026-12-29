@@ -71,9 +71,13 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   const roomLines = []
   let visibleLines = []
   const silk = createLines(rivals, e => wire.event(e))
+  // During a reconnect the table temporarily hosts its own flies. Wait to
+  // hear from the room before handing out gear that another player can take.
+  const suppliesReady = () => status !== 'connecting' && status !== 'offline'
 
   const table = createTable({
     ...seats(own),
+    touches: (i, at, t) => suppliesReady() && (i ? legSupply : supply).touches(t, start.fromArray(at), player.open),
     cast: at => invite(at), send: e => wire.event(e), exposed: at => exposed(v.fromArray(at)),
     won(i, {extra: {at, air, bite, life}}) {
       // Wait for the host to settle a contested fly. Never carry healing into a new life.
@@ -232,11 +236,13 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   }
   // Whoever is only in the menu is not here, and whoever has not been heard from yet is not either.
   function crowd() {
-    people.length = 0; if (run.entered) people.push({id: me, life: run.life, away: run.away, hunting: playing(), learning: learning(), at: player.pos.toArray(), way: player.vel.length() > .06 ? player.vel.toArray() : null, speed: player.vel.length(), air: player.mode !== 'ground', level: player.up.y})
+    people.length = 0; if (run.entered) people.push({id: me, life: run.life, away: run.away, hunting: playing(), learning: learning(), at: player.pos.toArray(), way: player.vel.length() > .06 ? player.vel.toArray() : null, speed: player.vel.length(), air: player.mode !== 'ground', level: player.up.y,
+      mode: player.mode, down: player.down, shield: session.shield, bionic: player.bionic})
     for (const g of guests) people.push({id: g.id, recorded: true, hunting: !g.state.over, at: g.state.at, speed: g.state.speed || 0, air: g.state.mode !== 'ground', level: 1})
     for (const r of others()) {
       const p = r.state, a = r.body?.track.list.at(-2), speed = a ? Math.hypot(p.at[0] - a.at[0], p.at[1] - a.at[1], p.at[2] - a.at[2]) / Math.max(.02, (p.t - a.t) / 1000) : 0
-      people.push({id: r.id, life: p.run, away: p.away, hunting: !p.over, learning: p.learning, at: p.at, way: a && speed > .06 ? p.at.map((v, n) => v - a.at[n]) : null, speed, air: p.mode !== 'ground', level: 1 - 2 * (p.q[0] ** 2 + p.q[2] ** 2)})
+      people.push({id: r.id, life: p.run, away: p.away, hunting: !p.over, learning: p.learning, at: p.at, way: a && speed > .06 ? p.at.map((v, n) => v - a.at[n]) : null, speed, air: p.mode !== 'ground', level: 1 - 2 * (p.q[0] ** 2 + p.q[2] ** 2),
+        t: p.t, earlier: a, mode: p.mode, down: p.flat || p.beaten, shield: p.shield, bionic: p.bionic})
     }
     return people
   }
@@ -462,14 +468,17 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     for (const r of rivals.values()) if (!r.recorded && r.here && !present(r.state, t)) withdraw(r)
     act(real, t); embody(real); grow(real, t); table.step(t, crowd()); follow(); meetings(real, t)
     const active = table.running(t) && playing() && run.entered && !run.away
-    if (supply.step(t - table.round.start, active, player, session.shield)) {
+    const looking = active && suppliesReady(), touching = supply.contact || legSupply.contact
+    if (supply.step(t - table.round.start, looking, player, session.shield, table.drop(0, t, run.life), table.drop(0, t, run.life, true) === 'won')) {
       session.equip(); sent = 0; audio.play('shell')
       toast('Bionic shell · Blocks one swat', true, 2300)
     }
-    if (legSupply.step(t - table.round.start, active, player, player.bionic)) {
+    if (legSupply.step(t - table.round.start, looking, player, player.bionic, table.drop(1, t, run.life), table.drop(1, t, run.life, true) === 'won')) {
       player.bionic = true; sent = 0; audio.play('legs')
       toast('Bionic legs · Run 25% faster and jump farther', true, 2800)
     }
+    // A quick leap can go all the way through a pickup between two poses.
+    if (!table.hosting() && !touching && (supply.contact || legSupply.contact)) sent = 0
     if (t - sent >= (run.entered && game.screen === 'play' ? SEND : IDLE)) share(t)
     if (active && clock.set && status === 'online') silk.step(t, run.life)
     player.companion = null

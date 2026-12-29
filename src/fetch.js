@@ -5,14 +5,14 @@ const pause = ms => new Promise(r => setTimeout(r, ms))
 
 // onBytes(n): n new bytes. Bytes that come a second time are not counted twice.
 // onWait(true) when it has to ask again, onWait(false) when bytes come in again. `whole` is the size, if known.
-export async function get(url, {onBytes = () => {}, onWait = () => {}, whole = 0, stall = STALL, rest = REST} = {}) {
+export async function get(url, {onBytes = () => {}, onWait = () => {}, whole = 0, stall = STALL, rest = REST, priority = 'auto'} = {}) {
   let all = new Uint8Array(whole), size = 0, counted = 0, idle = 0, resume = true, odd = 0
   for (;;) {
     const before = counted, from = resume ? size : 0, stop = new AbortController(); let timer
     const watch = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(new Error('Nothing came in from ' + url)), stall) }
     try {
       watch()
-      const r = await fetch(url, {signal: stop.signal, ...(from && {headers: {Range: `bytes=${from}-`}})})
+      const r = await fetch(url, {signal: stop.signal, priority, ...(from && {headers: {Range: `bytes=${from}-`}})})
       if (!r.ok) throw Object.assign(new Error(`${r.status} for ${url}`), {final: !from && r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429})
       if (!from || r.status !== 206) size = 0
       const reader = r.body.getReader()

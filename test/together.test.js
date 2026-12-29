@@ -16,7 +16,7 @@ test('a kitchen that is gone for good is left, one that comes back is not', () =
 })
 test('the link of an invitation leads to the same kitchen, whatever the room was called', () => {
   const {worldOf, OPEN} = wire
-  for (const room of ['breakfast', 'kitchen', '', null]) { assert.equal(link(room), 'https://openwebarcade.com/games/spider-simulator'); assert.equal(worldOf(room), OPEN) }
+  for (const room of ['breakfast', 'kitchen', '', null]) { assert.equal(link(room), 'https://openwebarcade.com/games/spider-simulator'); assert.equal(worldOf(room), OPEN + '-s') }
   for (const room of ['a&b', 'a#b', 'Tea Time!', 'x'.repeat(50)]) {
     const got = /[?&]room=([A-Za-z0-9-]{1,32})(?:&|$)/.exec(new URL(link(room)).search)?.[1] // what the arcade passes on
     assert.equal(worldOf(got), worldOf(room), String(room)); assert.equal(link(got), link(room))

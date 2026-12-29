@@ -20,11 +20,39 @@ export function createDust(scene) {
 // Crumbs, thrown out where the swatter lands.
 export function createCrumbs(scene) {
   const n = 90, geo = new T.IcosahedronGeometry(1, 0), mat = new T.MeshStandardMaterial({color: 0x9a5f2c, roughness: .9}), mesh = new T.InstancedMesh(geo, mat, n), list = []
-  mesh.castShadow = true; mesh.frustumCulled = false; mesh.count = n; scene.add(mesh)
+  mesh.castShadow = true; mesh.frustumCulled = false; mesh.count = 0; scene.add(mesh)
   for (let i = 0; i < n; i++) list.push({p: new V(0, -9, 0), v: new V(), s: 0, r: Math.random() * 6})
-  const m = new T.Matrix4(), q = new T.Quaternion(), s = new V()
-  return {burst(at, floor, amount = 60, power = 1) { let k = 0; for (const c of list) { if (k >= amount) break; if (c.s > .0002) continue; k++; const a = Math.random() * 6.28, r = .035 + Math.random() * .03; c.p.set(at.x + Math.cos(a) * r, floor + .003, at.z + Math.sin(a) * r); c.v.set(Math.cos(a) * (.1 + Math.random() * .35), .15 + Math.random() * .5, Math.sin(a) * (.1 + Math.random() * .35)).multiplyScalar(power); c.s = .0006 + Math.random() * .0016; c.f = floor } },
-    update(dt) { for (let i = 0; i < n; i++) { const c = list[i]; if (c.s > .0001) { c.v.y -= 2.4 * dt; c.p.addScaledVector(c.v, dt); if (c.p.y < c.f + c.s) { c.p.y = c.f + c.s; c.v.y *= -.35; c.v.x *= .7; c.v.z *= .7 } c.s *= Math.exp(-dt * .55); c.r += dt * 9 * c.v.length() } else c.s = 0; mesh.setMatrixAt(i, m.compose(c.p, q.setFromAxisAngle(s.set(.5, .7, .5).normalize(), c.r), s.setScalar(Math.max(c.s, 1e-7)))) } mesh.instanceMatrix.needsUpdate = true }}
+  const axis = new V(.5, .7, .5).normalize(), m = new T.Matrix4(), q = new T.Quaternion(), s = new V()
+  let busy = false
+  return {
+    burst(at, floor, amount = 60, power = 1) {
+      let k = 0
+      for (const c of list) {
+        if (k >= amount) break
+        if (c.s > .0002) continue
+        k++; busy = true
+        const a = Math.random() * 6.28, r = .035 + Math.random() * .03
+        c.p.set(at.x + Math.cos(a) * r, floor + .003, at.z + Math.sin(a) * r)
+        c.v.set(Math.cos(a) * (.1 + Math.random() * .35), .15 + Math.random() * .5, Math.sin(a) * (.1 + Math.random() * .35)).multiplyScalar(power)
+        c.s = .0006 + Math.random() * .0016; c.f = floor
+      }
+    },
+    update(dt) {
+      if (!busy) return
+      let count = 0
+      const decay = Math.exp(-dt * .55)
+      for (const c of list) {
+        if (c.s <= .0001) continue
+        c.v.y -= 2.4 * dt; c.p.addScaledVector(c.v, dt)
+        if (c.p.y < c.f + c.s) { c.p.y = c.f + c.s; c.v.y *= -.35; c.v.x *= .7; c.v.z *= .7 }
+        c.s *= decay; c.r += dt * 9 * c.v.length()
+        mesh.setMatrixAt(count++, m.compose(c.p, q.setFromAxisAngle(axis, c.r), s.setScalar(c.s)))
+      }
+      mesh.count = count
+      busy = count > 0
+      if (busy) mesh.instanceMatrix.needsUpdate = true
+    }
+  }
 }
 // Hairs, knocked off a spider where it is hit. `amount` is how many, `dir` is the way the blow went. They are so light that the air soon stops them.
 export function createTufts(scene) {
