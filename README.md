@@ -159,6 +159,17 @@ The 18% is our one fitted number. This is how it compares with filmed spiders:
 | Steps with four feet at a time | Left 1 and 3 with right 2 and 4 [3] |
 | Sees one small sharp spot in a wide blur | Principal eyes cover 2 to 5 degrees, the other six watch for movement [4] |
 
+**Its prey.** The flies are green bottle flies, copied from close-up footage of living ones:
+
+| What the fly does | Why |
+| --- | --- |
+| Walks on three feet at a time, front and back of one side with the middle one of the other | Fruit flies do so at every speed [8] |
+| Cleans its front more often than its back: rubs its front feet, wipes eyes and face, rubs again. The wings and the abdomen are for the hind legs | Dusty fruit flies put the head first and work backwards [7] |
+| Unfolds its mouth, presses the lips to the table and dabs | Footage of feeding flies |
+| Reaches for the ground with all six legs before it lands, sinks in, swings back up and only then folds its wings | Footage of landings |
+
+How long it does each of these is chosen so that you can watch it. A real fly takes its steps faster.
+
 **Simplified for play:** walking speed, how easily flies scare, and how long the crouch takes are tuned by feel. Whether the push comes mostly from muscle or from fluid pressure is still debated [2, 5].
 
 1. Hill, D. E. (2006). [Targeted jumps by salticid spiders](https://www.peckhamia.com/epublications/Hill%202006%20Targeted%20jumps%20by%20salticid%20spiders%20V9%20EB%20PDF.pdf).
@@ -167,6 +178,8 @@ The 18% is our one fitted number. This is how it compares with filmed spiders:
 4. [Jumping spider: Vision](https://en.wikipedia.org/wiki/Jumping_spider#Vision), Wikipedia, and Nagata, T. et al. (2012). [Depth perception from image defocus in a jumping spider](https://doi.org/10.1126/science.1211667). *Science* 335, 469-471.
 5. Parry, D. A. and Brown, R. H. J. (1959). The jumping mechanism of salticid spiders. *Journal of Experimental Biology* 36, 654-664.
 6. Yap, T. F. et al. (2022). [Necrobotics: Biotic materials as ready-to-use actuators](https://doi.org/10.1002/advs.202201174). *Advanced Science* 9, 2201174.
+7. Seeds, A. M. et al. (2014). [A suppression hierarchy among competing motor programs drives sequential grooming in *Drosophila*](https://doi.org/10.7554/eLife.02951). *eLife* 3, e02951.
+8. Chun, C., Biswas, T. and Bhandawat, V. (2021). [*Drosophila* uses a tripod gait across all walking speeds, and the geometry of the tripod is important for speed control](https://doi.org/10.7554/eLife.65878). *eLife* 10, e65878.
 
 Some field notes show their fact while you read: legs that fold and fill again, back legs that snap straight, eye tubes that swing inside the head. Each one names its own source. They are all in [`src/notes.js`](src/notes.js).
 
@@ -199,7 +212,7 @@ Make it your own: tell your agent "remix this game, but make the flies cats". [R
 | --- | --- |
 | Fur that catches the light | [Instanced strands](src/hair.js) in three coats with Kajiya-Kay highlights, grown over a [procedural body](src/spider.js). |
 | Metallic green jaws | Many *Phidippus* have them. [Two ridged barrels](src/spider.js) under the eyes, with a dark fang folded across the end of each. |
-| Flies worth hunting | A [green bottle fly](src/bottle.js) built in code: faceted eyes, veined wings, bristles, and front feet it stops to clean. |
+| Flies worth hunting | A [green bottle fly](src/bottle.js) built in code from 32 moving parts: faceted eyes, veined wings, bristles, a mouth that unfolds, and six legs of four parts each. [How it moves](src/fly-moves.js) is worked out only for flies in the picture. |
 | Feet that stay where they land | Three-segment leg IK with an alternating gait, planted on the real collision mesh. A foot only goes where the leg can reach, never through a plate, and a spider that stands still [does not move its feet](test/still.test.js). |
 | Legs that never touch an eye | Hips under the edge of the head, knees carried outward, and a solver that swings a leg away from its neighbours and the eyes. [Checked in millimetres](test/anatomy.test.js). |
 | Eyes that reflect the room | [Domed lenses in sockets](src/mirror.js). The reflection is filmed from the spider's own position, and its legs and feelers are traced into it live. |

@@ -55,11 +55,11 @@ They are all in `src/remix.config.js`, each with its unit and a sensible range. 
 
 ### The prey: flies
 
-`bottleFly()` in `src/bottle.js` builds the shape, `bottleSkin()` its surface, `bottleWing()` a wing. `createFlies()` in `src/flies.js` puts them together, moves them and decides when they are caught. A replacement gives back `{body, fronts, hips}`:
+`bottleFly()` in `src/bottle.js` builds the shape, `bottleSkin()` its surface, `bottleWing()` a wing. `createFlies()` in `src/flies.js` puts them together, says where they go and decides when they are caught. `src/fly-moves.js` is how a fly stands, walks, lands, drinks and cleans itself: its body has 32 parts that move, listed at the top of `src/bottle.js`. A replacement can be much simpler and gives back `{body, fronts, hips}`:
 
 - `body`: one merged geometry. +Z is forward, +Y is up, the origin is the middle of the body, the feet stand on y = -2 (`FLOOR`). One unit is 1.85 mm, so about 5 units long and 2 to 4 high fits. `flies.size` makes all of it bigger.
 - `fronts`: two geometries, right and left front leg, each with its hip at the origin. The game swings them while the animal washes. `hips`: where those two sit on the body.
-- The wings are added in `src/flies.js`. They beat in flight and lie on the back at rest. To hide them, put `m.visible = false;` right behind `m.castShadow = false;` there. The animal flies all the same.
+- The wings are added in `src/flies.js`. They beat in flight and lie on the back at rest. To leave them out, give back `wings: false` as well. The animal flies all the same.
 - To use a model file, put a `.glb` in `public/data/`, load it in `start()` in `src/main.js` before `createFlies()` is called, with an address like `new URL('data/cat.glb', document.baseURI).href`, and use its geometry as `body`. Scale it to the units above. A material on anything that moves goes through `lit()` from `src/light.js`, or it stays dark.
 
 ### Example: turn the flies into cats
@@ -162,7 +162,7 @@ The name has to begin with `light:`, or it looks for baked light and stays black
 | `src/remix.config.js` | The values above |
 | `src/player.js`, `src/input.js` | How the spider walks, climbs and leaps; keys, mouse and touch |
 | `src/spider.js`, `src/hair.js`, `src/coats.js` | Its body, its fur, the 12 other species |
-| `src/flies.js`, `src/bottle.js`, `src/hunt.js` | The flies, how one is built, which one is aimed at |
+| `src/flies.js`, `src/bottle.js`, `src/fly-moves.js`, `src/hunt.js` | The flies, how one is built, how it moves, which one is aimed at |
 | `src/swatter.js`, `src/round.js` | The enemy and the rules |
 | `src/world.js`, `src/light.js`, `src/lens.js` | The kitchen, its light, the picture |
 | `src/hud.js`, `src/notes.js` | Words over the picture, the field notes |

@@ -49,7 +49,7 @@ export const REMIX = {
   },
 
   flies: {
-    count: 18, // on the table at once; 4 to 30, each is 20,000 triangles. Only with openKitchen: false, the shared kitchen counts on 18
+    count: 18, // on the table at once; 4 to 30, each is up to 27,000 triangles. Only with openKitchen: false, the shared kitchen counts on 18
     size: 1, // times the real size; .6 to 2.5
     shy: 1, // how fast they startle when you run at them; 0 never, 3 at once
     shyFirst: .4, // the same until a new player's first catch
@@ -58,10 +58,10 @@ export const REMIX = {
     backSeconds: .6, // the least time until a new one comes for one that was caught; 0 to 10
     reach: .026, // m: how near a leap has to come to catch one; .015 to .05
     buzz: 196, // the pitch of its hum, Hz: a small one is higher; 60 to 600
-    body: [.05, .3, .13], // the metal of the body
-    shine: [.42, .27, .07], // the gleam on its back
-    belly: [.03, .2, .27], // and underneath
-    eyes: [.11, .014, .008]
+    body: [.035, .22, .09], // the metal of the body
+    shine: [.34, .3, .07], // the gleam on its back
+    belly: [.02, .14, .17], // and underneath
+    eyes: [.032, .007, .0055]
   },
 
   swatter: {
