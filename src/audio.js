@@ -4,7 +4,7 @@ import {REMIX} from './remix.config.js'
 // `flies` are the ones that may be heard, `ear` is where the listener is and which way is right.
 export const heard = {flies: [], ear: new Matrix4()}
 export function createAudio() {
-  let ctx, master, out, music, noise, voices = [], fade, on = false, beat = 0, timer, disposed = false
+  let ctx, master, out, music, noise, voices = [], fade, on = false, wanted = false, hushed = false, beat = 0, timer, disposed = false
   const now = () => ctx.currentTime
   function boot() {
     if (disposed) return
@@ -93,12 +93,15 @@ export function createAudio() {
   }
   // Full up to 5 cm away, a quarter at 30 cm, and it fades out completely between 60 cm and 1.2 m.
   const reach = d => Math.min(1, (.05 / Math.max(d, .001)) ** (Math.log(4) / Math.log(6))) * Math.min(1, Math.max(0, (1.2 - d) / .6))
+  function turn(yes) {
+    if (on === yes) return
+    on = yes; if (on && !ctx) boot(); if (on && ctx) ctx.resume(); if (ctx) master.gain.setTargetAtTime(on ? volume : 0, now(), .06); clearTimeout(fade); if (!on) fade = setTimeout(rest, 500)
+  }
   return {
     get on() { return on },
-    toggle() {
-      if (disposed) return false
-      on = !on; if (on && !ctx) boot(); if (on && ctx) ctx.resume(); if (ctx) master.gain.setTargetAtTime(on ? volume : 0, now(), .06); clearTimeout(fade); if (!on) fade = setTimeout(rest, 500); return on
-    },
+    toggle() { if (disposed || hushed) return on; turn(wanted = !wanted); return on },
+    // The site around the game has a sound switch of its own, and that one wins. Afterwards it is as the player left it.
+    hush(yes) { if (disposed) return; hushed = yes; turn(wanted && !hushed) },
     play(name, ...a) { if (!disposed && on && ctx?.state === 'running') sounds[name](...a) },
     // The same sound from a place in the kitchen. While it is being made, everything goes through its own volume and side.
     at(name, pos, ...a) {

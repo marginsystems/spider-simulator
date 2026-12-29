@@ -21,7 +21,7 @@ try {
     const at = r.request().url()
     if (!own.includes(at)) { away.push(at); return r.abort() }
     r.fulfill({contentType: 'text/javascript', body: name === 'crazygames'
-      ? `window.said=[];window.CrazyGames={SDK:{init:async()=>{},environment:'local',game:Object.fromEntries(['loadingStart','loadingStop','gameplayStart','gameplayStop'].map(k=>[k,()=>said.push(k)]))}}`
+      ? `window.said=[];window.CrazyGames={SDK:{init:async()=>{},environment:'local',game:{...Object.fromEntries(['loadingStart','loadingStop','gameplayStart','gameplayStop'].map(k=>[k,()=>said.push(k)])),settings:{muteAudio:false},addSettingsChangeListener:f=>{window.settle=f}}}}`
       : `window.said=[];window.y8={sdk:()=>({init:(c,ads)=>said.push(c.appId,ads.gameId)})};dispatchEvent(new Event('y8sdk.ready'))`})
   })
   await page.goto(around, {waitUntil: 'commit'})
@@ -31,11 +31,19 @@ try {
   await game.waitForFunction(() => document.querySelector('#company').textContent === 'Just you so far', null, {timeout: 20000}); assert.match(await game.textContent('#story'), /^Eight legs/)
   for (const q of ['#invite', '#privateRoom', '#support', '#guestSave']) assert.equal(await shown(q), false, q)
   assert.equal(await shown('#maker'), !!from); step('the menu offers nothing this site cannot do')
+  // As long in the menu as somebody who reads it.
+  if (name === 'crazygames') { await page.waitForTimeout(6000); await game.evaluate(() => { window.early = performance.getEntriesByType('resource').reduce((sum, e) => sum + (e.encodedBodySize || 0), 0) }) }
   await game.click('#play'); await at('play')
   await game.waitForFunction(() => [...document.querySelectorAll('#rivals li')].filter(l => /bot$/.test(l.querySelector('small').textContent)).length >= 2, null, {timeout: 60000, polling: 200}); step('two bots hunt along')
   await page.keyboard.down('KeyW'); await page.waitForTimeout(1500); await page.keyboard.up('KeyW')
   await page.keyboard.press('KeyP'); await at('pause'); await game.waitForFunction(() => /^You and \d bots?$/.test(document.querySelector('#company').textContent), null, {timeout: 10000}); step('pauses, and says who is there')
   if (own.length) { const said = await game.evaluate(() => window.said); assert.deepEqual(said.slice(0, 4), name === 'crazygames' ? ['loadingStart', 'loadingStop', 'gameplayStart', 'gameplayStop'] : [process.env.Y8_APP_ID, process.env.Y8_GAME_ID]); step('tells the site when somebody plays') }
+  if (name === 'crazygames') {
+    const pressed = () => game.getAttribute('#sound', 'aria-pressed'), press = () => game.evaluate(() => document.querySelector('#sound').click()), mute = yes => game.evaluate(yes => window.settle({muteAudio: yes}), yes)
+    await press(); assert.equal(await pressed(), 'true'); await mute(true); assert.equal(await pressed(), 'false'); await press(); assert.equal(await pressed(), 'false'); await mute(false); assert.equal(await pressed(), 'true'); step('is silent while the site is muted')
+    const early = await game.evaluate(() => window.early); assert.ok(early > 10e6 && early < 50e6, `${early} bytes before the first round`); step(`${(early / 1e6).toFixed(1)} MB before the first round`)
+    await game.waitForFunction(() => performance.getEntriesByType('resource').some(e => /pictures-3/.test(e.name)), null, {timeout: 20000}); step('the largest pictures come once a round has begun')
+  }
   assert.deepEqual(away, [], 'asked another site'); assert.deepEqual(bad, []); step('no errors, and nothing from anywhere else')
 } catch (e) {
   for (const f of browser.contexts().flatMap(c => c.pages()).flatMap(p => p.frames())) console.log(f.url(), await f.evaluate(() => [document.body?.dataset.screen, document.querySelector('#stage')?.textContent, document.querySelector('#percent')?.textContent, window.draws].join(' | ')).catch(e => e.message))

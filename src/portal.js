@@ -4,20 +4,22 @@
 export const PORTAL = typeof __PORTAL__ === 'string' ? __PORTAL__ : ''
 // Only these let a game link to a page of its own. The others refuse a build that names any outside address.
 export const LINKED = PORTAL === 'itch' || PORTAL === 'gamejolt'
+// CrazyGames allows 50 MB before the first round begins, so there the largest pictures wait for it.
+export const LIGHT_MENU = PORTAL === 'crazygames'
 export const HOME = 'https://openwebarcade.com/games/spider-simulator'
 
 // Their SDK says when it is ready, and wants to know when somebody is playing. The game never waits for it: an ad
 // blocker may keep it out.
 export const CRAZYGAMES_SCRIPT = 'https://sdk.crazygames.com/crazygames-sdk-v3.js', Y8_SCRIPT = 'https://cdn.y8.com/minimal-sdk/2-0/y8.min.js'
 function fetchScript(win, src, onload = null) { const script = win.document.createElement('script'); script.src = src; script.async = true; script.onload = onload; win.document.head.append(script) }
-export function crazygames(win) {
+export function crazygames(win, mute = () => {}) {
   const said = []
   let game = null
   const say = name => { if (game) try { game[name]?.() } catch (e) { console.warn('CrazyGames:', e) } else said.push(name) }
   fetchScript(win, CRAZYGAMES_SCRIPT, async () => {
     try {
       const sdk = win.CrazyGames.SDK; await sdk.init()
-      if (['crazygames', 'local'].includes(sdk.environment)) { game = sdk.game; said.splice(0).forEach(say) }
+      if (['crazygames', 'local'].includes(sdk.environment)) { game = sdk.game; said.splice(0).forEach(say); const heed = s => mute(!!s?.muteAudio); heed(game.settings); game.addSettingsChangeListener?.(heed) }
     } catch (e) { console.warn('CrazyGames:', e) }
   })
   say('loadingStart')
@@ -39,8 +41,8 @@ export function follow(host) {
     if (playing !== (screen === 'play')) { playing = !playing; host.playing(playing) }
   }
 }
-export function createPortal(win) {
-  if (PORTAL === 'crazygames') return follow(crazygames(win))
+export function createPortal(win, mute) {
+  if (PORTAL === 'crazygames') return follow(crazygames(win, mute))
   if (PORTAL === 'y8') return follow(y8(win, __Y8_APP__, __Y8_GAME__))
   return () => {}
 }

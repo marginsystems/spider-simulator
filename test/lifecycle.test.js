@@ -849,6 +849,10 @@ test('createAudio dispose clears timers, removes visibility listener, stops voic
     assert.equal(visListeners, 1)
     assert.equal(activeIntervals, 1)
 
+    // The sound switch of the site around the game wins, and what the player chose comes back after it.
+    audio.hush(true); assert.equal(audio.on, false); assert.equal(audio.toggle(), false); audio.hush(false); assert.equal(audio.on, true)
+    assert.equal(audio.toggle(), false); audio.hush(true); audio.hush(false); assert.equal(audio.on, false); assert.equal(audio.toggle(), true)
+
     audio.dispose()
     audio.dispose()
     assert.equal(audio.on, false)

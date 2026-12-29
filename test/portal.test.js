@@ -39,6 +39,11 @@ test('the game goes on when that SDK is blocked, fails or runs somewhere else', 
   }
   console.warn = warn; assert.equal(called, 0)
 })
+test('the mute switch of CrazyGames is heard at the start and whenever it changes', async () => {
+  const said = []; let change; const win = page(); crazygames(win, yes => said.push(yes))
+  win.CrazyGames = {SDK: {init: async () => {}, environment: 'crazygames', game: {settings: {muteAudio: true}, addSettingsChangeListener: f => { change = f }}}}
+  win.scripts[0].onload(); await settle(); change({muteAudio: false}); change({muteAudio: true}); assert.deepEqual(said, [true, false, true])
+})
 test('Y8 gets both its ids once its script is there', () => {
   const ears = {}, added = [], got = []
   y8({addEventListener: (k, f) => { ears[k] = f }, y8: {sdk: () => ({init: (...c) => got.push(c)})}, document: {createElement: () => ({}), head: {append: s => added.push(s.src)}}}, 'abc', '7')

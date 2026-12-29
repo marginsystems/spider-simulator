@@ -43,7 +43,7 @@ import {createTogether} from './together.js'
 import {LOOK, files} from './phone.js'
 import {createTape, keep} from './net/tape.js'
 import {tellVisit} from './visit.js'
-import {PORTAL, createPortal} from './portal.js'
+import {LIGHT_MENU, PORTAL, createPortal} from './portal.js'
 import {REMIX} from './remix.config.js'
 
 const V = T.Vector3, {clamp, lerp, smoothstep, damp} = T.MathUtils, {texts} = REMIX
@@ -73,7 +73,7 @@ let clock = 0, wasStep = 0, strand, tied = false
 const strands = []
 const tmp = new V(), tmp2 = new V(), spin = new V(), at = new V()
 
-const portal = createPortal(window)
+const portal = createPortal(window, yes => { audio.hush(yes); soundButton() })
 function setScreen(name) {
   portal(name)
   if (name !== game.screen && game.screen !== 'loading') { orbit.home(); cam.settle = cam.side = 0 }
@@ -264,7 +264,8 @@ function leap(down) {
 }
 const onResize = () => { game.still = 0 }
 addEventListener('resize', onResize)
-function sound() { const on = audio.toggle(), b = $('#sound'); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on') }
+function sound() { audio.toggle(); soundButton() }
+function soundButton() { const {on} = audio, b = $('#sound'); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on') }
 const hands = createInput({screen: () => training.open ? 'skills' : together.openDialog ? 'rooms' : profile.photo.open ? 'photo' : game.screen, orbit, coarse, free: TEST, on: {
   coats: collection.toggle, browse: collection.browse, skills: training.toggle, journal: profile.toggle, signal: signals.send,
   weave(down) { if (!down) strand?.release(); else if (net && !game.over && game.screen === 'play') strand.press() },
@@ -614,7 +615,8 @@ async function start() {
   await together.open(); if (lifecycle.disposed) return; dawn.open(); setScreen('menu'); wait.done(); profile.refresh(); $('#dailyHint').disabled = $('#mySpider').disabled = $('#skills').disabled = $('#collection').disabled = tips.disabled = false
   // Sharper pictures slide in one by one, slower while somebody plays.
   const rest = ms => new Promise(r => { if (lifecycle.disposed) return r(); sharpenTimer = setTimeout(() => { sharpenTimer = 0; r() }, ms) })
-  rest(1500).then(() => { if (!lifecycle.disposed) return world.sharpen(async () => { await rest(game.screen === 'play' ? 120 : 30); if (!lifecycle.disposed) await frame() }) }).catch(e => { if (!lifecycle.disposed) console.info('It stays a little softer:', e.message) })
+  const begun = async () => { while (LIGHT_MENU && game.screen !== 'play' && !lifecycle.disposed) await rest(250) }
+  rest(1500).then(begun).then(() => { if (!lifecycle.disposed) return world.sharpen(async () => { await rest(game.screen === 'play' ? 120 : 30); if (!lifecycle.disposed) await frame() }) }).catch(e => { if (!lifecycle.disposed) console.info('It stays a little softer:', e.message) })
   if (TEST) Object.assign(window, {net, view, orbit, audio, game, strand, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close, wardrobe, lifecycle, disposeAll})
   if (TEST) window.setClock = v => { clock = v; wasStep = 0 }
   if (TEST) window.shot = (p, l, fov = 60, focus = .1, ev = EXPOSURE, ap = 1) => { window.__manual = 1; camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(...l); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); lens.render({time: 1, near: focus - .005, far: focus + .005, aperture: ap, exposure: ev}) }
