@@ -1,7 +1,7 @@
 // The kitchen is 58 MB. It has to arrive over a connection that stops and starts.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {get} from '../src/fetch.js'
+import {downloads, get} from '../src/fetch.js'
 console.info = () => {}
 const FILE = Uint8Array.from({length: 1000}, (_, i) => i * 7)
 // `plan` says for each request what happens: stop after `cut` bytes by failing or going silent, or answer with a status.
@@ -26,6 +26,31 @@ async function fetched(options) { let bytes = 0; const waits = []; const all = a
 
 test('a cut download goes on from where it stopped', async () => { const asked = serve([{cut: 300}, {cut: 200}]); await fetched(); assert.deepEqual(asked, [0, 300, 500]) })
 test('one that goes silent is asked for again, and the player is told', async () => { const asked = serve([{cut: 400, silent: true}]); assert.deepEqual((await fetched()).slice(-2), [true, false]); assert.deepEqual(asked, [0, 400]) })
+test('a timer that wakes before a queued response gives the download a chance to finish', async t => {
+  const asked = serve([]), timers = new Set()
+  t.mock.method(globalThis, 'setTimeout', fn => { timers.add(fn); return fn })
+  t.mock.method(globalThis, 'clearTimeout', fn => timers.delete(fn))
+  const real = globalThis.fetch
+  globalThis.fetch = (...args) => {
+    const [wake] = timers
+    timers.delete(wake); wake()
+    assert.equal(args[1].signal.aborted, false)
+    return real(...args)
+  }
+  await fetched()
+  assert.deepEqual(asked, [0]); assert.equal(timers.size, 0)
+})
+test('queued downloads take a free slot in order, including after an error', async () => {
+  const pending = [], started = [], load = downloads(2)
+  globalThis.fetch = url => new Promise(resolve => { started.push(url); pending.push(resolve) })
+  const a = load('a'), b = load('b'), c = load('c'), d = load('d')
+  assert.deepEqual(started, ['a', 'b'])
+  pending[0](new Response('', {status: 404})); await assert.rejects(a, /404/)
+  assert.deepEqual(started, ['a', 'b', 'c'])
+  pending[2](new Response(FILE)); await c
+  assert.deepEqual(started, ['a', 'b', 'c', 'd'])
+  pending[1](new Response(FILE)); pending[3](new Response(FILE)); await Promise.all([b, d])
+})
 test('a server that cannot go on from the middle sends it all, and no byte counts twice', async () => { serve([{cut: 300}], false); await fetched() })
 test('one that refuses the middle is asked for all of it', async () => { const asked = serve([{cut: 300}, {status: 416}]); await fetched(); assert.deepEqual(asked, [0, 300, 0]) })
 test('pieces that do not fit together are thrown away', async () => {

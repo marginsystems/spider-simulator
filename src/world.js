@@ -3,7 +3,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {MeshBVH} from 'three-mesh-bvh'
-import {get, getPieces} from './fetch.js'
+import {downloads, get, getPieces} from './fetch.js'
 import {LOOK, PARTS, files, more} from './phone.js'
 import {taller, where} from './ktx.js'
 import {createSky} from './sky.js'
@@ -54,15 +54,17 @@ export function loadWorld(level, renderer, onProgress, onWait) {
     getProbes: () => dressed?.probes,
     onCleanup: () => dressed?.cleanup?.()
   })
-  // Give the geometry first choice of bandwidth, but don't make the sky and pictures
-  // wait for its last packets before starting their own round trips.
-  const [first, ...others] = files(LOOK)
-  const load = n => (PARTS.test(n) ? getPieces : get)(at('data/' + n), {
+  // Geometry and the three lighting files get the first six slots. Feed the texture
+  // batches into the same queue, preserving the file order expected by dress().
+  const [first, ...others] = files(LOOK), download = downloads(6)
+  const load = n => (PARTS.test(n) ? getPieces : download)(at('data/' + n), {
+    download,
     whole: __SIZES__[n], priority: n === first ? 'high' : 'auto',
     onBytes: b => { if (!own.disposed) onProgress(bytes += b) },
     onWait: w => { if (own.disposed) return; late[w ? 'add' : 'delete'](n); onWait(late.size > 0) }
   })
-  const glb = load(first), rest = others.map(load)
+  const glb = load(first), lighting = new Map(others.filter(n => !PARTS.test(n)).map(n => [n, load(n)]))
+  const rest = others.map(n => lighting.get(n) ?? load(n))
   const shape = glb.then(async file => {
     if (own.disposed) return null
     const out = await build(level, renderer, atlas, file)
@@ -75,7 +77,7 @@ export function loadWorld(level, renderer, onProgress, onWait) {
     }
     return {...out, dispose: own.dispose}
   })
-  const sky = rest.at(-2).then(b => {
+  const sky = lighting.get('sky.webp').then(b => {
     const s = createSky(renderer, new Blob([b], {type: 'image/webp'}))
     skyRef = s
     if (own.disposed) s.dispose()
