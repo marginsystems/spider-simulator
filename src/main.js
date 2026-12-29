@@ -35,6 +35,7 @@ import {NOTES, found, find, told} from './notes.js'
 import {coat, createWardrobe} from './coats.js'
 import {createCollection} from './collection.js'
 import {createTubes, glance, story} from './show.js'
+import {PRINT} from './photo.js'
 import {createOrbit} from './orbit.js'
 import {blank, take, run, fade, hunted, ROUND, DODGE} from './round.js'
 import {createWait} from './wait.js'
@@ -61,7 +62,9 @@ const game = {screen: 'loading', note: 0, nest: new V(), ...blank()}
 const collection = createCollection({game, screen: setScreen, pause, notes: found(), best: Math.max(store.get(), life.get())})
 const trials = collection.book
 const training = createTraining({game, pause, catches: trials.catches, audio}), {skills} = training
-const profile = createProfile({game, screen: setScreen, pause, coats: collection.toggle, skills, trials, onOwnership: owned => net?.wire.refreshSupporter(owned)})
+let ordered = null // a photo, for the next frame
+const profile = createProfile({game, screen: setScreen, pause, coats: collection.toggle, skills, trials, onOwnership: owned => net?.wire.refreshSupporter(owned),
+  take: () => new Promise((resolve, reject) => { ordered = {resolve, reject} }), sound: () => audio.play('shutter')})
 const record = profile.record
 const signals = createSignals(game, () => !!net, audio)
 const watch = new T.Vector2(), watchTo = new T.Vector2(), gaze = new T.Vector2(), gazeTo = new T.Vector2(), movers = Array.from({length: 8}, () => new T.Vector3())
@@ -262,7 +265,7 @@ function leap(down) {
 const onResize = () => { game.still = 0 }
 addEventListener('resize', onResize)
 function sound() { const on = audio.toggle(), b = $('#sound'); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on') }
-const hands = createInput({screen: () => training.open ? 'skills' : together.openDialog ? 'rooms' : game.screen, orbit, coarse, free: TEST, on: {
+const hands = createInput({screen: () => training.open ? 'skills' : together.openDialog ? 'rooms' : profile.photo.open ? 'photo' : game.screen, orbit, coarse, free: TEST, on: {
   coats: collection.toggle, browse: collection.browse, skills: training.toggle, journal: profile.toggle, signal: signals.send,
   weave(down) { if (!down) strand?.release(); else if (net && !game.over && game.screen === 'play') strand.press() },
   begin, restart, pause, sound, leap, shut, look: cam.turn, close: closeNotes, leaf: by => page(game.note + by), eyes: v => { game.look = v },
@@ -432,6 +435,7 @@ function tick(real) {
     silk.update(dt, clock); crumbs.update(dt); tufts.update(dt)
     nerve(net && playing ? net.nerve : null)
   }
+  if (ordered) develop()
   hairScreen.value.set(...lens.size()) // first, since it may give the camera another shape
   cam.frame(dt, real, seen()); net?.afterFrame(real); arc?.(real, player, game.screen === 'play'); lab(real, player, playing && !game.over && game.tips)
   if (cam.first > .002) {
@@ -451,6 +455,16 @@ function tick(real) {
   shadeGround(); interfaceMarks(game.prey?.foe && (player.charging || player.leaping) ? game.prey : hunt.near); audio.update({fly: hunt.nearest, level: playing ? clamp(game.combo / 5 + (player.charging ? .3 : 0), .15, 1) : 0})
   profile.update(camera, player)
   expose(real, playing)
+}
+// The photo for My spider: the same light and lens, many times over with the lens a hair to the side, until it is smooth.
+function develop() {
+  const {resolve, reject} = ordered; ordered = null
+  try {
+    resolve(lens.still(...PRINT, (w, h) => {
+      hairScreen.value.set(w, h); const sharp = cam.still(seen()), exposure = adapt(0)
+      for (let i = 0; i < 24; i++) { close.shadow.radius = turn.value = (turn.value + 1) % 32; lens.render({time: clock, ...sharp, exposure, animal: spider, mist: field.settled.value}) }
+    }))
+  } catch (e) { reject(e) }
 }
 function expose(real, playing) {
   const speed = player.leaping ? 0 : clamp((player.vel.length() - .7) * .9, 0, 1)

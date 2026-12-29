@@ -650,6 +650,20 @@ test('createLens dispose removes resize listener and frees all targets, depthTex
   }
 })
 
+test('a photo is drawn at its own size, and the next frame has the window\'s size again', t => {
+  const sheets = [], canvas = {}, sizes = []
+  const win = Object.assign(new EventTarget(), {innerWidth: 640, innerHeight: 360, devicePixelRatio: 1, location: {search: ''}, document: {createElement: () => { const s = {getContext: () => ({drawImage: (from, x, y) => { s.drawn = [from, x, y] }})}; sheets.push(s); return s }}})
+  const renderer = {domElement: canvas, shadowMap: {}, info: {programs: [], reset() {}}, setSize(w, h, style) { sizes.push([w, h, style]) }, getRenderTarget: () => null, setRenderTarget() {}, render() {}, compile() {}}
+  const camera = new T.PerspectiveCamera(58, 1, .0035, 14), lens = createLens(null, new T.Scene(), camera, new T.DirectionalLight(), {renderer, win}); t.after(lens.dispose)
+  let seen
+  const sheet = lens.still(1200, 1500, (w, h) => { seen = [w, h, camera.aspect, ...lens.size()] })
+  assert.deepEqual(seen, [1200, 1500, .8, 1200, 1500])
+  assert.equal(sheet, sheets[0]); assert.deepEqual([sheet.width, sheet.height, ...sheet.drawn], [1200, 1500, canvas, 0, 0])
+  assert.deepEqual(lens.size(), [640, 360]); assert.equal(camera.aspect, 640 / 360)
+  assert.throws(() => lens.still(1200, 1500, () => { throw Error('lost') }), /lost/)
+  assert.deepEqual(lens.size(), [640, 360], 'also after a photo that failed'); assert.deepEqual(sizes.at(-1), [640, 360, false])
+})
+
 test('createMirror dispose removes CubeCamera, clears mirror uniform when owned, and disposes cubemap once', () => {
   const scene = new T.Scene()
   const sun = new T.DirectionalLight()

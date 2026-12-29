@@ -50,6 +50,17 @@ test('only a matching arcade reply exposes checkout and ownership stays with the
   assert.equal(panel.hidden, true)
 })
 
+test('a photo can wait for the first answer about the badge', async t => {
+  const seen = [], {api, reply, out} = page({onOwnership: on => seen.push(on)}), late = Symbol(), soon = () => new Promise(r => setTimeout(r, 5, late))
+  t.after(api.dispose)
+  assert.equal(await Promise.race([api.told, soon()]), late)
+  api.status()
+  assert.equal(await Promise.race([api.told, soon()]), late)
+  reply({...out.at(-1), ok: true, owned: true})
+  await api.told
+  assert.deepEqual(seen, [true])
+})
+
 test('a preview shows the badge here only, and never counts as owning it', t => {
   const seen = [], {api, reply, out, wear, buy, copy, panel} = page({onOwnership: on => seen.push('owned ' + on), onPreview: on => seen.push('preview ' + on)})
   t.after(api.dispose)

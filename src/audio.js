@@ -68,6 +68,7 @@ export function createAudio() {
     squash: () => { hiss({f0: 700, f1: 180, d: .2, v: .5, q: .7}); tone({f: 260, f1: 55, d: .5, v: .24, type: 'sawtooth'}) },
     alarm: () => { for (let i = 0; i < 34; i++) { const t = now() + i * .052; tone({f: 2350, d: .06, v: .13, t}); tone({f: 2910, d: .05, v: .1, t: t + .02}) } },
     note: () => { [72, 76, 81].forEach((n, i) => tone({f: hz(n), d: .4, v: .1, type: 'triangle', t: now() + i * .07})) },
+    shutter: () => { hiss({f0: 3400, f1: 2300, d: .022, v: .3, q: 1.6}); hiss({f0: 2200, f1: 3600, d: .03, v: .22, q: 1.4, t: now() + .075}); tone({f: 190, f1: 120, d: .04, v: .1, type: 'triangle', t: now() + .07}) },
     tick: () => { hiss({f0: 4200, d: .012, v: .22, q: 6}) }, go: () => { tone({f: hz(76), d: .3, v: .13}); tone({f: hz(81), d: .5, v: .13, t: now() + .09}) },
     // The fight. A hit of mine is dry and bright, one I take is low and dull, so the two are told apart without looking.
     strike: () => { hiss({f0: 1700, f1: 900, d: .035, v: .5, q: .8}); tone({f: 230, f1: 95, d: .08, v: .42, type: 'triangle'}); hiss({f0: 4600, f1: 2600, d: .12, v: .11, q: .7, a: .02, t: now() + .025}) },

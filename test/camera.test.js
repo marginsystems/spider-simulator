@@ -37,6 +37,20 @@ test('My spider shows the whole animal beside the words, and above them on a tal
     assert.ok(s.cam.near < deep - .01 && s.cam.far > deep + .01, 'all of it is sharp')
   }
 })
+test('a photo has the whole animal in the middle, from the side the view was on, and the view goes on as it was', () => {
+  for (const [aspect, free] of [[16 / 9, .71], [366 / 229, .41], [9 / 19, .43]]) for (const [yaw, pitch, zoom] of [[0, 0, 0], [1.6, .5, 0], [3.1, 0, 0], [-1.2, 1, 0], [.4, -.2, 1]]) {
+    const s = set(aspect); s.run(.5); s.game.free = free; s.game.screen = 'spider'; s.run(2)
+    Object.assign(s.orbit.yaw, {x: yaw}); Object.assign(s.orbit.pitch, {x: pitch}); s.orbit.closer(zoom); s.run(.6)
+    const {camera, player} = s, side = () => camera.position.clone().sub(player.pos).setY(0).normalize(), was = side(), from = camera.position.clone(), fov = camera.fov
+    camera.aspect = .8; const sharp = s.cam.still({player, bvh: flat}), where = `${aspect} ${yaw} ${pitch} ${zoom}`
+    assert.ok(side().dot(was) > .995, 'another side: ' + where); assert.ok(camera.position.y > .001, 'under the table: ' + where)
+    const feet = spider.legs.map(l => l.foot.clone().applyMatrix4(spider.root.matrixWorld).project(camera))
+    if (!zoom) for (const f of feet) assert.ok(Math.abs(f.x) < .97 && f.y > -.62 && f.y < .9, `a foot is cut off at ${f.x}, ${f.y}: ${where}`) // the lowest part is for its name
+    const middle = s.shown(); assert.ok(Math.abs(middle.x) < .05 && middle.y > 0 && middle.y < .3, `${middle.x}, ${middle.y}: ${where}`)
+    const deep = player.pos.clone().sub(camera.position).dot(camera.getWorldDirection(new T.Vector3())); assert.ok(sharp.near < deep - .01 && sharp.far > deep + .01, 'all of it is sharp')
+    camera.aspect = aspect; s.run(STEP / 2); assert.ok(camera.position.distanceTo(from) < .003, 'the view jumps: ' + where); assert.ok(Math.abs(camera.fov - fov) < .02)
+  }
+})
 test('the way out of a close-up starts from the picture that was there', () => {
   for (const [aspect, free] of [[16 / 9, .71], [9 / 19, .43]]) for (const from of ['spider', 'coats', 'menu']) for (const to of ['over', 'pause', 'play']) {
     const s = set(aspect); s.game.free = free; s.game.screen = to; s.run(2); s.game.screen = from; s.cam.settle = 0; s.run(3)

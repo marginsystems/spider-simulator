@@ -12,7 +12,7 @@ export function createInput({screen, orbit, coarse, free, on}) {
       if (e.code === 'KeyK' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) on.skills()
       return
     }
-    if (screen() === 'rooms' || document.activeElement?.matches('input,textarea')) return
+    if (screen() === 'rooms' || screen() === 'photo' || document.activeElement?.matches('input,textarea')) return
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && (screen() === 'play' || !document.activeElement?.matches('button'))) e.preventDefault()
     if (e.repeat) return
     keys.add(e.code)

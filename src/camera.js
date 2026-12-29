@@ -108,5 +108,15 @@ export function createCamera(camera, orbit) {
     if (game.screen !== 'play' && game.screen !== 'over') cam.cut = 0
     tmp.copy(player.pos).applyMatrix4(camera.matrixWorldInverse); cutaway.value.set(tmp.x, tmp.y, tmp.z, cam.cut > .02 ? cam.cut * .045 : 0)
   }
+  // A photo of the animal from the side the view is on: all of it, in the middle, with room under it for its name.
+  // This moves only the lens. The next frame() puts it back. Gives back what is sharp.
+  cam.still = ({player, bvh}) => {
+    at.copy(player.pos).addScaledVector(player.up, .001); tmp2.subVectors(camera.position, at).normalize()
+    ray.origin.copy(at); ray.direction.copy(tmp2); const wall = bvh.raycastFirst(ray, T.DoubleSide)
+    const d = Math.min(lerp(.094, .06, orbit.zoom.x), wall ? Math.max(.02, wall.distance - .006) : 1), half = lerp(.0206, .0142, orbit.zoom.x) / d / camera.aspect
+    camera.position.copy(at).addScaledVector(tmp2, d); camera.position.y = Math.max(camera.position.y, player.pos.y - RIDE * .001 + .003)
+    camera.lookAt(tmp.copy(at).setY(at.y - d * half * .17)); camera.fov = Math.atan(half) * 360 / Math.PI; camera.updateProjectionMatrix()
+    const whole = depth(player.pos); return {near: whole - .014, far: whole + .013, aperture: .8}
+  }
   return cam
 }

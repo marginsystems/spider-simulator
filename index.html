@@ -42,6 +42,11 @@
     <p id="roomError" role="status" aria-label="Room error"></p>
   </form>
 </dialog>
+<dialog id="photo" aria-label="Your picture">
+  <img id="print" alt="" width="1200" height="1500" draggable="false">
+  <div><button id="printSave" type="button" autofocus>Save picture</button><button id="printShare" type="button">Share</button><button id="printBack" type="button">Back</button></div>
+  <p role="status" aria-label="Picture status"></p>
+</dialog>
 <section id="journal" aria-labelledby="journalHeading" inert>
   <header>
     <h2 id="journalHeading">My <em>spider</em></h2>
@@ -84,7 +89,7 @@
   <div id="swatches" role="group" aria-label="Preview a coat"></div>
   <div id="pick"><button id="choose"></button><button id="original">Original</button><button id="return">Back</button></div>
 </section>
-<div id="corner"><button id="sound" aria-label="Turn sound on" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4Z" fill="currentColor"/><path class="wave" d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.8a7.5 7.5 0 0 1 0 10.4"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg></button><button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12" stroke-width="3"/></svg></button></div>
+<div id="corner"><button id="snap" aria-label="Photo" title="Take a picture of your spider"><svg aria-hidden="true" viewBox="0 0 24 24"><path stroke-linejoin="round" d="M3.5 8.5a1.5 1.5 0 0 1 1.5-1.5h2.6l1.7-2.5h5.4l1.7 2.5H19a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5Z"/><circle cx="12" cy="12.8" r="3.6"/></svg><span>Photo</span></button><button id="sound" aria-label="Turn sound on" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4Z" fill="currentColor"/><path class="wave" d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.8a7.5 7.5 0 0 1 0 10.4"/><path class="cross" d="m16 9.5 5 5m0-5-5 5"/></svg></button><button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12" stroke-width="3"/></svg></button></div>
 <main id="menu">
   <h1><span id="titleA">{{titleA}}</span><em id="titleB">{{titleB}}</em></h1>
   <p id="story">{{story}}</p>

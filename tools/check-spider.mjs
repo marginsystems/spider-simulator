@@ -41,6 +41,22 @@ export async function checkSpider(page, url) {
   await page.waitForFunction(() => getComputedStyle(document.querySelector('#titles button:first-child:hover')).backgroundColor === 'rgb(255, 246, 230)', null, {timeout: 5000})
   assert.equal(await page.getAttribute('#titles button:first-child', 'aria-pressed'), 'true')
   assert.equal(await page.textContent('#titleHint'), 'Showing Pouncer. Press it again to take it off.')
+  // A photo of it, saved by the game itself here. Its keys stay with the picture, and the focus comes back.
+  await page.click('#snap')
+  await page.waitForSelector('#photo[open]')
+  assert.equal(await focus(), 'printSave')
+  assert.equal(await page.getAttribute('#print', 'alt'), 'Pip, Pouncer, Original coat  ·  Level 1')
+  assert.deepEqual(await page.evaluate(() => [document.querySelector('#print').naturalWidth, document.querySelector('#print').naturalHeight]), [1200, 1500])
+  assert.equal(await page.isVisible('#printShare'), false, 'a computer saves it')
+  const [file] = await Promise.all([page.waitForEvent('download'), page.click('#printSave')])
+  assert.equal(file.suggestedFilename(), 'my-spider.jpg')
+  await page.waitForFunction(() => document.querySelector('#photo p').textContent === 'Saved to your downloads.')
+  await page.keyboard.press('KeyJ')
+  assert.equal(await page.evaluate(() => document.querySelector('#photo').open), true)
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('#photo:not([open])', {state: 'attached'})
+  await at('spider')
+  assert.equal(await focus(), 'snap')
   // Enter presses the button it is on. It must never start a round from here.
   await page.mouse.click(700, 200)
   await page.keyboard.press('Enter')
@@ -73,11 +89,12 @@ export async function checkSpider(page, url) {
   await page.close()
 }
 
-// The Supporter badge, with a page around the game that answers like the arcade. Nothing is bought.
+// The Supporter badge and the photo, with a page around the game that answers like the arcade. Nothing is bought.
 export async function checkBadge(page, url) {
   await page.addInitScript(() => { if (window !== parent) window.OWA = {realtime: {session: () => new Promise(() => {})}} })
   await page.route('**/arcade-frame', route => route.fulfill({contentType: 'text/html', body: `<body style="margin:0"><script>
-    window.asked = []; window.answer = {ok: true, owned: false}
+    window.asked = []; window.answer = {ok: true, owned: false}; window.pictures = []
+    addEventListener('message', e => { const d = e.data; if (d?.owa !== 'picture') return; if (d.action === 'status') return window.awake && setTimeout(() => e.source.postMessage({owa: 'picture', id: d.id, save: true, share: false}, '*'), 700); pictures.push([d.action, d.data.byteLength > 1000, [...new Uint8Array(d.data, 0, 3)]]); e.source.postMessage({owa: 'picture', id: d.id, result: 'done'}, '*') })
     addEventListener('message', e => { if (e.data?.owa !== 'game-purchase') return; asked.push(e.data.action); e.source.postMessage({...e.data, ...answer}, '*') })
   </script><iframe src="${url}" style="border:0;width:100vw;height:100vh"></iframe>`}))
   await page.goto(new URL('/arcade-frame', url).href, {waitUntil: 'commit'})
@@ -112,6 +129,15 @@ export async function checkBadge(page, url) {
   await glow('1')
   await game.waitForFunction(() => ['#tryBadge', '#getBadge'].every(b => getComputedStyle(document.querySelector(b)).visibility === 'hidden'), null, {timeout: 5000})
   assert.match(await says(), /^Badge active/)
+  // The frame may not download anything. The page around it gets the picture, also when it says so only after the shot.
+  await game.click('#journalBack')
+  await page.evaluate(() => { window.awake = true })
+  await game.evaluate(() => { document.querySelector('#mySpider').click(); document.querySelector('#snap').click() })
+  await game.waitForSelector('#photo[open]')
+  assert.match(await game.getAttribute('#print', 'alt'), /^Pip, .*Supporter$/)
+  await game.click('#printSave')
+  await game.waitForFunction(() => document.querySelector('#photo p').textContent === 'Saved to your downloads.', null, {timeout: 5000})
+  assert.deepEqual(await page.evaluate(() => window.pictures), [['save', true, [255, 216, 255]]])
   await page.close()
 }
 
@@ -119,7 +145,7 @@ export async function fitSpider(page) {
   await page.tap('#mySpider')
   await page.waitForSelector('#journal:not([inert])')
   await page.evaluate(() => document.querySelector('#titles button:enabled')?.click())
-  await page.addStyleTag({content: '#journal,#support{transition:none!important}'})
+  await page.addStyleTag({content: '#journal,#support,#photo,#snap{transition:none!important}'})
   // The longest of everything: a full name, a high level, and the badge on offer.
   await page.evaluate(() => {
     document.querySelector('#journalAccount').textContent = 'Playing as WWWWWWWWWWWWWWWWWWWWWWWW'
@@ -155,16 +181,30 @@ export async function fitSpider(page) {
     await page.waitForFunction(() => {
       const a = document.querySelector('#nameplate.on')?.getBoundingClientRect(), p = document.querySelector('#journal'), upright = innerWidth < innerHeight
       const free = upright ? p.offsetTop / innerHeight : 1 - (p.offsetLeft + p.offsetWidth) / innerWidth, x = a && (a.left + a.right) / 2 / innerWidth
+      const still = Math.abs(x - window.plate?.x) < 2e-4
       window.plate = {x, bottom: a?.bottom / innerHeight, free}
-      return a && (upright ? Math.abs(x - .5) < .05 && a.bottom / innerHeight < free * .75 : x > 1 - free * .85 && x < 1 - free * .15)
+      return a && still && (upright ? Math.abs(x - .5) < .05 && a.bottom / innerHeight < free * .75 : x > 1 - free * .85 && x < 1 - free * .15)
     }, null, {timeout: 15000}).catch(async () => assert.fail('the spider is not in the free space at ' + width + ' by ' + height + ': ' + JSON.stringify(await page.evaluate(() => window.plate))))
-    // The badge hangs above the name and a title. It keeps clear of the sound button, and of the edge.
+    // The badge hangs above the name and a title. It keeps clear of the buttons in the corner, and of the edge.
     const badge = await page.evaluate(() => {
-      const plate = document.querySelector('#nameplate').getBoundingClientRect(), b = document.querySelector('#nameplate .supporter'), sound = document.querySelector('#sound').getBoundingClientRect()
+      const plate = document.querySelector('#nameplate').getBoundingClientRect(), b = document.querySelector('#nameplate .supporter'), buttons = ['#snap', '#sound'].map(k => { const r = document.querySelector(k).getBoundingClientRect(); return [r.left, r.bottom] })
       const middle = (plate.left + plate.right) / 2, top = plate.bottom - parseFloat(getComputedStyle(b).bottom) - b.offsetHeight
-      return {top, right: middle + b.offsetWidth / 2, sound: [sound.left, sound.bottom]}
+      return {top, right: middle + b.offsetWidth / 2, buttons}
     })
-    assert.ok(badge.top >= 0 && (badge.right <= badge.sound[0] || badge.top >= badge.sound[1]), 'the badge is in the way at ' + width + ' by ' + height + ': ' + JSON.stringify(badge))
+    assert.ok(badge.top >= 0 && badge.buttons.every(([left, bottom]) => badge.right <= left || badge.top >= bottom), 'the badge is in the way at ' + width + ' by ' + height + ': ' + JSON.stringify(badge))
+    // The print with everything it can offer, and its longest line.
+    const print = await page.evaluate(() => {
+      const $ = s => document.querySelector(s), out = [], panel = $('#photo')
+      $('#printSave').hidden = $('#printShare').hidden = false; $('#photo p').textContent = 'That did not work. Hold a finger on the picture to save it.'
+      panel.showModal()
+      const around = panel.getBoundingClientRect(), picture = $('#print').getBoundingClientRect()
+      if (around.top < 0 || around.left < 0 || around.right > innerWidth || around.bottom > innerHeight) out.push('outside the window')
+      for (const id of ['#print', '#printSave', '#printShare', '#printBack', '#photo p']) { const r = $(id).getBoundingClientRect(); if (r.left < around.left + 6 || r.right > around.right - 6 || r.top < around.top + 6 || r.bottom > around.bottom - 6) out.push(id + ' sticks out') }
+      if (Math.abs(picture.width / picture.height - .8) > .01) out.push('the picture is squeezed'); if (picture.height < innerHeight * .5 && picture.width < innerWidth * .8) out.push('the picture is small')
+      if (around.width > picture.width + 170) out.push('empty beside the picture')
+      panel.close(); return out
+    })
+    assert.deepEqual(print, [], 'the photo at ' + width + ' by ' + height)
   }
   await page.tap('#journalBack')
   await page.setViewportSize({width: 844, height: 390})

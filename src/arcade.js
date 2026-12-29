@@ -3,6 +3,8 @@
 const arcade = new Set(['https://openwebarcade.com', 'https://spider-simulator.openwebarcade.com'])
 const local = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
 const sku = 'supporter'
+// Only the page around the game may answer it, and only when that is the arcade.
+export const fromArcade = (win, e) => e.source === win.parent && (arcade.has(e.origin) || local.test(win.location.origin) && local.test(e.origin))
 
 export function createArcade(win, {onOwnership, onPreview, say = (el, text) => { el.textContent = text }} = {}) {
   const doc = win.document, panel = doc.querySelector('#support'), copy = panel.querySelector('p')
@@ -10,6 +12,7 @@ export function createArcade(win, {onOwnership, onPreview, say = (el, text) => {
   const save = doc.querySelector('#saveSpider'), skip = doc.querySelector('#skipSave')
   const end = new AbortController(), {signal} = end
   let request, timer, eligible = false, shown = false, played = false, owned = false, trying = false
+  let heard; const told = new Promise(r => { heard = r })
   const post = message => win.parent.postMessage(message, '*')
   const guest = (action, reason) => post({owa: 'save-spider', action, ...(reason && {reason})})
   // Nobody watches a closed row, so only an open one changes its words in motion.
@@ -34,6 +37,7 @@ export function createArcade(win, {onOwnership, onPreview, say = (el, text) => {
   }
   function finish(result) {
     clearTimeout(timer)
+    heard()
     buy.disabled = false
     if (result?.ok === true && typeof result.owned === 'boolean') {
       owned = result.owned
@@ -51,8 +55,7 @@ export function createArcade(win, {onOwnership, onPreview, say = (el, text) => {
     request = null
   }
   win.addEventListener('message', e => {
-    if (e.source !== win.parent) return
-    if (!arcade.has(e.origin) && !(local.test(win.location.origin) && local.test(e.origin))) return
+    if (!fromArcade(win, e)) return
     const data = e.data
     if (data?.owa === 'save-spider' && typeof data.eligible === 'boolean') eligible = data.eligible
     if (request && data?.owa === 'game-purchase' && data.id === request.id && data.sku === sku) finish(data)
@@ -76,6 +79,8 @@ export function createArcade(win, {onOwnership, onPreview, say = (el, text) => {
     if (e.code === 'KeyL') close()
   }, {signal})
   return {
+    // Once the arcade has said for the first time whether the badge is owned, or did not answer.
+    told,
     // My spider opens: without a preview from the last time.
     status() {
       preview(false)

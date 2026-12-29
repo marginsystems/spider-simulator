@@ -5,7 +5,8 @@ import {levels, XP} from './skills.js'
 import {REMIX} from './remix.config.js'
 import {createArcade} from './arcade.js'
 import {createNameplate} from './nameplate.js'
-import {PORTAL} from './portal.js'
+import {LINKED, PORTAL} from './portal.js'
+import {createPhoto} from './photo.js'
 
 const counters = [['catches', 'Catch', 'Catches'], ['hits', 'Hit', 'Hits'], ['wins', 'Win', 'Wins'], ['rescues', 'Rescue', 'Rescues'], ['days', 'Daily hunt', 'Daily hunts']]
 const emblems = [
@@ -33,16 +34,22 @@ function bar(parent, label) {
   }
 }
 // screen(name) goes there. The spider itself is the real one in the kitchen: camera.js frames it, orbit.js turns it.
-export function createProfile({game, screen, pause, coats, skills, trials, onOwnership}) {
+export function createProfile({game, screen, pause, coats, skills, trials, onOwnership, take, sound}) {
   const book = createJournal({catches: trials.catches, air: trials.air, coats: COATS.length + 1})
   const button = $('#mySpider'), hint = $('#dailyHint'), back = $('#journalBack')
   const plate = createNameplate($('#journalAccount'))
+  let supporter = false
   const badge = {
     say: swap,
-    onOwnership: owned => { plate.supporter(owned); onOwnership?.(owned) },
+    onOwnership: owned => { supporter = owned; plate.supporter(owned); onOwnership?.(owned) },
     onPreview: on => { plate.preview(on); if (on) game.cheer = 1.7 } // it waves, to show off the badge
   }
   const arcade = !PORTAL && REMIX.openKitchen && window.OWA?.realtime && window !== window.parent ? createArcade(window, badge) : null
+  const photo = createPhoto({take, sound, hosted: !PORTAL && !!window.OWA && window !== window.parent,
+    from: {game: REMIX.texts.title.join(' '), place: REMIX.openKitchen && (!PORTAL || LINKED) ? 'openwebarcade.com' : ''},
+    // An owner's badge belongs on the very first picture too, but nobody waits long for a slow answer.
+    sure: () => Promise.race([arcade?.told, new Promise(done => setTimeout(done, 1500))]),
+    words: () => ({name: plate.name, title: titles[book.title - 1]?.name, coat: game.coat ? coat(game.coat).name : 'Original coat', level: skills.level, stars: skills.stars, supporter})})
   let from = 'menu', opener = null, worn = -1
   const isOpen = () => game.screen === 'spider'
   // How much of the window the words leave to the animal. Offsets, because they ignore the slide into view.
@@ -146,6 +153,7 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
     opener = document.activeElement
     screen('spider')
     arcade?.status()
+    photo.ready()
     book.refresh()
     draw(false)
     $('#ledger').scrollTop = 0
@@ -180,12 +188,12 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
   const timer = setInterval(refresh, 60000)
   trials.progress(book.stats)
   draw()
-  return {toggle, record, refresh,
+  return {toggle, record, refresh, photo,
     update(camera, player) {
       arcade?.update(game)
       if (isOpen() && worn !== game.coat) draw(false) // it changed in Coats
       const {level, stars} = skills
       plate.update({camera, player, on: isOpen(), title: titles[book.title - 1]?.name || '', badge: 'Lv ' + level + (stars ? ' ' + '★'.repeat(Math.min(3, stars)) : '')})
     },
-    dispose() { plate.dispose(); arcade?.dispose(); clearInterval(timer); removeEventListener('storage', refresh); removeEventListener('resize', measure); sized.disconnect() }}
+    dispose() { plate.dispose(); photo.dispose(); arcade?.dispose(); clearInterval(timer); removeEventListener('storage', refresh); removeEventListener('resize', measure); sized.disconnect() }}
 }

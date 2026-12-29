@@ -77,6 +77,8 @@ After a guest spider dies, **Save my spider** opens free account signup to keep 
 
 Open **My spider** or press **J**. The camera moves up to your own spider, in the coat, title and name the others see. Drag, scroll or use the arrow keys to look at it from every side. The journal beside it keeps catches, hits, wins, rescues and completed daily hunts across lives. A winning hit counts once. Choose an earned title to show above your name in the kitchen. Select it again to take it off. Bots and recordings count for practice and most titles. **Duelist** takes a win against a live player.
 
+**Photo.** The camera button in the corner of **My spider** takes a picture from the side you turned to you, with the name, title, coat and level under it. A computer downloads it. A phone can also send it on. The game draws it at 1200 by 1500 between two frames. On Open Web Arcade the page around the game saves it, because the game's own frame may not.
+
 Each day at 00:00 UTC a new hunt opens. Complete either the hunting or jumping task, or the listed number of hits and rescues. Both routes award the same 25 bonus XP once a day, even after level 10. You can finish every day in peaceful mode. Miss a day and you keep everything you earned.
 
 Every coat, even the original, has its own mastery. Make ten catches, hits or rescues while wearing it to master it. Master three coats for the **Shapeshifter** title. The journal credits the catches remembered by older saves.

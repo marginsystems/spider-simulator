@@ -1,7 +1,7 @@
 // The camera: 4x MSAA HDR frame, sun beams marched through the live shadow map,
 // a golden-angle bokeh gather, bloom and a filmic finish.
 import {createPace} from './pace.js'
-import {LOOK} from './phone.js'
+import {LOOK, LOOKS} from './phone.js'
 import * as T from 'three'
 import {createSteady, squeeze} from './steady.js'
 import {batches, compileView, drawables, drawBatch} from './warmup.js'
@@ -122,7 +122,10 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
   let W = 0, H = 0, quality = 1, stale = false, disposed = false, warmTimer = 0
   function resize() {
     if (disposed) return
-    const dpr = Math.min(win.devicePixelRatio || 1, LOOK.dpr) * quality, w = Math.max(2, Math.round((win.innerWidth || 640) * dpr)), h = Math.max(2, Math.round((win.innerHeight || 360) * dpr))
+    const dpr = Math.min(win.devicePixelRatio || 1, LOOK.dpr) * quality
+    shape(Math.max(2, Math.round((win.innerWidth || 640) * dpr)), Math.max(2, Math.round((win.innerHeight || 360) * dpr)))
+  }
+  function shape(w, h) {
     if (w === W && h === H) return
     W = w; H = h; renderer.setSize(w, h, false); frame.setSize(w, h); steady.resize(w, h)
     const hw = w >> 1, hh = h >> 1
@@ -132,6 +135,14 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
     camera.aspect = w / h; camera.updateProjectionMatrix()
   }
   const fit = () => { if (stale && !disposed) { stale = false; resize() } }
+  // One still, w by h or as near to that as a phone can go: it never takes more memory than the window does. `draw` gets the
+  // real size and draws. Call this right before a frame, which then takes the window's own size again in the same go.
+  function still(w, h, draw) {
+    fit()
+    const k = LOOK === LOOKS.phone ? Math.min(1, Math.sqrt(W * H / (w * h))) : 1, sheet = win.document.createElement('canvas')
+    shape(sheet.width = Math.round(w * k), sheet.height = Math.round(h * k))
+    try { draw(W, H); sheet.getContext('2d').drawImage(renderer.domElement, 0, 0); return sheet } finally { stale = true; steady.forget() }
+  }
   const onResize = () => { stale = true }
   resize(); win.addEventListener?.('resize', onResize)
   function render({time, near, far, aperture = 1, speed = 0, fade = 0, exposure = 1, grey = 0, eyes = 0, gaze = null, movers = null, animal = null, mist = 1}) {
@@ -208,5 +219,5 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
     quad.geometry.dispose()
   }
   // The size is asked for on the way to a render(), so a new one is taken on here already.
-  return {renderer, render, adapt, warm, rehearse, forget: steady.forget, size: () => { fit(); return [W, H] }, quality: () => quality, dispose}
+  return {renderer, render, still, adapt, warm, rehearse, forget: steady.forget, size: () => { fit(); return [W, H] }, quality: () => quality, dispose}
 }
