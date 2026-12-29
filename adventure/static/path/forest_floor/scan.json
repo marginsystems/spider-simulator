@@ -1,0 +1,84 @@
+{
+  "asset": "forest_floor",
+  "name": "Forest Floor",
+  "source": "https://polyhaven.com/a/forest_floor",
+  "provider": "Poly Haven",
+  "authors": {
+    "eye-candy.xyz": "All"
+  },
+  "license": "CC0",
+  "kind": "surface",
+  "variant": "2k",
+  "provider_dimensions": [
+    2139.9996280670166,
+    2139.9996280670166
+  ],
+  "files": [
+    {
+      "role": "Diffuse",
+      "path": "Diffuse.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/forest_floor/forest_floor_diff_2k.jpg",
+      "bytes": 5452936,
+      "sha256": "308bc5f916dcc113bf276cbfdc411bed48b6a9ce5e3bc0c228faa3d54acf125d",
+      "pixels": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "role": "nor_gl",
+      "path": "nor_gl.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/forest_floor/forest_floor_nor_gl_2k.jpg",
+      "bytes": 5367757,
+      "sha256": "27ea9cf7778fd3f5eacc24159d2cfc040878125c2289c3bccc49be5806e87bd1",
+      "pixels": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "role": "arm",
+      "path": "arm.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/forest_floor/forest_floor_arm_2k.jpg",
+      "bytes": 3926636,
+      "sha256": "c5d7ae6d2f6a5b801235b0592e62e67c05f25d41d3f5abd8a68565fdec52fbe9",
+      "pixels": [
+        2048,
+        2048
+      ]
+    }
+  ],
+  "download_bytes": 14747329,
+  "distribution": [
+    {
+      "path": "arm.avif",
+      "sha256": "333ece8b176f9ace60e5d3f679304d2c1801410b18ebec3f2ebd365afa373cc8",
+      "bytes": 1375592,
+      "pixels": [
+        2048,
+        2048
+      ],
+      "channels": "roughness (source green)"
+    },
+    {
+      "path": "Diffuse.avif",
+      "sha256": "1ad0dd66b3f4d4a6a2bf2abd4dac3a1f5c879ab93d05a4d80cac4e60bd8beedf",
+      "bytes": 2452730,
+      "pixels": [
+        2048,
+        2048
+      ],
+      "channels": "RGB"
+    },
+    {
+      "path": "nor_gl.avif",
+      "sha256": "8af6cd99d7852f4f446cc0d3fafb64f8485379293d6a1fa93b8bdb8781068895",
+      "bytes": 2385141,
+      "pixels": [
+        2048,
+        2048
+      ],
+      "channels": "RGB"
+    }
+  ]
+}

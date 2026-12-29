@@ -62,6 +62,22 @@ export function createPlayer(bvh, events) {
   const closest = (p, out) => { bvh.closestPointToPoint(p, target); return out.copy(target.point) }
   const surface = (p, out) => closest(p, out)
 
+  // On a continuous seam only the BVH under the feet changes.
+  function useGround(ground) {
+    bvh = ground
+    up.copy(UP); smoothUp.copy(up); s.safe.copy(pos); s.launch.copy(pos)
+    s.mode = 'ground'; s.climb = null; s.pitch = s.roll = twisting = 0
+    face()
+  }
+  function relocate(ground, at, direction) {
+    const legs = s.bionic
+    bvh = ground
+    reset()
+    s.bionic = legs
+    pos.copy(at); s.safe.copy(at); s.launch.copy(at)
+    forward.copy(direction)
+    face()
+  }
   function reset() {
     crossing.clear()
     s.tower = s.towerBase = s.towerTop = s.departed = null; s.slot = 0
@@ -543,7 +559,7 @@ export function createPlayer(bvh, events) {
       if (s.rest > .3) face(); else if (gap > .002) settle(Math.min(1 - Math.exp(-travel / .005 - dt * 7), SPIN * dt / gap), broad); else face()
       s.airTime = 0
       keep()
-      if (pos.y < -.17) dragline()
+      if (!s.outside && pos.y < -.17) dragline()
       return
     }
     if (s.mode === 'reel') return reeling(dt)
@@ -579,7 +595,7 @@ export function createPlayer(bvh, events) {
       up.lerp(UP, 1 - Math.exp(-dt * 34)).normalize(); settle(1 - Math.exp(-dt * 60))
     }
     // The dragline: a spider that misses the table climbs back up its thread.
-    if (pos.y < -.22 || Math.abs(pos.x) > 1.6 || pos.z > 1.2) dragline()
+    if (!s.outside && (pos.y < -.22 || Math.abs(pos.x) > 1.6 || pos.z > 1.2)) dragline()
   }
   function update(dt, input, yaw) {
     if (dt > 0) s.touch = 0; if (twisting) twisting = Math.max(0, twisting - dt / twistTime)
@@ -593,5 +609,5 @@ export function createPlayer(bvh, events) {
     s.landing *= Math.exp(-dt * 11); if (!s.charging) s.charge *= Math.exp(-dt * 30)
     if (s.roll && s.mode === 'ground') { const to = s.down ? Math.sign(s.roll) * Math.PI : 0; s.roll += (to - s.roll) * (1 - Math.exp(-dt * 24)); if (Math.abs(s.roll - to) < 1e-3) s.roll = to; face() } // what is left of the turn
   }
-  return Object.assign(s, {update, plan, press, release: let_go, calm, reset, ride, route: line => sharedPath(bvh, line, R), reach, drop, pin, knock, bounce, surface, closest, foothold, over, open: free_line})
+  return Object.assign(s, {useGround, relocate, update, plan, press, release: let_go, calm, reset, ride, route: line => sharedPath(bvh, line, R), reach, drop, pin, knock, bounce, surface, closest, foothold, over, open: free_line})
 }

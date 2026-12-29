@@ -1,0 +1,84 @@
+{
+  "asset": "rustic_stone_wall",
+  "name": "Rustic Stone Wall",
+  "source": "https://polyhaven.com/a/rustic_stone_wall",
+  "provider": "Poly Haven",
+  "authors": {
+    "Dimitrios Savva": "All"
+  },
+  "license": "CC0",
+  "kind": "surface",
+  "variant": "2k",
+  "provider_dimensions": [
+    1519.9998617172241,
+    1519.9998617172241
+  ],
+  "files": [
+    {
+      "role": "Diffuse",
+      "path": "Diffuse.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rustic_stone_wall/rustic_stone_wall_diff_2k.jpg",
+      "bytes": 3525377,
+      "sha256": "7f562fdf6b685e15a736f18b34b8f435f04a1065d2734a85ea1b9d9847f860dc",
+      "pixels": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "role": "nor_gl",
+      "path": "nor_gl.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rustic_stone_wall/rustic_stone_wall_nor_gl_2k.jpg",
+      "bytes": 4739942,
+      "sha256": "9367541088efd9e60752f9de400a719fa811bb7bb6334e6be2df3e9af7534847",
+      "pixels": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "role": "arm",
+      "path": "arm.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rustic_stone_wall/rustic_stone_wall_arm_2k.jpg",
+      "bytes": 3108662,
+      "sha256": "67f6ff7195435da7f0d95fa7320842e570e67b5942e35eb02cd4eec3adcb6a35",
+      "pixels": [
+        2048,
+        2048
+      ]
+    }
+  ],
+  "download_bytes": 11373981,
+  "distribution": [
+    {
+      "path": "arm.avif",
+      "sha256": "edfd490f20a7207c9fcf58544c2cb5b99b8cff27dc66baf2aef3b5eaa1b0bcb9",
+      "bytes": 702781,
+      "pixels": [
+        2048,
+        2048
+      ],
+      "channels": "roughness (source green)"
+    },
+    {
+      "path": "Diffuse.avif",
+      "sha256": "f153b3d1c77aa6fc67b90b019d4bbd51e9c16558613a06242555a793eb0f44fd",
+      "bytes": 1189073,
+      "pixels": [
+        2048,
+        2048
+      ],
+      "channels": "RGB"
+    },
+    {
+      "path": "nor_gl.avif",
+      "sha256": "deb3f23ad78385f102f0d79ba5834259bc0ed27f82864e6b46cd30d2988ecb89",
+      "bytes": 1661471,
+      "pixels": [
+        2048,
+        2048
+      ],
+      "channels": "RGB"
+    }
+  ]
+}

@@ -153,6 +153,9 @@ export function lit(material, {bounceScale = 1, still = false} = {}) {
 // In a tight corner the lens backs into the cake, so whatever stands between it and
 // the spider is cut away. xyz: the spider in view space, w: radius of the opening.
 export const cutaway = {value: new T.Vector4(0, 0, -1, 0)}
+// Survey origin in kitchen metres. Keep the original floor and plaster in
+// place until the floorboards and the cupboard are ready to draw.
+export const passageOpening = {value: new T.Vector4(0, 0, 0, 0)}
 export const turn = {value: 0} // counts frames: whatever is thinned out with dots averages out to a smooth fade
 
 // The bake knows nothing about what moves, so moving bodies darken the ambient light
@@ -194,12 +197,27 @@ const kind = name => /table wood/.test(name) ? 'table' : /cutting|bowl|spoon|she
 
 // Static surfaces: the atlas already holds sky and bounce light, so the
 // environment only supplies reflections, dimmed where the bake is dark.
-export function baked(material, atlas, range) {
+export function baked(material, atlas, range, kitchen = false) {
   const surface = kind(material.name), close = !!material.map
+  const frame = kitchen && /^(floor|plaster)\b/.test(material.name)
   material.lightMap = atlas
   material.lightMapIntensity = range * Math.PI
   material.onBeforeCompile = shader => {
     shader.uniforms.cutaway = cutaway; shader.uniforms.turn = turn; shader.uniforms.blockers = blockers
+    if (frame) {
+      // Measured in the coordinates used by adventure/route.py. Both faces
+      // of the old 16 cm wall must go, even in the reflected view. Leave
+      // plaster behind the cupboard trim, which is narrower than the sill.
+      shader.uniforms.passageOpening = passageOpening
+      shader.fragmentShader = 'uniform vec4 passageOpening;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
+        #include <clipping_planes_fragment>
+        if (passageOpening.w > .5) {
+          vec3 local = cameraPosition - vViewPosition * mat3(viewMatrix) - passageOpening.xyz;
+          ${/^floor\b/.test(material.name)?'discard;':''}
+          float halfWidth = local.y < .126 ? .81 : .668;
+          if (abs(local.x) < halfWidth && local.z > 1.67 && local.z < 2.7424 && local.y < .64) discard;
+        }`)
+    }
     shader.fragmentShader = `uniform float turn;uniform vec4 cutaway,blockers[${BLOCKERS}];float relief=0.,shade=1.,rub=0.;\n` + noise + '\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       if (cutaway.w > 0.) { vec3 p = -vViewPosition; float t = dot(p, cutaway.xyz) / dot(cutaway.xyz, cutaway.xyz);
         float open = length(p - cutaway.xyz * t) / (cutaway.w * min(1., (1. - t) * 4.));
@@ -227,6 +245,6 @@ export function baked(material, atlas, range) {
         reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= open * open;
       }`)
   }
-  material.customProgramCacheKey = () => 'baked' + (close ? surface : '')
+  material.customProgramCacheKey = () => 'baked' + (close ? surface : '') + (frame ? '-opening' : '')
   return material
 }

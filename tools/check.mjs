@@ -13,7 +13,7 @@ import {play} from './recorded.mjs'
 import {checkCoats, fitCoats} from './check-coats.mjs'
 import {checkBadge, checkSpider, fitSpider} from './check-spider.mjs'
 
-const server = await preview({preview: {port: 5197}, logLevel: 'warn'}), url = server.resolvedUrls.local[0]
+const server = await preview({build: {outDir: process.env.CHECK_OUT_DIR || 'dist'}, preview: {host: '127.0.0.1', port: 0}, logLevel: 'warn'}), url = server.resolvedUrls.local[0]
 const browser = await chromium.launch({...(process.env.CHROME ? {executablePath: process.env.CHROME} : {channel: 'chrome'}), args: ['--mute-audio', '--enable-automation', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']})
 const session = await browser.newBrowserCDPSession()
 assert.ok((await session.send('Browser.getBrowserCommandLine')).arguments.includes('--mute-audio'))
@@ -27,7 +27,12 @@ async function open(phone) {
   })
   return page
 }
-const at = (page, screen) => page.waitForFunction(s => document.body.dataset.screen === s, screen, {timeout: 120000, polling: 100})
+const at = (page, screen) => page.waitForFunction(s => {
+  if (document.body.dataset.screen !== s) return false
+  if (s !== 'menu') return true
+  const status = document.querySelector('#company').textContent
+  return !document.querySelector('#play').disabled && document.querySelector('#label').textContent === 'Play' && !!status && !/Opening|Connecting|Trying to reconnect/.test(status)
+}, screen, {timeout: 120000, polling: 100})
 const drawn = async page => { const n = await page.evaluate(() => window.draws); await page.waitForFunction(n => window.draws > n + 1000, n, {timeout: 30000, polling: 100}) }
 const expected = what => { for (let i = bad.length; i--;) if (what.test(bad[i])) bad.splice(i, 1) } // errors a check caused itself
 const step = name => console.log('ok  ' + name)
@@ -101,14 +106,27 @@ try {
   await unlucky.waitForSelector('#lab.on'); assert.ok((await panels()).includes('lab'))
   await unlucky.keyboard.up('Space'); await unlucky.close()
   step('tips stay off after a reload, discoveries stay in the notebook, and tips can return at pause')
-  // Through an invitation or not: Play is the open kitchen. The timed hunt is one press away, and so is the way back, also from the pause.
-  const guest = await open(); await guest.addInitScript(() => { window.OWA = {realtime: {session: () => new Promise(() => {})}} })
-  await guest.goto(url + '?room=tea', {waitUntil: 'commit'}); await at(guest, 'menu'); const says = p => p.evaluate(() => ['#label', '#story', '#company', '#togetherLabel'].map(k => document.querySelector(k).textContent)), clock = p => p.evaluate(() => getComputedStyle(document.querySelector('#clock')).display !== 'none')
-  assert.deepEqual(await says(guest), ['Play', STORY, 'Room tea · Opening the kitchen', 'Timed hunt']); await guest.click('#together'); await at(guest, 'play'); assert.equal(await clock(guest), true)
-  // The first hunt waits 40 game seconds. Slow software rendering advances at most 50 ms per frame.
-  await guest.waitForFunction(() => +document.querySelector('#time').textContent < 75, null, {timeout: 180000, polling: 100})
-  await guest.keyboard.press('KeyP'); await at(guest, 'pause'); assert.equal((await says(guest))[3], 'Open kitchen'); assert.equal(await guest.evaluate(() => document.querySelector('#again').hidden), false)
-  await guest.click('#together'); await at(guest, 'play'); assert.equal(await clock(guest), false, 'no clock in the open kitchen'); await guest.keyboard.press('KeyP'); await at(guest, 'pause'); assert.equal(await guest.evaluate(() => document.querySelector('#again').hidden), true); await guest.keyboard.press('KeyR'); await guest.waitForTimeout(300); assert.equal(await guest.evaluate(() => document.body.dataset.screen), 'pause', 'R starts over in the open kitchen'); step('Play is the open kitchen, and the timed hunt is one press away'); await guest.close()
+  // A legacy invite still uses the public relay. Pausing and resuming must
+  // neither offer a separate game nor create another connection.
+  const guest = await open(), worlds = []
+  guest.on('websocket', socket => socket.on('framesent', ({payload}) => {
+    const m=JSON.parse(String(payload))
+    if (m.t==='hello') worlds.push(m.world)
+  }))
+  await guest.goto(url + '?room=tea', {waitUntil: 'commit'})
+  await at(guest, 'menu')
+  assert.deepEqual(await guest.evaluate(() => ['#label','#story'].map(k=>document.querySelector(k).textContent)), ['Play',STORY])
+  assert.equal(await guest.locator('#privateRoom,#rooms,#together').count(), 0)
+  assert.doesNotMatch(await guest.textContent('#company'), /Room tea/)
+  await guest.click('#play'); await at(guest, 'play')
+  assert.equal(await guest.isVisible('#clock'), false)
+  await guest.keyboard.press('KeyP'); await at(guest, 'pause')
+  assert.equal(await guest.evaluate(() => document.querySelector('#again').hidden), true)
+  await guest.keyboard.press('KeyR'); await guest.waitForTimeout(300)
+  assert.equal(await guest.evaluate(() => document.body.dataset.screen), 'pause', 'R starts over in the open kitchen')
+  await guest.click('#play'); await at(guest, 'play')
+  assert.deepEqual(worlds, ['kitchen-s'])
+  step('Play and old invitations keep one kitchen across pause and resume'); await guest.close()
   // Nobody else there: two recorded rounds hunt along and really catch flies. Under the swatter a life ends and the next one begins, without a menu.
   const bvh = await kitchen(), rounds = [1, 2, 3, 4, 5].map(n => play(bvh, n)).filter(Boolean).slice(0, 2).map(encode); assert.equal(rounds.length, 2)
   const lonely = await open(); await lonely.addInitScript(arcade, rounds); await lonely.addInitScript(() => localStorage.setItem('spider-taught', '1')); await lonely.goto(url, {waitUntil: 'commit'}); await at(lonely, 'menu')
@@ -160,7 +178,7 @@ try {
     const look = () => { raf(look); if (emptied === window.draws) window.black++; emptied = -1 }; raf(look) // comes first in a frame, so it sees what the one before has left
   })
   await slow.goto(url, {waitUntil: 'commit'}); await at(slow, 'menu'); await slow.evaluate(() => { window.sizes.clear(); window.black = 0 }); await slow.waitForFunction(() => window.sizes.size > 2, null, {timeout: 60000}); assert.equal(await slow.evaluate(() => window.black), 0, 'an empty picture was shown'); step('the picture is never empty when its sharpness changes')
-  await slow.keyboard.press('Enter'); await at(slow, 'play'); await slow.keyboard.down('Space'); await slow.waitForTimeout(500); await slow.keyboard.up('Space'); await slow.waitForFunction(() => document.querySelector('#card.on'), null, {timeout: 30000}); await slow.keyboard.press('KeyX'); assert.equal((await fact(slow))[1], false); step('X closes a fact'); await slow.close()
+  await slow.keyboard.press('Enter'); await at(slow, 'play'); await slow.keyboard.down('Space'); await slow.waitForFunction(() => document.querySelector('#lab.on') && document.querySelector('#reticle').style.getPropertyValue('--o') === '1'); await slow.keyboard.up('Space'); await slow.waitForFunction(() => document.querySelector('#card.on'), null, {timeout: 30000}); await slow.keyboard.press('KeyX'); assert.equal((await fact(slow))[1], false); step('X closes a fact'); await slow.close()
   const pocket = await open(true), asked = []; pocket.on('request', r => asked.push(new URL(r.url()).pathname))
   // Its graphics are reset once on the way, with most of the pictures sent. None may be sent empty after that.
   await pocket.addInitScript(() => {
@@ -202,7 +220,7 @@ try {
   for (const p of [pocket, desk]) await p.addStyleTag({content: '*{transition:none!important;animation:none!important}'})
   // The list at its longest, in a full kitchen.
   for (const p of [pocket, desk]) await p.evaluate(() => {
-    const list = document.createElement('ul'); list.id = 'rivals'; list.className = 'playing'; document.body.append(list)
+    const list = document.createElement('ul'); list.id = 'rivals'; list.className = 'playing'; document.querySelector('#rivals').replaceWith(list)
     list.innerHTML = ['You', 'Maximiliana the Great', 'Guest-17D1', 'Guest-B48A', 'Guest-6DE1', 'Guest-A0C2'].map((name, i) => `<li style="--c:#7ab8ff" class="${i === 1 ? 'recorded' : ''}"><i></i><span>${name}</span>${i === 1 ? '<small>recorded</small>' : ''}<b>${(12840 - i * 610).toLocaleString('en')}</b></li>`).join('')
   })
   for (const [width, height, who = pocket] of [[390, 800], [375, 553], [320, 568], [844, 390], [820, 280], [734, 283], [667, 331], [568, 320], [366, 229], [390, 844, desk], [540, 960, desk], [760, 900, desk]]) {
@@ -239,7 +257,7 @@ try {
         $('#nerve').hidden = !world
         document.body.classList.toggle('arcade', arcade)
         for (const n of notes) { put({'#cardFigure': n.figure, '#cardTitle': n.title, '#cardText': n.text, '#hint': 'Left thumb crawls, right thumb looks'}); look(true, true) }
-        for (const text of ['Close enough. Hold Pounce to crouch', 'Got it! Drag Pounce to aim again', 'Got it! More, before the alarm rings', 'Got it! Now mind the swatter', 'WASD to crawl, mouse to look', 'It heard you run. Hold Shift to creep', 'Pounce on another spider to fight it']) { put({'#hint': text, '#toast': 'You saved Maximilia…'}); look(false, true) }
+        for (const text of ['Close enough. Hold Pounce to crouch', 'Got it! Drag Pounce to aim again', 'Got it! Now mind the swatter', 'WASD to crawl, mouse to look', 'It heard you run. Hold Shift to creep', 'Pounce on another spider to fight it']) { put({'#hint': text, '#toast': 'You saved Maximilia…'}); look(false, true) }
         put({'#toast': 'Saved by the dragline'})
       }
       document.body.classList.remove('world')
@@ -257,11 +275,11 @@ try {
         const seen = parts.map(k => [k, $(k)]).filter(([, e]) => e.getBoundingClientRect().height > 1 && getComputedStyle(e).opacity !== '0').map(([k, e]) => [k, box(e)])
         seen.forEach(([k, a], i) => { if (a.left < -1 || a.right > innerWidth + 1 || a.top < -1 || a.bottom > innerHeight + 1) hits.add(name + ': ' + k + ' leaves the screen'); for (const [l, b] of seen.slice(i + 1)) if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) hits.add(name + ': ' + k + ' on ' + l) })
       }
-      const menu = (screen, a, b, story, label, results = [], company = '11 others here now', alone = false) => {
-        document.body.dataset.screen = screen; $('#rivals').className = ''; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = screen !== 'pause' || !alone; $('#table').hidden = false; $('#invite').hidden = alone; $('#privateRoom').hidden = false
-        put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '36/36', '#togetherLabel': alone ? 'Open kitchen' : 'Timed hunt', '#inviteLabel': 'Invite a friend', '#company': company}); $('#results').classList.toggle('show', results.length > 0)
+      const menu = (screen, a, b, story, label, results = [], company = '11 others here now') => {
+        document.body.dataset.screen = screen; $('#rivals').className = ''; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = true; $('#table').hidden = $('#invite').hidden = false
+        put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '36/36', '#inviteLabel': 'Invite a friend', '#company': company}); $('#results').classList.toggle('show', results.length > 0)
         $('#results').innerHTML = results.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
-        const parts = ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#mySpider', '#dailyHint', '#together', '#invite', '#privateRoom', '#company', '#keys', '#maker', '#corner', '#collection', '#skills', '#tips', '#rivals', '#card']
+        const parts = ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#mySpider', '#dailyHint', '#invite', '#company', '#keys', '#maker', '#corner', '#collection', '#skills', '#tips', '#rivals', '#card']
         look(screen, parts)
         if (!$('#card').classList.contains('on')) {
           document.body.classList.add('quiet'); look(screen + ' without tips', parts); document.body.classList.remove('quiet')
@@ -270,10 +288,9 @@ try {
       const fits = innerWidth >= 900 && innerHeight >= 481 || innerWidth < innerHeight && innerHeight >= 720, facts = (...how) => { $('#card').classList.add('on'); for (const n of notes) { put({'#cardFigure': n.figure, '#cardTitle': n.title, '#cardText': n.text}); menu(...how) } if ((getComputedStyle($('#card')).opacity === '1') !== fits) hits.add('the fact in: ' + how[0]); $('#card').classList.remove('on') }
       $('#card').classList.remove('on')
       const round = [['Score', '12,840'], ['Best', '13,260'], ['Flies', 24], ['New facts', 12], ['Longest', '31.4 cm']]
-      menu('menu', 'Spider', 'Simulator', 'Eight legs. One breakfast.\nCatch flies before the alarm rings.', 'Start hunting')
-      menu('menu', 'Spider', 'Simulator', STORY, 'Play'); for (const company of ['2 recorded rivals', '1 recorded, 1 bot', 'You and 2 bots']) menu('menu', 'Spider', 'Simulator', STORY, 'Play', [], company); menu('menu', 'Spider', 'Simulator', 'Eight legs. One breakfast.\nCatch flies before the alarm rings.', 'Start hunting', [], 'Only on Open Web Arcade', true)
+      menu('menu', 'Spider', 'Simulator', STORY, 'Play'); for (const company of ['2 recorded rivals', '1 recorded, 1 bot', 'You and 2 bots']) menu('menu', 'Spider', 'Simulator', STORY, 'Play', [], company); menu('menu', 'Spider', 'Simulator', STORY, 'Reconnect', [], 'It is full right now')
       menu('over', 'Swatted', 'flat', 'Its blood pressure is gone, so its legs curl in. Jump clear when the red mark appears.', 'Go again', round); facts('over', 'Swatted', 'flat', 'Its blood pressure is gone, so its legs curl in. Jump clear when the red mark appears.', 'Go again', round)
-      menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going', [], '', true); menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going'); facts('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going')
+      menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going', [], 'Trying to reconnect'); menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going'); facts('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going')
       document.body.dataset.screen = 'notes'
       for (const n of notes) for (const open of [true, false]) {
         $('#notes').classList.toggle('locked', !open); put({'#page': 'Field note 36 of 36', '#figure': open ? n.figure : '', '#fact': open ? n.title : 'Still to find', '#words': open ? n.page : n.how, '#source': open ? n.source : ''})
@@ -286,7 +303,7 @@ try {
   // The arcade opens a box in the corner while the game starts, down to 212 px. On a laptop the title keeps clear of it, and the menu of the maker's line.
   for (const [width, height] of [[1440, 800], [1536, 730], [1280, 720], [1366, 650]]) {
     await desk.setViewportSize({width, height})
-    const [title, end, maker] = await desk.evaluate(STORY => { document.body.classList.add('arcade'); document.body.dataset.screen = 'menu'; document.querySelector('#titleA').textContent = 'Spider'; document.querySelector('#titleB').textContent = 'Simulator'; document.querySelector('#story').textContent = STORY; document.querySelector('#again').hidden = true; document.querySelector('#menu').classList.remove('round'); document.querySelector('#results').classList.remove('show'); document.querySelector('#table').hidden = document.querySelector('#invite').hidden = document.querySelector('#privateRoom').hidden = false; const r = s => document.querySelector(s).getBoundingClientRect(); return [r('#menu h1').top, r('#keys').bottom, r('#maker').top] }, STORY)
+    const [title, end, maker] = await desk.evaluate(STORY => { document.body.classList.add('arcade'); document.body.dataset.screen = 'menu'; document.querySelector('#titleA').textContent = 'Spider'; document.querySelector('#titleB').textContent = 'Simulator'; document.querySelector('#story').textContent = STORY; document.querySelector('#again').hidden = true; document.querySelector('#menu').classList.remove('round'); document.querySelector('#results').classList.remove('show'); document.querySelector('#table').hidden = document.querySelector('#invite').hidden = false; const r = s => document.querySelector(s).getBoundingClientRect(); return [r('#menu h1').top, r('#keys').bottom, r('#maker').top] }, STORY)
     assert.ok(title >= 212 && end < maker, width + ' by ' + height + ': the title starts at ' + title + ', the menu ends at ' + end + ' of ' + maker)
   }
   await desk.close()

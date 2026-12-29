@@ -1,0 +1,84 @@
+{
+  "asset": "rusty_metal_02",
+  "name": "Rusty Metal 02",
+  "source": "https://polyhaven.com/a/rusty_metal_02",
+  "provider": "Poly Haven",
+  "authors": {
+    "Rob Tuytel": "All"
+  },
+  "license": "CC0",
+  "kind": "surface",
+  "variant": "2k",
+  "provider_dimensions": [
+    1000,
+    1000
+  ],
+  "files": [
+    {
+      "role": "Diffuse",
+      "path": "Diffuse.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rusty_metal_02/rusty_metal_02_diff_2k.jpg",
+      "bytes": 1952454,
+      "sha256": "4c887dd400ed8a5964377c65e20654262307d6888443eae85feb80cc6e72287a",
+      "pixels": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "role": "nor_gl",
+      "path": "nor_gl.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rusty_metal_02/rusty_metal_02_nor_gl_2k.jpg",
+      "bytes": 1307478,
+      "sha256": "a7aa9c3e4b6859c723c8e9dc5b96d7ed6eed863271358a91641c727555da75ce",
+      "pixels": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "role": "arm",
+      "path": "arm.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rusty_metal_02/rusty_metal_02_arm_2k.jpg",
+      "bytes": 705888,
+      "sha256": "500189e41e84d017937608171370b18e862d2c6d808c2b98963b8e23642b1cd4",
+      "pixels": [
+        2048,
+        2048
+      ]
+    }
+  ],
+  "download_bytes": 3965820,
+  "distribution": [
+    {
+      "path": "arm.avif",
+      "sha256": "4f5b3543216952584b452e847d0679fb1130fed99a26bf1173cb14b041c14288",
+      "bytes": 464914,
+      "pixels": [
+        2048,
+        2048
+      ],
+      "channels": "roughness (source green)"
+    },
+    {
+      "path": "Diffuse.avif",
+      "sha256": "145cf231167e1de0a40c6535e3ef43f8d5cb03a3ef6b7e0b969120353ecba870",
+      "bytes": 873408,
+      "pixels": [
+        2048,
+        2048
+      ],
+      "channels": "RGB"
+    },
+    {
+      "path": "nor_gl.avif",
+      "sha256": "d8ed9f0721d2bd66241c6700584e86a4b9446bf7b0936888d3bf2b1fec9281a2",
+      "bytes": 348982,
+      "pixels": [
+        2048,
+        2048
+      ],
+      "channels": "RGB"
+    }
+  ]
+}

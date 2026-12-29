@@ -25,6 +25,8 @@ export function createVisit({version, known = false}) {
     // A new life starts at nothing again.
     if (game.caught > caught) n.catches += game.caught - caught
     caught = game.caught
+    if (game.trail) reach(game.trail)
+    if (n.catches >= 2) reach('catch2')
     if (n.catches) reach('catch'); if (n.catches >= 3) reach('catch3')
     if (dead && !over) {
       if (game.reason === 'swat' || game.reason === 'fight') { n[game.reason === 'swat' ? 'swats' : 'losses']++; since = 0; by = game.reason; reach('death') }

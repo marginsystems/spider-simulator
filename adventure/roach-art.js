@@ -1,0 +1,214 @@
+// The same CK rig and gait as Cockroach Simulator. Distances below are metres.
+import * as T from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
+import {clone} from 'three/addons/utils/SkeletonUtils.js'
+import {lit} from '../src/light.js'
+import {createGait, SCALE, CENTER} from './roach-gait.js'
+import {contactPatches} from './contact.js'
+import {deform} from './street/skin.js'
+
+const sources = new Map()
+
+async function read(url) {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  for (let attempt = 0; ; attempt++) {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 8000)
+    try {
+      const response = await fetch(url, {signal: controller.signal})
+      if (!response.ok) throw new Error(`Cockroach model unavailable (${response.status})`)
+      const {scene, animations} = await loader.parseAsync(await response.arrayBuffer(), '')
+      return {scene, clip: animations[0]}
+    } catch (e) {
+      if (attempt) throw e
+    } finally { clearTimeout(timeout) }
+  }
+}
+
+// Overlapping room joins share the download and textures. Each live insect
+// has its own skeleton, mixer and material. Dispose the source only once.
+function borrow(url) {
+  let source = sources.get(url)
+  if (!source) {
+    source = {users: 0, ready: read(url)}
+    sources.set(url, source)
+    source.ready.catch(() => { if (sources.get(url) === source) sources.delete(url) })
+  }
+  source.users++
+  return {ready: source.ready, release() {
+    if (--source.users) return
+    if (sources.get(url) === source) sources.delete(url)
+    source.ready.then(({scene}) => {
+      scene.traverse(o => {
+        if (!o.isMesh) return
+        o.geometry.dispose()
+        o.skeleton?.dispose()
+        for (const map of new Set(Object.values(o.material).filter(t => t?.isTexture))) {
+          map.dispose()
+          map.image?.close?.()
+        }
+        o.material.dispose()
+      })
+    }, () => {})
+  }}
+}
+
+function shell(source) {
+  const m = source.clone()
+  for (const t of [m.map, m.normalMap, m.roughnessMap]) t.anisotropy = 16 // renderer clamps to hardware
+  m.metalness = .08; m.roughness = .82; m.color.setRGB(.52, .88, .73)
+  m.emissive.setHex(0xffad64); m.emissiveIntensity = 0
+  m.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+      #include <map_fragment>
+      vec3 shell = diffuseColor.rgb;
+      diffuseColor.rgb = vec3(shell.r*.69 + shell.g*.11, shell.r*.147 + shell.g*.48, shell.r*.043 + shell.b*.51);
+    `)
+  }
+  lit(m)
+  m.customProgramCacheKey = () => 'roach-shell'
+  return m
+}
+
+// Only a committed charge paints a direction ahead of the feelers.
+function warning(warn) {
+  const mat = new T.ShaderMaterial({
+    uniforms: {warn}, transparent: true, depthWrite: false,
+    vertexShader: `varying vec2 p;
+    void main(){
+      p = position.xz * 1000.;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+    }`,
+    fragmentShader: `varying vec2 p; uniform float warn;
+    void main(){
+      float tip = p.y + .68 * abs(p.x);
+      float d = max(min(abs(tip-34.), abs(tip-42.))-1.25, abs(p.x)-10.);
+      float aa = max(.05, fwidth(d));
+      float ink = warn * (1.-smoothstep(-aa, aa, d));
+      gl_FragColor = vec4(2., .32, .035, ink);
+    }`
+  })
+  const plane = new T.PlaneGeometry(.025, .022).rotateX(-Math.PI / 2).translate(0, 0, .035)
+  const mark = new T.Mesh(plane, mat)
+  mark.position.y = .00025
+  return mark
+}
+
+// Two little seeds float over the shell. Keep them in the scene's depth
+// test so they cannot give away a roach behind a kerb or a shoe.
+function seeds(state) {
+  const mesh = new T.Mesh(new T.PlaneGeometry(.014, .007), new T.ShaderMaterial({
+    uniforms: {state}, transparent: true, depthWrite: false,
+    vertexShader: `varying vec2 p;
+    void main(){
+      p = position.xy * 1000.;
+      gl_Position = projectionMatrix * (modelViewMatrix[3] + vec4(position.xy, 0., 0.));
+    }`,
+    fragmentShader: `varying vec2 p; uniform vec3 state;
+    void main(){
+      float d = length(vec2(abs(p.x)-3., p.y));
+      float aa = max(.06, fwidth(d));
+      float full = step(p.x < 0. ? .5 : 1.5, state.x);
+      vec3 live = mix(vec3(1.6,.84,.18), vec3(.3,1.7,1.35), state.y);
+      vec3 c = mix(vec3(.045,.018,.009), live + state.z, full * (1.-smoothstep(1.55-aa, 1.55+aa, d)));
+      gl_FragColor = vec4(c, 1.-smoothstep(2.35-aa, 2.35+aa, d));
+    }`
+  }))
+  mesh.position.y = .018
+  return mesh
+}
+
+function raider({scene, clip}, index, stage) {
+  const root = new T.Group(), model = clone(scene)
+  const body = model.getObjectByProperty('isSkinnedMesh', true), mouth = model.getObjectByName('head_e_02')
+  root.name = 'Crumb raider ' + (index + 1)
+  root.visible = false
+  model.scale.setScalar(SCALE)
+  model.position.z = CENTER * SCALE
+  body.material = shell(body.material)
+  body.castShadow = body.receiveShadow = true
+  const gait = createGait(model, body, clip, index)
+  // Use the walkers' posed mesh for all passes. The original skeleton still
+  // drives the gait and jaws, but the renderer receives final local vertices
+  // with the street offset applied once by their parent.
+  const pose = deform(body)
+  const drawn = pose.mesh
+  let placed = false
+  const shadow = contactPatches(stage, 9), center = new T.Vector3()
+  const warn = {value: 0}, state = {value: new T.Vector3()}
+  const arrow = warning(warn), health = seeds(state)
+  const strand = new T.CatmullRomCurve3([[-12, -2, 2], [-7, 0, 4], [0, 0, 0], [6, 1, 1], [10, -2, 4]].map(p => new T.Vector3(...p).multiplyScalar(.00072)))
+  const thread = new T.Mesh(new T.TubeGeometry(strand, 20, .00039, 7), lit(new T.MeshStandardMaterial({color: 0xeb281b, roughness: .86})))
+  thread.castShadow = thread.receiveShadow = true
+  root.add(model, arrow, health, thread)
+  function update(dt, actor, origin) {
+    root.visible = !!actor?.visible && actor.phase !== 'away'
+    if (!root.visible) { shadow.mesh.visible = false; return }
+    const {x, y, z, yaw, hp, phase, progress, speed, flash} = actor
+    root.position.set(x, y, z)
+    root.rotation.y = yaw
+    const dazed = phase === 'dazed', fleeing = phase === 'flee'
+    // IK reads the skinned vertices in world space. Contact patches share
+    // the actor's translated parent, so their offsets must stay local.
+    gait.update(dt, speed, origin.y + y)
+    pose()
+    if (!placed) {
+      // The loading draw sees empty dynamic buffers. Bound the actual first
+      // pose instead, including clearance for the stride and moving antennae.
+      drawn.geometry.computeBoundingSphere()
+      drawn.geometry.boundingSphere.radius *= 1.35
+      placed = true
+    }
+    shadow.mesh.count = 0
+    for (let j = -1; j <= 1; j++) {
+      center.set(0, 0, j * .0105).applyMatrix4(root.matrix)
+      shadow.add(center, 0, j ? .0135 : .016, .8, .01, y)
+    }
+    for (const {pad} of gait.legs) {
+      center.copy(pad).sub(origin)
+      shadow.add(center, center.y - y, .0033, .96, .0011, y)
+    }
+    shadow.finish()
+    body.material.emissiveIntensity = 1.3 * flash
+    warn.value = phase === 'windup' ? .45 + .55 * progress : phase === 'charge' ? .9 : 0
+    arrow.visible = warn.value > 0
+    health.visible = !fleeing && hp > 0
+    state.value.set(hp, dazed ? 1 : 0, flash)
+    health.position.x = dazed ? .004 * Math.sin(progress * Math.PI * 6) : 0
+    thread.visible = actor.thread !== false && !fleeing
+    if (thread.visible) root.worldToLocal(mouth.getWorldPosition(thread.position))
+  }
+  function dispose() {
+    root.removeFromParent()
+    gait.dispose(); shadow.dispose()
+    drawn.geometry.dispose()
+    body.skeleton.dispose(); body.material.dispose()
+    for (const mesh of [health, arrow, thread]) { mesh.geometry.dispose(); mesh.material.dispose() }
+  }
+  return {root, update, dispose}
+}
+
+export function createRoachArt(scene) {
+  const source = borrow(new URL('street/roach.glb', document.baseURI).href), actors = []
+  const origin = new T.Vector3()
+  let disposed = false
+  const ready = source.ready.then(model => {
+    if (disposed) return
+    for (let i = 0; i < 2; i++) {
+      const actor = raider(model, i, scene)
+      actors.push(actor)
+      scene.add(actor.root)
+    }
+  })
+  return {ready, update(dt, poses) {
+    scene.getWorldPosition(origin)
+    for (let i = 0; i < actors.length; i++) actors[i].update(dt, poses[i], origin)
+  }, dispose() {
+    if (disposed) return
+    disposed = true
+    for (const actor of actors) actor.dispose()
+    actors.length = 0
+    source.release()
+  }}
+}

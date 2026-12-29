@@ -55,7 +55,7 @@ export function cut(bvh, tape, from = 42_000, to = 58_000) {
   const i = tape.steps.findIndex((s, i) => s.t > from && s.t < to && s.mode === 'ground' && tape.steps[i - 1].mode === 'ground' && Math.abs(s.at[1] - tape.steps[0].at[1]) < .002 && open(s) && !tape.catches.some(c => Math.abs(c.t - s.t) < 1500) && struck(s)); if (i < 0) return null
   const steps = tape.steps.slice(0, i + 1), catches = tape.catches.filter(c => c.t < steps[i].t); return catches.length < 3 ? null : {...tape, swatted: true, steps, catches}
 }
-const NAMES = ['Pip', 'Dot', 'Fig', 'Moss', 'Bean', 'Juno'], WANTED = [3, 5, 7, 9, 12, 16], FLAT = [1, 3] // flies each of them catches; which two the swatter gets
+const NAMES = ['Fern', 'Dot', 'Fig', 'Moss', 'Bean', 'Juno'], WANTED = [3, 5, 7, 9, 12, 16], FLAT = [1, 3] // flies each of them catches; which two the swatter gets
 export function cast(bvh, rounds = 40) {
   const all = [], picked = []; for (let i = 1; i <= rounds; i++) { const tape = play(bvh, i); if (tape) all.push({seed: i, tape}) }
   console.log(all.length, 'rounds, flies:', all.map(a => a.tape.catches.length).sort((a, b) => a - b).join(' '))

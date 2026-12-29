@@ -77,7 +77,7 @@ export function riderLine(lines, pose, body, last) {
   return best
 }
 
-const active = (r, now) => r?.here && !r.recorded && r.state?.level >= WEAVE_LEVEL && present(r.state, now) && !r.state.over && !r.state.beaten && !r.state.flat
+const active = (r, now) => r?.here && !r.recorded && !r.street && r.state?.level >= WEAVE_LEVEL && present(r.state, now) && !r.state.over && !r.state.beaten && !r.state.flat
 
 export function createLines(rivals, send) {
   let source, path = '', left = 0, previous = '', sent = -Infinity, due = 0

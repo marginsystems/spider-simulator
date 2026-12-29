@@ -1,5 +1,4 @@
-// The two ways to play, in the menu: in the open kitchen with everybody who is there, or a hunt alone against the clock.
-import {$, flow, show, swap} from './hud.js'
+import {$, show, swap} from './hud.js'
 import {roomOf, OPEN} from './net/wire.js'
 import {HOME, LINKED, PORTAL} from './portal.js'
 
@@ -39,7 +38,7 @@ export function parseRoom(input) {
   const slug = raw.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30).replace(/^-+|-+$/g, '')
   return slug ? roomOf(slug) : ''
 }
-export const STORY = (PORTAL ? 'Eight legs. One breakfast.' : 'One kitchen, open to everybody.') + '\nHunt flies. Pounce on rivals. Level up.'
+export const STORY = (PORTAL ? 'Eight legs. One breakfast.' : 'Breakfast on the kitchen table.') + '\nCatch flies. Follow the red thread.'
 const OVER = {none: 'Only on Open Web Arcade', full: 'It is full right now', elsewhere: 'Open in another tab', refused: 'It could not be reached'}
 // Who is there, in a few words. `net` is null for who hunts alone.
 export function company(net, room = OPEN) {
@@ -62,110 +61,38 @@ async function copy(text) {
   return done || !!await navigator.clipboard?.writeText(text).then(() => true, () => false)
 }
 
-// screen() names the one that is open, net() is the kitchen, change(room) goes there, or away from it with null. start() begins.
-export function createTogether({room, able, screen, net, change, start}) {
-  const alone = $('#story').textContent, hunt = $('#label').textContent
-  const dialog = $('#rooms'), roomBtn = $('#privateRoom'), createBtn = $('#roomCreate'), form = $('#roomForm'), codeInput = $('#roomCode'), errorEl = $('#roomError'), publicBtn = $('#roomPublic'), statusEl = $('#roomCurrent'), closeBtn = $('#roomsBack')
-  let current = roomOf(room), busy = false, last = 0, why = '', copied = 0
-  $('#table').hidden = !able
-  if (able) {
-    $('#story').textContent = STORY; $('#label').textContent = 'Play'; $('#togetherLabel').textContent = 'Timed hunt'
-    show($('#invite'), !PORTAL); if (roomBtn) show(roomBtn, !PORTAL)
-  } // while it loads nobody sees them change
-  function syncDialog() {
-    if (!dialog) return
-    const connected = !!net() || busy
-    const priv = connected && isPrivate(current)
-    if (statusEl) statusEl.textContent = !connected ? 'Not connected to a kitchen' : priv ? `In private room: ${current}` : 'In the public open kitchen'
-    if (publicBtn) publicBtn.hidden = !priv
+// One Play button and one public room. An interrupted connection never
+// turns into a different game. Old invitation links lead to the same table.
+export function createTogether({net, change, screen, able = true}) {
+  // Standalone remixes can still opt into the original timed table.
+  if (!able) {
+    $('#table').hidden=true
+    return {open(){}, draw(){}, dispose(){}, step(){}}
   }
-  function draw() {
-    if (!able) return
-    const at = busy ? {status: 'connecting'} : net()
-    swap($('#company'), at ? company(at, current) : why)
-    swap($('#togetherLabel'), at ? 'Timed hunt' : PORTAL ? 'Kitchen hunt' : 'Open kitchen')
-    show($('#invite'), !!at && !PORTAL)
-    if (roomBtn) show(roomBtn, !PORTAL)
-    syncDialog()
-    if (screen() !== 'menu') return
-    const text = at ? STORY : alone; if ($('#story').textContent !== text) flow($('#menu'), () => { swap($('#story'), text); swap($('#label'), at ? 'Play' : hunt) })
+  let copied=0, elapsed=0
+  $('#table').hidden=false
+  $('#story').textContent=STORY
+  $('#label').textContent='Play'
+  const invite = $('#invite')
+  show(invite,!PORTAL)
+  invite.onclick=async()=>{
+    const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && window.self === window.top
+    const ok=await copy(local ? new URL('.', location.href).href : link(OPEN))
+    swap($('#inviteLabel'),ok?'Link copied':'Copy unavailable')
+    clearTimeout(copied)
+    copied=setTimeout(()=>swap($('#inviteLabel'),'Invite a friend'),2200)
   }
-  function notifyRoom(next) {
-    if (!able) return
-    try { if (typeof window !== 'undefined' && window.parent && window.parent !== window) window.parent.postMessage(roomMessage(next), '*') } catch {}
+  function draw(){
+    const at=net()
+    swap($('#company'),company(at)||'Connecting to the kitchen')
+    if (!['menu','pause','over'].includes(screen())) return
+    $('#play').disabled=at?.status!=='online'&&!ended(at)
+    if (ended(at)) swap($('#label'),at.status==='none'?'Open Web Arcade':'Reconnect')
+    else if (screen()==='menu') swap($('#label'),'Play')
   }
-  async function go(there) {
-    why = ''; busy = there; draw()
-    try { await change(there ? current : null) } catch (e) { console.error(e); why = OVER.refused } finally { busy = false }
-    draw(); return !why
-  }
-  async function switchRoom(next) {
-    if (busy) return false
-    current = roomOf(next)
-    const ok = await go(true)
-    if (!ok && !net()) { current = OPEN; draw() }
-    notifyRoom(current)
-    return ok
-  }
-  async function invite() {
-    clearTimeout(copied); const done = await copy(link(current))
-    if (done) { swap($('#inviteLabel'), 'Link copied'); copied = setTimeout(() => swap($('#inviteLabel'), 'Invite a friend'), 2200) } else if (screen() === 'menu') flow($('#menu'), () => swap($('#story'), link(current))) // to copy by hand
-  }
-  function openRooms() {
-    if (!dialog || busy || !able) return
-    if (dialog.open) return dialog.close()
-    if (!['menu', 'pause', 'over'].includes(screen())) return
-    if (errorEl) errorEl.textContent = ''
-    if (codeInput) codeInput.value = isPrivate(current) ? current : ''
-    syncDialog()
-    dialog.showModal()
-  }
-  if (roomBtn) roomBtn.onclick = openRooms
-  if (closeBtn) closeBtn.onclick = () => dialog?.close()
-  if (createBtn) createBtn.onclick = async () => {
-    if (busy) return
-    const next = privateRoom()
-    dialog?.close()
-    if (await switchRoom(next)) invite()
-  }
-  if (publicBtn) publicBtn.onclick = async () => {
-    if (busy) return
-    dialog?.close()
-    await switchRoom(OPEN)
-  }
-  if (form) form.onsubmit = async e => {
-    e.preventDefault()
-    if (busy) return
-    const target = parseRoom(codeInput?.value)
-    if (!target) {
-      if (errorEl) errorEl.textContent = 'Enter a room code or invite link.'
-      codeInput?.focus()
-      return
-    }
-    if (errorEl) errorEl.textContent = ''
-    dialog?.close()
-    await switchRoom(target)
-  }
-  // The other way to play, at once.
-  $('#together').onclick = async () => {
-    if (busy) return
-    const entering = !net()
-    if (!await go(entering)) return
-    if (!entering) { current = OPEN; notifyRoom(OPEN); draw() }
-    start()
-  }
-  $('#invite').onclick = invite
-  return {
-    draw,
-    get openDialog() { return !!dialog?.open },
-    get room() { return current },
-    open: async () => { if (able) await go(true) },
-    dispose() { clearTimeout(copied); copied = 0; if (dialog?.open) dialog.close() },
-    // Looks now and then. A kitchen that is gone for good is left when nobody is hunting in it, and Play is the timed hunt again.
-    step(real) {
-      if (!able || (last += real) < .4 || busy || dialog?.open || ['play', 'pause', 'loading', 'notes', 'coats', 'spider'].includes(screen())) return; last = 0
-      if (ended(net())) { why = company(net()); current = OPEN; change(null); notifyRoom(current); draw() }
-      if (net()) swap($('#company'), company(net(), current))
-    }
+  return {draw, get room(){return OPEN},
+    async open(){await change(OPEN);draw()},
+    dispose(){clearTimeout(copied)},
+    step(dt){if((elapsed+=dt)>.24){elapsed=0;draw()}}
   }
 }

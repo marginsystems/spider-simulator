@@ -18,7 +18,7 @@ test('the steps are timed from the moment the game is ready, and only the first 
   v.state.player.leaping = true; v.wait(1); v.state.player.leaping = false
   v.wait(10, {caught: 1}); v.wait(10, {caught: 3})
   const {steps, n, at, mode, s} = v.read()
-  assert.deepEqual(steps, {play: 2, move: 5, leap: 10, catch: 11, catch3: 21})
+  assert.deepEqual(steps, {play: 2, move: 5, leap: 10, catch: 11, catch2: 21, catch3: 21})
   assert.deepEqual([n.load, n.catches, n.leaps, n.lives, at, mode, s], [6, 3, 1, 1, 'play', 'solo', 37])
 })
 

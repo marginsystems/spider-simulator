@@ -5,14 +5,13 @@
 // Colours written as [red, green, blue] go from 0 to 1 and are linear, so they look brighter than the numbers
 // suggest: [.05, .3, .13] is a strong green. Colours written as 0xrrggbb are the ones you know from the web.
 export const REMIX = {
-  // The shared kitchen on Open Web Arcade. It needs our multiplayer server, so a remix sets this to false:
-  // then the game opens with the timed hunt, alone against the clock.
+  // The kitchen and full journey share a single realtime session. Set false for a standalone timed table remix.
   openKitchen: true,
 
   texts: {
     title: ['Spider', 'Simulator'], // the two lines of the title, also the name of the page
-    story: 'Eight legs. One breakfast.\nCatch flies before the alarm rings.', // under the title; \n starts a new line, two lines fit
-    start: 'Start hunting', // the big button, 1 to 3 words
+    story: 'Eight legs. One breakfast.\nCatch flies. Find Pip.', // under the title; \n starts a new line, two lines fit
+    start: 'Play', // the big button, 1 to 3 words
     prey: ['a fly', 'flies'], // what is hunted, one with its a or an, and many, in small letters: used in every hint and in the results
     swatted: ['Swatted', 'flat', 'Its blood pressure is gone, so its legs curl in. Jump clear when the red mark appears.'], // a round that ended under the swatter: two title lines and a sentence
     morning: ['Good', 'morning', 'The alarm rang and the giants are awake.'] // a round that ended with the alarm

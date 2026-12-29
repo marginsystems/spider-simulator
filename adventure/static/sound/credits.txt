@@ -1,0 +1,12 @@
+Spider Simulator · voices and effects
+
+Original dialogue performed with ElevenLabs stock voices George (tap)
+and Lily (queue). Written for Spider Simulator by Margin Systems.
+
+Street and crowd ambience, splash, footfalls and the other pedestrian
+exchanges are from Cockroach Simulator by Margin Systems, commit 07021e1.
+Created using ElevenLabs Sound Effects and ElevenLabs stock voices.
+https://github.com/marginsystems/cockroach-simulator
+
+Music, drain resonances, drips and small splashes are synthesized in Web Audio.
+These recordings are bundled game assets, separate from the code license.

@@ -18,7 +18,7 @@
 
 Be a real jumping spider on a very large breakfast table.
 
-Spider Simulator is an open-source, third-person browser game built with **Three.js** and WebGL 2. Its jumps, steps, silk and eyes follow published research. Catch flies before the alarm wakes the giants, and pick up 36 true facts along the way.
+Spider Simulator is an open-source, third-person browser game built with **Three.js** and WebGL 2. Its jumps, steps, silk and eyes follow published research. Catch two flies and watch for Pip. Follow her down the towel, through the pipework and across the street. Search the stone maze beside her silk retreat for three lost earrings. There are 36 spider facts to discover along the way.
 
 [Play it free on Open Web Arcade](https://openwebarcade.com/games/spider-simulator). It runs in your browser, there is nothing to install, and touch controls are included. The site also lists other [open-source Three.js games](https://openwebarcade.com/engine/three-js).
 
@@ -31,11 +31,15 @@ An AI agent built it with three of our free [Three.js skills](https://github.com
 1. Get [`spider-simulator.zip`](https://github.com/marginsystems/spider-simulator/releases/latest/download/spider-simulator.zip) from the latest release and unzip it.
 2. In that folder, run `node play.mjs`. The game opens in your browser.
 
-There is nothing to install or build. Without Node.js, `python3 -m http.server 5188` works too: open `http://localhost:5188`. It needs a browser with WebGL 2.
+The downloaded build needs Node.js 18 or newer and WebGL 2. The included server hosts the same shared world for every tab on that address.
 
 ## One open kitchen
 
-On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator), press **Play** to hunt the same flies as everyone else, with no clock. **Invite a friend** copies the link. A link with `?room=any-name` opens a kitchen of your own.
+On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator), press **Play** to hunt the same flies as everyone else, with no clock. **Invite a friend** copies the link. Everyone wakes up on the breakfast table, including people who follow older invitation links.
+
+**Find Pip.** After two catches, you can follow Pip off the table. Stop, turn or reverse on the hanging cloth. On the floor, look for small signs of life. Pip takes short runs and waits for you. If you turn back she comes looking for you. You can also explore the rest of the kitchen. Press F or tap Cast silk when close to the spool.
+
+**At the curb.** Other spiders can help you chase off the two thread thieves. Aim for the roach itself, wait for the charge to pass and pounce. Both hits count, whoever lands them. Walk past on the left to reach the crossing. The yellow dashes make a safe rest stop. If a foot catches you, you keep your progress. Look for a familiar wave beside a curled leaf.
 
 **Find a friend.** The score list shows how each life is going. Turn until the arrow beside a live player points up, then crawl forward. Double arrows point directly above or below you. Wider screens also show the distance in centimetres. Walk straight into another spider to climb over its back. Stop on top to ride along, keep walking to step down, or jump off. Up to eight players can stack. Walk up to a pair to climb to the top. The bottom spider steers. Release movement to stay aboard, keep walking to step off after a short pause, or jump from any level. Walking over a spider deals no damage.
 
@@ -60,8 +64,6 @@ Hold F in the air, or hold the button, to grab any live player’s line anywhere
 The line lasts 45 seconds. Riding it, leaping off and catching it again never add time. In its last seconds it creaks, and a moment later it gives way under whoever still hangs there. Several spiders can climb the same line. A hit knocks you off. Riding someone else’s line leaves your own in place. If the weaver leaves, pauses or replaces it, let go and grab another. The player list shows your level and each live rival’s level. Each spider gets one line at a time. After 10 seconds you can weave a replacement away from the old one. A blocked or short jump leaves the previous line intact. A new life starts with no line.
 
 **Peaceful mode.** Switch it on in Skills to hunt and climb over each other in the same kitchen without hitting anyone or getting hit. Other players see “Peaceful” beside your name. You can always send a wave, a heart, a duel invitation or a “Good game” with the four icons. A duel invitation is just an emote. It never changes anyone’s settings.
-
-**Timed hunt** is 75 seconds alone against the alarm clock, for the leaderboard. The download has only this one.
 
 A hidden tab leaves the table and score list until play resumes. A silent connection drops off after five seconds. A spider that pauses with the game still visible stays on the table with a **paused** label.
 
@@ -99,7 +101,7 @@ Your coats, best attempts and chosen goal stay with your save across lives. They
 
 For a quieter hunt, turn off **Tips & notes** on the start, pause or results screen. This hides pop-up facts, hints and the jump lesson on phones and computers. The game remembers your choice in this browser. You still earn discoveries and can open **Field notes** whenever you like.
 
-Get within about 9 cm of a fly. Walk the last stretch slowly, because running scares it. Hold Space to crouch and follow the dots that show the path of the leap. Let go to pounce. Catch another fly before the gold line under the multiplier runs out to build a combo. In a timed hunt each catch also wins back three seconds.
+Get within about 9 cm of a fly. Walk the last stretch slowly, because running scares it. Hold Space to crouch and follow the dots that show the path of the leap. Let go to pounce. Catch another fly before the gold line under the multiplier runs out to build a combo.
 
 Stay in one place too long and a red mark appears. Jump clear before the swatter lands, or get under something: it stops at the highest thing below it.
 
@@ -204,7 +206,7 @@ Then open `http://localhost:5199`.
 
 ### Try a room or host your own
 
-To play with a friend for free, open a [named room](#one-open-kitchen) on Open Web Arcade and share its invite. Race for the same fly. The longest-connected player [decides who caught it](src/net/table.js) and [shares the result](src/net/wire.js). The free GitHub download contains the solo timed hunt.
+To play with a friend for free, open the [shared kitchen](#one-open-kitchen) on Open Web Arcade and share its invite. Race for the same fly. The longest-connected player [decides who caught it](src/net/table.js) and [shares the result](src/net/wire.js). The GitHub download includes a local kitchen. Start it with `node play.mjs` and open the printed address in two tabs.
 
 To run the relay yourself, use the separate Spider Simulator kit in [<img src="docs/game-dev-kits.svg" width="16" height="16" alt=""> Game Dev Kits](https://gamedevkits.com/?via=github#projects). Mergestorm’s optional bundle costs $29 once for six playable games with source, private servers and hosting guides. In the kit folder, run `node start.mjs` with Node.js 22.20 or newer and open the printed invite in two separate browser profiles. For internet play, supply your own host and HTTPS.
 
@@ -232,7 +234,7 @@ Make it your own: tell your agent "remix this game, but make the flies cats". [R
 | A kitchen full of players | [Each of the others is drawn in a few strokes](src/net/fused.js) instead of eighty, and feels its way with half of its legs at a time. When more than five or six are in view, [they share a fixed number of hairs](src/net/rivals.js). The small ones in the back give theirs first. |
 | Fur and shadows that hold still | [Each frame is blended with the ones before it](src/steady.js). Points on the spider are followed as its legs and head move, so nothing smears. |
 | Tiny scale | [Bokeh, sunbeams and bloom](src/lens.js). The lens holds the spider and its prey sharp together. |
-| Sound | [Synthesised in the browser](src/audio.js). There are no audio files. |
+| Sound | [Synthesised in the browser](src/audio.js). The vent, pavement and maze each have a distinct mix. See [voice and field recording credits](adventure/static/sound/credits.txt). |
 | Phones | [The same kitchen with smaller textures](src/phone.js), under 20 MB of scene data. Both paths use the full 4096 × 2048 [Garden Nook](https://polyhaven.com/a/garden_nook) panorama and request 4× MSAA. Use `?phone=1` to try the phone version on a computer. |
 | Loading | The [shapes come first](src/world.js), so everything can be made ready while the small pictures are on their way. A phone opens after about 12 MB, a computer after 23. The [larger sizes](src/ktx.js) are added while the game runs. |
 

@@ -1,11 +1,12 @@
 // The connection to the arcade's realtime server, protocol version 1: a ticket from the page around the game,
 // a room, one state of up to 16 numbers per player, and small events for everybody else. See PROTOCOL.md in owa-realtime.
 export const GAME = 'spider-simulator', AGAIN = [1000, 2000, 4000, 8000, 15000], ANSWER = 8000, REPLACED = 4409, FINAL = [REPLACED, 4426, 4503], EVENTS = 18
-// Everybody is in one kitchen. A link with ?room= opens one of its own for whoever has that link. The table people were invited
-// to before there was one kitchen for all was called breakfast, so that link leads here too.
+// Legacy links may contain room codes. Keep their normalization available to
+// link readers. The game always calls worldOf() with no code, including on
+// those links, so all spiders meet in the same public kitchen.
 export const OPEN = 'kitchen'
 export const roomOf = room => { const name = String(room ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30).replace(/^-+|-+$/g, ''); return !name || name === 'breakfast' ? OPEN : name }
-// Keep old, per-player pickups in their own rooms. Public links and private codes stay the same.
+// The suffix identifies the shared-pickups protocol.
 export const worldOf = room => roomOf(room) + '-s'
 const isObject = v => typeof v === 'object' && v !== null && !Array.isArray(v), number = id => typeof id === 'string' && /^[0-9a-z]{1,8}$/.test(id) ? parseInt(id, 36) : 0
 // Only the relay can add this flag. Profiles, events and snapshots are player-controlled.
@@ -44,7 +45,11 @@ export async function ticket(win, {dev = false} = {}) {
   const usable = r => isObject(r) && typeof r.ticket === 'string' && typeof r.server === 'string' && r.server.startsWith('wss://') ? {server: r.server, ticket: r.ticket} : null
   if (dev) { const q = new URLSearchParams(win.location.search), server = q.get('mp'); if (server && /^ws:\/\/(127\.0\.0\.1|localhost)[:/]/.test(server)) return {server, ticket: 'dev:' + (q.get('name') || 'Spider ' + Math.floor(Math.random() * 1e4)).slice(0, 24)} }
   if (win.OWA?.realtime?.session) return usable(await Promise.resolve().then(() => win.OWA.realtime.session()).catch(() => null))
-  if (win.parent === win) return null
+  if (win.parent === win) {
+    const address = win.location?.host
+    if (win.location?.protocol === 'http:' && /^(localhost|127\.0\.0\.1):\d+$/.test(address)) return {server: 'ws://' + address + '/kitchen', ticket: 'dev:Spider'}
+    return null
+  }
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
   return new Promise(done => {
     const end = r => { win.removeEventListener('message', hear); clearTimeout(timer); done(r) }
@@ -120,7 +125,7 @@ export function createWire({world, session, on, open = url => new WebSocket(url)
     refreshSupporter(owned) { check?.(owned) },
     state: s => write({t: 'state', s}),
     // The server drops what goes over its limit without a word, so it is kept under it here. What is held back is sent again anyway.
-    event(e) { const t = now(); while (sent.length && sent[0] <= t - 1000) sent.shift(); if (sent.length >= EVENTS || !write({t: 'event', e})) return false; sent.push(t); return true },
+    event(e, reserve = 0) { const t = now(); while (sent.length && sent[0] <= t - 1000) sent.shift(); if (sent.length >= EVENTS - reserve || !write({t: 'event', e})) return false; sent.push(t); return true },
     // Leaves the table for now. A page that comes back finds its way in again by itself.
     leave() { socket?.close() },
     close() { over = true; clearTimeout(timer); clearTimeout(renewal); socket?.close(); check = socket = null }}

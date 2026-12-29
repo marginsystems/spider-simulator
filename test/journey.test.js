@@ -1,0 +1,60 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {Vector2,Vector3} from 'three'
+import {levelGround} from '../src/stage.js'
+import {createPlayer} from '../src/player.js'
+import {constrain,letter,record} from '../adventure/travel.js'
+import {walkway} from '../adventure/passage.js'
+
+test('Pip appears after two catches across lives and remembers the reunion',()=>{
+  let v
+  const saved={setItem:(k,s)=>v=s,getItem:()=>v}
+  let b=record(saved)
+  assert.equal(b.caught,0)
+  b.feed();b=record(saved);assert.equal(b.caught,1)
+  b.feed();assert.equal(b.feed(),false)
+  b.reach(7);b.reach(1)
+  assert.equal(record(saved).far,7)
+  assert.equal(record(saved).caught,2)
+})
+test('The wall stops an off-centre spider but leaves a low opening',()=>{
+  const p=new Vector3(.141,.0052,1.71)
+  constrain(p,1.714)
+  assert(p.z>1.712&&p.x===.141)
+  p.set(.003,.0052,1.71);constrain(p,1.714)
+  assert.equal(p.z,1.71)
+})
+test('A beginner can walk from the hem to the curb over the real spoon without jumping or casting',async()=>{
+  const data=readFileSync('adventure/static/path/route.glb')
+  const {scene}=await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.length),'')
+  scene.updateMatrixWorld(true)
+  let spoon
+  scene.traverse(o=>{if(o.material?.name==='steel')spoon=o})
+  assert.ok(spoon)
+  const floor=walkway(spoon)
+  const player=createPlayer(levelGround(),{land(){},rescue(){assert.fail('unexpected rescue')}})
+  player.outside=true
+  player.relocate(floor,new Vector3(0,.0052,2.22),new Vector3(0,0,-1))
+  const move=new Vector2(0,1),places=new Set()
+  let high=0
+  for(let i=0;i<3600&&player.pos.z>-.38;i++){
+    const z=player.pos.z
+    player.plan(move,0,null); player.update(1/120,move,0);constrain(player.pos,z)
+    high=Math.max(high,player.pos.y)
+    places.add(letter(player.pos,false,false,false)[0])
+  }
+  console.log([...places],player.pos.toArray(),high)
+  assert(player.pos.z<=-.38,'Stopped at '+player.pos.toArray())
+  assert(high>.006&&high<.025)
+  for(const place of ['floor','spoon','crack','pipes','silk','beam','vent','garden','curb'])assert(places.has(place),place)
+})
+test('Cycles probe data spans the entire walk and includes both four-channel fields',()=>{
+  const {grid,samples}=JSON.parse(readFileSync('adventure/static/path/route.json'))
+  assert.equal(samples,48)
+  assert(grid.origin[2]+(grid.counts[2]-1)*grid.spacing[2]>2.26)
+  const data=readFileSync('adventure/static/path/probes.bin')
+  assert.equal(data.length,8*grid.counts.reduce((a,b)=>a*b))
+  assert(data.some((v,i)=>i>data.length/2&&v>0))
+})

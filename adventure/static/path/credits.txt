@@ -1,0 +1,37 @@
+Spider Simulator   /   The red thread
+
+Local photo-based materials and models from Poly Haven under CC0
+https://polyhaven.com/license
+
+Each asset's scan.json records the original download names, source links,
+resolution and authors. Texture files encoded as AVIF at source resolution, green channel retained for roughness, copper and enamel
+tinted at runtime. Tree geometry packed with Meshopt. Model placements,
+path geometry, chipped trim, spoon, copper fittings and lighting by Margin
+Systems. The baked light is separate from the live direct sun.
+
+Oak Wood Planks by Dimitrios Savva
+https://polyhaven.com/a/oak_wood_planks
+
+Rough Wood by Rob Tuytel
+https://polyhaven.com/a/rough_wood
+
+Wood Peeling Paint Weathered by Rob Tuytel, Dimitrios Savva
+https://polyhaven.com/a/wood_peeling_paint_weathered
+
+Rustic Stone Wall by Dimitrios Savva
+https://polyhaven.com/a/rustic_stone_wall
+
+Rusty Metal 02 by Rob Tuytel
+https://polyhaven.com/a/rusty_metal_02
+
+Forest Floor by eye-candy.xyz
+https://polyhaven.com/a/forest_floor
+
+Tree Small 02 by Rico Cilliers
+https://polyhaven.com/a/tree_small_02
+
+Fern 02 by Rob Tuytel, Rico Cilliers
+https://polyhaven.com/a/fern_02
+
+Rock 07 by Jenelle van Heerden
+https://polyhaven.com/a/rock_07

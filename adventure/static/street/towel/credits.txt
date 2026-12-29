@@ -1,0 +1,4 @@
+Rough Linen, by Poly Haven
+https://polyhaven.com/a/rough_linen
+CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+The original diffuse, OpenGL normal and roughness channel are included as full-resolution AVIF. See scan.json for their download locations and checksums. The tea towel is custom geometry and the stripe dye is applied in the shader.

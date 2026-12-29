@@ -1,0 +1,85 @@
+{
+  "asset": "wood_peeling_paint_weathered",
+  "name": "Wood Peeling Paint Weathered",
+  "source": "https://polyhaven.com/a/wood_peeling_paint_weathered",
+  "provider": "Poly Haven",
+  "authors": {
+    "Rob Tuytel": "Processing",
+    "Dimitrios Savva": "Photography"
+  },
+  "license": "CC0",
+  "kind": "surface",
+  "variant": "2k",
+  "provider_dimensions": [
+    761.9999647140503,
+    762.0000243186951
+  ],
+  "files": [
+    {
+      "role": "Diffuse",
+      "path": "Diffuse.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wood_peeling_paint_weathered/wood_peeling_paint_weathered_diff_2k.jpg",
+      "bytes": 3287908,
+      "sha256": "2f8930d993cee4f46d49513fb5434f8b01e4f5ba43f8b4db9e756b7f20dd370c",
+      "pixels": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "role": "nor_gl",
+      "path": "nor_gl.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wood_peeling_paint_weathered/wood_peeling_paint_weathered_nor_gl_2k.jpg",
+      "bytes": 3817729,
+      "sha256": "4363dd4f92564c8714a78da333ccfa302bd23b1d63c2fb2ee82675a61365f774",
+      "pixels": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "role": "arm",
+      "path": "arm.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wood_peeling_paint_weathered/wood_peeling_paint_weathered_arm_2k.jpg",
+      "bytes": 1671350,
+      "sha256": "5a38e812c22b734e5a846ac8e8791ab795551c7415a0370791cd40ce24d1152e",
+      "pixels": [
+        2048,
+        2048
+      ]
+    }
+  ],
+  "download_bytes": 8776987,
+  "distribution": [
+    {
+      "path": "arm.avif",
+      "sha256": "6c32fbd9f172948c167b00b05a7b31466fd725f41a22fede1b23b92189586497",
+      "bytes": 200433,
+      "pixels": [
+        2048,
+        2048
+      ],
+      "channels": "roughness (source green)"
+    },
+    {
+      "path": "Diffuse.avif",
+      "sha256": "48738b20e913467b573ba63662ce1a041084cf8d42938165cf365b9fba22ec55",
+      "bytes": 986887,
+      "pixels": [
+        2048,
+        2048
+      ],
+      "channels": "RGB"
+    },
+    {
+      "path": "nor_gl.avif",
+      "sha256": "55198c967856d3006120c8c5e58a0521688c34322ebcc2c0738224fe1faf8cc9",
+      "bytes": 1149012,
+      "pixels": [
+        2048,
+        2048
+      ],
+      "channels": "RGB"
+    }
+  ]
+}

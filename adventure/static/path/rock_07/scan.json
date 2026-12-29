@@ -1,0 +1,80 @@
+{
+  "asset": "rock_07",
+  "name": "Rock 07",
+  "source": "https://polyhaven.com/a/rock_07",
+  "provider": "Poly Haven",
+  "authors": {
+    "Jenelle van Heerden": "All"
+  },
+  "license": "CC0",
+  "kind": "model",
+  "variant": "1k",
+  "provider_dimensions": [
+    169.10234838724136,
+    320.554181933403,
+    143.77418451476842
+  ],
+  "files": [
+    {
+      "role": "entry",
+      "path": "model.gltf",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/rock_07/rock_07_1k.gltf",
+      "bytes": 2979,
+      "sha256": "efcc2dcaa133ff8ad5c865dc2135772e8f5dbc83fa38db2ee2cf25382436b6e6"
+    },
+    {
+      "role": "dependency",
+      "path": "rock_07.bin",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/rock_07/rock_07.bin",
+      "bytes": 468936,
+      "sha256": "e4a532a6d6cf4a08c288f501b790f32cba0528136a29959ce774c3cd39369e7e"
+    },
+    {
+      "role": "dependency",
+      "path": "textures/rock_07_arm_1k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_07/rock_07_arm_1k.jpg",
+      "bytes": 309735,
+      "sha256": "1ed76e9a8542c76bdc6b7b018720ae1f52cd75d9f5ae719f613de3f5032cf4da",
+      "pixels": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "role": "dependency",
+      "path": "textures/rock_07_diff_1k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_07/rock_07_diff_1k.jpg",
+      "bytes": 635452,
+      "sha256": "8ff1965aa1664cc4abcc0131c44ee2b97ab14d6e131d7a51429ff261eeb101c8",
+      "pixels": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "role": "dependency",
+      "path": "textures/rock_07_nor_gl_1k.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_07/rock_07_nor_gl_1k.jpg",
+      "bytes": 766986,
+      "sha256": "57cb2210951aeb376164fce5f7c65f03e5599def04873b56cad0f173c275d78d",
+      "pixels": [
+        1024,
+        1024
+      ]
+    }
+  ],
+  "download_bytes": 2184088,
+  "materials": [
+    {
+      "name": "rock_07",
+      "alpha": "OPAQUE",
+      "color": true,
+      "normal": true,
+      "roughness": true
+    }
+  ],
+  "model": {
+    "path": "model.glb",
+    "sha256": "2678e71f19b1133270d75ef9c6e046b01dc44f52a44cc5c9fe897a7f902e0960"
+  }
+}

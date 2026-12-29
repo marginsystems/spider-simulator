@@ -1,0 +1,53 @@
+body.below :is(#tracker,#outcomes,#gear,#prey,#reticle,#rivals,#combo,#lab){display:none!important}
+#threadAim{position:fixed;pointer-events:none;transform:translate(-50%,-50%);width:34px;height:34px;border-radius:50%;border:2px solid #fff8d9;box-shadow:0 0 0 2px #271b0a66}
+#threadAim.lock{border-color:#9ef9dc;box-shadow:0 0 18px #baf8c7}
+body.below #weave strong{white-space:nowrap}
+body.below #weave:not([hidden])~#eyes{display:none}
+body.below:not([data-screen=play]) #threadAim{display:none}
+
+/* The base HUD anchors hints from the top. Keep only one vertical anchor,
+   even while fading, so the backdrop always hugs the words. */
+body.below #hint{
+  top:auto;
+  bottom:calc(54px + max(24px,env(safe-area-inset-bottom)));
+  left:50%;
+  width:max-content;
+  max-width:min(31rem,calc(100vw - 32px));
+  height:fit-content;
+  font-size:16px;
+  line-height:1.25;
+  padding:6px 12px;
+  text-align:center;
+  text-wrap:balance;
+  white-space:normal;
+  pointer-events:none;
+  background:#1a0f08b8;
+  transform:translateX(-50%);
+  transition:opacity .22s;
+}
+/* Keep the bottom-right field note and the cast button free. */
+@media (min-height:621px) and (max-width:1280px) and (min-aspect-ratio:1/1) and (pointer:fine){
+  body.below #hint{top:max(76px,calc(54px + env(safe-area-inset-top)));bottom:auto}
+}
+@media (pointer:coarse),(max-aspect-ratio:1/1){
+  body.below #hint{font-size:14px;padding:5px 10px}
+}
+@media (max-aspect-ratio:1/1){
+  body.below #hint{top:105px;bottom:auto}
+}
+@media (max-aspect-ratio:1/1) and (max-width:350px){
+  body.below #hint{top:118px}
+}
+@media (min-aspect-ratio:1/1) and (pointer:coarse){
+  body.below #hint{max-width:min(31rem,calc(100vw - 296px))}
+}
+@media (min-aspect-ratio:1/1) and (max-height:480px) and (pointer:coarse){
+  body.below #hint{top:auto;bottom:max(16px,env(safe-area-inset-bottom))}
+}
+@media (max-height:330px) and (max-width:480px) and (pointer:coarse){
+  body.below #hint{max-width:calc(100vw - 220px);font-size:13px;padding:4px 6px;bottom:max(6px,env(safe-area-inset-bottom))}
+}
+
+body.below #nerve:not([hidden]){min-width:94px;grid-template-columns:1fr}
+body.below #health{grid-column:1}
+body.below:not([data-screen=play]) #nerve{display:none}

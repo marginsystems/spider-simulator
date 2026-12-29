@@ -1,17 +1,24 @@
-Spider Simulator
+Spider Simulator   /   The red thread
 
-Browsers do not load games straight from a folder, so start the small server in this one.
+Run node play.mjs in this folder with Node.js 18 or newer. Leave the window
+open while playing. Every tab at the address it prints shares one kitchen.
+This build runs on your own machine. The arcade uses its live room server.
 
-With Node.js 18 or newer:
-  node play.mjs
-The game opens in your browser.
+Press Play. Your spider wakes up on the breakfast table.
 
-With Python instead:
-  python3 -m http.server 5188
-Then open http://localhost:5188
+WASD to move, mouse to look, Shift to stalk. On a phone use the left stick
+and drag to look. Hold Space or Pounce, then release. Get close to a fly
+and wait for the lock. After two catches, watch for Pip.
 
-Press J for My spider and today's hunt, K for skills and C for coats. Catch flies to earn XP in a timed hunt.
-For multiplayer, play at https://openwebarcade.com/games/spider-simulator
+You can explore the kitchen at your own pace. Release the keys or stick
+to stop, even on the cloth. Reverse to climb back up. Press F or tap
+Cast silk near the spool. If you lose sight of Pip, watch for two waves.
 
-Source: https://github.com/marginsystems/spider-simulator
-Code is MIT. Asset credits are in credits.txt.
+Walk up the pipe supports to explore above the water. Jump on the roaches
+or dodge them. A bite costs one heart and a shoe costs two. Take a breath
+on the median. At the nest, look to the right for three lost earrings.
+Use the speaker button for music, footsteps and voices.
+
+Close the server with Ctrl+C when finished.
+Source code by Margin Systems under MIT. For asset licensing see credits.txt,
+street/credits.txt, street/towel/credits.txt, path/credits.txt and sound/credits.txt.

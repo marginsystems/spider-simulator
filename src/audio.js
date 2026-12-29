@@ -1,10 +1,11 @@
 import {Matrix4, Vector3} from 'three'
 import {REMIX} from './remix.config.js'
-// All sound is synthesised. Nothing plays until the player turns it on.
+import {createStreetSound} from '../adventure/sound.js'
+// Nothing plays until the player turns it on.
 // `flies` are the ones that may be heard, `ear` is where the listener is and which way is right.
 export const heard = {flies: [], ear: new Matrix4()}
 export function createAudio() {
-  let ctx, master, out, music, noise, voices = [], fade, on = false, wanted = false, hushed = false, beat = 0, timer, disposed = false
+  let street, ctx, master, out, music, noise, voices = [], fade, on = false, wanted = false, hushed = false, beat = 0, timer, disposed = false
   const now = () => ctx.currentTime
   function boot() {
     if (disposed) return
@@ -95,9 +96,17 @@ export function createAudio() {
   const reach = d => Math.min(1, (.05 / Math.max(d, .001)) ** (Math.log(4) / Math.log(6))) * Math.min(1, Math.max(0, (1.2 - d) / .6))
   function turn(yes) {
     if (on === yes) return
+    if (!yes) street?.silence()
     on = yes; if (on && !ctx) boot(); if (on && ctx) ctx.resume(); if (ctx) master.gain.setTargetAtTime(on ? volume : 0, now(), .06); clearTimeout(fade); if (!on) fade = setTimeout(rest, 500)
   }
   return {
+    route(p, yaw, playing, t, speed) {
+      if (!on || !ctx || disposed) return
+      if (p && !street) street=createStreetSound(ctx, master, music, REMIX.sound.music, tone, hiss)
+      street?.update(p,yaw,playing,t,speed)
+      hum(false)
+    },
+    streetEvent(...args) { if (on && !disposed) street?.event(...args) },
     get on() { return on },
     toggle() { if (disposed || hushed) return on; turn(wanted = !wanted); return on },
     // The site around the game has a sound switch of its own, and that one wins. Afterwards it is as the player left it.
@@ -114,6 +123,7 @@ export function createAudio() {
     update({fly = 9, level = 0}) { if (disposed || !on || !ctx) return; energy += (level - energy) * .02; hum(fly < 2) },
     dispose() {
       if (disposed) return
+      street?.dispose();street=undefined
       disposed = true
       on = false
       clearInterval(timer); timer = undefined

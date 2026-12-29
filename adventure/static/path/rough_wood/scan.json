@@ -1,0 +1,84 @@
+{
+  "asset": "rough_wood",
+  "name": "Rough Wood",
+  "source": "https://polyhaven.com/a/rough_wood",
+  "provider": "Poly Haven",
+  "authors": {
+    "Rob Tuytel": "All"
+  },
+  "license": "CC0",
+  "kind": "surface",
+  "variant": "4k",
+  "provider_dimensions": [
+    500,
+    500
+  ],
+  "files": [
+    {
+      "role": "Diffuse",
+      "path": "Diffuse.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rough_wood/rough_wood_diff_4k.jpg",
+      "bytes": 8069907,
+      "sha256": "2a7714192151b892e1fc3850e0d83beac385b933e7615b356d5537aa42ad3410",
+      "pixels": [
+        4096,
+        4096
+      ]
+    },
+    {
+      "role": "nor_gl",
+      "path": "nor_gl.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rough_wood/rough_wood_nor_gl_4k.jpg",
+      "bytes": 7089554,
+      "sha256": "6d01bfa129d42d90a6b58bdc1dcf358a37bbbeca9422ac6e974ed2457ff01c05",
+      "pixels": [
+        4096,
+        4096
+      ]
+    },
+    {
+      "role": "arm",
+      "path": "arm.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rough_wood/rough_wood_arm_4k.jpg",
+      "bytes": 2365401,
+      "sha256": "e9f19a69a76a9fd93e290634fe1691aa7c2d2763811c7cc2e3e94dab172ce661",
+      "pixels": [
+        4096,
+        4096
+      ]
+    }
+  ],
+  "download_bytes": 17524862,
+  "distribution": [
+    {
+      "path": "arm.avif",
+      "sha256": "6eee1627b45398288ed410af714c5abb7a7bab7a032aacbe30c5dc8ca69af53e",
+      "bytes": 1191427,
+      "pixels": [
+        4096,
+        4096
+      ],
+      "channels": "roughness (source green)"
+    },
+    {
+      "path": "Diffuse.avif",
+      "sha256": "e83b3c3cf87a509612c5a1ddc9ef4e07759c7ea6ef2d2f685f05dc832bcbdf36",
+      "bytes": 3885869,
+      "pixels": [
+        4096,
+        4096
+      ],
+      "channels": "RGB"
+    },
+    {
+      "path": "nor_gl.avif",
+      "sha256": "24de8c3a34587f7ed7b108f4f70b169629f4ab61e8d0b3f561af4a056943ff09",
+      "bytes": 2268956,
+      "pixels": [
+        4096,
+        4096
+      ],
+      "channels": "RGB"
+    }
+  ]
+}

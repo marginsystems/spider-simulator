@@ -115,7 +115,7 @@ async function build(level, renderer, atlas, glb) {
       if (light) {
         if (m.emissiveIntensity > 1 || m.name === 'bulb') { bulbs.push(m); m.emissive.setRGB(...REMIX.light.bulbs); m.emissiveIntensity = 7; m.color.setRGB(.5, .3, .12) }
         lit(m, {still: true})
-      } else baked(m, atlas, level.lightRange)
+      } else baked(m, atlas, level.lightRange, true)
       if (/curtain|linen/.test(m.name)) m.side = T.DoubleSide
       arrives(m)
     }

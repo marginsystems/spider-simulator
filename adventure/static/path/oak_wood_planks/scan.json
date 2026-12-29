@@ -1,0 +1,84 @@
+{
+  "asset": "oak_wood_planks",
+  "name": "Oak Wood Planks",
+  "source": "https://polyhaven.com/a/oak_wood_planks",
+  "provider": "Poly Haven",
+  "authors": {
+    "Dimitrios Savva": "All"
+  },
+  "license": "CC0",
+  "kind": "surface",
+  "variant": "4k",
+  "provider_dimensions": [
+    1200.0000476837158,
+    1200.0000476837158
+  ],
+  "files": [
+    {
+      "role": "Diffuse",
+      "path": "Diffuse.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/oak_wood_planks/oak_wood_planks_diff_4k.jpg",
+      "bytes": 10094919,
+      "sha256": "aadbd93033fdfd15d875e85ce7da3558a8375ea282e55d6c3a3dd4ce5272f483",
+      "pixels": [
+        4096,
+        4096
+      ]
+    },
+    {
+      "role": "nor_gl",
+      "path": "nor_gl.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/oak_wood_planks/oak_wood_planks_nor_gl_4k.jpg",
+      "bytes": 10862907,
+      "sha256": "fa16cba89c558836fa166f12a7e54df856de475e5e76fa157ed2d33cec4658a0",
+      "pixels": [
+        4096,
+        4096
+      ]
+    },
+    {
+      "role": "arm",
+      "path": "arm.jpg",
+      "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/oak_wood_planks/oak_wood_planks_arm_4k.jpg",
+      "bytes": 15160816,
+      "sha256": "c9d5e2e5e53a2b977ffe1421e07fb1bb6936101094ca591c3fa723d440bc54f8",
+      "pixels": [
+        4096,
+        4096
+      ]
+    }
+  ],
+  "download_bytes": 36118642,
+  "distribution": [
+    {
+      "path": "arm.avif",
+      "sha256": "1e124798311f6394173aec4f00f7b05564287e66beef4b9cd4f0b9bdd62bd554",
+      "bytes": 3246056,
+      "pixels": [
+        4096,
+        4096
+      ],
+      "channels": "roughness (source green)"
+    },
+    {
+      "path": "Diffuse.avif",
+      "sha256": "8fc07dc7136f53a35f60ee409b161d93cbf784d94a42ccdb9c614dc80d697f25",
+      "bytes": 2452716,
+      "pixels": [
+        4096,
+        4096
+      ],
+      "channels": "RGB"
+    },
+    {
+      "path": "nor_gl.avif",
+      "sha256": "a07c6a614db7e07e9cece24bd7dfc75484bbd9f88f080d1786449f1215bfd2e0",
+      "bytes": 2315915,
+      "pixels": [
+        4096,
+        4096
+      ],
+      "channels": "RGB"
+    }
+  ]
+}

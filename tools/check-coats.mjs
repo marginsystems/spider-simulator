@@ -36,6 +36,14 @@ export async function checkCoats(page, url) {
   }, {once: true, capture: true}))
   await page.click('#play')
   await at('play')
+  // Let the live table seat its first fly and let the camera turn to it
+  // before the spider starts walking. Moving cancels that initial turn.
+  await page.waitForFunction(() => document.querySelector('#prey').style.getPropertyValue('--o') === '1')
+  await page.evaluate(() => new Promise(done => {
+    let frames = 0
+    const settle = () => ++frames >= 45 ? done() : requestAnimationFrame(settle)
+    requestAnimationFrame(settle)
+  }))
   await page.keyboard.down('Shift')
   await page.keyboard.down('KeyW')
   // Stop on the frame that shows the cue. Walking through a slow automation
@@ -52,6 +60,7 @@ export async function checkCoats(page, url) {
     console.error('Aim:', await page.textContent('#hint'), await page.textContent('#lab'))
     throw e
   })
+  assert.equal(await page.locator('#prey').evaluate(el => el.style.getPropertyValue('--o')), '1')
   await page.keyboard.up('Space')
   await page.waitForSelector('#tracker.won')
   assert.match(await page.textContent('#tracker'), /Zebra spider/)

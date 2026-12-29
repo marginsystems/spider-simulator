@@ -1,0 +1,10 @@
+Cockroach by CK (https://sketchfab.com/xcellf), via Objaverse.
+https://sketchfab.com/3d-models/cockroach-cead55b8aa8643d48d67240bad028592
+Creative Commons Attribution 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+The rigged model, textures and walk cycle in street/roach.glb come from
+Cockroach Simulator by Margin Systems. Spider Simulator uses the same
+compressed asset, scaled to a 36 mm body. Runtime changes include shell
+tinting, six articulated foot placements, a distance-driven gait, soft
+contact shadows, a thread and combat cues.
