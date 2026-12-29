@@ -223,6 +223,39 @@ test('no ticket, no connection', async () => {
   assert.equal(await ticket({location: {search: ''}, OWA: {realtime: {session: async () => ({server: 'http://x', ticket: 't'})}}}), null); assert.equal(await ticket({location: {search: ''}, OWA: {realtime: {session() { throw new Error('not signed in') }}}}), null); let opened = 0; const said = []
   await createWire({world: 'x', session: async () => null, on: {status: s => said.push(s), message() {}}, open: () => { opened++; return {} }}).connect(); assert.equal(opened, 0); assert.deepEqual(said, ['connecting', 'none'])
 })
+test('a missed arcade ticket at boot retries without reloading or opening two sockets', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']})
+  const said = [], out = []
+  const socket = {readyState: 1, send: data => out.push(JSON.parse(data)), close() {}}
+  let attempts = 0, opened = 0
+  const wire = createWire({world: 'kitchen-s', hosted: true,
+    session: async () => ++attempts === 1 ? null : {ticket: 'fresh', server: 'wss://example.test'},
+    open() { opened++; return socket }, on: {status: s => said.push(s), message() {}}})
+  await wire.connect()
+  assert.equal(opened, 0)
+  t.mock.timers.tick(1000)
+  await Promise.resolve()
+  socket.onopen()
+  socket.onmessage({data: JSON.stringify({t: 'welcome', id: '1', players: []})})
+  t.mock.timers.tick(30000)
+  assert.deepEqual(said, ['connecting', 'offline', 'connecting', 'online'])
+  assert.equal(opened, 1)
+  assert.equal(out[0].ticket, 'fresh')
+  wire.close()
+})
+test('arcade retries stop on teardown or offer Reconnect after three misses', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']})
+  for (const stop of [true, false]) {
+    const said = []
+    const wire = createWire({world: 'kitchen-s', hosted: true, session: async () => null,
+      open() { assert.fail('no socket without a ticket') }, on: {status: s => said.push(s)}})
+    await wire.connect()
+    if (stop) wire.close()
+    for (const delay of [1000, 2000, 30000]) { t.mock.timers.tick(delay); await Promise.resolve() }
+    assert.deepEqual(said, stop ? ['connecting', 'offline'] :
+      ['connecting', 'offline', 'connecting', 'offline', 'connecting', 'refused'])
+  }
+})
 test('says hello the way the server wants it, and holds back before the limit', async () => {
   const out = [], said = []; let t = 0; const socket = {readyState: 1, send: m => out.push(JSON.parse(m)), close() {}}, w = createWire({world: 'x', session: async () => ({server: 'wss://a', ticket: 'owa1.a.b'}), now: () => t, open: () => socket, on: {status: s => said.push(s), message() {}}})
   await w.connect(); socket.onopen(); assert.deepEqual(out, [{t: 'hello', v: 1, ticket: 'owa1.a.b', world: 'x', profile: {}}]); for (let i = 0; i < 40; i++) w.event({k: 'x'}); assert.equal(out.length, 1 + EVENTS); t = 1001; assert.ok(w.event({k: 'x'}))

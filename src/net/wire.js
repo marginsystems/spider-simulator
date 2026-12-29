@@ -74,13 +74,21 @@ export function roomName(token) {
 }
 
 // on: {status(name, detail), message(m, now)}. Status is connecting, online, offline, or for good: none, full, elsewhere, refused.
-export function createWire({world, session, on, open = url => new WebSocket(url), clock = createClock(), now = () => performance.now()}) {
-  let socket = null, tries = 0, over = false, timer = 0; const sent = []
+export function createWire({world, session, on, hosted = false, open = url => new WebSocket(url), clock = createClock(), now = () => performance.now()}) {
+  let socket = null, tries = 0, misses = 0, over = false, timer = 0; const sent = []
   let renewal = 0, check = null
   const write = m => { if (socket?.readyState !== 1) return false; socket.send(JSON.stringify(m)); return true }
   async function connect() {
     on.status('connecting'); const pass = await session(); if (over) return
-    if (!pass) { if (tries) return later(); over = true; return on.status('none') }
+    // A cold WebGL start can delay the arcade's first ticket past its timeout.
+    // Ask again after the scene settles. Keep Reconnect available if the
+    // arcade is down, and keep standalone copies without a host offline.
+    if (!pass) {
+      if (hosted && ++misses >= 3) { over = true; return on.status('refused') }
+      if (hosted || tries) { on.status('offline'); return later() }
+      over = true; return on.status('none')
+    }
+    misses = 0
     const mine = socket = open(pass.server); let code = ''
     // A badge expires with its five-minute ticket. Renew without rejoining the room.
     // Old relays close on unknown messages, so wait for explicit support.

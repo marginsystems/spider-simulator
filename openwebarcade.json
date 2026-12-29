@@ -9,6 +9,6 @@
  "license": "mit",
  "source_url": "https://github.com/marginsystems/spider-simulator",
  "license_url": "https://github.com/marginsystems/spider-simulator/blob/main/LICENSE",
- "controls": "On touch screens, steer with the left stick. Push gently to sneak. Drag to look, or hold and drag Pounce to aim. Release to jump.\n\nMove with WASD or arrows. Hold Shift to sneak. Look with the mouse. Hold Space to aim and release to jump. E for spider vision, 1–4 for gestures, K for Skills, Esc to pause.\n\nAt level 3, use F or Weave to spin silk. Hold F or the silk button in midair to catch a line.\n\nMove into a pipe support to climb. At the spool, press F or tap Cast silk. Use the speaker button to hear the crowd.",
+ "controls": "Move with WASD or arrows. Hold Shift to creep. Look with the mouse. Hold Space to aim and release to jump. E for spider vision, 1–4 for gestures, K for Skills, Esc to pause.\n\nOn touch screens, steer with the stick, drag to look and release Pounce to jump.\n\nWalk into a pipe support to climb. Press F or tap Cast silk at the spool. Use the speaker button for sound.",
  "cover": "cover.jpg"
 }

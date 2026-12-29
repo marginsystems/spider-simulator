@@ -262,7 +262,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
 
   const SAY = {none: ['The shared kitchen is only on Open Web Arcade', true], full: ['The kitchen is full', true], elsewhere: ['You are in the kitchen in another tab', true], refused: ['The kitchen could not be reached', true], offline: ['Connection lost. Reconnecting…', true]}
   function identity(text) { document.querySelector('#journalAccount').textContent = text }
-  const wire = createWire({world: worldOf(), session: () => ticket(window, {dev}), clock, on: {message, identity, status(name, detail) {
+  const wire = createWire({world: worldOf(), hosted: !!window.OWA?.realtime?.session, session: () => ticket(window, {dev}), clock, on: {message, identity, status(name, detail) {
     const back = status === 'offline'; if (name === 'connecting' || name === status) return; status = name
     if (name !== 'online') { identity(''); clear(); crossing.reset(); if (run.entered) toast(...SAY[name], 2600) }
     else if (run.entered && back) toast('Reconnected'); else if (/~\d+$/.test(detail)) toast('That kitchen was full. This is the next one', false, 2600)
