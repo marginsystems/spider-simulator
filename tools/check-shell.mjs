@@ -61,10 +61,10 @@ try {
   })
   assert.ok(await page.evaluate(() => net.nerve.shield && document.querySelector('#nerve').classList.contains('armed')))
   for (let phase = 1; phase <= 5; phase++) {
-    await page.evaluate(() => { for (let i = 0; i < 4; i++) tick(.05) })
+    await page.evaluate(() => { for (let i = 0; i < 6; i++) tick(.05) })
     await shot('stage-' + phase)
   }
-  assert.ok(await page.evaluate(() => scene.getObjectByName('Bionic shell').children.every(p => p.visible && p.scale.y === 1)))
+  assert.ok(await page.evaluate(() => scene.getObjectByName('Bionic shell').visible && spider.gear.x === 1))
   console.log('Picked up and deployed', await page.evaluate(() => net.nerve))
   const swat = () => page.evaluate(() => {
     window.__manual = 0

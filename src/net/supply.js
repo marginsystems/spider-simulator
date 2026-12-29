@@ -6,6 +6,7 @@ import {lit} from '../light.js'
 import {START} from '../player.js'
 import {added} from '../thread.js'
 import {SUPPLY_MS, GIVE_UP} from './table.js'
+import {TONES} from './alloy.js'
 
 export {SUPPLY_MS}
 const V = T.Vector3, MM = .001, TURN = Math.PI / 3, REACH = .016
@@ -103,10 +104,10 @@ function hardware(legs) {
     body.add(mesh)
     for (const g of parts) g.dispose()
   }
-  const enamel = lit(new T.MeshStandardMaterial({color: legs ? 0x5530b5 : 0x118482, emissive: legs ? 0x6622da : 0x087777, metalness: .4, roughness: .25}))
+  const enamel = lit(new T.MeshStandardMaterial({color: legs ? 0x3f3862 : 0x2a4a4b, emissive: legs ? 0x23104f : 0x052f2f, metalness: .8, roughness: .36}))
   const core = new T.MeshBasicMaterial()
-  plate(dark, lit(new T.MeshStandardMaterial({color: 0x092039, metalness: .46, roughness: .38})))
-  plate(gold, lit(new T.MeshStandardMaterial({color: 0xffbc57, metalness: .72, roughness: .25})))
+  plate(dark, lit(new T.MeshStandardMaterial({color: 0x24272c, metalness: .82, roughness: .4})))
+  plate(gold, lit(new T.MeshStandardMaterial({color: TONES.steel, metalness: .95, roughness: .32})))
   plate(inlays, enamel)
   plate(lights, core)
   return {body, core, enamel}

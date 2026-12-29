@@ -27,7 +27,7 @@ import {createInput} from './input.js'
 import {$, swap, flow, bump, toast, hint as showHint, floater, createLab, createMarks, createNerve, struckFrom, dressTag, clearHudTimers} from './hud.js'
 import {createLifecycle, disposeScene, releaseRenderer} from './lifecycle.js'
 import {createArc, createCrumbs, createDust, createTufts} from './effects.js'
-import {screen as hairScreen, turn} from './hair.js'
+import {gear, screen as hairScreen, turn} from './hair.js'
 import {blockers, field} from './light.js'
 import {createSun} from './sun.js'
 import {createView, dip} from './view.js'
@@ -622,7 +622,7 @@ async function start() {
   extension?.catch(()=>{}) // awaited with the other boot work before Play
   const others = able ? import('./net/join.js').catch(() => null) : null // if it does not come, enter() asks again and says so
   room = createRoom(renderer, scene, sun)
-  spider = createSpider({density: Number(query.get('fur')) || (coarse ? .45 : 1) * REMIX.spider.fur}); scene.add(spider.root); wardrobe = createWardrobe(spider); eyesight = createMirror(renderer, scene, spider, sun)
+  spider = createSpider({density: Number(query.get('fur')) || (coarse ? .45 : 1) * REMIX.spider.fur}); gear.value = spider.gear; scene.add(spider.root); wardrobe = createWardrobe(spider); eyesight = createMirror(renderer, scene, spider, sun)
   player = createPlayer(world.bvh, events); player.reset(); tape = createTape(player); view = createView(world.bvh); dust = createDust(scene); dawn = createDawn(scene, sun, stage)
   spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.whole(); spider.plant(player.surface)
   await lens.warm(scene); if (lifecycle.disposed) return; awake = true

@@ -4,7 +4,7 @@
 // spider. The shapes and the materials are made once and shared by everybody: changing the material between two draws is what
 // costs most of all. Of its own a spider has that picture, which also holds its colours, and the tint of its hairs.
 import * as T from 'three'
-import {fusedLook} from '../hair.js'
+import {fusedLook, plainLook} from '../hair.js'
 
 // three.js mixes four bones in every corner. Here a corner has one, which is a quarter of the work, and its normal is
 // turned the way three.js turns that of an instance, so that it is also right on a part that is pressed flat.
@@ -59,7 +59,7 @@ function weld(list, more = []) {
 // thinner. Hair i of n takes its place at i / n: then a first part of the row is that same part of every coat in it.
 function comb(list, coats) {
   const row = list.flatMap(({mesh, n}) => { const g = mesh.geometry, m = g.userData.lots.length, from = coats.indexOf(g); return Array.from({length: m}, (_, i) => ({g, n, i, from, at: i / m, by: mesh.position})) }).sort((a, b) => a.at - b.at)
-  const own = {root: 3, normalDir: 3, lean: 3, shape: 4}, all = Object.fromEntries(Object.entries(own).map(([k, size]) => [k, new Float32Array(row.length * size)])), v = new V()
+  const own = {root: 3, normalDir: 3, lean: 3, under: 3, shape: 4}, all = Object.fromEntries(Object.entries(own).map(([k, size]) => [k, new Float32Array(row.length * size)])), v = new V()
   row.forEach(({g, n, i, by}, to) => {
     for (const k in own) all[k].set(g.attributes[k].array.subarray(i * 3, i * 3 + 3), to * own[k])
     v.fromArray(all.root, to * 3).add(by).toArray(all.root, to * 3); all.shape[to * 4 + 3] = n
@@ -84,7 +84,7 @@ function melt(spider, parts, coats) {
 export function fuse(spider, mould, coats, reach = .03) {
   const {head, tail} = spider, parts = numbered(spider), all = mould.fused ??= melt(spider, parts, coats), group = new T.Group(), near = [], around = new T.Sphere(new V(), reach)
   if (parts.length !== COLOURS) throw new Error('A spider has ' + parts.length + ' parts')
-  const bones = [...parts, new T.Object3D()], skeleton = new T.Skeleton(bones, bones.map(() => new M4())).computeBoneTexture(), {boneMatrices: places, boneTexture: picture} = skeleton, none = () => {}
+  const bones = [...parts, new T.Object3D(), new T.Object3D()], skeleton = new T.Skeleton(bones, bones.map(() => new M4())).computeBoneTexture(), {boneMatrices: places, boneTexture: picture} = skeleton, none = () => {}
   skeleton.update = none; group.updateMatrixWorld = none // pose() does that, once, when there is something new
   const add = (o, shadow = true) => { o.receiveShadow = shadow; group.add(o); return o }
   const net = o => { o.onBeforeRender = () => choose(o, rough); o.onBeforeShadow = () => choose(o, true); return o }; let rough = false
@@ -95,18 +95,18 @@ export function fuse(spider, mould, coats, reach = .03) {
     g.setAttribute('tint', new T.InstancedBufferAttribute(new Float32Array(i.length * 3), 3)); return limp(g, fusedLook(COLOURS))
   }
   const skin = solid(all.skin, hide), coat = strands(all.body), lenses = net(add(fixed(new T.InstancedMesh(all.ball, all.eyes, 0)), false)), fuzz = strands(all.fine), furs = [[coat, all.body], [fuzz, all.fine]]
-  const THICK = COLOURS * 16 + 15; places[THICK] = 1; skin.castShadow = true; skin.customDepthMaterial = deep; lenses.instanceMatrix = all.places; lenses.count = all.places.count; lenses.computeBoundingSphere()
+  const THICK = COLOURS * 16 + 15, GEAR = COLOURS * 16 + 16; places[THICK] = 1; skin.castShadow = true; skin.customDepthMaterial = deep; lenses.instanceMatrix = all.places; lenses.count = all.places.count; lenses.computeBoundingSphere()
   near.push(fuzz, solid(all.pale, pale), solid(all.jaws, jaw), ...[[all.rims, all.rim], [all.fangs, all.fang]].map(([g, m]) => net(add(fixed(new T.Mesh(g, m))))))
   // Pressed flat the abdomen changes its shape, and only that of this one spider. Then its own two meshes are drawn instead.
   // They stay on the abdomen, which moves them, and are listed here as well, which draws them.
-  const bag = [...tail.children]; bag[1].castShadow = false; for (const part of parts) if (part !== tail) for (const o of [...part.children]) if (!parts.includes(o)) part.remove(o)
+  const bag = [...tail.children]; bag[1].castShadow = false; bag[1].material = plainLook(); for (const part of parts) if (part !== tail) for (const o of [...part.children]) if (!parts.includes(o)) part.remove(o)
   group.children.push(...bag); let flat = false
   function squash(on) { flat = on; for (const o of bag) o.visible = on }
   squash(false)
   return {
     group, squash,
     // The parts are where they should be: tell the graphics card.
-    pose() { parts.forEach((p, i) => p.matrixWorld.toArray(places, i * 16)); if (flat) places.fill(0, 16, 32); picture.needsUpdate = true; around.center.setFromMatrixPosition(spider.root.matrixWorld) },
+    pose() { parts.forEach((p, i) => p.matrixWorld.toArray(places, i * 16)); if (flat) places.fill(0, 16, 32); spider.gear.toArray(places, GEAR); picture.needsUpdate = true; around.center.setFromMatrixPosition(spider.root.matrixWorld) },
     // Its colours have changed.
     dye() {
       wears(spider).forEach((m, n) => { const at = COLOURS * 16; m.color.toArray(places, at + n * 4); places[at + n * 4 + 3] = m.roughness; places[at + 12 + n] = m.metalness }); picture.needsUpdate = true

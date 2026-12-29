@@ -37,11 +37,11 @@ const AHEAD = [-.024, -.032] // where a recorded rival begins on a phone: next t
 const REACH = .3, THREAT = .075, CALM = 15_000, FORWARD = new V(0, 0, 1) // m: how far off another spider can be aimed at, and how near one raises its legs; ms without a hit until a recorded rival has had enough
 const LIE = 2600, SHRINK = .4, GROW = .45, BETWEEN = .15, ROWS = 6 // ms a flat spider stays; seconds to go, to come, and between two who come; names in the list
 // Bodies are kept once they are made, since making one takes a moment and people come and go.
-const pool = []; let made = 0
+const pool = [], rack = new T.Group(); let made = 0 // on the rack are a shell and a set of legs that nobody wears
 const make = (scene, bvh, coarse) => createRival({scene, bvh, id: 40 + made++, thrift: coarse})
 // The first one is made while the game loads. So what the others are drawn with is built and tried along with everything
 // else, and the picture does not stand still for it when somebody comes in.
-export function first(scene, bvh, coarse) { if (!made) { const b = make(scene, bvh, coarse); b.rest(); pool.push(b) } }
+export function first(scene, bvh, coarse) { if (!made) { const b = make(scene, bvh, coarse); b.rest(); pool.push(b); createShell(rack, LAYER); createLegs(rack, LAYER); rack.traverse(o => { o.name = '' }); scene.add(rack) } }
 
 function pick(worn, fits = () => true) {
   const free = SPECIES.map((_, i) => i + 1).filter(n => !worn.includes(n) && fits(n))
@@ -326,8 +326,10 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   const eye = new V()
   function afterFrame(real) {
     if (street) return
-    shell.update(real, spider.tail, session.shield, run.entered && !game.over)
-    legs.update(real, spider, player.bionic, run.entered && !game.over)
+    // They fold away when the round is over. Only under the swatter there is no time for that.
+    const wears = run.entered && !game.over
+    shell.update(real, spider.tail, wears && session.shield, !player.squash)
+    legs.update(real, spider, wears && player.bionic, !player.squash)
     camera.getWorldDirection(eye)
     const show = playing() && run.entered && !run.away
     for (const [id, row] of rows) {
@@ -421,8 +423,8 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
       if (what === BEATEN && run.entered) toast(`${called(from)} beat ${called(to)}`, true)
     }
   })
-  const session = createSession(fight.nerve), supply = createSupply({scene, bvh}), shell = createShell(scene)
-  const legSupply = createSupply({scene, bvh, kind: 'legs'}), legs = createLegs(scene)
+  const session = createSession(fight.nerve), supply = createSupply({scene, bvh}), shell = createShell(scene, LAYER)
+  const legSupply = createSupply({scene, bvh, kind: 'legs'}), legs = createLegs(scene, LAYER)
   function died() {
     session.died()
     silk.show(null)
@@ -649,9 +651,10 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
       }
       if (r.state.shield && !r.shell) r.shell = createShell(scene, LAYER)
       if (r.state.bionic && !r.legs) r.legs = createLegs(scene, LAYER)
-      const visible = r.body.drawn.visible && !r.state.beaten && !r.state.flat
-      r.shell?.update(real, r.body.spider.tail, r.state.shield, visible)
-      r.legs?.update(real, r.body.spider, r.state.bionic, visible)
+      // Whoever pauses keeps them on, and whoever is out of the picture comes back into it with the coat already parted.
+      const seen = r.body.drawn.visible, up = !r.state.beaten, whole = !r.state.flat
+      r.shell?.update(real, r.body.spider.tail, up && r.state.shield, whole, seen)
+      r.legs?.update(real, r.body.spider, up && r.state.bionic, whole, seen)
       if (street) {
         if (r.tag) r.tag.style.opacity = 0
         r.mode = r.body.pose?.mode

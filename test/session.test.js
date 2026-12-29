@@ -83,39 +83,36 @@ test('the last positive bit of a pose carries the shell independently of stars, 
 })
 
 test('shell opens symmetrically at different frame rates and reverses without a jump', () => {
+  const WIDE = 53 // corners across the first plate, from side to side, in 19 rows
   function inspect(hz) {
-    const scene = new T.Scene(), joint = new T.Group(), shell = createShell(scene, 4)
-    const rig = scene.children[0]
-    const pose = () => rig.children.flatMap(p => [p.scale.y, p.position.y, p.rotation.z])
+    const scene = new T.Scene(), joint = new T.Group(), shell = createShell(scene, 4), gear = joint.userData.gear = new T.Vector4()
+    const rig = scene.children[0], pose = () => Array.from(rig.geometry.attributes.position.array)
     const tick = (n, armed) => {
       for (let i = 0; i < n; i++) {
         joint.rotation.x += .015; joint.rotation.y = .18 * Math.sin(i / hz * 5); joint.updateMatrixWorld()
         shell.update(1 / hz, joint, armed, true)
         if (!rig.visible) continue
         assert.ok(rig.matrix.equals(joint.matrixWorld))
-        for (let j = 0; j < 8; j += 2) {
-          const a = rig.children[j], b = rig.children[j + 1]
-          assert.equal(a.scale.x, -b.scale.x)
-          assert.equal(a.rotation.x, b.rotation.x)
-          assert.equal(a.rotation.y, -b.rotation.y)
-          assert.equal(a.rotation.z, -b.rotation.z)
-          assert.ok(a.scale.x >= 0 && a.scale.x <= 1)
+        const at = pose()
+        for (let row = 0; row < 19; row++) for (let j = 0; j < WIDE; j++) {
+          const a = (row * WIDE + j) * 3, b = (row * WIDE + WIDE - 1 - j) * 3
+          assert.ok(Math.abs(at[a] + at[b]) < 1e-5 && Math.abs(at[a + 1] - at[b + 1]) < 1e-5 && Math.abs(at[a + 2] - at[b + 2]) < 1e-5)
         }
       }
     }
     tick(hz / 2, true)
-    const halfway = pose()
-    assert.ok(Math.abs(rig.children[0].rotation.y) > .001)
-    assert.ok(halfway[0] > halfway[6] && halfway[6] > halfway[12])
+    const halfway = pose(), half = gear.x
+    assert.ok(half > .4 && half < .6)
     shell.update(0, joint, false, true)
-    assert.deepEqual(pose(), halfway)
-    tick(hz / 2, true)
-    assert.ok(rig.children.every(p => p.scale.y === 1))
+    assert.deepEqual(pose(), halfway); assert.equal(gear.x, half)
+    tick(hz * .6, true)
+    const last = at => Math.max(...at.slice(-900).filter((_, i) => i % 3 === 0))
+    assert.equal(gear.x, 1); assert.ok(last(pose()) > last(halfway) * 1.2, 'the last plate comes later')
     tick(hz / 2, false)
-    assert.equal(rig.visible, false)
+    assert.equal(rig.visible, false); assert.equal(gear.x, 0)
     shell.dispose()
     assert.equal(scene.children.length, 0)
-    return halfway.map(n => n.toFixed(6))
+    return halfway.map(n => +n.toFixed(4))
   }
   assert.deepEqual(inspect(30), inspect(120))
 })

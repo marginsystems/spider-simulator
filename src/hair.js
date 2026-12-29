@@ -2,6 +2,7 @@
 // shader and lit with a Kajiya-Kay model plus light passing through from behind.
 import * as T from 'three'
 import {field, probeGLSL, turn} from './light.js'
+import {LAMPS} from './fit.js'
 export {turn}
 
 const SEG = 3
@@ -17,25 +18,30 @@ function strand() {
 }
 // `on` is the matrix of what a hair grows on. In a coat that is fused out of many each hair brings the number of its part,
 // and the matrices of all parts stand in a small picture: four dots each, their columns. three.js has a name for it, boneTexture.
-// `fused` is how many parts there are. The last number of the matrix after them says how much thicker the hairs are drawn.
+// `fused` is how many parts there are. The last number of the matrix after them says how much thicker the hairs are drawn,
+// and the one after that begins with `gear`: how far shell and legs are out, and how bright each of them shines.
+// `under` says what a hair does then, see fit.js.
 const vertex = (shadow, fused = 0, on = fused ? 'part' : 'modelMatrix') => `
-attribute vec3 root, normalDir, lean, tint;
+attribute vec3 root, normalDir, lean, tint, under;
 attribute ${fused ? 'vec4' : 'vec3'} shape; // length, width, random${fused ? ', number of the part' : ''}
 uniform vec2 screen;${fused ? `
 uniform highp sampler2D boneTexture;
 vec4 dot4(int i) { int w = textureSize(boneTexture, 0).x; return texelFetch(boneTexture, ivec2(i % w, i / w), 0); }` : ''}
 uniform vec3 wind;
-uniform float puff;
-varying vec3 vTint, vTangent, vNormalW, vWorld;
+uniform float puff;${fused ? '' : `
+uniform vec4 gear;`}
+varying vec3 vTint, vTangent, vNormalW, vWorld, vLamp;
 varying float vT, vRand, vCover;
 ${shadow ? '#include <common>' : '#include <common>\n#include <shadowmap_pars_vertex>'}
 void main() {
   ${fused ? 'int n = int(shape.w + .5) * 4; mat4 part = mat4(dot4(n), dot4(n + 1), dot4(n + 2), dot4(n + 3));' : ''}
-  float t = position.y;
-  vec3 dir = normalize(normalDir * (.75 + puff) + lean);
+  ${fused ? `vec4 gear = dot4(${fused * 4 + 4});` : ''}
+  float t = position.y, out1 = under.x < 0. ? gear.y : gear.x, when = abs(under.x);
+  float free = when > 0. ? mix(1., under.y, smoothstep(when - .08, when, out1)) : 1., up = mix(.12, 1., free * free);
+  vec3 dir = normalize(normalDir * (.75 + puff) * up + lean);
   // Gravity-free curl: hairs lift off the skin, then lie down along the lean.
-  vec3 tip = normalize(normalDir * (.16 + puff) + lean * 1.35 + wind * (.4 + shape.z));
-  float len = shape.x;
+  vec3 tip = normalize(normalDir * (.16 + puff) * up + lean * 1.35 + wind * (.4 + shape.z) * free);
+  float len = shape.x * free;
   vec3 c = root + len * (dir * t + (tip - dir) * t * t * .5);
   vec3 tangent = normalize(dir + (tip - dir) * t);
   vec4 world = ${on} * vec4(c, 1.);
@@ -58,8 +64,10 @@ void main() {
   vWorld = world.xyz; vTangent = tw; vT = t; vRand = shape.z;
   vNormalW = normalize(mat3(${on}) * normalDir);
   vTint = tint;
+  vLamp = vec3(${LAMPS.shell}) * gear.z * under.z;
   gl_Position = projectionMatrix * viewMatrix * world;
   ${shadow ? 'if (fract(shape.z * 57.31) > kept) gl_Position = vec4(2., 2., 2., 1.);' : fused ? 'if (scale == 0.) gl_Position = vec4(2., 2., 2., 1.); // this part is drawn by somebody else' : ''}
+  if (free < .03) gl_Position = vec4(2., 2., 2., 1.); // under the metal
   ${shadow ? '' : `
   vec3 transformedNormal = normalize(mat3(viewMatrix) * vNormalW);
   vec4 worldPosition = world;
@@ -72,7 +80,7 @@ const fragment = `
 #include <shadowmap_pars_fragment>
 ${probeGLSL}
 uniform float gloss, turn;
-varying vec3 vTint, vTangent, vNormalW, vWorld;
+varying vec3 vTint, vTangent, vNormalW, vWorld, vLamp;
 varying float vT, vRand, vCover;
 void main() {
   vec3 T = normalize(vTangent), N = normalize(vNormalW);
@@ -107,6 +115,7 @@ void main() {
     float behind = pow(max(0., dot(-V, L)), 3.);
     col += (albedo * .9 + .008) * sun * behind * smoothstep(.25, 1., vT) * .55;
   #endif
+  col += (albedo + .02) * vLamp;
   gl_FragColor = vec4(col, clamp(vCover * 1.5 + .12 + (fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * turn, vec2(.06711056, .00583715)))) - .5) * .25, 0., 1.));
 }`
 const depth = `
@@ -118,16 +127,18 @@ export const screen = {value: new T.Vector2(1920, 1080)}
 export const castSize = {value: new T.Vector2(2048, 2048)} // of the close shadow map
 export const wind = {value: new T.Vector3()}
 export const puff = {value: 0}
-let look, cast, crowd
-const strands = vertexShader => new T.ShaderMaterial({
+export const gear = {value: new T.Vector4()} // of the player's own spider
+let look, cast, crowd, plain
+const strands = (vertexShader, worn = gear) => new T.ShaderMaterial({
   lights: true, side: T.DoubleSide, alphaToCoverage: true, vertexShader, fragmentShader: fragment,
-  uniforms: {...T.UniformsUtils.clone(T.UniformsLib.lights), ...field, screen, wind, puff, turn, gloss: {value: 1}}
+  uniforms: {...T.UniformsUtils.clone(T.UniformsLib.lights), ...field, screen, wind, puff, turn, gear: worn, gloss: {value: 1}}
 })
 export const fusedLook = parts => crowd ??= strands(vertex(false, parts)) // the same for everybody
+export const plainLook = () => plain ??= strands(vertex(false), {value: new T.Vector4()}) // for one that wears no metal, whatever the player wears
 function materials() {
   look ??= strands(vertex(false))
   cast ??= new T.ShaderMaterial({
-    side: T.DoubleSide, vertexShader: vertex(true), fragmentShader: depth, uniforms: {screen: castSize, wind, puff}
+    side: T.DoubleSide, vertexShader: vertex(true), fragmentShader: depth, uniforms: {screen: castSize, wind, puff, gear}
   })
   return {look, cast}
 }
@@ -145,16 +156,16 @@ function again(g) {
   if (lots) c.instanceCount = lots.length; c.userData = g.userData; return c
 }
 export function once(make) { if (!shelf) return make(); if (!shelf[next]) (shelf[next] = make()).userData.shared = true; return again(shelf[next++]) }
-// sample(i, out) fills out = {root, normal, lean, tint, length, width}
+// sample(i, out) fills out = {root, normal, lean, tint, length, width}, and `under` where metal can cover it
 export const grow = (count, sample, random) => once(() => grown(count, sample, random))
 function grown(count, sample, random) {
-  const g = strand(), data = {root: [], normalDir: [], lean: [], tint: [], shape: []}; let widest = 0
-  const out = {root: new T.Vector3(), normal: new T.Vector3(), lean: new T.Vector3(), tint: new T.Color(), length: 1, width: .05}
+  const g = strand(), data = {root: [], normalDir: [], lean: [], tint: [], shape: [], under: []}; let widest = 0
+  const out = {root: new T.Vector3(), normal: new T.Vector3(), lean: new T.Vector3(), tint: new T.Color(), under: new T.Vector3(), length: 1, width: .05}
   let made = 0
   for (let i = 0; i < count; i++) {
-    if (sample(i, out) === false) continue
+    out.under.set(0, 1, 0); if (sample(i, out) === false) continue
     made++
-    data.root.push(...out.root); data.normalDir.push(...out.normal); data.lean.push(...out.lean)
+    data.root.push(...out.root); data.normalDir.push(...out.normal); data.lean.push(...out.lean); data.under.push(...out.under)
     data.tint.push(out.tint.r, out.tint.g, out.tint.b); data.shape.push(out.length, out.width, random()); widest = Math.max(widest, out.width)
   }
   // Sorted as plain numbers, the place of the hair behind its lot: a hundred thousand of them take a few milliseconds.

@@ -1,8 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {createSpider, RIDE} from '../src/spider.js'
+import {createSpider, tailShape, RIDE} from '../src/spider.js'
 import {createLegs} from '../src/net/legs.js'
+import {createShell} from '../src/net/shell.js'
+import {fuse} from '../src/net/fused.js'
+import {LINES, PLATES, side, sweep, underLeg, underShell} from '../src/fit.js'
 import {pack, unpack} from '../src/net/track.js'
 
 const surface = (p, out) => out.copy(p).setY(0)
@@ -15,19 +18,11 @@ function posed() {
   return spider
 }
 
-test('all 24 sleeves and 16 pins follow the live bones during running and jumping', () => {
-  const spider = posed(), scene = new T.Scene(), gear = createLegs(scene, 4)
-  const [sleeves, pins] = scene.children[0].children
-  const velocity = new T.Vector3(.25, 0, 0)
-  const at = new T.Matrix4(), axis = new T.Vector3(), expected = new T.Vector3()
-  function attached(mesh, index, bone, column) {
-    mesh.getMatrixAt(index, at)
-    assert.ok(at.determinant() > 0)
-    assert.ok(axis.setFromMatrixPosition(at).distanceTo(expected.setFromMatrixPosition(bone.matrixWorld)) < 1e-7)
-    axis.setFromMatrixColumn(at, column).normalize()
-    expected.setFromMatrixColumn(bone.matrixWorld, column).normalize()
-    assert.ok(axis.dot(expected) > .99999)
-  }
+const M4 = T.Matrix4, V = T.Vector3, pieces = scene => scene.getObjectByName('Bionic legs').children, at = new M4(), p = new V()
+const drawn = scene => pieces(scene).reduce((n, m) => n + m.count, 0)
+
+test('all 24 pieces follow the live bones during running and jumping', () => {
+  const spider = posed(), scene = new T.Scene(), gear = createLegs(scene, 4), velocity = new V(.25, 0, 0), a = new V(), b = new V()
   gear.update(1.2, spider, true, true)
   for (let frame = 0; frame < 24; frame++) {
     spider.root.position.addScaledVector(velocity, 1 / 60)
@@ -35,64 +30,88 @@ test('all 24 sleeves and 16 pins follow the live bones during running and jumpin
     spider.update(1 / 60, {grounded: frame < 12, flight: (frame - 12) / 12, surface, velocity})
     spider.root.updateMatrixWorld(true)
     gear.update(1 / 60, spider, true, true)
-    assert.equal(sleeves.count, 24)
-    assert.equal(pins.count, 16)
-    let s = 0, p = 0
-    for (const leg of spider.legs) for (const [j, bone] of leg.bones.entries()) {
-      attached(sleeves, s++, bone, 1)
-      if (j) attached(pins, p++, bone, 0)
-    }
+    pieces(scene).forEach((mesh, j) => {
+      assert.equal(mesh.count, 8)
+      spider.legs.forEach((leg, i) => {
+        const bone = leg.bones[j].matrixWorld; mesh.getMatrixAt(i, at)
+        assert.ok(at.determinant() > 0)
+        assert.ok(a.setFromMatrixPosition(at).distanceTo(b.setFromMatrixPosition(bone)) < 1e-7)
+        for (const axis of [0, 1, 2]) assert.ok(a.setFromMatrixColumn(at, axis).normalize().dot(b.setFromMatrixColumn(bone, axis).normalize()) > .99999)
+        // The next piece begins, and the claws end, where the bone does.
+        assert.ok(a.set(0, [4.8, 4.8, 4][j], 0).applyMatrix4(at).distanceTo(b.set(0, leg.bone[j], 0).applyMatrix4(bone)) < 1e-6)
+      })
+    })
   }
   gear.dispose()
 })
 
-test('paired deployment is frame-rate independent and reverses smoothly before completion', () => {
-  const spider = posed()
+test('it comes out and folds away the same at any frame rate, and turns back halfway without a jump', () => {
   function sample(hz) {
-    const scene = new T.Scene(), gear = createLegs(scene)
-    const rig = scene.children[0], [sleeves, pins] = rig.children
-    const pose = () => [sleeves, pins].map(m => Array.from(m.instanceMatrix.array.slice(0, m.count * 16), n => n.toFixed(8)))
-    function advance(frames, armed) {
-      for (let i = 0; i < frames; i++) {
-        gear.update(1 / hz, spider, armed, true)
-        assert.equal(sleeves.count % 2, 0)
-        assert.equal(pins.count % 2, 0)
-      }
-    }
-    advance(hz / 2, true)
-    assert.ok(sleeves.count > 0 && sleeves.count < 24)
-    const halfway = pose()
-    gear.update(0, spider, false, true)
-    assert.deepEqual(pose(), halfway)
-    advance(hz / 10, false)
-    assert.ok(sleeves.count * 16 < halfway[0].length)
-    const retracted = pose()
-    gear.update(0, spider, true, true)
-    assert.deepEqual(pose(), retracted)
-    advance(hz, true)
-    assert.equal(sleeves.count, 24)
-    advance(hz / 2, false)
-    assert.equal(rig.visible, false)
-    gear.dispose()
-    return [halfway, retracted]
+    const spider = posed(), scene = new T.Scene(), legs = createLegs(scene), shell = createShell(scene), rig = scene.getObjectByName('Bionic legs'), plates = scene.getObjectByName('Bionic shell')
+    const pose = () => [...pieces(scene).map(m => Array.from(m.instanceMatrix.array.slice(0, m.count * 16), n => +n.toFixed(6))), Array.from(plates.geometry.attributes.position.array.subarray(0, 900), n => +n.toFixed(4)), spider.gear.toArray().slice(0, 2).map(n => +n.toFixed(6))]
+    const step = (dt, armed) => { legs.update(dt, spider, armed, true); shell.update(dt, spider.tail, armed, true) }
+    const advance = (frames, armed) => { for (let i = 0; i < frames; i++) step(1 / hz, armed) }
+    advance(hz / 2, true); assert.ok(drawn(scene) > 0 && drawn(scene) < 24); assert.ok(spider.gear.x > .4 && spider.gear.y > .4)
+    const halfway = pose(), most = drawn(scene); step(0, false); assert.deepEqual(pose(), halfway)
+    advance(hz / 10, false); const back = pose(); assert.ok(drawn(scene) > 0 && drawn(scene) < most, 'the last pieces go first')
+    step(0, true); assert.deepEqual(pose(), back)
+    advance(hz * 1.2, true); assert.equal(drawn(scene), 24); assert.deepEqual(spider.gear.toArray().slice(0, 2), [1, 1])
+    advance(hz / 2, false); assert.equal(rig.visible || plates.visible, false); assert.deepEqual(spider.gear.toArray(), [0, 0, 0, 0], 'the coat lies as it did before')
+    legs.dispose(); shell.dispose(); return [halfway, back]
   }
   assert.deepEqual(sample(30), sample(120))
 })
 
-test('removing one rig preserves shared alloy maps until the last rig is gone', () => {
-  const scene = new T.Scene(), mine = createLegs(scene), peer = createLegs(scene, 4)
-  const [local, remote] = scene.children, material = local.children[0].material
-  const maps = [material.map, material.normalMap, material.roughnessMap]
-  const released = new Set()
-  const pieces = [material, ...local.children, ...local.children.map(m => m.geometry)]
-  for (const item of [...maps, ...pieces]) item.addEventListener('dispose', () => released.add(item))
-  assert.equal(remote.children[0].material.map, material.map)
-  mine.dispose()
-  assert.equal(local.parent, null)
-  assert.deepEqual(released, new Set(pieces))
-  peer.dispose()
-  assert.equal(scene.children.length, 0)
-  assert.deepEqual(released, new Set([...pieces, ...maps]))
+test('everybody wears the same shapes, and they are let go with the last who does', () => {
+  const scene = new T.Scene(), spider = posed(), gone = new Set(), shapes = [], make = () => [createLegs(scene), createShell(scene)], [mine, peer] = [make(), make()]
+  const metal = []; scene.traverse(o => { if (o.isMesh) { shapes.push(o.geometry); metal.push(o.material) } })
+  assert.equal(new Set(shapes).size, 4); assert.equal(new Set(metal).size, 4)
+  for (const x of [...shapes, ...metal]) x.addEventListener('dispose', () => gone.add(x))
+  const wear = ([legs, shell]) => { legs.update(2, spider, true, true); shell.update(2, spider.tail, true, true) }, drop = list => list.forEach(x => { x.dispose(); x.dispose() })
+  wear(mine); assert.deepEqual(spider.gear.toArray().slice(0, 2), [1, 1])
+  drop(mine); assert.equal(scene.children.length, 2); assert.equal([...shapes].some(g => gone.has(g)), false); assert.deepEqual(spider.gear.toArray(), [0, 0, 0, 0], 'whoever gets this body next has fur')
+  drop(peer); assert.equal(scene.children.length, 0); assert.ok([...shapes, ...metal].every(x => gone.has(x)))
+})
+
+// ---------- how it fits ----------
+const worn = () => { const spider = posed(), scene = new T.Scene(), legs = createLegs(scene), shell = createShell(scene); legs.update(2, spider, true, true); shell.update(2, spider.tail, true, true); return {spider, scene, legs, shell} }
+
+test('the sleeves are slim, and stay inside the room that keeps their picture steady', () => {
+  const {spider, scene} = worn(), {legs, solid} = spider
+  pieces(scene).forEach((mesh, j) => {
+    const at = mesh.geometry.attributes.position, list = legs.map(l => ({part: l.parts[j], r: solid.find(s => s.on === l.bones[j]).r, fat: l.parts[0].r0 / .8, long: l.bone[j]}))
+    for (const {part, r, fat, long} of list) for (let i = 0; i < at.count; i++) {
+      const wide = Math.hypot(at.getX(i), at.getZ(i)) * fat, y = at.getY(i) / [4.8, 4.8, 4][j]
+      assert.ok(wide < r, 'as wide as ' + wide); assert.ok(y > -.16 && y < 1.08); if (j < 2 && y > .2 && y < .8) assert.ok(wide < T.MathUtils.lerp(part.r0, part.r1, y) * 1.5, 'too thick at ' + y)
+    }
+  })
+})
+
+test('the plates lie close on the abdomen, over each other from front to back', () => {
+  const {scene} = worn(), g = scene.getObjectByName('Bionic shell').geometry, at = g.attributes.position, plate = g.attributes.plate, d = new V(), skin = new V(); let low = 9, high = -9
+  // The nearest place of the skin, found by going round it. The abdomen hangs with its middle 1 mm behind the waist it turns about.
+  const all = []; for (let i = 0; i <= 90; i++) for (let k = 0; k < 120; k++) { const w = -1 + i / 45, s = Math.sqrt(Math.max(0, 1 - w * w)), a = k / 60 * Math.PI; tailShape(d.set(Math.sin(a) * s, Math.cos(a) * s, w), skin); all.push([skin.x, skin.y, skin.z + 1, new V(skin.x, skin.y - .4, 0).normalize()]) }
+  for (let i = 0; i < at.count; i += 7) { p.fromBufferAttribute(at, i); let best = 1e9, by; for (const s of all) { const far = (p.x - s[0]) ** 2 + (p.y - s[1]) ** 2 + (p.z - s[2]) ** 2; if (far < best) { best = far; by = s } } const side = Math.sign(p.clone().sub(skin.set(by[0], by[1], by[2])).dot(by[3])) || 1, lift = side * Math.sqrt(best); low = Math.min(low, lift); high = Math.max(high, lift) }
+  assert.ok(low > -.75 && high < 1, `from ${low} to ${high} mm`)
+  for (let i = 1; i < 6; i++) { let rear = 9, front = -9; for (let k = 0; k < at.count; k++) if (Math.abs(at.getX(k)) < .3) { const n = Math.round(plate.getX(k) * 5); if (n === i - 1) rear = Math.min(rear, at.getZ(k)); if (n === i) front = Math.max(front, at.getZ(k)) } assert.ok(rear < front, 'a gap in front of plate ' + i) }
+})
+
+test('no hair stands where there is metal, and the rest of the coat is left alone', () => {
+  const o = new V(), d = new V(), on = (a, w) => { const s = Math.sqrt(1 - w * w); return underShell(d.set(Math.sin(a) * s, Math.cos(a) * s, w), .9, o) }
+  for (let i = 0; i < PLATES; i++) for (const v of [.1, .5, .9]) for (const share of [0, .4, .8, .93]) { const a = side(i, v) * share; for (const s of [-1, 1]) { on(a * s, LINES[i] + (LINES[i + 1] - LINES[i]) * v + sweep(a)); if (i < PLATES - 1 || v < .9) assert.equal(o.y, 0, `plate ${i} at ${v}, ${share} of the way down`); assert.ok(o.x > 0 && o.x < 1) } }
+  for (const w of [-.8, -.3, .2, .7]) assert.deepEqual(on(2.6, w).toArray(), [0, 1, 0], 'the belly keeps its fur')
+  assert.deepEqual(on(0, .99).toArray(), [0, 1, 0], 'and so does the waist')
+  for (let row = 0; row < 4; row++) for (let bone = 0; bone < 3; bone++) { let last = -1; for (const t of [-.01, 0, .3, .7, 1]) { underLeg(row, bone, t, o); assert.equal(o.y, 0); assert.ok(o.x < 0 && -o.x >= last && -o.x < 1, 'from the hip to the claw'); last = -o.x } }
+  // Only the abdomen and the legs know about it.
+  const spider = posed(); let some = 0, none = 0
+  spider.root.traverse(m => { const u = m.geometry?.attributes.under; if (!u) return; let on = false; for (let i = 0; i < u.count; i++) on ||= u.getX(i) !== 0; let of = m; while (of.parent && of !== spider.tail && !spider.legs.some(l => l.bones.includes(of))) of = of.parent; assert.equal(on, of !== spider.root && of.parent !== null, 'a coat that should not part'); on ? some++ : none++ })
+  assert.ok(some >= 25 && none > 0)
+})
+
+test('a rival carries its own amount of metal in the picture of its bones', () => {
+  const rival = createSpider({density: .02}), coats = []; rival.root.traverse(o => { if (o.geometry?.isInstancedBufferGeometry && !coats.includes(o.geometry)) coats.push(o.geometry) })
+  const drawn = fuse(rival, {}, coats), {bones, boneMatrices, boneTexture} = drawn.group.children.find(o => o.skeleton).skeleton, last = (bones.length - 1) * 16
+  rival.gear.set(.25, .5, .75, 1); drawn.pose(); assert.deepEqual([...boneMatrices.slice(last, last + 4)], [.25, .5, .75, 1]); assert.equal(boneTexture.image.data, boneMatrices)
 })
 
 test('the leg drive survives a JSON relay without changing shell, combat or older pose fields', () => {
@@ -108,4 +127,11 @@ test('the leg drive survives a JSON relay without changing shell, combat or olde
     assert.equal(old.shield, shield)
     assert.deepEqual(unpack(powered, 123), {...old, bionic: true})
   }
+})
+
+test('out of the picture the metal is not drawn, but the coat stays parted for when it comes back', () => {
+  const spider = posed(), scene = new T.Scene(), legs = createLegs(scene), shell = createShell(scene), rig = scene.getObjectByName('Bionic legs'), plates = scene.getObjectByName('Bionic shell')
+  const step = (visible, seen) => { legs.update(2, spider, true, visible, seen); shell.update(2, spider.tail, true, visible, seen); return [rig.visible, plates.visible, ...spider.gear.toArray().slice(0, 2)] }
+  assert.deepEqual(step(true, false), [false, false, 1, 1]); assert.deepEqual(step(true, true), [true, true, 1, 1])
+  assert.deepEqual(step(false, true), [false, false, 0, 0], 'flat under the swatter there is neither'); legs.dispose(); shell.dispose()
 })

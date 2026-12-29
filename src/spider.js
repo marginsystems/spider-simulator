@@ -5,6 +5,7 @@ import {grow, once, furMesh, wind, puff} from './hair.js'
 import {FILLED, crushable, folding, folded, flattened, bendTo, mix, pose as posed, BLOW, LIFTED} from './crushed.js'
 import {lit} from './light.js'
 import {mirror, mirrorGLSL} from './mirror.js'
+import {underShell, underLeg} from './fit.js'
 import {REMIX} from './remix.config.js'
 import {createGait} from './silk-gait.js'
 
@@ -107,7 +108,7 @@ function bodyFur(shape, tint, count, length, random, isHead) {
     if (coat < .7) { o.length = length * lerp(.42, .72, random()); o.width = lerp(.04, .056, random()) }
     else if (coat < .96) { o.length = length * lerp(.75, 1.12, random()); o.width = lerp(.03, .044, random()) }
     else { o.length = length * lerp(1.25, 1.85, random()); o.width = lerp(.018, .026, random()); o.tint.lerp(CREAM, .25) }
-    o.length *= short
+    o.length *= short; if (!isHead) underShell(d, o.length, o.under)
   }, random)
 }
 
@@ -165,9 +166,10 @@ function limb(length, r0, r1, material) {
   m.castShadow = m.receiveShadow = true
   return m
 }
-function limbFur(length, r0, r1, count, hair, colour, random, fringe = 0, cap = 0) {
+// `leg` is the pair and the piece, for a leg that can be bionic.
+function limbFur(length, r0, r1, count, hair, colour, random, fringe = 0, cap = 0, leg = null) {
   return grow(count + cap, (i, o) => {
-    if (i >= count) return capHair((i - count) / cap, r0 * 1.06, hair, colour, random, o)
+    if (i >= count) { if (leg) underLeg(...leg, -.01, o.under); return capHair((i - count) / cap, r0 * 1.06, hair, colour, random, o) }
     const t = (i + random()) / count, a = random() * Math.PI * 2, r = lerp(r0, r1, t) * (1 + .16 * Math.sin(t * Math.PI)) * .92
     o.normal.set(Math.cos(a), 0, Math.sin(a)); o.root.copy(o.normal).multiplyScalar(r).setY(t * length)
     o.lean.set((random() - .5) * .5, .9, (random() - .5) * .5)
@@ -175,7 +177,7 @@ function limbFur(length, r0, r1, count, hair, colour, random, fringe = 0, cap = 
     const under = Math.max(0, -o.normal.z) * fringe
     const guard = random() < .05
     o.length = hair * (.45 + random() * .75) * (1 + under) * (guard ? 1.9 : 1)
-    o.width = guard ? .022 : lerp(.032, .05, random())
+    o.width = guard ? .022 : lerp(.032, .05, random()); if (leg) underLeg(...leg, t, o.under)
   }, random)
 }
 // Hair over the end of a segment, where two of them meet.
@@ -267,7 +269,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
       [b, .6 * f, .36 * f, n(2100), .58, banded(-.2, .16), row === 0 ? .9 : .3],
       [c, .34 * f, .15 * f, n(1500), .36, banded(.4, .66), .2]
     ].map(([len, r0, r1, count, hair, tint, fringe], bone) => ({
-      len, r0, r1, fur: piece({is: 'leg', row, bone, long: len}, limbFur(len, r0, r1, count, hair, tint, random, fringe, n(520)))
+      len, r0, r1, fur: piece({is: 'leg', row, bone, long: len}, limbFur(len, r0, r1, count, hair, tint, random, fringe, n(520), [row, bone]))
     }))
     for (const side of [1, -1]) {
       const bones = parts.map(p => {
@@ -588,5 +590,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
   // The animal as a few rounded rods, coat included, for whoever needs to know which part is where.
   const solid = [{on: head, a: new V(0, .2, 2.4), b: new V(0, .2, 5.4), r: 5.6}, {on: tail, a: new V(0, .5, -4), b: new V(0, .5, -9), r: 6.2},
     ...[...palps, ...legs].flatMap(l => l.bones.map((on, i) => ({on, a: new V(), b: new V(0, l.parts[i].len, 0), r: Math.max(l.parts[i].r0, l.parts[i].r1) * 1.16 + .75})))]
-  return {root, body, head, tail, solid, jaws, palps, eyeballs: EYES.map(([x, y, z, r]) => [x, y, z, r * RIMMED]), eyes: eyeMat, legs, gait, update, plant, whole, calm, hide, jaw: jawMat, pale, spinneret: new V(0, .3, -12)}
+  // How far shell and legs are out and how bright they shine, see fit.js. The metal says so, the coat reads it.
+  const gear = new T.Vector4(); tail.userData.gear = gear
+  return {root, body, head, tail, gear, solid, jaws, palps, eyeballs: EYES.map(([x, y, z, r]) => [x, y, z, r * RIMMED]), eyes: eyeMat, legs, gait, update, plant, whole, calm, hide, jaw: jawMat, pale, spinneret: new V(0, .3, -12)}
 }
