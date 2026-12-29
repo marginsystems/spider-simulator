@@ -4,6 +4,7 @@ import {createSpider} from '../spider.js'
 import {createPlayer, CATCH} from '../player.js'
 import {wind, puff, alike} from '../hair.js'
 import {createTrack} from './track.js'
+import {RISE} from './tower.js'
 import {riderLine} from './lines.js'
 import {createSeat} from './seat.js'
 import {fuse} from './fused.js'
@@ -64,19 +65,31 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
   // The displayed center is updated even on a skipped animation frame.
   // Keep me.pos in relay coordinates for combat and silk.
   const adjusted = me.display = new V()
+  let footing = null, height = 0
   // `frustum` and `eye` say what can be seen; what cannot is not worked out. For `dots` and `space` see detail().
-  function update(dt, now, frustum, eye, dots = 1100, space = 1, lines = [], carrying = false, local = null) {
-    const p = me.pose = me.track.at(now), {root} = spider
+  function update(dt, now, frustum, eye, dots = 1100, space = 1, lines = [], carrying = false, local = null, sample = me.track.at(now), member = null) {
+    const p = me.pose = sample, {root} = spider
     if (!p?.here) return hide()
     ghost.pos.fromArray(p.at)
     adjusted.copy(ghost.pos)
-    if (p.mode === 'ground' && p.support && !p.cut && local?.mode === 'ground' && !local.backStep && !local.down) {
+    if (member?.slot && member.tower) {
+      const base = member.tower[0]
+      // Follow turns at once, but let the upper spiders settle down into a
+      // departing rider's place at the same speed as on their own screens.
+      const goal = RISE * member.slot
+      height = footing === base ? height + clamp(goal - height, -.19 * dt, .25 * dt) : goal
+      footing = base
+      offset.copy(base.pos).addScaledVector(base.up, height)
+      adjusted.lerp(offset, smoothstep(p.flight, .04, .94))
+      if (!ghost.open(ghost.pos, adjusted) || !ghost.open(base.pos, adjusted)) adjusted.copy(ghost.pos)
+    } else if (p.mode === 'ground' && p.support && !p.cut && local?.mode === 'ground' && !local.backStep && !local.down) {
       offset.fromArray(p.support).sub(local.pos)
       if (offset.lengthSq() < .16 ** 2) {
         adjusted.addScaledVector(offset, -smoothstep(p.flight, .04, .9))
         if (!ghost.open(ghost.pos, adjusted)) adjusted.copy(ghost.pos)
       }
     }
+    if (!member?.slot) footing = null
     const far = eye.distanceTo(adjusted); sphere.center.copy(adjusted); me.shown = true; root.visible = drawn.group.visible = me.size > .02 && (far < NEAR || frustum.intersectsSphere(sphere))
     owed += dt; const every = carrying || p.mode === 'ground' && p.flight > 0 ? 1 : p.riding ? 1 + (far > NEAR) : 1 + thrift + (far > NEAR) + (far > WIDE), back = root.visible && !was; was = root.visible
     // Keep a spider outside the camera attached to visible silk. Always
@@ -104,7 +117,7 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
   }
   // Ready for somebody else, who comes in by growing.
   function rest() { hide(); if (me.flat) spider.whole(); drawn.squash(false); spider.calm(); Object.assign(me, {track: createTrack(open), pose: null, flat: false, beaten: false, eating: false, climb: 0, hung: 0, size: 0}) }
-  function hide() { seat.clear(); me.riding = null; me.shown = spider.root.visible = drawn.group.visible = false; fresh = true }
+  function hide() { footing = null; seat.clear(); me.riding = null; me.shown = spider.root.visible = drawn.group.visible = false; fresh = true }
   function hold() { me.mouth.set(0, -3.3, 9.9).applyMatrix4(spider.head.matrixWorld); spider.head.getWorldQuaternion(me.facing) }
   hide(); return Object.assign(me, {paint, update, hide, rest})
 }

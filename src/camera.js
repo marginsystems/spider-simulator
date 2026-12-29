@@ -11,6 +11,7 @@ const SIDES = [[0, 0], [0, .4], [.5, .1], [-.5, .1], [0, .8], [1, .2], [-1, .2],
 
 export function createCamera(camera, orbit) {
   const tmp = new V(), tmp2 = new V(), at = new V(), deep = new V(), ray = new T.Ray(), m4 = new T.Matrix4(), quat = new T.Quaternion()
+  const middle = new V()
   const cam = {yaw: 0, pitch: .24, dist: .1, pos: new V(), look: new V(), fov: 58, free: 0, near: .05, far: .06, open: 1, blend: 0, hold: 0, held: new T.Vector2(), aim: new V()}
   // Distance straight out from the lens, which is what the blur is measured from.
   const depth = p => { camera.updateMatrixWorld(); return -deep.copy(p).applyMatrix4(camera.matrixWorldInverse).z }
@@ -74,13 +75,23 @@ export function createCamera(camera, orbit) {
       cam.lost = lost && Math.abs(off) < 2.3 && Math.abs(off) > (cam.lost ? .12 : .6)
       cam.drift = damp(cam.drift || 0, cam.lost ? clamp(off * .9, -.6, .6) : 0, 2.5, real); cam.yaw += cam.drift * real
       if (lost && !rides) cam.pitch = damp(cam.pitch, .27, .35, real)
-      const speed = player.leaping ? 0 : player.vel.length(), struck = game.over > .9 && game.reason === 'swat', want = .072 * (portrait ? 1.35 : 1) * (struck ? .68 : game.over && game.reason !== 'swat' ? .75 : 1)
+      const speed = player.leaping ? 0 : player.vel.length(), struck = game.over > .9 && game.reason === 'swat', fov = portrait ? 74 : 60
+      let want = .072 * (portrait ? 1.35 : 1) * (struck ? .68 : game.over && game.reason !== 'swat' ? .75 : 1)
+      const {towerBase: base, towerTop: top} = player, tower = base && top && !game.over && !fly
+      if (tower) {
+        // Leave room for feet and a raised front pair as the player turns the
+        // view. Only the horizontal part of a leaning tower needs extra width.
+        middle.lerpVectors(base, top, .5)
+        const radius = top.distanceTo(middle) + .014, across = Math.hypot(top.x - middle.x, top.z - middle.z) + .017
+        const slope = .8 * Math.tan(T.MathUtils.degToRad(fov / 2))
+        want = Math.max(want, radius * Math.hypot(1, 1 / slope), radius + across / (slope * camera.aspect))
+      }
       // Once the swatter is gone the view rises to look at what is left.
       if (struck) cam.pitch = damp(cam.pitch, .72, 1.5, real)
-      cam.dist = damp(cam.dist, want, 1.6, real)
+      cam.dist = damp(cam.dist, want, tower ? 9 : 1.6, real)
       // Caught by its thread it moves faster than at any other time.
       cam.quick = damp(cam.quick || 0, player.rope || player.mode === 'air' && player.pos.y < -.03 ? 1 : 0, 14, real)
-      view.step(real, {pos: player.pos, normal: player.mode === 'ground' ? player.climb?.normal || player.up : UP, vel: player.mode === 'ground' ? player.vel : null, yaw: cam.yaw + orbit.yaw.x, pitch: clamp(cam.pitch + orbit.pitch.x, -.75, 1.35), dist: cam.dist, low: struck ? .9 : 0, quick: cam.quick})
+      view.step(real, {pos: player.pos, centre: tower ? middle : null, normal: player.mode === 'ground' ? player.climb?.normal || player.up : UP, vel: player.mode === 'ground' ? player.vel : null, yaw: cam.yaw + orbit.yaw.x, pitch: clamp(cam.pitch + orbit.pitch.x, -.75, 1.35), dist: cam.dist, low: struck ? .9 : 0, quick: cam.quick})
       cam.pos.copy(view.pos); cam.look.copy(view.look); cam.cut = cam.first ? 0 : view.cut
       cam.sink = damp(cam.sink || 0, portrait && game.screen !== 'play' ? game.screen === 'pause' ? .06 : struck ? .057 : .046 : 0, 3, real); cam.look.y -= cam.sink // clear of the results
       const k = ease; camera.position.lerpVectors(camera.position, cam.pos, k < 1 ? k * .14 + (k > .97 ? .86 : 0) : 1)
@@ -94,13 +105,17 @@ export function createCamera(camera, orbit) {
         tmp2.set(-Math.sin(cam.yaw), -Math.tan(dip(cam.pitch)), -Math.cos(cam.yaw)).addScaledVector(player.up, -Math.max(0, 1 - Math.abs(player.up.y)) * .2); m4.lookAt(tmp, tmp.clone().add(tmp2), UP); camera.quaternion.slerp(quat.setFromRotationMatrix(m4), e)
       }
       if (game.shake > .001) { const s = game.shake * game.shake * .007; camera.rotateX(Math.sin(clock * 47) * s); camera.rotateY(Math.sin(clock * 39 + 2) * s * .6); game.shake *= Math.exp(-real * 6) }
-      cam.fov = damp(cam.fov, (portrait ? 74 : 60) + clamp(speed - .25, 0, 1.4) * 4 - (cam.first || 0) * 14, 5, dt);
+      cam.fov = damp(cam.fov, fov + clamp(speed - .25, 0, 1.4) * 4 - (cam.first || 0) * 14, 5, dt)
       // Hold the hunter sharp, and the hunted with it.
       const own = depth(player.pos), prey = game.prey?.alive ? depth(game.prey.pos) : 0, first = (cam.first || 0) > .5
       // Shooting along a line can put the next spider just beyond the
       // focus plane. Keep both sets of claws sharp without steering the view.
       const other = player.onBack ? depth(player.onBack.pos) : rides && player.companion ? depth(player.companion) : own
       if (first) focus(real, .04, .5, .8)
+      else if (tower) {
+        const bottom = depth(base), highest = depth(top)
+        focus(real, Math.min(own, bottom, highest) - .014, Math.max(own, bottom, highest, prey < .3 ? prey : 0) + .014, .75)
+      }
       else focus(real, Math.min(own, other > .02 ? other : own) - .008, Math.max(own, other, prey < .3 ? prey : 0) + .006, lerp(.95, .7, clamp(cam.dist * 8 - .5, 0, 1)))
     }
     if (Math.abs(camera.fov - cam.fov) > .01) { camera.fov = cam.fov; camera.updateProjectionMatrix() }

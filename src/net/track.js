@@ -1,6 +1,7 @@
 // Where another spider is, from the few snapshots a second that arrive. Each carries the moment it was taken,
 // so the other spider is shown a little in the past, always between two places it really was at. How little is
 // measured: as long as one snapshot has to last until the next one comes in.
+import {ridingPose} from './tower.js'
 const MODES = ['ground', 'push', 'air', 'reel'], WRAP = 1e7, KEEP = 16
 export const LAG = {least: 90, most: 450}, JUMP = .25 // ms; m, further than anything moves between two snapshots
 // A relay can keep echoing a sleeping peer's last pose. Count its timestamp, never
@@ -60,12 +61,13 @@ export function posture(p, now) {
     return {mode, riding, flight: .4, crouch: 0, ready: 0, reach: false}
   }
   const air = mode === 'air' || mode === 'push'
-  // Ground poses have no flight progress. On the wire, the 200 nonzero
-  // values carry ten grip levels and the age of the support pose in 20 ms
+  // Ground poses have no flight progress. Live rides encode the base and
+  // requested tier (tower.js). Other contacts use the older grip and age
   // bins. The actual height stays in the full precision position. Local
   // recordings need only the grip, since the other player isn't replayed.
   let flight = air ? p.airTime / max(.02, p.flight) : mode === 'ground' ? p.backStep || 0 : 0
   if (mode === 'ground' && flight && now != null) {
+    if (p.stackBase?.live && p.stackLevel >= 2) return ridingPose(p)
     const age = now - (p.onBack?.sampled ?? NaN)
     const bin = Number.isFinite(age) ? clamp(round((age - 100) / 20), 0, 18) : 19
     flight = (10 * bin + clamp(round(flight * 10), 1, 10)) / 100
@@ -83,6 +85,11 @@ export function amid(a, b, t) {
   pose.sampled = early ? a.t : t
   if (a.mode === 'ground' && b.mode === 'ground') {
     pose.flight = mix('flight')
+    // Choose the nearer sample for discrete seat changes. Blend grip and
+    // body position continuously, including the first step onto a back.
+    if (k >= .5 || (a.stackKey == null && b.stackKey != null && pose.flight > 0)) {
+      pose.stackKey = b.stackKey; pose.stackLevel = b.stackLevel
+    }
     if (a.support && b.support) pose.support = a.support.map((v, i) => v + (b.support[i] - v) * k)
     else pose.support = a.support || b.support
   }

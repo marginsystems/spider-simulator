@@ -64,6 +64,7 @@ export function createPlayer(bvh, events) {
 
   function reset() {
     crossing.clear()
+    s.tower = s.towerBase = s.towerTop = s.departed = null; s.slot = 0
     s.riding?.line.free(); weaving = s.riding = s.tetherLine = null; s.shared.length = 0; s.weave = shy = false; perch.set(0, 0); s.grab = twisting = 0
     s.bionic = false
     pos.copy(START.at); vel.set(0, 0, 0); up.copy(UP); smoothUp.copy(UP); forward.copy(START.facing); s.mode = 'ground'; s.rope = null; s.haul = s.squash = s.landing = s.charge = s.ready = s.near = s.pitch = 0; s.charging = s.held = s.fire = s.leaping = false; s.safe.copy(pos); s.launch.copy(pos); s.root = null; s.airTime = 0; s.climb = null; s.loose = 9; s.thrown = s.down = false; s.roll = s.spin = s.touch = 0; settle(1)
@@ -287,6 +288,7 @@ export function createPlayer(bvh, events) {
     s.tetherLine = null; s.tether = 0; if (s.grab < Infinity) s.grab = 0; approach = new WeakMap(); shy = false
     s.charging = s.fire = false; s.leaping = true; s.near = s.pushed = 0; s.mode = 'push'; s.speed = s.leap.length(); vel.set(0, 0, 0)
     s.launch.copy(pos).addScaledVector(up, -R); if (!s.backStep) keep(); s.from.copy(pos)
+    s.departed = s.tower?.map(member => member.id) || null
     crossing.clear()
     // In the crouch the tip of the abdomen touches down behind the feet. That is where the thread is glued on [H].
     a.copy(s.launch).addScaledVector(forward, -.0125).addScaledVector(up, .001); closest(a, s.tie); if (a.distanceTo(s.tie) > .005) s.tie.copy(s.launch); if (s.weave) { weaving = {points: [pos.clone()], up: up.clone(), knot: s.tie.clone()}; s.weave = false } s.tie.addScaledVector(up, .0004); root(s.tie)
@@ -294,6 +296,7 @@ export function createPlayer(bvh, events) {
     events.jump()
   }
   function land() {
+    s.departed = null
     const fell = -vel.dot(up), leapt = s.leaping
     s.mode = 'ground'; s.root = null; s.leaping = false; s.climb = null; s.loose = 4; s.landing = clamp(fell * 1.1, .15, 1); keep()
     c.copy(vel).addScaledVector(up, -vel.dot(up)); if (c.lengthSq() > .003 && !s.thrown) forward.copy(c).normalize()
@@ -323,6 +326,7 @@ export function createPlayer(bvh, events) {
   }
   function board(r) {
     crossing.clear()
+    s.departed = null
     calm(); weaving = s.root = s.tetherLine = null; s.riding = r; s.mode = 'silk'; s.weave = s.leaping = s.thrown = s.prey = shy = false; s.grab = twisting = 0
     s.roll = s.pitch = s.pitchRate = s.near = s.airTime = s.spin = 0; s.climb = null
   }
@@ -356,6 +360,7 @@ export function createPlayer(bvh, events) {
     if (s.charging) {
       s.ready += dt; s.charge = Math.min(1, s.ready / REMIX.spider.crouchSeconds)
       if (s.fire && s.ready > .1 && !s.riding.push) {
+        s.departed = null
         s.charging = s.fire = false; s.leaping = true; s.near = s.airTime = 0; s.speed = s.leap.length(); s.angle = Math.asin(clamp(s.leap.y / s.speed, -1, 1)); s.pitchRate = 0; s.from.copy(pos)
         s.tetherLine = s.riding.line; s.tie.copy(s.riding.grip); s.tether = Math.max(1e-4, s.riding.distance); s.launch.copy(s.tie); s.root = null; events.jump()
       }
@@ -393,9 +398,9 @@ export function createPlayer(bvh, events) {
   // An ellipse on the surface the spider is walking on. Keep a little room for the knees.
   const LONG = .011, WIDE = .0075, half = (f, n) => { const x = f.dot(n); return Math.sqrt(LONG * LONG * x * x + WIDE * WIDE * Math.max(0, 1 - x * x)) }
   const stride = new V(), recent = new V()
-  function jostle(dt) {
+  function jostle(dt, input) {
     stride.copy(vel)
-    crossing.carry(stride, dt)
+    crossing.carry(stride, dt, input.lengthSq() > .05 ** 2)
     for (const o of s.crowd) {
       n1.subVectors(pos, o.pos); const high = n1.dot(up); if (Math.abs(high) > .011) continue
       n1.addScaledVector(up, -high); const d = n1.length()
@@ -461,6 +466,7 @@ export function createPlayer(bvh, events) {
     return [[off(.013, -.12), off(.011, -.004), off(.004, R + .004), off(-.012, R + .003), home], [[1, -.003], [3, .004]], [frame(w, DOWN), frame(w, UP), frame(UP, w.clone().negate()), frame(UP, b.clone())], .008]
   }
   function reeling(dt) {
+    s.departed = null
     const k = s.rope, end = k.size.at(-1); k.t += dt; before.copy(pos)
     // The thread gives a little and swings: a spring, softer sideways than along its length.
     for (const [axis, w] of [['x', 9], ['y', 24], ['z', 9]]) { k.speed[axis] += (-w * w * k.off[axis] - 2 * (axis === 'y' ? .42 : .3) * w * k.speed[axis]) * dt; k.off[axis] += k.speed[axis] * dt }
@@ -510,7 +516,7 @@ export function createPlayer(bvh, events) {
       if (k > .05 && !s.down) { c.copy(wish).normalize(); const turn = forward.angleTo(c); if (turn > 3) forward.addScaledVector(right.crossVectors(smoothUp, forward), .1); forward.lerp(c, 1 - Math.exp(-dt * 13)) }
       // Standing still means standing still.
       if (k <= .05 && vel.length() < .006) vel.set(0, 0, 0)
-      const motion = s.crowd.length && !s.down && dt > 0 ? jostle(dt) : vel
+      const motion = s.crowd.length && !s.down && dt > 0 ? jostle(dt, input) : vel
       const travel = motion.length() * dt
       if (travel > 0 || s.loose > 0) {
         const n = Math.max(1, Math.ceil(travel / .0007)); s.loose = Math.max(0, s.loose - 1)

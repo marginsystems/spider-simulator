@@ -15,6 +15,7 @@ import {titles} from '../journal.js'
 import {found} from '../notes.js'
 import {pack, unpack, posture, present, PRESENT_MS} from './track.js'
 import {createSupportHistory} from './support.js'
+import {towers, keyOf, RISE} from './tower.js'
 import {borrow, bots, aside, createReel} from './tape.js'
 import {seats} from './seats.js'
 import {createFight, createNerve, passed, AFTER, SAFE, MOST, MERCY, NEAR, HIT, BEAT, RESCUE, STRUCK, BEATEN, CLASH, SAVED} from './fight.js'
@@ -64,6 +65,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   const run = {life: 0, entered: false, away: document.hidden} // how often this player has come in, and whether it is in or only in the menu
   const seat = new V(9, 9, 9)
   const history = createSupportHistory()
+  const self = {pos: player.pos, up: player.up}, summit = new V()
   const start = new V(), end = new V()
   const open = (a, b) => player.open(start.fromArray(a), end.fromArray(b))
   const ends = new AbortController()
@@ -391,7 +393,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
       const b = r.body; if (!b?.shown || r.grown < .9 || r.state.flat || r.state.beaten || r.fell) continue
       const d = b.pos.distanceTo(player.pos); if (d > REACH) continue
       const aim = r.aim ||= {alive: true, trip: 1, extra: .12, foe: r.id, pos: new V()}
-      if (!ready() || !fights(r)) continue
+      if (!ready() || !fights(r) || player.tower?.includes(r.solid)) continue
       aim.pos.copy(b.pos); if (b.pose?.vel) aim.pos.addScaledVector(v.fromArray(b.pose.vel).clampLength(0, .22), .04 + d / .45); foes.push(aim)
       if (d < .11 && !game.over) nearby()
       if (d < close && side.subVectors(b.pos, player.pos).normalize().dot(player.forward) > .4) { close = d; game.threat = 1 }
@@ -407,6 +409,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     for (const r of rivals.values()) {
       const body = r.body
       if (!body?.shown || body.pos.distanceToSquared(pos) > (NEAR + .004) ** 2 || !fights(r)) continue
+      if (player.departed?.includes(r.id)) continue
       // A leap away from touching bodies is an escape, not a strike.
       if (body.pos.distanceToSquared(pos) >= body.pos.distanceToSquared(before)) continue
       if (passed(before.toArray(), pos.toArray(), body.pos.toArray()) < NEAR && player.open(before, body.pos)) {
@@ -485,26 +488,46 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     visibleLines = silk.read(t)
     for (const line of visibleLines) { line.sway.step(real); roomLines.push(line) }
     frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const dots = camera.projectionMatrix.elements[5] * hairScreen.value.y / 2; let hairs = 0
-    for (const r of [...rivals.values(), ...leaving]) if (r.body) {
-      r.body.eating = table.flies.some(f => f?.kind === CAUGHT && f.by === r.id && t - table.round.start - f.t < 1500); r.body.update(real, t, frustum, camera.position, dots, space, r.here && !r.recorded ? roomLines : [], player.onBack === r.solid, player); if (r.body.drawn.visible) hairs += r.body.worn
-      // Sample after playback so the feet follow the exact spider on screen,
-      // including on phones where a distant rig can skip an animation frame.
-      const p = r.body.pose
-      if (playing() && run.entered && rivals.get(r.id) === r && listed(r) && r.body.shown && r.grown >= .9 && !r.fell && !r.state.away && !r.state.over &&
-          !r.state.flat && !r.state.beaten && player.pos.distanceToSquared(r.body.display) < .07 ** 2) {
-        const s = r.solid ||= {id: r.id, forward: new V(), up: new V(), vel: new V(), turn: new T.Quaternion()}
-        s.pos = r.body.display; s.turn.fromArray(p.q)
-        s.forward.copy(FORWARD).applyQuaternion(s.turn); s.up.copy(UP).applyQuaternion(s.turn)
-        s.side = r.recorded || me < r.id ? -1 : 1; s.life = r.state.run; s.riding = r.body.riding
-        s.latest = r.recorded ? null : r.state.at
-        s.fresh = r.recorded || Math.abs(t - r.state.t) < 350
-        s.sampled = r.recorded ? null : p.sampled ?? p.t
-        s.walkable = s.fresh && !p.cut && !p.flat && !p.beaten && !p.over && p.mode === 'ground' &&
-          r.state.mode === 'ground' && (r.recorded || p.run === r.state.run)
-        s.backStep = p.mode === 'ground' && !r.recorded ? p.flight : 0
-        if (p.vel) s.vel.fromArray(p.vel); else s.vel.set(0, 0, 0)
-        player.crowd.push(s)
-      }
+    // Sample everyone at the same instant before rendering. A rider may have
+    // joined the room before its base, and even the top needs the base pose.
+    const bodies = [...rivals.values(), ...leaving].filter(r => r.body)
+    const hunting = playing() && run.entered
+    Object.assign(self, {id: me, walkable: hunting && player.mode === 'ground' && !player.down && !player.climb,
+      stackKey: keyOf(player.stackBase), stackLevel: player.stackClaim, backStep: player.backStep})
+    const members = [self]
+    for (const r of bodies) {
+      const p = r.sample = r.body.track.at(t)
+      const s = r.solid ||= {id: r.id, pos: new V(), forward: new V(), up: new V(), vel: new V(), turn: new T.Quaternion()}
+      s.walkable = s.present = false; s.tower = null; s.slot = 0
+      if (!p?.here || rivals.get(r.id) !== r || !listed(r) || r.grown < .9 || r.fell ||
+          r.state.away || r.state.over || r.state.flat || r.state.beaten) continue
+      s.present = true; s.pos.fromArray(p.at); s.turn.fromArray(p.q)
+      s.forward.copy(FORWARD).applyQuaternion(s.turn); s.up.copy(UP).applyQuaternion(s.turn)
+      s.recorded = !!r.recorded; s.live = !r.recorded
+      s.side = r.recorded || me < r.id ? -1 : 1; s.life = r.state.run
+      s.latest = r.recorded ? null : r.state.at
+      s.fresh = r.recorded || Math.abs(t - r.state.t) < 350
+      s.sampled = r.recorded ? null : p.sampled ?? p.t
+      s.walkable = s.fresh && !p.cut && !p.flat && !p.beaten && !p.over && p.mode === 'ground' &&
+        r.state.mode === 'ground' && (r.recorded || p.run === r.state.run)
+      s.backStep = p.mode === 'ground' && !r.recorded ? p.flight : 0
+      s.stackKey = p.stackKey; s.stackLevel = p.stackLevel
+      if (p.vel) s.vel.fromArray(p.vel); else s.vel.set(0, 0, 0)
+      members.push(s)
+    }
+    towers(members)
+    player.tower = self.tower; player.slot = self.slot
+    const base = self.tower?.[0]
+    player.towerBase = player.towerTop = null
+    if (self.tower?.length >= 3) {
+      player.towerBase = base.pos
+      player.towerTop = summit.copy(base.pos).addScaledVector(base.up, RISE * (self.tower.length - 1))
+    }
+    for (const r of bodies) {
+      const s = r.solid
+      r.body.eating = table.flies.some(f => f?.kind === CAUGHT && f.by === r.id && t - table.round.start - f.t < 1500)
+      r.body.update(real, t, frustum, camera.position, dots, space, r.here && !r.recorded ? roomLines : [], !!s.tower, player, r.sample, s)
+      if (r.body.drawn.visible) hairs += r.body.worn
       if (r.here && !r.state.over && player.riding && r.body.riding?.line === player.riding.line) {
         const gap = player.pos.distanceTo(r.body.pos)
         if (gap < .18 && (!player.companion || gap < player.pos.distanceTo(player.companion))) player.companion = r.body.pos
@@ -530,7 +553,16 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
       r.lastSig = sig
       showSignal(r.tag, sig)
       dressTag(r.tag, {left: r.fell || r.state.beaten ? 0 : r.state.nerve, most: !r.state.nerve && !r.state.beaten && !r.fell ? 0 : MOST, safe: !!r.state.safe || !r.state.level && !!r.state.learning || fight.spared(r.id, t), leader: r === first})
-      r.tag.style.opacity = near ? 1 : 0; if (near) r.tag.style.transform = `translate(${(v.x * 50 + 50) * innerWidth / 100}px,${(50 - v.y * 50) * innerHeight / 100}px) translate(-50%,-100%)`
+      const label = near && (!s.tower || s.tower.length <= 2 || s === s.tower.at(-1) || target)
+      r.tag.style.opacity = label ? 1 : 0; if (label) r.tag.style.transform = `translate(${(v.x * 50 + 50) * innerWidth / 100}px,${(50 - v.y * 50) * innerHeight / 100}px) translate(-50%,-100%)`
+    }
+    // Keep sampled anchors immutable until every rider has rendered. The
+    // walker then contacts the visible body, independent of roster order.
+    if (hunting) for (const r of bodies) {
+      const s = r.solid
+      if (!s.present || !r.body.shown || player.pos.distanceToSquared(r.body.display) >= .13 ** 2) continue
+      s.pos.copy(r.body.display); s.riding = r.body.riding
+      player.crowd.push(s)
     }
     space = fit(hairs); standings()
   }

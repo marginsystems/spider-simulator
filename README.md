@@ -37,7 +37,7 @@ There is nothing to install or build. Without Node.js, `python3 -m http.server 5
 
 On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator), press **Play** to hunt the same flies as everyone else, with no clock. **Invite a friend** copies the link. A link with `?room=any-name` opens a kitchen of your own.
 
-**Find a friend.** The score list shows how each life is going. Turn until the arrow beside a live player points up, then crawl forward. Double arrows point directly above or below you. Wider screens also show the distance in centimetres. Walk straight into another spider to climb over its back. Stop on top to ride along, keep walking to step down, or jump off. Walking over a spider deals no damage.
+**Find a friend.** The score list shows how each life is going. Turn until the arrow beside a live player points up, then crawl forward. Double arrows point directly above or below you. Wider screens also show the distance in centimetres. Walk straight into another spider to climb over its back. Stop on top to ride along, keep walking to step down, or jump off. Up to eight players can stack. Walk up to a pair to climb to the top. The bottom spider steers. Release movement to stay aboard, keep walking to step off after a short pause, or jump from any level. Walking over a spider deals no damage.
 
 **Fights.** Aim a pounce at another spider to knock it back. Each hit takes 1 HP. Each fly you catch restores 1 HP, up to 3. If two spiders go for the same fly, only the winner heals. Three hits without healing win the fight. A hit earns 50 points. A knockout earns 300 and refills your HP. Knock somebody out from under the swatter for 250 points and they escape unharmed. Even a recorded rival [fights back](src/net/brawler.js) once hit.
 

@@ -1,6 +1,7 @@
 // The rider stepped on a slightly older picture of us. Match its timestamp
 // against poses we actually sent. Rebase only the visible rig, never the
 // position used for a pounce or the one received from the relay.
+import {readRider} from './tower.js'
 export function createSupportHistory() {
   const sent = []
   function save(t, at, life) {
@@ -8,7 +9,7 @@ export function createSupportHistory() {
     if (sent.length > 32) sent.shift()
   }
   function receive(p, life) {
-    if (p.mode !== 'ground' || !p.flight) return
+    if (p.mode !== 'ground' || !p.flight || readRider(p)) return
     const code = Math.round(p.flight * 100) - 1, bin = Math.floor(code / 10)
     p.flight = (code % 10 + 1) / 10
     if (bin === 19 || !sent.length) return
