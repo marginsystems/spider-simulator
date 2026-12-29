@@ -202,6 +202,12 @@ Then open `http://localhost:5199`.
 
 `npm test` checks the movement code, and runs a clash check on the spider: legs, feelers, jaws, eyes and head are measured against each other while it stands, waves, aims, walks and pounces. It also checks that legs come to rest and stay on their own side of a plate, a fruit and a basket, that it steps off a rim the right way up, and that the camera never swings on its own or loses sight of the spider. `npm run build` writes a static site to `dist/`. Serve it over HTTP.
 
+### Try a room or host your own
+
+To play with a friend for free, open a [named room](#one-open-kitchen) on Open Web Arcade and share its invite. Race for the same fly. The longest-connected player [decides who caught it](src/net/table.js) and [shares the result](src/net/wire.js). The free GitHub download contains the solo timed hunt.
+
+To run the relay yourself, use the separate Spider Simulator kit in [<img src="docs/game-dev-kits.svg" width="16" height="16" alt=""> Game Dev Kits](https://gamedevkits.com/?via=github#projects). Mergestorm’s optional bundle costs $29 once for six playable games with source, private servers and hosting guides. In the kit folder, run `node start.mjs` with Node.js 22.20 or newer and open the printed invite in two separate browser profiles. For internet play, supply your own host and HTTPS.
+
 ## Remix it
 
 Make it your own: tell your agent "remix this game, but make the flies cats". [REMIX.md](REMIX.md) explains how the game is built and has that example ready to paste, and the fun values are all in [`src/remix.config.js`](src/remix.config.js). [Publish your remix](https://openwebarcade.com/games/spider-simulator/remix) on Open Web Arcade as a game of its own.
@@ -242,4 +248,4 @@ Spider Simulator is made and maintained by [Mergestorm](https://mergestorm.ai/?u
 
 ## License
 
-The code is [MIT](LICENSE). The Mergestorm name and logo are not covered by that license. The scanned props, textures and sky are CC0 from [Poly Haven](https://polyhaven.com). Fonts have their own terms. See the [credits](public/credits.txt).
+The code is [MIT](LICENSE). The Mergestorm and Game Dev Kits names and logos are not covered by that license. The scanned props, textures and sky are CC0 from [Poly Haven](https://polyhaven.com). Fonts have their own terms. See the [credits](public/credits.txt).
