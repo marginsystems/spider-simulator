@@ -10,7 +10,7 @@ const HALTON = Array.from({length: 16}, (_, i) => [2, 3].map(b => { let f = 1, r
 export const squeeze = `
 vec3 squeezed(vec3 c){c=clamp(c,0.,64.);return c/(1.+max(c.r,max(c.g,c.b)));}
 vec3 opened(vec3 c){c=max(c,0.);return c/max(1.-max(c.r,max(c.g,c.b)),.0154);}
-const float BLUR=50.,SILK=1.5;
+const float BLUR=50.,SILK=1.;
 const vec2 SOFT=vec2(.0009,.0028);`
 
 export function createSteady(pass, frame, common, camera, coc, zfn) {
@@ -31,16 +31,19 @@ export function createSteady(pass, frame, common, camera, coc, zfn) {
   }
   float edge(float silk){return mix(SOFT.y,SOFT.x,min(silk*SILK,1.))*BLUR;}
   void main(){
-    vec3 sum=vec3(0.),mean=vec3(0.),square=vec3(0.);float weight=0.,front=2.,back=0.,low=9.,high=-9.,own=0.,least=1.,most=0.,mine=0.;vec2 lead=vec2(0.);
+    vec3 sum=vec3(0.),mean=vec3(0.),square=vec3(0.);float weight=0.,front=2.,back=0.,low=9.,high=-9.,own=0.,least=1.,most=0.,mine=0.,bare=0.,room=0.,thick=0.,hazy=0.;vec3 thread=vec3(0.);vec2 lead=vec2(0.);
     for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){
       vec2 o=vec2(x,y),q=vUv+o*pixel;vec4 t=texture2D(frame,q);vec3 c=split(squeezed(t.rgb));
       vec2 d=o-nudge;float w=exp(-2.3*dot(d,d));sum+=c*w;weight+=w;mean+=c;square+=c*c;
-      float silk=clamp(t.a-1.,0.,1.);least=min(least,silk);most=max(most,silk);mine+=silk*w;
-      if((x+y&1)==0){float z=texture2D(depth,q).x,b=blurOf(metres(z))*BLUR;low=min(low,b);high=max(high,b);if(x==0&&y==0)own=b;if(z<front){front=z;lead=q;}back=max(back,z);}
+      float silk=clamp(t.a-1.,0.,1.);least=min(least,silk);most=max(most,silk);mine+=silk*w;float pure=silk*silk*silk*silk*w;thread+=c*pure;thick+=pure;
+      if((x+y&1)==0){float z=texture2D(depth,q).x,b=blurOf(metres(z))*BLUR;low=min(low,b);high=max(high,b);float open=(1.-silk)*(1.-silk);bare+=open*clamp((abs(b)/BLUR-SOFT.x)/(SOFT.y-SOFT.x),0.,1.);room+=open;if(x==0&&y==0)own=b;if(z<front){front=z;lead=q;}back=max(back,z);}
     }
     sum/=weight;mean/=9.;mine/=weight;vec3 spread=sqrt(max(square/9.-mean*mean,0.));
     // Silk stays sharp, see thread.js. A point it covers in part is sharp in part, against the blur of what is behind it.
-    if(most>0.){float b=blurOf(metres(back))*BLUR,s=sign(b);b=abs(b);own=s*min(b,edge(mine));float p=s*min(b,edge(least)),q=s*min(b,edge(most));low=min(p,q);high=max(p,q);}
+    // Such a point also holds some of the sharp picture behind the silk, and that would stand beside the strand as loose
+    // dots. So where the background is blurred, the sharp part takes its colour from the silk alone. How blurred it is
+    // there is the average of the points around that are not silk: a single one may be a hair of the leg that holds on.
+    if(most>0.){float b=blurOf(metres(back))*BLUR,s=sign(b);b=abs(b);if(room>.3)b=mix(SOFT.x,SOFT.y,bare/room)*BLUR;hazy=smoothstep(SOFT.x*BLUR,SOFT.y*BLUR,b);thread/=max(thick,1e-20);sum=mix(sum,thread,hazy);mean=mix(mean,thread,hazy);own=s*min(b,edge(mine));float p=s*min(b,edge(least)),q=s*min(b,edge(most));low=min(p,q);high=max(p,q);}
     vec4 w=inverse*vec4(lead*2.-1.,front*2.-1.,1.);vec3 p=w.xyz/w.w,from=p;float loose=1.7;
     // On the animal: find the part this point belongs to and undo that part's own movement.
     bool near=distance(p,ball.xyz)<ball.w;
@@ -58,8 +61,9 @@ export function createSteady(pass, frame, common, camera, coc, zfn) {
     // as loose dots. There the past counts for less, and the neighbours stand in for the frames that are missing.
     if(near){float loss=max(clamp((far-.9)*1.5,0.,1.),smoothstep(.6,3.,length((uv-vUv)/pixel)));k*=1.-.62*loss;sum=mix(sum,mean,.9*loss);}
     // Beside a strand that sweeps by, the past still shows the strand where it was: a dotted second line. So the past
-    // only counts there while next to nothing moves, and where it agrees with what is there now.
-    if(most>0.)k*=(1.-smoothstep(.4,2.,length((uv-vUv)/pixel)))*(1.-smoothstep(.6,1.4,abs(h.x-sum.x)/(spread.x+.004)));
+    // only counts there while next to nothing moves, and where it agrees with what is there now: the same light and,
+    // against a blurred background, as much silk.
+    if(most>0.)k*=(1.-smoothstep(.4,2.,length((uv-vUv)/pixel)))*(1.-smoothstep(.6,1.4,abs(h.x-sum.x)/(spread.x+.004)))*(1.-hazy*smoothstep(.2,.45,abs(old.a-own)/((SOFT.y-SOFT.x)*BLUR)));
     gl_FragColor=vec4(joined(mix(sum,h,k)),mix(own,clamp(old.a,low,high),k));
   }`)
   const plain = new T.Matrix4(), clean = new T.Matrix4()
