@@ -1,4 +1,5 @@
 // Opens the built game in a real browser, plays a little and fails on any error. Run `npm run build` first.
+// `npm run check` goes through every part, `npm run check -- hunt` only through that one. GitHub runs the parts side by side.
 // Drawing is swapped for a counter: without a graphics card it would take minutes. Shaders are still built.
 // CHROME=/path/to/chrome picks the browser, otherwise it is the installed Chrome.
 import {STORY} from '../src/together.js'
@@ -14,6 +15,8 @@ import {play} from './recorded.mjs'
 import {checkCoats, fitCoats} from './check-coats.mjs'
 import {checkBadge, checkSpider, fitSpider} from './check-spider.mjs'
 
+const parts = {panels, hunt, company, screens}, wanted = process.argv.slice(2), unknown = wanted.filter(name => !Object.hasOwn(parts, name))
+if (unknown.length) { console.error(`No such part: ${unknown.join(', ')}. There are ${Object.keys(parts).join(', ')}.`); process.exit(1) }
 const server = await preview({build: {outDir: process.env.CHECK_OUT_DIR || 'dist'}, preview: {host: '127.0.0.1', port: 0}, logLevel: 'warn'}), url = server.resolvedUrls.local[0]
 const browser = await chromium.launch({...(process.env.CHROME ? {executablePath: process.env.CHROME} : {channel: 'chrome'}), args: ['--mute-audio', '--enable-automation', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']})
 const session = await browser.newBrowserCDPSession()
@@ -37,11 +40,21 @@ const at = (page, screen) => page.waitForFunction(s => {
 const drawn = async page => { const n = await page.evaluate(() => window.draws); await page.waitForFunction(n => window.draws > n + 1000, n, {timeout: 30000, polling: 100}) }
 const expected = what => { for (let i = bad.length; i--;) if (what.test(bad[i])) bad.splice(i, 1) } // errors a check caused itself
 const step = name => console.log('ok  ' + name)
+const fact = p => p.evaluate(() => [document.querySelector('#cardTitle').textContent, document.querySelector('#card').classList.contains('on') && getComputedStyle(document.querySelector('#card')).visibility])
 try {
+  for (const name of wanted.length ? wanted : Object.keys(parts)) { await parts[name](); assert.deepEqual(bad, []); step('no errors in ' + name) }
+} catch (e) { console.error(e, '\nErrors on the page:', bad); process.exitCode = 1 } finally { await browser.close(); await new Promise(r => server.httpServer.close(r)) }
+
+// The panels beside the animal: My spider, the Supporter badge and Coats.
+async function panels() {
   await checkSpider(await open(), url); step('My spider opens beside the animal, hands over to Coats and gives the menu back')
   await checkBadge(await open(), url); step('the Supporter badge can be tried on before it is bought')
   await checkCoats(await open(), url)
   step('a catch earns a coat, which stays on through a reload alongside a separate goal')
+}
+
+// Loading, a first hunt with its facts and tips, and what happens when files or the graphics go missing.
+async function hunt() {
   const page = await open(); let cut = 0, arrive; const held = new Promise(r => { arrive = r })
   await page.route('**/data/pictures-3.*', async r => { await held; await r.continue() })
   // The sky is refused once on the way, as a bad connection would.
@@ -60,7 +73,6 @@ try {
   await page.keyboard.down('Space'); await page.waitForFunction(() => document.querySelector('#lab').classList.contains('on') && /^\d+\.\d cm$/.test(document.querySelector('#gap').textContent) && document.querySelector('#reticle').style.getPropertyValue('--o') === '1' && document.querySelector('#prey').style.getPropertyValue('--o') === '1', null, {timeout: 30000}); step('shows the leap while it takes aim')
   await page.keyboard.up('Space'); await page.waitForFunction(() => document.querySelector('#labTitle').textContent === 'Landed', null, {timeout: 30000, polling: 30}); step('leaps and lands')
   // The first leap brings the first fact. It stays, also through the pause, until it is closed or read in the notebook.
-  const fact = p => p.evaluate(() => [document.querySelector('#cardTitle').textContent, document.querySelector('#card').classList.contains('on') && getComputedStyle(document.querySelector('#card')).visibility])
   await page.waitForFunction(() => document.querySelector('#card.on'), null, {timeout: 30000}); const since = Date.now(), [said] = await fact(page); assert.ok(said)
   await page.setViewportSize({width: 900, height: 482}); await page.keyboard.press('KeyP'); await at(page, 'pause'); await page.waitForTimeout(600); assert.deepEqual(await fact(page), [said, 'visible'], 'gone in the pause'); await page.setViewportSize({width: 844, height: 390}); await page.keyboard.press('Enter'); await at(page, 'play')
   await page.waitForTimeout(Math.max(0, 9500 - (Date.now() - since))); assert.deepEqual(await fact(page), [said, 'visible'], 'gone by itself')
@@ -128,6 +140,10 @@ try {
   await guest.click('#play'); await at(guest, 'play')
   assert.deepEqual(worlds, ['kitchen-s'])
   step('Play and old invitations keep one kitchen across pause and resume'); await guest.close()
+}
+
+// Recorded rivals, bots, friends and the swatter. A slow computer too.
+async function company() {
   // Nobody else there: two recorded rounds hunt along and really catch flies. Under the swatter a life ends and the next one begins, without a menu.
   const bvh = await kitchen(), rounds = [1, 2, 3, 4, 5].map(n => play(bvh, n)).filter(Boolean).slice(0, 2).map(encode); assert.equal(rounds.length, 2)
   const lonely = await open(); await lonely.addInitScript(arcade, rounds); await lonely.addInitScript(() => localStorage.setItem('spider-taught', '1')); await lonely.goto(url, {waitUntil: 'commit'}); await at(lonely, 'menu')
@@ -142,9 +158,7 @@ try {
     setInterval(() => { const dead = story.includes('swatted'); if (!dead && $('#toast').textContent.startsWith('Swatted')) story.push('swatted'); if (dead && !story.includes('leap')) { if ($('#lab').classList.contains('on')) story.push('leap'); else if (performance.now() > next) { next = performance.now() + 1500; key('keyup'); key('keydown') } } }, 100)
   })
   await lonely.waitForFunction(() => [...document.querySelectorAll('#rivals .recorded b')].some(b => b.textContent !== '0'), null, {timeout: 60000, polling: 100})
-  // Keep the real health segments the game created for the layout checks below.
   await lonely.waitForSelector('#nerve:not([hidden]) #hpBar b:nth-child(3)')
-  const vitality = await lonely.innerHTML('#nerve')
   assert.deepEqual(await lonely.evaluate(() => [document.querySelectorAll('#rivals li').length, [...document.querySelectorAll('#rivals .recorded')].map(e => e.querySelector('span').textContent + ' ' + e.querySelector('small').textContent).sort(), document.querySelectorAll('.tag.recorded').length]), [3, ['Guest-17D1 recorded', 'Mara recorded'], 2]); step('recorded rivals hunt in an empty kitchen')
   await lonely.waitForFunction(() => window.story.includes('leap'), null, {timeout: 120000, polling: 100}); assert.deepEqual(await lonely.evaluate(() => window.story), ['swatted', 'leap']); step('the swatter ends a life, and the next one begins by itself')
   await lonely.evaluate(() => {
@@ -180,6 +194,10 @@ try {
   })
   await slow.goto(url, {waitUntil: 'commit'}); await at(slow, 'menu'); await slow.evaluate(() => { window.sizes.clear(); window.black = 0 }); await slow.waitForFunction(() => window.sizes.size > 2, null, {timeout: 60000}); assert.equal(await slow.evaluate(() => window.black), 0, 'an empty picture was shown'); step('the picture is never empty when its sharpness changes')
   await slow.keyboard.press('Enter'); await at(slow, 'play'); await slow.keyboard.down('Space'); await slow.waitForFunction(() => document.querySelector('#lab.on') && document.querySelector('#reticle').style.getPropertyValue('--o') === '1'); await slow.keyboard.up('Space'); await slow.waitForFunction(() => document.querySelector('#card.on'), null, {timeout: 30000}); await slow.keyboard.press('KeyX'); assert.equal((await fact(slow))[1], false); step('X closes a fact'); await slow.close()
+}
+
+// A phone in the hand, and every panel at every size.
+async function screens() {
   const pocket = await open(true), asked = []; pocket.on('request', r => asked.push(new URL(r.url()).pathname))
   // Its graphics are reset once on the way, with most of the pictures sent. None may be sent empty after that.
   await pocket.addInitScript(() => {
@@ -215,6 +233,9 @@ try {
   await pocket.waitForFunction(() => document.querySelector('#labTitle').textContent === 'Landed')
   step('two thumbs steer and aim, cancel safely and release Pounce outside the button')
   await pocket.waitForFunction(() => document.querySelector('#card.on') && getComputedStyle(document.querySelector('#card')).opacity === '1', null, {timeout: 30000}); await pocket.tap('#shut'); assert.equal((await fact(pocket))[1], false); step('a tap on the cross closes a fact')
+  // The game makes the real health segments only where others hunt along.
+  const other = await open(); await other.addInitScript(arcade, []); await other.goto(url, {waitUntil: 'commit'}); await at(other, 'menu'); await other.click('#play'); await at(other, 'play')
+  await other.waitForSelector('#nerve:not([hidden]) #hpBar b:nth-child(3)'); const vitality = await other.innerHTML('#nerve'); await other.close()
   // Everything a round can show at once, with the longest texts, on phones held both ways. The arcade adds its own class.
   // And the same in a narrow window on a computer, which has a mouse and no buttons for thumbs.
   const desk = await open(false); await desk.goto(url, {waitUntil: 'commit'}); await at(desk, 'menu'); await desk.click('#play'); await at(desk, 'play')
@@ -335,5 +356,4 @@ try {
   }), ['none', 'none', 'none'])
   step('nothing covers anything on a phone, upright or on its side, or in a narrow window')
   step('the title keeps clear of the arcade\'s box')
-  assert.deepEqual(bad, []); step('no errors')
-} catch (e) { console.error(e, '\nErrors on the page:', bad); process.exitCode = 1 } finally { await browser.close(); await new Promise(r => server.httpServer.close(r)) }
+}

@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,9 +17,45 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+  rooms:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       - run: npm run build
       - run: npm run check:rooms
-      - run: npm run check
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      # Every part runs to its end, so one run shows everything that is wrong.
+      fail-fast: false
+      matrix:
+        part: [panels, hunt, company, screens]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check -- ${{ matrix.part }}
+  # The playable build only exists once everything above has passed.
+  build:
+    needs: [test, rooms, check]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
       - name: Package the playable build
         run: |
           mkdir -p dist/node_modules
