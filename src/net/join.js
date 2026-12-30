@@ -280,12 +280,18 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     for (const g of guests) if (!g.fell && !g.out && blow(v.fromArray(g.state.at), tool.at, tool.yaw, tool.top).hit) { const p = g.flat = {...g.body.track.at(now), flat: true, vel: [0, 0, 0], speed: 0, mode: 'ground', flight: 0, crouch: 0, ready: 0}; g.fell = now; g.body.track = {list: [], at: () => p}; g.state.flat = g.state.over = true; g.brawl = null; table.dismiss(g.id) }
   }
 
-  const SAY = {none: ['The shared kitchen is only on Open Web Arcade', true], full: ['The kitchen is full', true], elsewhere: ['You are in the kitchen in another tab', true], refused: ['The kitchen could not be reached', true], offline: ['Connection lost. Reconnecting…', true]}
+  const SAY = {none: ['The shared kitchen is only on Open Web Arcade', true], full: ['The kitchen is full', true], elsewhere: ['You are in the kitchen in another tab', true], refused: ['The kitchen could not be reached', true], offline: ['Connection lost. Reconnecting…', true]}, ALONE = ['No connection · You hunt alone for now', true]
   function identity(text) { document.querySelector('#journalAccount').textContent = text }
-  const wire = createWire({world: worldOf(), hosted: !!window.OWA?.realtime?.session, session: () => ticket(window, {dev}), clock, on: {message, identity, status(name, detail) {
-    const back = status === 'offline'; if (name === 'connecting' || name === status) return; status = name
-    if (name !== 'online') { identity(''); clear(); crossing.reset(); if (run.entered) toast(...SAY[name], 2600) }
-    else if (run.entered && back) toast('Reconnected'); else if (/~\d+$/.test(detail)) toast('That kitchen was full. This is the next one', false, 2600)
+  // Hunting alone until the others can be reached, see wire.js. A line that is back a moment later is not worth a word.
+  let apart = false, news = 0, spoken = false
+  const lonely = () => { if (apart && run.entered) { spoken = true; toast(...ALONE, 2600) } }
+  const wire = createWire({world: worldOf(), hosted: !!window.OWA?.realtime?.session, session: () => ticket(window, {dev}), clock, on: {message, identity, status(name, detail, alone = false) {
+    if (name === 'connecting' || name === status && alone === apart) return
+    const back = wire.hosted ? spoken : status === 'offline'; status = name; apart = alone; clearTimeout(news)
+    if (name !== 'online') { identity(''); for (const r of live()) part(r.id); crossing.reset(); if (run.entered && !(wire.hosted && name === 'offline')) toast(...SAY[name], 2600); return }
+    spoken = false
+    if (alone) news = setTimeout(lonely, 2500)
+    else if (run.entered && back) toast('Back with the others'); else if (/~\d+$/.test(detail)) toast('That kitchen was full. This is the next one', false, 2600)
   }}})
 
   // ---------- this player ----------
@@ -336,7 +342,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     }
     seat.copy(player.pos)
   }
-  function enter() { bold = false; session.start(); run.entered = true; run.life++; fight.reset(); sit(); sent = 0; fight.nerve.come(here(), lost ? AFTER : SAFE); lost = false; if (SAY[status]) toast(...SAY[status], 2600) } // the menu has no room for it
+  function enter() { bold = false; session.start(); run.entered = true; run.life++; fight.reset(); sit(); sent = 0; fight.nerve.come(here(), lost ? AFTER : SAFE); lost = false; if (SAY[status]) toast(...SAY[status], 2600); else lonely() } // the menu has no room for it
   // The kitchen goes on for everybody, so nothing slows it down, the clock of the timed hunt stands still, and the swatter is called by the host.
   function follow() { if (run.entered) { game.time = ROUND; game.slow = 1; game.onTable = 0 } }
   // While hunting the list has another place on a phone, so it fades out, moves and comes back.
@@ -854,11 +860,11 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   // Leaves the kitchen: everything of it goes, and the flies and the swatter are the player's own again.
   function leave() {
     shell.dispose(); supply.dispose(); legs.dispose(); legSupply.dispose(); player.bionic = false
-    player.crowd = foes = []; game.threat = game.hurt = 0; identity(''); wire.close(); ends.abort(); clearTimeout(moving); clearTimeout(clearing); for (const id of [...rivals.keys()]) part(id, true); for (const r of [...leaving]) drop(r); list.classList.add('off'); setTimeout(() => list.remove(), 350)
+    player.crowd = foes = []; game.threat = game.hurt = 0; identity(''); wire.close(); ends.abort(); clearTimeout(news); clearTimeout(moving); clearTimeout(clearing); for (const id of [...rivals.keys()]) part(id, true); for (const r of [...leaving]) drop(r); list.classList.add('off'); setTimeout(() => list.remove(), 350)
     tool.reset(); for (const f of own.flies) f.wait = 0; own.reset(START.at)
   }
   const along = () => others().length ? [] : guests.length ? guests : [...tapes].sort((a, b) => a.used - b.used).slice(0, most)
-  return {step, afterFrame, flight, died, absorb: session.absorb, supply, legSupply, leave, flies, swatter, table, wire, rivals, run, get me() { return me }, get status() { return status },
+  return {step, afterFrame, flight, died, absorb: session.absorb, supply, legSupply, leave, flies, swatter, table, wire, rivals, run, get me() { return me }, get status() { return status }, get alone() { return apart },
     setStreet, streetJump, streetView, get street() { return street },
     showLine: silk.show, get lines() { return visibleLines },
     // The kind of spider that is right next to this one and in the picture, 1 to 12, or 0.

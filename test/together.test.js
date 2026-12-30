@@ -26,6 +26,9 @@ test('recordings are called recordings, and only count while nobody else is here
   assert.deepEqual([[0, 1], [0, 2], [1, 2], [0, 0]].map(([l, r]) => company(table('online', l, r))), ['1 recorded rival', '2 recorded rivals', '1 other here now', 'Just you so far'])
   assert.deepEqual([[0, 1, 1], [0, 2, 2], [0, 2, 1], [1, 2, 2]].map(([l, r, b]) => company(table('online', l, r, b))), ['You and 1 bot', 'You and 2 bots', '1 recorded, 1 bot', '1 other here now'], 'nobody takes a bot for a player')
 })
+test('without a connection it says so, and who hunts along anyway', () => {
+  const alone = (...n) => company({...table('online', 0, ...n), alone: true}); assert.deepEqual([alone(), alone(1), alone(2, 2)], ['Offline · Just you for now', 'Offline · 1 recorded rival', 'Offline · You and 2 bots']); assert.ok(!ended({status: 'online', alone: true}))
+})
 test('private room codes normalize cleanly, parse invite links, and label the menu status', () => {
   const {roomOf, OPEN} = wire
   assert.equal(isPrivate(OPEN), false)
