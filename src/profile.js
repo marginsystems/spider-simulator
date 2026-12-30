@@ -4,6 +4,7 @@ import {createJournal, mastery, titles, untilNext} from './journal.js'
 import {levels, XP} from './skills.js'
 import {brings, gift, times, WEEK} from './days.js'
 import {swatch} from './swatch.js'
+import {createNews} from './news.js'
 import {REMIX} from './remix.config.js'
 import {createArcade} from './arcade.js'
 import {createNameplate} from './nameplate.js'
@@ -52,8 +53,8 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
     // An owner's badge belongs on the very first picture too, but nobody waits long for a slow answer.
     sure: () => Promise.race([arcade?.told, new Promise(done => setTimeout(done, 1500))]),
     words: () => ({name: plate.name, title: titles[book.title - 1]?.name, coat: game.coat ? coat(game.coat).name : 'Original coat', level: skills.level, stars: skills.stars, supporter})})
-  let from = 'menu', opener = null, worn = -1, catches = 9 // since today counted, on this page
-  const news = []
+  let from = 'menu', opener = null, worn = -1, catches = 0 // on this visit, since the day began
+  const news = createNews($('#level'))
   const isOpen = () => game.screen === 'spider'
   // How much of the window the words leave to the animal. Offsets, because they ignore the slide into view.
   const panel = $('#journal')
@@ -183,10 +184,10 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
   function record(kind, live) {
     const {completed, unlocked, mastered, played} = book.record(kind, game.coat, live)
     if (kind !== 'long') skills.gain(kind)
-    if (played > 1) { skills.gain('day', times(played)); news.push({text: 'Day ' + played + ' · +' + gift(played).xp + ' XP', sound: chime}) }
-    // Once a day, when the hunt is on its way: what the next day brings.
+    if (played > 1) { skills.gain('day', times(played)); news.push('Day ' + played + ' · +' + gift(played).xp + ' XP', chime) }
+    // Once a visit, when the hunt is on its way: what the next day brings.
     if (played) catches = 0
-    if ((kind === 'fly' || kind === 'air') && ++catches === 3) { const {coat: n, xp} = gift(book.stats.played + 1); news.push({text: 'Tomorrow · ' + (n ? called(n) + ' coat' : '+' + xp + ' XP')}) }
+    if ((kind === 'fly' || kind === 'air') && ++catches === 3) { const {coat: n, xp} = gift(book.stats.played + 1); news.push('Tomorrow · ' + (n ? called(n) + ' coat' : '+' + xp + ' XP')) }
     const before = skills.totalXP
     if (completed) skills.gain('daily')
     trials.progress(book.stats)
@@ -195,19 +196,7 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
     button.classList.add('new')
     const msg = completed ? 'Daily hunt ✓' + (skills.totalXP > before ? ' +' + (skills.totalXP - before) + ' XP' : '')
       : unlocked.length ? 'New title · ' + unlocked[0].name : 'Coat mastered!'
-    news.push({text: msg})
-  }
-  // One message at a time beside the level, and a new level goes first.
-  function tell() {
-    const meter = $('#level')
-    if (!news.length || game.screen !== 'play' || meter.querySelector('span')) return
-    const {text, sound} = news.shift(), flash = document.createElement('span')
-    flash.textContent = text
-    flash.setAttribute('role', 'status')
-    flash.className = 'reward'
-    meter.append(flash)
-    flash.onanimationend = () => flash.remove()
-    sound?.()
+    news.push(msg)
   }
   button.onclick = hint.onclick = back.onclick = toggle
   // Coats comes back here, see collection.js.
@@ -222,7 +211,7 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
   return {toggle, record, refresh, photo, get daily() { return book.daily }, get played() { return book.stats.played }, get today() { return book.today }, get solo() { return alone() },
     update(camera, player) {
       arcade?.update(game)
-      tell()
+      news.step(game.screen === 'play')
       if (isOpen() && worn !== game.coat) draw(false) // it changed in Coats
       const {level, stars} = skills
       plate.update({camera, player, on: isOpen(), title: titles[book.title - 1]?.name || '', badge: 'Lv ' + level + (stars ? ' ' + '★'.repeat(Math.min(3, stars)) : '')})

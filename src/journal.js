@@ -58,7 +58,11 @@ export function createJournal({storage = () => localStorage, now = Date.now, off
           last = raw
           for (const k of records) stats[k] = Math.max(stats[k], count(s.stats?.[k]))
           // Before days were counted: every finished hunt was a day of its own, and any catch at all makes one.
-          if (s.stats && s.stats.played === undefined && ['catches', 'hits', 'rescues'].some(k => count(s.stats[k]))) stats.played = Math.max(stats.played, count(s.stats.days), 1)
+          // It wrote down the hunt of the day with every catch, so a hunt of today says that today was one of them.
+          if (s.stats && s.stats.played === undefined && ['catches', 'hits', 'rescues', 'days'].some(k => count(s.stats[k]))) {
+            stats.played = Math.max(stats.played, count(s.stats.days), 1)
+            if (s.day === Math.floor(now() / DAY)) on = Math.max(on ?? date(), date())
+          }
           if (Number.isInteger(s.on) && s.on <= date() + 1) on = Math.max(on ?? s.on, s.on) // a clock that was wrong once must not close the days for good
           for (let i = 0; i < training.length; i++) training[i] = Math.min(mastery, Math.max(training[i], count(s.training?.[i])))
           recount()

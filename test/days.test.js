@@ -36,8 +36,12 @@ test('the day changes at midnight where the player is', () => {
 })
 test('older saves: each finished hunt was a day, any catch at all makes one, and an empty save none', () => {
   const save = stats => ({stats, training: [], title: 0, day: 3, progress: 0, spar: 0})
-  assert.deepEqual([{catches: 40, days: 4}, {catches: 2, days: 0}, {rescues: 1}, {catches: 0, days: 0}].map(s => player(save(s)).book.stats.played), [4, 1, 1, 0])
+  assert.deepEqual([{catches: 40, days: 4}, {catches: 2, days: 0}, {rescues: 1}, {catches: 0, days: 2}, {catches: 0, days: 0}].map(s => player(save(s)).book.stats.played), [4, 1, 1, 2, 0])
   const {book, open} = player(save({catches: 40, days: 4})); assert.equal(book.record('fly', 0).played, 5); assert.equal(open().stats.played, 5)
+})
+test('who has caught a fly today before the update gets the second day tomorrow, not at once', () => {
+  const at = Date.parse('2026-12-30T12:00:00Z'), {book, clock} = player({stats: {catches: 3, days: 0}, training: [], title: 0, day: Math.floor(at / DAY), progress: 3, spar: 0}, at)
+  assert.deepEqual([book.stats.played, book.today, book.record('fly', 0).played], [1, true, 0]); clock.at += DAY; assert.equal(book.record('fly', 0).played, 2)
 })
 test('a finished hunt after that is not a second day', () => {
   const {book, open} = player(); for (let i = 0; i < 12; i++) book.record('air', 0); assert.deepEqual([open().stats.days, open().stats.played], [book.stats.days, 1])
