@@ -171,6 +171,12 @@ test('for one that is out of sight the host strikes blind, and everybody knows a
   // It is for whoever hides. Somebody new who sits right beside it is left alone.
   const c = k.join({at: [.2, .005, .2], learning: true}), n = seen.length; k.run(20_000, roam); assert.ok(seen.length > n); for (const w of seen.slice(n)) if (Math.hypot(w.at[0] - .2, w.at[2] - .1) > .03) assert.ok(Math.hypot(w.at[0] - .2, w.at[2] - .2) >= .25, w.at.join(' ')); assert.equal(c.table.strike.n, a.table.strike.n)
 })
+test('a correction of the clock does not hold up the search', () => {
+  for (const jump of [-20_000, 20_000]) {
+    let asked = 0; const search = () => { asked++; return null }, k = kitchen({exposed: () => false, search}), a = k.join({at: [.2, .005, .1]}); start(k); k.run(1000); const before = asked; assert.ok(before > 3)
+    a.table.shift(jump); k.skip(jump); k.run(1000); assert.ok(asked - before > 3, `asked ${asked - before} times after ${jump} ms`)
+  }
+})
 test('whoever runs out in the middle of the search gets a blow that follows', () => {
   let out = false; const search = (s, dt, covered, ready, at) => { const next = look(s.left ? s : Object.assign(s, untried()), dt, covered, ready, () => places(at)); return next && {...next, top: 0, speed: BLIND} }
   const k = kitchen({exposed: () => out, search}), a = k.join({at: [.2, .005, .1]}); start(k); k.run(40_000, () => { if (a.table.strike && !out) { out = true; a.person.at = [.3, .005, .1] } }); assert.ok(out)

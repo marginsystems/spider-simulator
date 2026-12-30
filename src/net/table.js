@@ -382,5 +382,5 @@ export function createTable({seat, send, touches, ahead = () => null, cast = () 
     dismiss(id) { for (const c of catches) if (c.by === id && !c.done) c.done = true; blowsDue = blowsDue.filter(b => b.by !== id) },
     greet() { for (let i = 0; i < COUNT; i++) changed.add(i) },
     // The clock jumped, for instance from this computer's to the server's.
-    shift(ms) { if (hosting() && s.round.n) s.round.start = round(s.round.start + ms); last += ms; heard += ms; ready += ms; flushed = beaten = 0; for (const b of bites.values()) { b.first += ms; b.sent += ms } for (const n of nests.values()) { n.since += ms; n.came += ms; n.seen += ms } }})
+    shift(ms) { if (hosting() && s.round.n) s.round.start = round(s.round.start + ms); last += ms; heard += ms; ready += ms; flushed = beaten = 0; for (const b of bites.values()) { b.first += ms; b.sent += ms } for (const n of nests.values()) { n.since += ms; n.came += ms; n.seen += ms; n.peek += ms } }})
 }
