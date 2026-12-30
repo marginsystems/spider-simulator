@@ -10,6 +10,7 @@ import './vitality.css'
 import './return-line.css'
 import {createReturnLine} from './return-line.js'
 import {createProfile} from './profile.js'
+import {createGoals} from './goals.js'
 import {createTraining} from './training.js'
 import {createSignals} from './signals.js'
 import * as T from 'three'
@@ -51,6 +52,8 @@ import {createTogether} from './together.js'
 import {LOOK, PHONE, files} from './phone.js'
 import {createTape, keep} from './net/tape.js'
 import {tellVisit} from './visit.js'
+import {software} from './pace.js'
+import {createBreaks} from './breaks.js'
 import {LIGHT_MENU, PORTAL, createPortal} from './portal.js'
 import {REMIX} from './remix.config.js'
 
@@ -67,13 +70,18 @@ const best = key => ({get() { try { return Number(localStorage.getItem(key)) || 
 
 // ---------------------------------------------------------------- state
 const game = {screen: 'loading', note: 0, nest: new V(), ...blank()}
-const collection = createCollection({game, screen: setScreen, pause, notes: found(), best: Math.max(store.get(), life.get()), spare: () => coarse && skills.novice})
+const collection = createCollection({game, screen: shown, pause, notes: found(), best: Math.max(store.get(), life.get()), spare: () => coarse && skills.novice})
 const trials = collection.book
 const training = createTraining({game, pause, catches: trials.catches, audio}), {skills} = training
 let ordered = null // a photo, for the next frame
-const profile = createProfile({game, screen: setScreen, pause, coats: collection.toggle, skills, trials, onOwnership: owned => net?.wire.refreshSupporter(owned),
+const profile = createProfile({game, screen: shown, pause, coats: collection.toggle, skills, trials, onOwnership: owned => net?.wire.refreshSupporter(owned),
   take: () => new Promise((resolve, reject) => { ordered = {resolve, reject} }), sound: () => audio.play('shutter')})
 const record = profile.record
+const goals = createGoals({skills, trials, profile, name: n => coat(n).name, open: {level: training.toggle, coat: collection.toggle, daily: profile.toggle}})
+// Back at the pause from one of the pages: a skill point may be spent by now, or another coat tracked.
+const aims = () => { if (game.screen === 'pause') swap($('#story'), goals.draw()) }
+function shown(name) { setScreen(name); aims() }
+$('#training').addEventListener('close', aims)
 const signals = createSignals(game, () => !!net, audio)
 const watch = new T.Vector2(), watchTo = new T.Vector2(), gaze = new T.Vector2(), gazeTo = new T.Vector2(), movers = Array.from({length: 8}, () => new T.Vector3())
 const input = new T.Vector2()
@@ -150,11 +158,12 @@ function lead(real, {near, nearest}) {
   const off = net && game.lesson && !game.led && near?.trip >= 1 && nearest < .25 ? wrap(Math.atan2(player.pos.x - near.pos.x, player.pos.z - near.pos.z) - cam.yaw) : 0
   cam.swing = damp(cam.swing || 0, clamp(off * 1.6, -.9, .9), 3, real); cam.yaw += cam.swing * real
 }
-function pause() { if (game.screen !== 'play' || game.over) return; menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going') }
+function pause() { if (game.screen !== 'play' || game.over) return; menu('pause', 'Holding', 'still', goals.line, 'Keep going') }
 function menu(kind, a, b, text, label, results) {
   setScreen(kind); hands.clear(); game.look = 0; count(); player?.calm(); document.exitPointerLock?.()
   $('#menu').classList.add('round')
   flow($('#menu'), () => {
+    goals.show(kind === 'pause'); if (kind === 'pause') goals.draw()
     swap($('#titleA'), a); swap($('#titleB'), b); swap($('#story'), text); swap($('#label'), label)
     $('#again').hidden = kind !== 'pause' || !!net; together.draw()
     const r = $('#results'); r.classList.toggle('show', !!results)
@@ -194,7 +203,8 @@ function caught(p, air, bite, healed = false) {
   if (game.caught === 8) learn('many')
 }
 
-const visit = tellVisit({win: window, version: __VERSION__, known: lessons.done(), state: () => ({game, player, net, skills, dialog: training.open, failed: wait.failed})})
+let soft = false // the browser draws without the graphics card, see pace.js
+const visit = tellVisit({win: window, version: __VERSION__, known: lessons.done(), state: () => ({game, player, net, skills, dialog: training.open, failed: wait.failed, sharp: lens?.quality(), soft})})
 
 // ---------------------------------------------------------------- learning
 const count = () => { $('#have').textContent = found().size + '/' + NOTES.length }
@@ -596,7 +606,7 @@ function adapt(real) {
   iris = damp(iris, open, shade ? 1.6 : 3, real); return EXPOSURE * iris
 }
 // A graphics reset wipes every picture on the card. The game waits, then takes them again and fades back in.
-let room = null, tornDown = false, sharpenTimer = 0
+let room = null, tornDown = false, sharpenTimer = 0, breaks = null
 const lifecycle = createLifecycle({
   onFrame: loop,
   onHide: leaving,
@@ -653,7 +663,7 @@ function loop(ms) {
   try {
     if (game.screen === 'loading') wait.step(Math.min(.1, ms / 1000))
     if (!awake) return
-    visit.frame(ms)
+    visit.frame(ms); breaks?.frame(ms)
     dawn?.step(Math.min(.05, ms / 1000), wait.all); tick(Math.min(.05, ms / 1000)); faults = 0
     if (dawn?.done && (game.screen === 'play' || game.screen === 'menu')) lens.adapt(ms)
   } catch (e) { console.error(e); if (++faults > 30) stuck('Something went wrong in the kitchen.') }
@@ -669,6 +679,8 @@ let dawn = null
 const mark = step => performance.mark?.('boot: ' + step) // for tools/start-time.mjs
 async function start() {
   lens = createLens($('#world'), scene, camera, sun); survive($('#world'))
+  // Loading alone takes minutes there, so it is said right away.
+  soft = software(lens.renderer.getContext()); if (soft && !TEST) flow($('#menu'), () => swap($('#story'), 'Your browser is not using your graphics card, so this will be slow. Turn on graphics acceleration in its settings.'))
   lifecycle.scheduleFrame()
   const {renderer} = lens, level = await loadLevel(), total = files(LOOK).reduce((sum, f) => sum + __SIZES__[f], 0)
   if (lifecycle.disposed) return
@@ -743,18 +755,19 @@ async function start() {
   }).catch(e => { if (!lifecycle.disposed) console.info('Some shaders come later:', e.message) })
   behind.then(() => { mark('others'); if (!lifecycle.disposed) double = stand })
   if (!early) behind.then(() => woven).then(() => { if (!lifecycle.disposed) return cloth?.(renderer, pause, true) }).catch(e => { if (!lifecycle.disposed) console.info('The towel stays plain:', e.message) })
-  // Sharper pictures slide in one by one, slower while somebody plays.
+  // Sharper pictures slide in one by one, slower while somebody plays. A computer that hardly keeps up gets them in the breaks, see breaks.js.
   const rest = ms => new Promise(r => { if (lifecycle.disposed) return r(); sharpenTimer = setTimeout(() => { sharpenTimer = 0; r() }, ms) })
   const begun = async () => { while (LIGHT_MENU && game.screen !== 'play' && !lifecycle.disposed) await rest(250) }
-  rest(1500).then(begun).then(() => { if (!lifecycle.disposed) return world.sharpen(async () => { await rest(game.screen === 'play' ? 120 : 30); if (!lifecycle.disposed) await frame() }) }).catch(e => { if (!lifecycle.disposed) console.info('It stays a little softer:', e.message) })
+  breaks = createBreaks({rest, playing: () => game.screen === 'play', gone: () => lifecycle.disposed})
+  rest(1500).then(begun).then(() => breaks.before(45_000)).then(() => { if (!lifecycle.disposed) return world.sharpen(async () => { await rest(game.screen !== 'play' ? 30 : breaks.strained ? 900 : 120); if (!lifecycle.disposed) await frame() }) }).catch(e => { if (!lifecycle.disposed) console.info('It stays a little softer:', e.message) })
   // Last of all, once a round runs, so that nothing on the way to the menu waits for them.
-  behind.then(() => rest(2500)).then(begun).then(() => lifecycle.disposed ? null : import('./cook/index.js')).then(m => {
+  behind.then(() => rest(2500)).then(begun).then(() => breaks.before(60_000)).then(() => lifecycle.disposed ? null : import('./cook/index.js')).then(m => {
     if (!m || lifecycle.disposed) return
-    cook = m.createCook({scene, room: world.scene, renderer: lens.renderer, swatter: parts.swatter}); if (TEST) window.cook = cook
+    cook = m.createCook({scene, room: world.scene, renderer: lens.renderer, swatter: parts.swatter, lean: () => PHONE || breaks.strained}); if (TEST) window.cook = cook
     return cook.ready
   }).catch(e => { if (!lifecycle.disposed) console.info('Nobody is at breakfast:', e.message) })
   // And only then the way down. A phone waits until somebody comes near the towel: it has neither the memory nor the time to spare.
-  .then(() => { if (!lifecycle.disposed && !PHONE) return journey?.prepare() })
+  .then(() => PHONE ? null : breaks.before(180_000)).then(() => { if (!lifecycle.disposed && !PHONE) return journey?.prepare() })
   if (TEST) Object.assign(window, {journey,caught,net, sight, view, double: () => double, orbit, audio, game, strand, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close, wardrobe, lifecycle, disposeAll})
   if (TEST) window.setClock = v => { clock = v; wasStep = 0 }
   if (TEST) window.shot = (p, l, fov = 60, focus = .1, ev = EXPOSURE, ap = 1) => { window.__manual = 1; camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(...l); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); lens.render({time: 1, near: focus - .005, far: focus + .005, aperture: ap, exposure: ev}) }

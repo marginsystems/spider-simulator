@@ -188,7 +188,7 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
   const timer = setInterval(refresh, 60000)
   trials.progress(book.stats)
   draw()
-  return {toggle, record, refresh, photo,
+  return {toggle, record, refresh, photo, get daily() { return book.daily }, get days() { return book.stats.days },
     update(camera, player) {
       arcade?.update(game)
       if (isOpen() && worn !== game.coat) draw(false) // it changed in Coats

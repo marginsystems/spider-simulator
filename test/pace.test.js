@@ -1,7 +1,7 @@
 // Sharpness is given up only when it helps, and comes back.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createPace} from '../src/pace.js'
+import {createPace, software} from '../src/pace.js'
 const run = (pace, frames, ms) => { let q = 1, least = 1; for (let i = 0; i < frames; i++) { q = pace(typeof ms === 'function' ? ms(q, i) : ms); least = Math.min(least, q) } return {q, least} }
 test('a good machine at 60 a second stays sharp', () => { assert.equal(run(createPace(), 6000, 16.7).least, 1) })
 test('after one slow second it gets sharp again at 60 a second', () => { const p = createPace(); assert.ok(run(p, 60, 40).q < 1); assert.equal(run(p, 60 * 90, 16.7).q, 1) })
@@ -18,4 +18,14 @@ test('a slow computer finds its size before the player gives up', () => {
 test('a long pause is not a slow computer, and one that cannot be helped keeps its picture', () => {
   const p = createPace(); let q = 1; for (let n = 0; n < 40; n++) { q = p(900); for (let i = 0; i < 30; i++) q = p(16.7) } assert.equal(q, 1)
   const slow = createPace(); let sum = 0; for (let i = 0; i < 400; i++) { const s = slow(110); if (i > 100) sum += s } assert.ok(sum / 299 > .95, 'on average ' + sum / 299)
+})
+test('a browser that draws without the graphics card is known by its name', () => {
+  const gl = name => ({RENDERER: 1, getExtension: () => ({UNMASKED_RENDERER_WEBGL: 2}), getParameter: n => n === 2 ? name : 'WebKit WebGL'})
+  for (const name of ['ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)', 'ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'llvmpipe (LLVM 15.0.7, 256 bits)', 'Apple Software Renderer']) assert.equal(software(gl(name)), true, name)
+  for (const name of ['ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)', 'ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)', 'ANGLE (NVIDIA, NVIDIA L4 Direct3D11)', 'Mali-G78', 'Apple GPU', 'WebKit WebGL']) assert.equal(software(gl(name)), false, name)
+  assert.equal(software({getExtension() { throw new Error('lost') }}), false)
+})
+test('a computer whose processor is the slow part keeps its picture', () => {
+  // It does the same work for every size, and some seconds are worse than others while the rest of the kitchen loads.
+  for (const base of [55, 90, 140]) { const p = createPace(); let q = 1, sharp = 0, t = 0, whole = 0; while (t < 90_000) { const ms = base * (1 + .15 * Math.sin(t / 2300)) + (Math.floor(t / 1000) % 7 === 0 ? base * .6 : 0) + 3 * q * q; q = p(ms); t += ms; whole += ms; sharp += ms * q } assert.ok(sharp / whole > .85, `${base} ms: ${(sharp / whole).toFixed(2)} of the picture on average`) }
 })

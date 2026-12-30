@@ -8,15 +8,18 @@ import {client, mutedBrowser} from './check-journey.mjs'
 
 const url = 'wss://rt.openwebarcade.test/v1/spider-simulator'
 const bad = [], members = new Set(), visits = []
-let next = 1
+let next = 1, full = true, away = false
+const lines = new Set()
 function relay(ws) {
+  lines.add(ws)
   const send = msg => { try { ws.send(JSON.stringify(msg)) } catch {} }
   let me
   ws.onMessage(raw => {
     const m = JSON.parse(String(raw))
     if (m.t === 'hello') {
       visits.push(m.world)
-      if (m.ticket === 'dev:Full') {
+      if (away) return // the network lets it through, and nothing ever comes back
+      if (full && m.ticket === 'dev:Late') {
         send({t: 'error', code: 'full'})
         ws.close({code: 4503})
         return
@@ -34,6 +37,7 @@ function relay(ws) {
     }
   })
   ws.onClose(() => {
+    lines.delete(ws)
     if (members.delete(me)) for (const other of members) other.send({t: 'leave', id: me.id})
   })
 }
@@ -78,19 +82,39 @@ try {
   await a.waitForFunction(() => document.body.dataset.screen === 'play')
   await b.waitForFunction(() => document.querySelector('#rivals').textContent.includes('Fern'))
   console.log('ok  Old invite links and plain Play join one shared kitchen')
+  // Without the others the same hunt goes on: no pause, no way out to the menu, and they are back by themselves.
+  const shows = (page, text) => page.waitForFunction(text => document.querySelector('#company').textContent.startsWith(text), text, {timeout: 40000}).catch(async e => {
+    console.error(text, await page.evaluate(() => ['#toast', '#company', '#rivals', '#label'].map(k => document.querySelector(k).textContent).concat(document.body.dataset.screen)))
+    throw e
+  })
+  await b.evaluate(() => { window.seen = []; new MutationObserver(() => window.seen.push(document.body.dataset.screen)).observe(document.body, {attributes: true, attributeFilter: ['data-screen']}) })
+  away = true
+  const before = visits.length
+  for (const line of [...lines]) await line.close({code: 1001})
+  members.clear()
+  await shows(b, 'On your own')
+  away = false
+  await shows(b, '1 other here now')
+  // Nobody moves the spider here, so the swatter may have found it. That is the only other screen there can be.
+  assert.deepEqual(await b.evaluate(() => window.seen.filter(s => s !== 'play' && s !== 'over')), [])
+  assert.ok(visits.length > before)
+  console.log('ok  A broken line keeps the hunt going, and leads back to the same kitchen')
   await b.context().close()
   await a.page().context().close()
-  const denied = await open('Full')
-  await denied.waitForFunction(() => document.querySelector('#company').textContent === 'It is full right now' &&
-    document.querySelector('#label').textContent === 'Reconnect')
-  await Promise.all([denied.waitForNavigation({waitUntil: 'commit'}), denied.click('#play')])
-  await denied.waitForFunction(() => document.body.dataset.screen === 'menu' &&
-    document.querySelector('#company').textContent === 'It is full right now', null, {timeout: 120000})
-  assert.equal(await denied.getAttribute('body', 'data-screen'), 'menu')
-  assert.equal(visits.length, 4)
+  members.clear()
+  const late = await open('Late')
+  await late.waitForFunction(() => document.querySelector('#company').textContent.startsWith('On your own') && !document.querySelector('#play').disabled)
+  assert.equal(await late.locator('#label').textContent(), 'Play')
+  await late.click('#play')
+  await late.waitForFunction(() => document.body.dataset.screen === 'play')
+  assert.equal(members.size, 0)
+  full = false
+  for (const end = Date.now() + 45000; !members.size && Date.now() < end;) await new Promise(r => setTimeout(r, 200))
+  assert.equal(members.size, 1)
+  assert.ok(['play', 'over'].includes(await late.getAttribute('body', 'data-screen')))
   assert.ok(visits.every(world => world === 'kitchen-s'))
   assert.deepEqual(bad, [])
-  console.log('ok  A full room cannot start a solo hunt')
+  console.log('ok  Whoever finds the kitchen full hunts alone until there is room')
 } catch (e) {
   console.error(bad)
   throw e

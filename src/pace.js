@@ -16,7 +16,7 @@ export function createPace() {
       wait = Math.max(0, wait - n); if (wait || !seen) return quality
       const now = sum / seen; usual = now
       if (rising) { rising = false; if (now > SLOW) { patience = Math.min(REST * 4, patience * 2); base = 0; set(quality - STEP) } }
-      else if (base && now < base * .93) { base = now; from = quality } // it helped
+      else if (base && now < base * (1 - .35 * (1 - (quality / from) ** 2))) { base = now; from = quality } // it helped, and a big step has to help more than a small one
       else if (base && from - quality > STEP * 2.5) { quality = from; base = 0; rest = REST } // half the picture gone and no faster: it is something else
       return quality
     }
@@ -27,4 +27,9 @@ export function createPace() {
     else if (calm > 120) base = 0
     return quality
   }
+}
+// A browser with graphics acceleration switched off, or without a driver for the card, draws every point with the processor: a few pictures a second
+// at best, and nothing the game leaves out makes up for it. Only the player can change that, so they are told.
+export function software(gl) {
+  try { const info = gl.getExtension('WEBGL_debug_renderer_info'); return /swiftshader|llvmpipe|softpipe|basic render|software/i.test(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))) } catch { return false }
 }

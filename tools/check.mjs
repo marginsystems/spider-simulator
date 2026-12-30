@@ -326,9 +326,10 @@ async function screens() {
       }
       const menu = (screen, a, b, story, label, results = [], company = '11 others here now') => {
         document.body.dataset.screen = screen; $('#rivals').className = ''; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = true; $('#table').hidden = $('#invite').hidden = false
+        $('#goals').classList.toggle('show', screen === 'pause'); if (screen === 'pause') $('#goals').querySelectorAll('button').forEach((e, i) => { e.hidden = false; e.querySelector('span').textContent = ['Reach level 10', 'Score 1,500 in one life', 'Today: land 5 jumps of 6 cm'][i]; e.querySelector('b').textContent = ['239 / 240 XP', '1499 / 1500', '4 / 5'][i]; e.querySelector('small').textContent = ['+1 skill point', 'Ant-walking jumper coat', 'Next in 23 h 59 min  ·  Moonveil coat at 10'][i] })
         put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '36/36', '#inviteLabel': 'Invite a friend', '#company': company}); $('#results').classList.toggle('show', results.length > 0)
         $('#results').innerHTML = results.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
-        const parts = ['#menu h1', '#story', '#results', '#play', '#again', '#open', '#mySpider', '#dailyHint', '#invite', '#company', '#keys', '#maker', '#corner', '#collection', '#skills', '#tips', '#rivals', '#card']
+        const parts = ['#menu h1', '#story', '#results', '#goals', '#play', '#again', '#open', '#mySpider', '#dailyHint', '#invite', '#company', '#keys', '#maker', '#corner', '#collection', '#skills', '#tips', '#rivals', '#card']
         look(screen, parts)
         if (!$('#card').classList.contains('on')) {
           document.body.classList.add('quiet'); look(screen + ' without tips', parts); document.body.classList.remove('quiet')
@@ -339,7 +340,7 @@ async function screens() {
       const round = [['Score', '12,840'], ['Best', '13,260'], ['Flies', 24], ['New facts', 12], ['Longest', '31.4 cm']]
       menu('menu', 'Spider', 'Simulator', STORY, 'Play'); for (const company of ['2 recorded rivals', '1 recorded, 1 bot', 'You and 2 bots']) menu('menu', 'Spider', 'Simulator', STORY, 'Play', [], company); menu('menu', 'Spider', 'Simulator', STORY, 'Reconnect', [], 'It is full right now')
       menu('over', 'Swatted', 'flat', 'Its blood pressure is gone, so its legs curl in. Jump clear when the red mark appears.', 'Go again', round); facts('over', 'Swatted', 'flat', 'Its blood pressure is gone, so its legs curl in. Jump clear when the red mark appears.', 'Go again', round)
-      menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going', [], 'Trying to reconnect'); menu('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going'); facts('pause', 'Holding', 'still', 'Spiders are very good at this.', 'Keep going')
+      menu('pause', 'Holding', 'still', 'Score 1,500 in one life for the Red-backed jumper coat.', 'Keep going', [], 'Trying to reconnect'); menu('pause', 'Holding', 'still', 'Score 1,500 in one life for the Red-backed jumper coat.', 'Keep going'); facts('pause', 'Holding', 'still', 'Score 1,500 in one life for the Red-backed jumper coat.', 'Keep going')
       document.body.dataset.screen = 'notes'
       for (const n of notes) for (const open of [true, false]) {
         $('#notes').classList.toggle('locked', !open); put({'#page': 'Field note 36 of 36', '#figure': open ? n.figure : '', '#fact': open ? n.title : 'Still to find', '#words': open ? n.page : n.how, '#source': open ? n.source : ''})
@@ -352,7 +353,7 @@ async function screens() {
   // The arcade opens a box in the corner while the game starts, down to 212 px. On a laptop the title keeps clear of it, and the menu of the maker's line.
   for (const [width, height] of [[1440, 800], [1536, 730], [1280, 720], [1366, 650]]) {
     await desk.setViewportSize({width, height})
-    const [title, end, maker] = await desk.evaluate(STORY => { document.body.classList.add('arcade'); document.body.dataset.screen = 'menu'; document.querySelector('#titleA').textContent = 'Spider'; document.querySelector('#titleB').textContent = 'Simulator'; document.querySelector('#story').textContent = STORY; document.querySelector('#again').hidden = true; document.querySelector('#menu').classList.remove('round'); document.querySelector('#results').classList.remove('show'); document.querySelector('#table').hidden = document.querySelector('#invite').hidden = false; const r = s => document.querySelector(s).getBoundingClientRect(); return [r('#menu h1').top, r('#keys').bottom, r('#maker').top] }, STORY)
+    const [title, end, maker] = await desk.evaluate(STORY => { document.body.classList.add('arcade'); document.body.dataset.screen = 'menu'; document.querySelector('#titleA').textContent = 'Spider'; document.querySelector('#titleB').textContent = 'Simulator'; document.querySelector('#story').textContent = STORY; document.querySelector('#again').hidden = true; document.querySelector('#menu').classList.remove('round'); document.querySelector('#results').classList.remove('show'); document.querySelector('#goals').classList.remove('show'); document.querySelector('#table').hidden = document.querySelector('#invite').hidden = false; const r = s => document.querySelector(s).getBoundingClientRect(); return [r('#menu h1').top, r('#keys').bottom, r('#maker').top] }, STORY)
     assert.ok(title >= 212 && end < maker, width + ' by ' + height + ': the title starts at ' + title + ', the menu ends at ' + end + ' of ' + maker)
   }
   await desk.close()

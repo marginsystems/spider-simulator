@@ -519,6 +519,11 @@ async function build(ctx,book,{hurried=()=>false,closed=()=>false,onPart=()=>{}}
   performance.mark?.('way: drawn')
   water.fit()
   street.stage.visible=garden.visible=false
+  // Three.js goes through hidden objects every frame as well. These two are hundreds, and from the table nobody sees one of them.
+  for(const part of [street.stage,garden]){
+    const go=part.updateMatrixWorld
+    part.updateMatrixWorld=function(force){if(this.visible)go.call(this,force)}
+  }
   // The gap below the cupboard opens while nobody looks that way.
   const gap=new V(0,.06,1.68).add(ORIGIN),at=new V()
   const seen=()=>at.copy(gap).project(camera).z<1&&Math.abs(at.x)<1.3&&Math.abs(at.y)<1.3

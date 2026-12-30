@@ -37,6 +37,8 @@ The downloaded build needs Node.js 18 or newer and WebGL 2. The included server 
 
 On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator), press **Play** to hunt the same flies as everyone else, with no clock. **Invite a friend** copies the link. Everyone wakes up on the breakfast table, including people who follow older invitation links.
 
+Without a connection the same table opens for you alone, with recorded rivals and bots. [The search for the others](src/net/wire.js) goes on behind the hunt, and you are back with them as soon as they can be reached.
+
 **Find Pip.** The towel hangs from the table to the floor. Walk over the edge on it whenever you like, or follow Pip. Stop, turn or reverse on the hanging cloth. On the floor, look for small signs of life. Pip takes short runs and waits for you. If you turn back she comes looking for you. You can also explore the rest of the kitchen. Press F or tap Cast silk when close to the spool.
 
 **At the curb.** When a cockroach turns and draws back, sidestep its rush or jump over it. A bite costs one heart. Pounce on its shell and it will recoil, then rush again. Two hits chase it off, whoever lands them. Walk past on the left to reach the crossing. The yellow dashes make a safe rest stop. If a foot catches you, you keep your progress. Look for a familiar wave beside a curled leaf.
@@ -91,7 +93,7 @@ Every coat, even the original, has its own mastery. Make ten catches, hits or re
 
 Catch your first fly to earn the zebra spider's stripes. Open **Coats** to try on twelve species and three special coats. Drag to turn the spider, then choose **Wear coat** to keep an earned one. The other players see it too.
 
-Pick **Track goal** to keep one challenge in view. All fifteen count as you play. Try walking upside down, landing five jumps or making three catches in midair. A duel win earns the fighting spider, and so does a score of 1,500 in one life. You can earn the whole collection alone.
+The pause shows what is within reach: your next level, your next coat and today’s hunt. Press one to open it. Pick **Track goal** to keep one challenge in view. All fifteen count as you play. Try walking upside down, landing five jumps or making three catches in midair. A duel win earns the fighting spider, and so does a score of 1,500 in one life. You can earn the whole collection alone.
 
 Earn **Wildfire** with three hits or twelve midair catches, **Moonveil** with three daily hunts and **Sun crown** with ten daily hunts. The three special coats are original designs.
 
@@ -240,6 +242,7 @@ Make it your own: tell your agent "remix this game, but make the flies cats". [R
 | Sound | [Synthesised in the browser](src/audio.js). The vent, pavement and maze each have a distinct mix. See [voice and field recording credits](adventure/static/sound/credits.txt). |
 | Phones | [The same kitchen with smaller textures](src/phone.js), under 20 MB of scene data. Both paths use the full 4096 × 2048 [Garden Nook](https://polyhaven.com/a/garden_nook) panorama and request 4× MSAA. Use `?phone=1` to try the phone version on a computer. |
 | Loading | The [shapes come first](src/world.js), so everything can be made ready while the small pictures are on their way. A phone opens after about 12 MB, a computer after 23. The [larger sizes](src/ktx.js) are added while the game runs. |
+| Slow computers | [The picture gives up sharpness](src/pace.js) only where that makes the game faster, and finds the right size within seconds. A processor that hardly keeps up with the hunt gets the rest of the kitchen [in the breaks](src/breaks.js): in a pause or after a swat. Every other computer keeps the full picture. |
 
 The scene can be rebuilt from its Poly Haven sources. Each `scan.json` in `assets-src/` lists the original file URLs. Download them beside it, run `tools/sky.py`, then `blender -b --factory-startup -P blender/bake.py -- 4096 224`, `node tools/pack.mjs` and `node tools/split.mjs`.
 

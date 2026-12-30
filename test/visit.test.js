@@ -58,6 +58,12 @@ test('fights, other players, menus and the speed of the picture are counted', ()
   assert.equal(v.read().at, 'stuck')
 })
 
+test('the way to the others and the sharpness of the picture are written down', () => {
+  const v = visit(); v.state.net = {here: 0, nerve: {wins: 0}, status: 'offline'}; v.state.sharp = 1
+  v.wait(1, {screen: 'menu'}); v.wait(4); v.state.net.status = 'online'; v.state.net.alone = true; v.wait(3); assert.deepEqual([v.read().n.alone, 'join' in v.read().n, 'drops' in v.read().n], [1, false, false])
+  v.state.net.alone = false; v.wait(1); const {join} = v.read().n; assert.ok(join >= 7 && join <= 8, 'after ' + join); v.state.net.alone = true; v.wait(2); v.state.net.alone = false; v.wait(2); v.state.sharp = .5; v.state.soft = true; v.wait(1)
+  assert.deepEqual([v.read().n.join, v.read().n.drops, v.read().n.sharp, v.read().n.soft], [join, 1, 50, 1])
+})
 test('it tells the arcade once a second, not while hidden, and nobody on a page of its own', t => {
   t.mock.timers.enable({apis: ['setInterval']})
   let now = 0
