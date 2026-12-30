@@ -154,9 +154,9 @@ h1,.round h1{font-size:34px;display:flex;align-items:baseline;gap:.22em}#story{m
 }
 @media(max-height:385px) and (pointer:coarse){#rivals:not(.playing) :is(span,small){display:none}#rivals:not(.playing) b{padding-left:0}}
 @media(max-height:385px) and (min-width:521px) and (pointer:coarse){#company{font-size:14px;margin-left:0}}
-/* The smallest windows have room for the menu's words or for names in the list, not for both. */
-@media(max-height:330px) and (max-width:480px){#rivals:not(.playing) :is(span,small){display:none}#rivals:not(.playing) b{padding-left:0}[data-screen=pause] #rivals{opacity:0}[data-screen=menu] #story{max-width:calc(100vw - 100px)}.soft[data-screen=menu] #keys{display:none}}
-@media(max-height:330px) and (max-width:480px) and (pointer:coarse){#rivals{top:48px;right:14px;padding:3px 8px;font-size:12px;line-height:13px}#rivals :is(span,small){display:none}#rivals b{padding-left:0}#rivals.playing{top:46px;padding:3px 8px;line-height:14px;display:grid;grid:repeat(3,auto)/auto-flow;column-gap:9px}#rivals.playing li{gap:4px}[data-screen=pause] #rivals{opacity:0}
+/* The smallest windows have room for the menu's words or for names in the list, not for both. A mouse gets the same short list there as a thumb. */
+@media(max-height:330px) and (max-width:480px){[data-screen=menu] #story{max-width:calc(100vw - 100px)}.soft[data-screen=menu] #keys{display:none}}
+@media(max-height:330px) and (max-width:480px){#rivals{top:48px;right:14px;padding:3px 8px;font-size:12px;line-height:13px}#rivals :is(span,small){display:none}#rivals b{padding-left:0}#rivals.playing{top:46px;padding:3px 8px;line-height:14px;display:grid;grid:repeat(3,auto)/auto-flow;column-gap:9px}#rivals.playing li{gap:4px}[data-screen=pause] #rivals{opacity:0}
 [data-screen=over] #rivals{top:auto;right:auto;bottom:8px;left:var(--pad);display:grid;grid:repeat(2,auto)/auto-flow;column-gap:4px;line-height:13px;font-size:11px;padding:2px 5px}[data-screen=over] #rivals li{gap:3px}
 [data-screen=over] #maker{gap:4px;padding-inline:3px;font-size:12px}}
 @media(max-height:225px) and (pointer:coarse){body:not([data-screen=over]) #rivals:not(.playing){top:45px}[data-screen=over] #rivals,#rivals,#rivals.playing{padding:2px 7px;font-size:11px;line-height:12px}#rivals.playing{top:53px;grid-template-rows:repeat(2,auto);column-gap:6px}[data-screen=over] #rivals{padding:2px 5px;column-gap:4px}[data-screen=over] #rivals li{gap:3px}}
