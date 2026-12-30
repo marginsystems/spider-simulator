@@ -61,6 +61,21 @@
 #identity,#bond b,#bonus,#titleCount,#huntName {display:inline-block}
 .bar {height:3px;margin-top:5px;border-radius:2px;overflow:hidden;background:#fff1d733}
 .bar i {display:block;height:100%;border-radius:2px;background:var(--butter);transform-origin:left;transition:transform .5s var(--spring)}
+/* What is within reach, on the pause. A small window has only the nearest one, in the line under the title. */
+#goals {display:none;gap:4px;width:min(21rem,100%);margin:0 0 16px -8px}
+#goals button {display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:baseline;padding:6px 8px 7px;border:0;border-radius:6px;background:none;color:var(--paper);font:700 15px/1.2 Barlow,sans-serif;text-align:left;text-shadow:0 1px 8px #000a;cursor:pointer;transition:background .25s,transform .5s var(--spring);animation:rise .6s var(--spring) backwards}
+#goals button:nth-child(2) {animation-delay:55ms}
+#goals button:nth-child(3) {animation-delay:110ms}
+#goals button[hidden] {display:none}
+#goals button:hover {background:#fff6e614}
+#goals button:active {transform:scale(.985)}
+#goals b {font-variant-numeric:tabular-nums;color:var(--butter);white-space:nowrap}
+#goals small {grid-column:1/-1;font:500 13px/1.25 Barlow,sans-serif;color:#fff6e6b8}
+#goals .bar {grid-column:1/-1;display:block;margin-top:3px}
+@media(min-aspect-ratio:1/1) and (min-height:641px),(min-height:1000px) and (min-width:600px) {
+  #goals.show {display:grid}
+  #goals.show~#dailyHint {display:none}
+}
 #records {display:grid;grid-template-columns:repeat(5,auto);justify-content:space-between;gap:8px;margin-top:14px;font-size:13px}
 #records b {display:block;font-size:22px;line-height:1.1;color:var(--paper);font-variant-numeric:tabular-nums}
 /* The arcade answers a moment later. The row opens up instead of pushing the rest down between two frames. */

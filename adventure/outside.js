@@ -88,13 +88,13 @@ export async function loadPath(ctx,book,options={}){
   catch(e){clear();throw e}
 }
 // It comes while somebody plays, in small steps. `hurried` says whether they already hang there waiting
-// for it, `closed` whether the game is gone, `onPart` hears how much of it is there, 0 to 1.
-async function build(ctx,book,{hurried=()=>false,closed=()=>false,onPart=()=>{}},undo,clear){
+// for it, `closed` whether the game is gone, `calm` waits for a better moment, `onPart` hears how much of it is there, 0 to 1.
+async function build(ctx,book,{hurried=()=>false,closed=()=>false,calm=()=>{},onPart=()=>{}},undo,clear){
   const {net,cam,player,spider:hero,lens,game,input,toast,learn,earn,audio,camera,daylight,scene:world}=ctx
   const wait=slices(ctx.pause,()=>hurried()?14:5)
   const rest=()=>{
     if(closed())throw new Error('The game is closed')
-    return wait()
+    return wait()?.then(calm)
   }
   // The files are most of the way there. What is left is building it.
   const got=new Map(),whole=typeof __WAY_DOWN__==='undefined'?1:__WAY_DOWN__
@@ -519,6 +519,11 @@ async function build(ctx,book,{hurried=()=>false,closed=()=>false,onPart=()=>{}}
   performance.mark?.('way: drawn')
   water.fit()
   street.stage.visible=garden.visible=false
+  // Three.js goes through hidden objects every frame as well. These two are hundreds, and from the table nobody sees one of them.
+  for(const part of [street.stage,garden]){
+    const go=part.updateMatrixWorld
+    part.updateMatrixWorld=function(force){if(this.visible)go.call(this,force)}
+  }
   // The gap below the cupboard opens while nobody looks that way.
   const gap=new V(0,.06,1.68).add(ORIGIN),at=new V()
   const seen=()=>at.copy(gap).project(camera).z<1&&Math.abs(at.x)<1.3&&Math.abs(at.y)<1.3

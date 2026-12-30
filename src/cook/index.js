@@ -19,7 +19,7 @@ import {createCast, createShade, createSoles} from './shade.js'
 export const TO_SUN = [-.362405, .453990, -.813975] // public/data/level.json; `toSun` overrides it
 const breathe = () => new Promise(r => setTimeout(r)), CASTS = new Set(['arms', 'shirt']), REACH = {arms: ['Spine2', .95], shirt: ['Spine1', .8], tee: ['Spine2', .4], head: ['Head', .3], hair: ['Head', .3], trousers: ['Pelvis', 1.05], felt: ['Pelvis', 1.3], sole: ['Pelvis', 1.3], cuff: ['Pelvis', 1.3], sock: ['Pelvis', 1.3], mug: ['L_Hand', .2], coffee: ['L_Hand', .2]} // around which joint, m
 
-export function createCook({scene, renderer, swatter, room = scene, phone = PHONE, toSun = TO_SUN, random}) {
+export function createCook({scene, renderer, swatter, room = scene, phone = PHONE, toSun = TO_SUN, random, lean = () => phone}) {
   let gone = false, cook = null; const undo = []; let swept = false, building = false; const alive = () => !gone, from = 'data/cook/' + (phone ? 'phone/' : ''), at = p => new URL(p, document.baseURI).href
   const sweep = () => { swept = true; while (undo.length) try { undo.pop()() } catch (e) { console.warn(e) } }
   async function load() {
@@ -56,8 +56,8 @@ export function createCook({scene, renderer, swatter, room = scene, phone = PHON
     update(dt) {
       if (gone || !cook?.on) return
       cook.actor.update(dt); cook.shown = Math.min(1, cook.shown + Math.min(dt, .1) * 1.6); place(); cook.group.updateMatrixWorld(true)
-      // A phone takes the cook's sun picture every other frame, and every frame in the blow.
-      if (!phone || (turn = !turn) || swatter.phase === 'slam') cook.shade.shoot(cook.actor.body.at('Spine1', middle).lerp(cook.actor.body.at('Pelvis', v), .5))
+      // A phone, and a computer that hardly keeps up, takes the cook's sun picture every other frame, and every frame in the blow.
+      if (!lean() || (turn = !turn) || swatter.phase === 'slam') cook.shade.shoot(cook.actor.body.at('Spine1', middle).lerp(cook.actor.body.at('Pelvis', v), .5))
     },
     // While the shaders are being built, three.js still asks for them: then `ready` clears up right after.
     dispose() { if (gone) return; gone = true; if (!building) sweep(); cook = null },

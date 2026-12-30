@@ -39,16 +39,19 @@ export function parseRoom(input) {
   return slug ? roomOf(slug) : ''
 }
 export const STORY = (PORTAL ? 'Eight legs. One breakfast.' : 'Breakfast on the kitchen table.') + '\nCatch flies. Follow the red thread.'
+// Instead of it where the browser draws without the graphics card, see pace.js.
+export const SOFT = 'This will be slow without your graphics card. Turn on graphics acceleration in your browser’s settings.'
 const OVER = {none: 'Only on Open Web Arcade', full: 'It is full right now', elsewhere: 'Open in another tab', refused: 'It could not be reached'}
 // Who is there, in a few words. `net` is null for who hunts alone.
 export function company(net, room = OPEN) {
   if (!net) return ''
   if (OVER[net.status]) return OVER[net.status]
-  const prefix = isPrivate(room) ? `Room ${roomOf(room)} · ` : ''
+  const prefix = net.alone ? 'On your own · ' : isPrivate(room) ? `Room ${roomOf(room)} · ` : ''
   if (net.status === 'connecting') return prefix + 'Opening the kitchen'
   if (net.status === 'offline') return prefix + 'Trying to reconnect'
   const n = net.here, bots = net.bots || 0, k = net.recorded - bots, some = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`
-  if (!n && bots) return prefix + (k > 0 ? `${k} recorded, ${some(bots, 'bot')}` : `You and ${some(bots, 'bot')}`)
+  if (!n && !net.recorded && net.alone) return 'On your own for now'
+  if (!n && bots) return prefix + (k > 0 ? `${k} recorded, ${some(bots, 'bot')}` : (net.alone ? '' : 'You and ') + some(bots, 'bot'))
   if (!n && k) return prefix + some(k, 'recorded rival')
   return prefix + (n === 0 ? 'Just you so far' : n === 1 ? '1 other here now' : `${n} others here now`)
 }
@@ -61,8 +64,9 @@ async function copy(text) {
   return done || !!await navigator.clipboard?.writeText(text).then(() => true, () => false)
 }
 
-// One Play button and one public room. An interrupted connection never
-// turns into a different game. Old invitation links lead to the same table.
+// One Play button and one public room. Without a connection the same kitchen
+// opens for one, and the others come in once they can be reached (net/wire.js).
+// Old invitation links lead to the same table.
 export function createTogether({net, change, screen, able = true}) {
   // Standalone remixes can still opt into the original timed table.
   if (!able) {

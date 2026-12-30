@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {blank as untried, look, places, BLIND} from '../src/search.js'
 import {DRY, swatTimes, createTable, settle, pack, unpack, spot, COUNT, STALE, CALM, VACANT, BYTES, SILENT, CAUGHT, FLY, PUT} from '../src/net/table.js'
 import {createTrack, present, between, pack as packState, unpack as unpackState, STATE, LAG} from '../src/net/track.js'
-import {createClock, createWire, read, ticket, worldOf, roomOf, OPEN, EVENTS} from '../src/net/wire.js'
+import {createClock, createWire, read, ticket, worldOf, roomOf, OPEN, EVENTS, PATIENCE, WELCOME} from '../src/net/wire.js'
 
 test('a hidden or silent guest cannot occupy a place on the table', () => {
   const t = 1_800_009_999_990, p = {here: true, away: false, t}
@@ -292,17 +292,49 @@ test('a missed arcade ticket at boot retries without reloading or opening two so
   assert.equal(out[0].ticket, 'fresh')
   wire.close()
 })
-test('arcade retries stop on teardown or offer Reconnect after three misses', async t => {
+test('arcade retries go on behind the hunt, and stop on teardown', async t => {
   t.mock.timers.enable({apis: ['setTimeout']})
   for (const stop of [true, false]) {
-    const said = []
-    const wire = createWire({world: 'kitchen-s', hosted: true, session: async () => null,
-      open() { assert.fail('no socket without a ticket') }, on: {status: s => said.push(s)}})
+    const said = []; let asked = 0
+    const wire = createWire({world: 'kitchen-s', hosted: true, session: async () => { asked++; return null },
+      open() { assert.fail('no socket without a ticket') }, on: {status: (s, room, alone) => said.push(alone ? 'alone' : s), message() {}}})
     await wire.connect()
     if (stop) wire.close()
-    for (const delay of [1000, 2000, 30000]) { t.mock.timers.tick(delay); await Promise.resolve() }
-    assert.deepEqual(said, stop ? ['connecting', 'offline'] :
-      ['connecting', 'offline', 'connecting', 'offline', 'connecting', 'refused'])
+    for (const delay of [1000, 2000, 4000, 8000, 60000]) { t.mock.timers.tick(delay); await Promise.resolve() }
+    assert.deepEqual(said, stop ? ['connecting', 'offline'] : ['connecting', 'offline', 'connecting', 'offline', 'connecting', 'offline', 'alone'])
+    assert.ok(stop ? asked === 1 : asked >= 6, 'asked ' + asked + ' times'); wire.close()
+  }
+})
+// A relay that can be reached or not, and what the game hears of it.
+function relay(t, how) {
+  t.mock.timers.enable({apis: ['setTimeout']}); let clock = 0
+  const said = [], heard = [], sockets = [], net = {how}
+  const wire = createWire({world: 'x', hosted: true, now: () => clock, session: async () => ({server: 'wss://a', ticket: 'owa1.a.b'}), on: {status: (s, room, alone) => said.push(alone ? 'alone' : s), message: m => heard.push(m)},
+    open() { const s = {readyState: 0, sent: [], send(m) { this.sent.push(JSON.parse(m)) }, close() { if (this.readyState === 3) return; this.readyState = 3; this.onclose({code: 1006}) }}; sockets.push(s); if (net.how === 'open') queueMicrotask(() => { s.readyState = 1; s.onopen(); s.onmessage({data: JSON.stringify({t: 'welcome', id: '7', room: 'kitchen-s', players: []})}) }); return s }})
+  return {wire, said, heard, sockets, net, async pass(ms) { for (let n = 0; n < ms; n += 500) { clock += 500; t.mock.timers.tick(500); for (let k = 0; k < 4; k++) await Promise.resolve() } }}
+}
+test('a dead line the browser does not report as closed is given up all the same, and only once', async t => {
+  const r = relay(t, 'silent'); await r.wire.connect(); const dead = r.sockets[0]; dead.close = () => { dead.readyState = 2 } // closing, for as long as it takes
+  await r.pass(WELCOME + 1500); assert.equal(dead.readyState, 2); assert.equal(r.sockets.length, 2); r.net.how = 'open'; dead.readyState = 3; dead.onclose({code: 1006}); assert.equal(r.sockets.length, 2, 'its end is no news by then')
+  await r.pass(WELCOME + 3000); assert.deepEqual(r.said, ['connecting', 'alone', 'online']); assert.equal(r.sockets.length, 3); r.wire.close()
+})
+test('who hunts alone tells the relay nothing but hello before it has let them in', async t => {
+  const r = relay(t, 'silent'); await r.wire.connect(); const s = r.sockets[0]; s.readyState = 1; s.onopen(); await r.pass(PATIENCE); assert.ok(r.wire.alone); assert.equal(r.wire.state([1]), false); assert.deepEqual(s.sent.map(m => m.t), ['hello'])
+  s.onmessage({data: JSON.stringify({t: 'welcome', id: '7', room: 'kitchen-s', players: []})}); assert.ok(!r.wire.alone); assert.equal(r.wire.state([1]), true); assert.deepEqual(s.sent.map(m => m.t), ['hello', 'state']); r.wire.close()
+})
+test('a network that swallows the connection does not keep anybody from hunting', async t => {
+  const r = relay(t, 'silent'); await r.wire.connect(); await r.pass(PATIENCE - 500); assert.deepEqual(r.said, ['connecting']); await r.pass(500); assert.deepEqual(r.said, ['connecting', 'alone'])
+  assert.deepEqual(r.heard, [{t: 'welcome', id: 1, room: OPEN, players: []}]); assert.ok(r.wire.clock.set); assert.ok(r.wire.alone); assert.equal(r.wire.event({k: 'b'}), true); assert.equal(r.sockets[0].sent.length, 0, 'nobody is there to hear it')
+  await r.pass(WELCOME + 2000); assert.equal(r.sockets[0].readyState, 3, 'it hangs up'); assert.equal(r.sockets.length, 2, 'and tries again'); assert.deepEqual(r.said, ['connecting', 'alone'], 'without a word')
+  r.net.how = 'open'; await r.pass(WELCOME + 3000); assert.deepEqual(r.said, ['connecting', 'alone', 'online']); assert.equal(r.heard.at(-1).id, 7); assert.ok(!r.wire.alone); r.wire.close()
+})
+test('a line that breaks leaves the hunt running, and the way back is short', async t => {
+  const r = relay(t, 'open'); await r.wire.connect(); await r.pass(500); assert.deepEqual(r.said, ['connecting', 'online']); await r.pass(PATIENCE * 2); assert.deepEqual(r.said, ['connecting', 'online'], 'it is there, so nothing opens without it')
+  r.sockets[0].close(); assert.deepEqual(r.said, ['connecting', 'online', 'offline', 'alone'], 'at once: no frame is drawn in between'); await r.pass(1500); assert.deepEqual(r.said.slice(4), ['online']); r.wire.close()
+})
+test('a full kitchen opens for one until there is room, a newer tab or version ends it', async t => {
+  for (const [code, end] of [[4503, 'alone'], [4409, 'elsewhere'], [4426, 'refused']]) {
+    const r = relay(t, 'silent'); await r.wire.connect(); r.sockets[0].readyState = 3; r.sockets[0].onclose({code}); assert.equal(r.said.at(-1), end); await r.pass(29_000); assert.equal(r.sockets.length, 1); await r.pass(2000); assert.equal(r.sockets.length, end === 'alone' ? 2 : 1, String(code)); assert.equal(r.said.at(-1), end); r.wire.close(); t.mock.timers.reset()
   }
 })
 test('says hello the way the server wants it, and holds back before the limit', async () => {

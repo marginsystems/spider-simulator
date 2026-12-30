@@ -1,6 +1,6 @@
 // The connection to the arcade's realtime server, protocol version 1: a ticket from the page around the game,
 // a room, one state of up to 16 numbers per player, and small events for everybody else. See PROTOCOL.md in owa-realtime.
-export const GAME = 'spider-simulator', AGAIN = [1000, 2000, 4000, 8000, 15000], ANSWER = 8000, REPLACED = 4409, FINAL = [REPLACED, 4426, 4503], EVENTS = 18
+export const GAME = 'spider-simulator', AGAIN = [1000, 2000, 4000, 8000, 15000, 30000, 60000], ANSWER = 8000, PATIENCE = 4000, WELCOME = 10_000, REPLACED = 4409, FINAL = [REPLACED, 4426, 4503], EVENTS = 18
 // Legacy links may contain room codes. Keep their normalization available to
 // link readers. The game always calls worldOf() with no code, including on
 // those links, so all spiders meet in the same public kitchen.
@@ -73,23 +73,33 @@ export function roomName(token) {
   } catch { return '' }
 }
 
-// on: {status(name, detail), message(m, now)}. Status is connecting, online, offline, or for good: none, full, elsewhere, refused.
+// on: {status(name, detail, alone), message(m, now)}. Status is connecting, online, offline, or for good: none, full, elsewhere, refused.
+// Nobody has to wait for the others to hunt. On the arcade (`hosted`) the kitchen opens by itself when they have not been reached after PATIENCE
+// ms, or as soon as the line breaks: online and `alone`, the way still.js does it without any server. The search goes on behind that,
+// and a real welcome puts this player at the table with everybody else.
 export function createWire({world, session, on, hosted = false, open = url => new WebSocket(url), clock = createClock(), now = () => performance.now()}) {
-  let socket = null, tries = 0, misses = 0, over = false, timer = 0; const sent = []
+  let socket = null, tries = 0, over = false, timer = 0, alone = false, joined = false, patience = 0; const sent = []
   let renewal = 0, check = null
   const write = m => { if (socket?.readyState !== 1) return false; socket.send(JSON.stringify(m)); return true }
+  function solo() {
+    clearTimeout(patience); if (!hosted || over || alone || joined) return
+    alone = true; if (!clock.set) clock.hear(Date.now(), now())
+    on.status('online', OPEN, true); on.message({t: 'welcome', id: 1, room: OPEN, players: []}, now())
+  }
   async function connect() {
-    on.status('connecting'); const pass = await session(); if (over) return
+    if (!alone) on.status('connecting')
+    if (hosted && !patience) patience = setTimeout(solo, PATIENCE)
+    const pass = await session(); if (over) return
     // A cold WebGL start can delay the arcade's first ticket past its timeout.
-    // Ask again after the scene settles. Keep Reconnect available if the
-    // arcade is down, and keep standalone copies without a host offline.
+    // Ask again after the scene settles, and keep asking if the arcade is down.
+    // Standalone copies without a host stay offline.
     if (!pass) {
-      if (hosted && ++misses >= 3) { over = true; return on.status('refused') }
-      if (hosted || tries) { on.status('offline'); return later() }
+      if (hosted || tries) { if (!alone) on.status('offline'); return later() }
       over = true; return on.status('none')
     }
-    misses = 0
     const mine = socket = open(pass.server); let code = ''
+    // Some networks neither let a socket through nor say so, and a browser may take its time to report such a line as closed.
+    const answer = setTimeout(() => { if (socket === mine) { mine.onclose({}); mine.close() } }, WELCOME)
     // A badge expires with its five-minute ticket. Renew without rejoining the room.
     // Old relays close on unknown messages, so wait for explicit support.
     let supporter = false, refresh = 0
@@ -118,23 +128,27 @@ export function createWire({world, session, on, hosted = false, open = url => ne
           renew()
         }
       }
-      if (m.t === 'welcome') { tries = 0; clock.forget(); on.status('online', m.room); on.identity?.(roomName(pass.ticket)) }
+      if (m.t === 'welcome') { clearTimeout(answer); clearTimeout(patience); tries = 0; joined = true; alone = false; clock.forget(); on.status('online', m.room, false); on.identity?.(roomName(pass.ticket)) }
       if (m.t === 'snap') m.jump = clock.hear(m.time, now())
       on.message(m, now())
     }
     mine.onclose = e => {
-      if (socket !== mine) return; clearTimeout(renewal); check = socket = null; if (over) return
-      if (FINAL.includes(e.code) || code === 'full' || code === 'version') { over = true; on.status(e.code === REPLACED ? 'elsewhere' : code === 'full' || e.code === 4503 ? 'full' : 'refused'); return }
-      on.status('offline'); later()
+      clearTimeout(answer); if (socket !== mine) return; clearTimeout(renewal); check = socket = null; joined = false; if (over) return
+      const full = code === 'full' || e.code === 4503
+      if (FINAL.includes(e.code) && !(full && hosted) || code === 'version' || full && !hosted) { over = true; clearTimeout(patience); on.status(e.code === REPLACED ? 'elsewhere' : full ? 'full' : 'refused'); return }
+      if (!alone) on.status('offline')
+      if (full) tries = AGAIN.length - 2 // it takes somebody to leave first
+      solo(); later()
     }
   }
   const later = () => { clearTimeout(timer); timer = setTimeout(connect, AGAIN[Math.min(tries++, AGAIN.length - 1)]) }
-  return {clock, connect, write, get online() { return socket?.readyState === 1 },
+  return {clock, connect, write, hosted, get online() { return socket?.readyState === 1 }, get alone() { return alone },
     refreshSupporter(owned) { check?.(owned) },
-    state: s => write({t: 'state', s}),
+    // A line may be open while this player is still alone. Until the relay has let them in, it wants to hear nothing but the hello.
+    state: s => !alone && write({t: 'state', s}),
     // The server drops what goes over its limit without a word, so it is kept under it here. What is held back is sent again anyway.
-    event(e, reserve = 0) { const t = now(); while (sent.length && sent[0] <= t - 1000) sent.shift(); if (sent.length >= EVENTS - reserve || !write({t: 'event', e})) return false; sent.push(t); return true },
+    event(e, reserve = 0) { const t = now(); if (alone) return true; while (sent.length && sent[0] <= t - 1000) sent.shift(); if (sent.length >= EVENTS - reserve || !write({t: 'event', e})) return false; sent.push(t); return true },
     // Leaves the table for now. A page that comes back finds its way in again by itself.
     leave() { socket?.close() },
-    close() { over = true; clearTimeout(timer); clearTimeout(renewal); socket?.close(); check = socket = null }}
+    close() { over = true; clearTimeout(timer); clearTimeout(patience); clearTimeout(renewal); socket?.close(); check = socket = null }}
 }
