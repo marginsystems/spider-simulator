@@ -144,7 +144,8 @@ export function createWire({world, session, on, hosted = false, open = url => ne
   const later = () => { clearTimeout(timer); timer = setTimeout(connect, AGAIN[Math.min(tries++, AGAIN.length - 1)]) }
   return {clock, connect, write, hosted, get online() { return socket?.readyState === 1 }, get alone() { return alone },
     refreshSupporter(owned) { check?.(owned) },
-    state: s => write({t: 'state', s}),
+    // A line may be open while this player is still alone. Until the relay has let them in, it wants to hear nothing but the hello.
+    state: s => !alone && write({t: 'state', s}),
     // The server drops what goes over its limit without a word, so it is kept under it here. What is held back is sent again anyway.
     event(e, reserve = 0) { const t = now(); if (alone) return true; while (sent.length && sent[0] <= t - 1000) sent.shift(); if (sent.length >= EVENTS - reserve || !write({t: 'event', e})) return false; sent.push(t); return true },
     // Leaves the table for now. A page that comes back finds its way in again by itself.

@@ -680,7 +680,7 @@ const mark = step => performance.mark?.('boot: ' + step) // for tools/start-time
 async function start() {
   lens = createLens($('#world'), scene, camera, sun); survive($('#world'))
   // Loading alone takes minutes there, so it is said right away.
-  soft = software(lens.renderer.getContext()); if (soft && !TEST) flow($('#menu'), () => swap($('#story'), SOFT))
+  soft = software(lens.renderer.getContext()); if (soft && !TEST) flow($('#menu'), () => { document.body.classList.add('soft'); swap($('#story'), SOFT) })
   lifecycle.scheduleFrame()
   const {renderer} = lens, level = await loadLevel(), total = files(LOOK).reduce((sum, f) => sum + __SIZES__[f], 0)
   if (lifecycle.disposed) return

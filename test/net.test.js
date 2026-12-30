@@ -318,6 +318,10 @@ test('a dead line the browser does not report as closed is given up all the same
   await r.pass(WELCOME + 1500); assert.equal(dead.readyState, 2); assert.equal(r.sockets.length, 2); r.net.how = 'open'; dead.readyState = 3; dead.onclose({code: 1006}); assert.equal(r.sockets.length, 2, 'its end is no news by then')
   await r.pass(WELCOME + 3000); assert.deepEqual(r.said, ['connecting', 'alone', 'online']); assert.equal(r.sockets.length, 3); r.wire.close()
 })
+test('who hunts alone tells the relay nothing but hello before it has let them in', async t => {
+  const r = relay(t, 'silent'); await r.wire.connect(); const s = r.sockets[0]; s.readyState = 1; s.onopen(); await r.pass(PATIENCE); assert.ok(r.wire.alone); assert.equal(r.wire.state([1]), false); assert.deepEqual(s.sent.map(m => m.t), ['hello'])
+  s.onmessage({data: JSON.stringify({t: 'welcome', id: '7', room: 'kitchen-s', players: []})}); assert.ok(!r.wire.alone); assert.equal(r.wire.state([1]), true); assert.deepEqual(s.sent.map(m => m.t), ['hello', 'state']); r.wire.close()
+})
 test('a network that swallows the connection does not keep anybody from hunting', async t => {
   const r = relay(t, 'silent'); await r.wire.connect(); await r.pass(PATIENCE - 500); assert.deepEqual(r.said, ['connecting']); await r.pass(500); assert.deepEqual(r.said, ['connecting', 'alone'])
   assert.deepEqual(r.heard, [{t: 'welcome', id: 1, room: OPEN, players: []}]); assert.ok(r.wire.clock.set); assert.ok(r.wire.alone); assert.equal(r.wire.event({k: 'b'}), true); assert.equal(r.sockets[0].sent.length, 0, 'nobody is there to hear it')
