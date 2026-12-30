@@ -263,10 +263,11 @@ async function screens() {
       health()
       for (const k of ['#combo', '#lab', '#toast']) $(k).classList.add('on')
       $('#toast').classList.add('low')
+      $('#level span')?.remove(); const news = document.createElement('span'); news.innerHTML = '<b>Level 12 · </b>+1 skill point'; $('#level').append(news)
       const words = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect() }, meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
       const look = (card, hint) => {
         $('#card').classList.toggle('on', card); $('#hint').classList.toggle('on', hint)
-        const seen = ['#card', '#hint', '#lab', '#toast', '#eyes', '#leap', '#stick', '#clock', '#score', '#level', '#nerve', '#signals', '#corner', '#rivals', '#weave', '#tracker'].filter(k => getComputedStyle($(k)).display !== 'none' && getComputedStyle($(k)).opacity !== '0').map(k => [k, $(k).getBoundingClientRect()])
+        const seen = ['#card', '#hint', '#lab', '#toast', '#eyes', '#leap', '#stick', '#clock', '#score', '#level', '#level span', '#nerve', '#signals', '#corner', '#rivals', '#weave', '#tracker'].filter(k => getComputedStyle($(k)).display !== 'none' && getComputedStyle($(k)).opacity !== '0').map(k => [k, $(k).getBoundingClientRect()])
         if (!card && !seen.some(([k]) => k === '#rivals')) hits.add('#rivals is missing')
         if (document.body.classList.contains('world')) {
           for (const part of ['#nerve', '#hpValue', '#hpBar b', '#guard', '#kd', '#winStreak', '#signals']) {
@@ -304,8 +305,9 @@ async function screens() {
         }
       }
       [label.textContent, timer.textContent, timer.hidden, weave.hidden, tracker.hidden] = was; weave.classList.remove('lit'); tracker.innerHTML = task
+      news.textContent = 'New title · Shapeshifter'; look(false, true)
       document.body.classList.remove('world')
-      $('#nerve').hidden = true
+      $('#nerve').hidden = true; news.remove()
       return [...hits]
     }, [NOTES.map(({figure, title, text}) => ({figure, title, text})), JUMPS.reduce((a, b) => b.length > a.length ? b : a), vitality, [...Object.values(SAY).map(t => t[+(who === pocket)]), who === pocket ? 'Aim at a spider. Hold Pounce, then release.' : 'Aim at a spider. Hold Space, then release.']]), [], width + ' by ' + height + (who === desk ? ' with a mouse' : ''))
   }

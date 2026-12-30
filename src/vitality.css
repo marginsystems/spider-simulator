@@ -34,9 +34,15 @@
   #health,#outcomes {gap:3px}
   #outcomes {font-size:12px}
 }
-/* In portrait the score, health and level share the line below the emotes. */
+/* In portrait the score, health and level share the line below the emotes. News of the level stands above the stick, beside Eyes. */
 @media(max-width:600px) and (max-aspect-ratio:1/1) {
-  #score:has(#nerve:not([hidden])) ~ #level span {position:fixed;left:50%;right:auto;top:auto;bottom:max(150px,calc(114px + env(safe-area-inset-bottom)));transform:translateX(-50%)}
+  #level span {position:fixed;left:auto;right:134px;top:auto;bottom:max(150px,calc(114px + env(safe-area-inset-bottom)))}
+}
+@media(max-width:365px) and (max-aspect-ratio:1/1) {#level span {bottom:max(203px,calc(173px + env(safe-area-inset-bottom)))}} /* Weave is there */
+@media(max-width:330px) and (max-aspect-ratio:1/1) {
+  #level span {transition:translate .5s var(--spring)}
+  body:has(#toast.on) #level span {translate:0 -14px}
+  body:has(#toast.on):has(#hint.on) #level span {translate:0 calc(max(0px,var(--hint,0px) - var(--line,36px)) - 14px)} /* a long hint moves the message down */
 }
 @media(max-width:480px) and (max-aspect-ratio:1/1) {
   #score:has(#nerve:not([hidden])) {left:max(12px,env(safe-area-inset-left));font-size:clamp(20px,6vw,26px);min-width:calc(50vw - 74px);height:36px;flex-direction:column;justify-content:center;gap:0}
@@ -58,6 +64,8 @@
   #score:has(#nerve:not([hidden])) #combo {font-size:13px}
   #nerve:not([hidden]) {top:calc(100% + 3px);padding:3px 5px;gap:1px 0;min-width:102px;font-size:12px}
   #score:has(#nerve:not([hidden])) ~ #level {top:53px;left:123px;margin-top:0}
+  #score:has(#nerve:not([hidden])) ~ #level span {left:0;top:calc(100% + 6px);width:max-content;max-width:102px;padding:4px 7px;white-space:normal} /* beside it, the scores cut it off */
+  #level span b {display:none} /* the number stands right above */
   body:has(#card.on) #score:has(#nerve:not([hidden])) ~ #level {display:none}
 }
 @media(prefers-reduced-motion:reduce) {#hpBar b {transition:none}}

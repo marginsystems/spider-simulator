@@ -49,7 +49,8 @@ export function createTraining({game, pause, catches, audio}) {
     if ((up || star) && game.screen === 'play') {
       audio?.play(star ? 'star' : 'level')
       const flash = document.createElement('span')
-      flash.textContent = star ? '★ Star ' + stars + ' earned!' : 'Level ' + level + ' · +1 skill point'
+      if (star) flash.textContent = '★ Star ' + stars + ' earned!'
+      else flash.innerHTML = `<b>Level ${+level} · </b>+1 skill point`
       flash.setAttribute('role', 'status')
       meter.querySelector('span')?.remove()
       meter.append(flash)
