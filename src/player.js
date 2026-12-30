@@ -59,7 +59,8 @@ export function createPlayer(bvh, events) {
     weave: false, riding: null, line: null, shared: [], tetherLine: null, grab: 0, tether: 0, bionic: false, crowd: [], touch: 0, thrown: false, down: false, roll: 0, spin: 0} // line: its own strand; grab: how much longer it reaches for that in the air, s; tether: how far along it the thread of this leap is tied to it, m; crowd: the other spiders around, {pos, forward}; touch: how hard it walks into one of them; the rest is for a fight, see knock
   let weaving = null, twisting = 0, twistTime = .1, approach = new WeakMap(), shy = false // shy: it has just leapt off its strand and does not want it back yet
   const NOWHERE = new T.Vector2(), perch = new T.Vector2(), twist = new T.Quaternion(), part = new T.Quaternion()
-  const closest = (p, out) => { bvh.closestPointToPoint(p, target); return out.copy(target.point) }
+  // `most` is how far off it should be. Only where nothing is that near the whole kitchen is searched.
+  const closest = (p, out, most = 0) => { if (!most || !bvh.closestPointToPoint(p, target, 0, most) || !(target.distance <= most)) bvh.closestPointToPoint(p, target); return out.copy(target.point) }
   const surface = (p, out) => closest(p, out)
 
   // On a continuous seam only the BVH under the feet changes.
@@ -142,12 +143,17 @@ export function createPlayer(bvh, events) {
     return hit.distance
   }
   // The lie of the land under the whole body, not just under its middle: this is what the body lines up with.
-  const land1 = new V(), spoke = new V(), broad = new V()
+  // A step begins where the one before it ended, and nobody moves the furniture: with the body turned by less than a degree that look still holds.
+  const land1 = new V(), spoke = new V(), broad = new V(), last = {bvh: null, pos: new V(), up: new V(), forward: new V(), body: new V(), out: new V()}
   function lie(out) {
+    if (last.bvh === bvh && last.pos.distanceToSquared(pos) < 1e-14 && last.up.dot(up) > .99999 && last.forward.dot(forward) > .9999 && last.body.dot(smoothUp) > .9999) return out.copy(last.out)
+    last.bvh = bvh; last.pos.copy(pos); last.up.copy(up); last.forward.copy(forward); last.body.copy(smoothUp); return last.out.copy(look(out))
+  }
+  function look(out) {
     c.crossVectors(smoothUp, forward); out.copy(up).multiplyScalar(1.2)
     for (const [f, r] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       spoke.copy(forward).multiplyScalar(f).addScaledVector(c, r); const d = sight(pos, spoke, .007); probe.copy(pos).addScaledVector(spoke, d < .007 ? Math.max(0, d - .0015) : .006)
-      closest(probe, land1); probe.sub(land1); const l = probe.length(); if (l > 1e-5 && l < .014) out.addScaledVector(probe, 1 / l)
+      closest(probe, land1, .014); probe.sub(land1); const l = probe.length(); if (l > 1e-5 && l < .014) out.addScaledVector(probe, 1 / l)
     }
     return out.lengthSq() > .2 ? out.normalize() : out.copy(up)
   }
@@ -541,7 +547,7 @@ export function createPlayer(bvh, events) {
           n1.addScaledVector(up, -n1.dot(up)); const into = n1.lengthSq() > 1e-4 ? -wish.dot(n1.normalize()) : 0; if (into > 0) wish.addScaledVector(n1, into * clamp((far - d) / .002, 0, 1))
         }
         if (!s.charging && k >= .6 && up.y > -.6 && descend(c.clone())) return s.climb ? climbing(dt) : undefined
-        probe.copy(pos).addScaledVector(up, .0042).addScaledVector(c, .0055); a.copy(probe); closest(a, foot); n1.subVectors(a, foot); const room = n1.length()
+        probe.copy(pos).addScaledVector(up, .0042).addScaledVector(c, .0055); a.copy(probe); closest(a, foot, .012); n1.subVectors(a, foot); const room = n1.length()
         if (room < .0052 && n1.dot(up) < 0) { n1.addScaledVector(up, -n1.dot(up)); const into = n1.lengthSq() > 1e-9 ? -wish.dot(n1.normalize()) : 0; if (into > 0) wish.addScaledVector(n1, into) }
       }
       // It slows down where the ground turns faster than it can.
@@ -563,7 +569,7 @@ export function createPlayer(bvh, events) {
           // Each step is far shorter than the ride height, so the centre never
           // crosses a surface and the closest point always lies underfoot.
           for (let k = 0; k < 3; k++) {
-            closest(pos, a); b.subVectors(pos, a); const d = b.length()
+            closest(pos, a, R * 2); b.subVectors(pos, a); const d = b.length()
             if (d < 1e-6) { pos.copy(before); break }
             b.multiplyScalar(1 / d)
             // Caught between two surfaces: keep hold of this one and go no further.

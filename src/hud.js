@@ -74,14 +74,20 @@ export function floater(p, text, camera, healed = false) {
   b.onanimationend = () => b.remove()
   aside([b])
 }
-// Points that rise where a message stands start below it. Those already on their way stay as they are.
+// Points rise by this much. Where that would lead through a message they go above it, or start further down where it stands
+// high up. Those already on their way glide there.
+const RISE = 58
+export function beside({x, y, wide, high}, {left, top, width, height}, tall) { // where they start instead, or null if they are in nobody's way
+  if (x > left + width + 8 || x + wide < left - 8 || y + high < top - 4 || y - RISE > top + height + 4) return null
+  return top > tall * .42 ? top - high - 8 : top + height + RISE + 8
+}
 function aside(all = $('#floaters').children) {
   const message = $('#toast'); if (!message.classList.contains('on')) return
-  const top = message.offsetTop, left = message.offsetLeft - message.offsetWidth / 2, right = left + message.offsetWidth, low = top + message.offsetHeight
+  const {offsetWidth: width, offsetHeight: height, offsetTop: top} = message, place = {left: message.offsetLeft - width / 2, top, width, height}
   for (const b of all) {
-    if (b.getAnimations?.()[0]?.currentTime > 60) continue
-    const x = b.offsetLeft, y = b.offsetTop
-    if (y < low + 4 && y + b.offsetHeight > top - 4 && x < right + 8 && x + b.offsetWidth > left - 8) b.style.top = `calc(${low + 10}px + .7em)`
+    const y = b.offsetTop, to = beside({x: b.offsetLeft, y, wide: b.offsetWidth, high: b.offsetHeight}, place, pane.h); if (to === null) continue
+    if (b.getAnimations?.()[0]?.currentTime > 60) b.animate({translate: ['0 0', `0 ${to - y}px`]}, {duration: 420, easing: SPRING, fill: 'forwards'})
+    else b.style.top = `calc(${to}px + .7em)`
   }
 }
 // The launch, live: the same numbers the physics is about to use.

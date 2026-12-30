@@ -43,10 +43,10 @@
   body:has(#weave:not([hidden])) #tracker {translate:none}
 }
 @media(min-aspect-ratio:1/1) and (max-height:620px) and (max-width:1100px),(pointer:coarse) and (max-height:480px) and (min-aspect-ratio:1/1) {
-  body:has(#hint.on) #tracker {opacity:0}
+  body:has(#hint.on) #tracker {opacity:0;transition:opacity .1s}
 }
 @media(max-aspect-ratio:1/1) and (max-height:620px),(pointer:fine) and (max-height:420px) {
-  body:has(#card.on,#hint.on) #tracker {opacity:0}
+  body:has(#card.on,#hint.on) #tracker {opacity:0;transition:opacity .1s}
 }
 /* On its side a phone has room for the task where the hint goes, between the stick and the buttons. Any higher it stands on the spider. */
 @media(pointer:coarse) and (min-aspect-ratio:1/1) and (min-height:331px) and (max-height:480px) {

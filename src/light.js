@@ -159,6 +159,9 @@ export function lit(material, {bounceScale = 1, still = false} = {}) {
 // In a tight corner the lens backs into the cake, so whatever stands between it and
 // the spider is cut away. xyz: the spider in view space, w: radius of the opening.
 export const cutaway = {value: new T.Vector4(0, 0, -1, 0)}
+// What stands on something else never saw any light where they touch, nor did the gap under the cover of a book. A spider gets in
+// there, and a picture of pure black says nothing. So there is this much light at least, 0 to 1, and more while that window is open.
+export const covered = {value: new T.Vector2(.025, .07)}
 // Survey origin in kitchen metres. Keep the original floor and plaster in
 // place until the floorboards and the cupboard are ready to draw.
 export const passageOpening = {value: new T.Vector4(0, 0, 0, 0)}
@@ -211,7 +214,7 @@ export function baked(material, atlas, range, kitchen = false) {
   material.lightMapIntensity = range * Math.PI * (kitchen && /^plaster\b/.test(material.name) ? 2 : 1)
   if (kitchen) material.defines = {...material.defines, INDOORS: ''}
   material.onBeforeCompile = shader => {
-    shader.uniforms.cutaway = cutaway; shader.uniforms.turn = turn; shader.uniforms.blockers = blockers
+    shader.uniforms.cutaway = cutaway; shader.uniforms.covered = covered; shader.uniforms.turn = turn; shader.uniforms.blockers = blockers
     if (frame) {
       // Measured in the coordinates used by adventure/route.py. Both faces
       // of the old 16 cm wall must go, even in the reflected view. Leave
@@ -226,7 +229,7 @@ export function baked(material, atlas, range, kitchen = false) {
           if (abs(local.x) < halfWidth && local.z > 1.67 && local.z < 2.7424 && local.y < .64) discard;
         }`)
     }
-    shader.fragmentShader = `uniform float turn;uniform vec4 cutaway,blockers[${BLOCKERS}];float relief=0.,shade=1.,rub=0.;\n` + noise + '\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    shader.fragmentShader = `uniform float turn;uniform vec2 covered;uniform vec4 cutaway,blockers[${BLOCKERS}];float relief=0.,shade=1.,rub=0.;\n` + noise + '\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       if (cutaway.w > 0.) { vec3 p = -vViewPosition; float t = dot(p, cutaway.xyz) / dot(cutaway.xyz, cutaway.xyz);
         float open = length(p - cutaway.xyz * t) / (cutaway.w * min(1., (1. - t) * 4.));
         if (t < .94 && smoothstep(1.2, .5, open) > fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * turn, vec2(.06711056, .00583715))))) discard; }`)
@@ -244,6 +247,8 @@ export function baked(material, atlas, range, kitchen = false) {
       {
         float open = dot(lightMapTexel.rgb, vec3(.2126, .7152, .0722)) * ${range.toFixed(4)};
         radiance *= clamp(open * 2.6, .06, 1.15);
+        ${kitchen ? `// Added by itself: the inside of a book's cover counts as metal, and metal takes no soft light.
+        reflectedLight.indirectDiffuse += vec3(1., .9, .78) * max(0., mix(covered.x, covered.y, min(1., cutaway.w * 22.)) - open) * max(diffuseColor.rgb, vec3(.04));` : ''}
       }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       {

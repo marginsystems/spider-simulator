@@ -23,7 +23,7 @@ export function spring(s, to, time, most, dt) {
 export function createView(bvh) {
   const ray = new T.Ray(), dir = new V(), d = new V(), tmp = new V(), side = new V(), up = new V(0, 1, 0), want = new V(), next = new V(), lie = new V(), over = new V(), hit = {point: new V()}, pos0 = new V()
   const s = {pos: new V(), look: new V(), focus: new V(), dir: new V(0, .3, 1), turn: {x: 0, v: 0}, tilt: {x: 0, v: 0}, arm: 0, pull: 0, rise: .01, slip: new V(), bow: new V(), aim: new V(), push: new V(), stuck: 0, place: 0, bad: 0, good: 0, hidden: 0, lost: 0, rush: 0, cut: 0, fresh: true}
-  const cast = (from, to, far) => { ray.origin.copy(from); ray.direction.copy(to); const h = bvh.raycastFirst(ray, T.DoubleSide); return h && h.distance < far ? h.distance : far }
+  const cast = (from, to, far) => { ray.origin.copy(from); ray.direction.copy(to); const h = bvh.raycastFirst(ray, T.DoubleSide, 0, far + 1e-6); return h && h.distance < far ? h.distance : far }
   const point = (yaw, pitch, out) => out.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
   // Free on both sides, or above and below: it is only a stick.
   const past = (from, to, far) => {

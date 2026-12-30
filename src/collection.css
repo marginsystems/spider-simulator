@@ -88,7 +88,7 @@ body:not([data-screen=play]) #pause {display:none}
 @media(pointer:coarse),(max-height:620px),(max-width:890px) {
   #tracker {top:auto;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);font-size:14px;white-space:nowrap;animation:none}
   #tracker small {font-size:12px}
-  body:has(#lab.on) #tracker {opacity:0}
+  body:has(#lab.on) #tracker {opacity:0;transition:opacity .1s}
 }
 @media(max-aspect-ratio:1/1) {
   #shade::before {background:linear-gradient(0deg,#140a0599,#140a0548 43%,transparent 78%)}
@@ -97,7 +97,7 @@ body:not([data-screen=play]) #pause {display:none}
   /* Under the spider it stood in the way of the hunt. Here the numbers of a jump and the facts take turns with it. */
   #tracker {top:156px;bottom:auto;left:max(24px,env(safe-area-inset-left));transform:none;white-space:normal;max-width:calc(100vw - 150px)}
   .arcade #tracker {margin-top:0}
-  body:has(#card.on) #tracker {opacity:0}
+  body:has(#card.on) #tracker {opacity:0;transition:opacity .1s}
 }
 @media(max-width:990px),(max-height:540px) {
   #species {font-size:clamp(25px,3.45vw,36px)}
@@ -125,7 +125,7 @@ body:not([data-screen=play]) #pause {display:none}
   #closet {left:18px}
   #collection b {display:none}
   #tracker {bottom:76px}
-  body:has(#hint.on,#toast.on) #tracker {opacity:0}
+  body:has(#hint.on,#toast.on) #tracker {opacity:0;transition:opacity .1s}
 }
 @media(max-height:330px) {
   #closet {width:min(278px,calc(100vw - 32px))}
