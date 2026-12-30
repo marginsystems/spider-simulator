@@ -4,6 +4,7 @@ import * as T from 'three'
 import {START} from '../player.js'
 import {blow} from '../swatter.js'
 import {ROUND, LESSON} from '../round.js'
+import {look, places, blank as untried, BLIND} from '../search.js'
 import {createTable, spot, swatTimes, CAUGHT, FLY} from './table.js'
 import {createWire, createClock, ticket, worldOf} from './wire.js'
 import {createCrossing, streetPose, readStreet} from './crossing.js'
@@ -64,7 +65,7 @@ export function guestColour(colour, all, notes) {
   return pick([colour, ...worn], unseen) || pick(worn, unseen) || pick([colour, ...worn]) || 1
 }
 
-export function join({room, spider, dev, game, scene, camera, bvh, player, skills, flies: own, swatter: tool, caught, beaten, earn, onBeat, record, tufts, struckFrom, dressTag, toast, hint, audio, exposed, coarse, tape, shelf}) {
+export function join({room, spider, dev, game, scene, camera, bvh, player, skills, flies: own, swatter: tool, caught, beaten, earn, onBeat, record, tufts, struckFrom, dressTag, toast, hint, audio, exposed, sight, lostYou, coarse, tape, shelf}) {
   const rivals = new Map(), leaving = new Set(), names = new Map(), people = [], frustum = new T.Frustum(), m4 = new T.Matrix4(), v = new V(), list = document.createElement('ul'), css = n => '#' + shade(n).toString(16).padStart(6, '0')
   list.id = 'rivals'; document.body.append(list); camera.layers.enable(LAYER)
   const run = {life: 0, entered: false, away: document.hidden} // how often this player has come in, and whether it is in or only in the menu
@@ -98,6 +99,10 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     ...seats(own),
     touches: (i, at, t) => suppliesReady() && (i ? legSupply : supply).touches(t, start.fromArray(at), kitchenOpen),
     cast: at => invite(at), send: e => wire.event(e), exposed: at => exposed(v.fromArray(at)),
+    search(s, dt, covered, ready, at, seen, free) {
+      const next = look(s.left ? s : Object.assign(s, untried()), dt, covered, ready, () => places(at, seen, {free}))
+      return next && {...next, top: tool.lands(next.x, next.z, next.yaw), speed: BLIND}
+    },
     won(i, {extra: {at, air, bite, life}}) {
       if (street) return
       // Wait for the host to settle a contested fly. Never carry healing into a new life.
@@ -809,6 +814,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     }}
   })
   const CROSS = new T.Quaternion().setFromEuler(new T.Euler(.15, 1.45, 0, 'YXZ')), size = own.flies[0].g.scale.x
+  let blindly = -1e9 // when the last blow came that was looking for this spider
   const swatter = Object.create(tool, {
     reset: {value() {}},
     update: {value(dt, at, vel, grounded, events) {
@@ -817,7 +823,11 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
       if (gone > 1000 || !table.running(t) && tool.phase === 'hover') tool.reset()
       let step = gone / 1000
       if (k && k.n !== shown && time >= k.t) {
-        shown = k.n; const late = time - k.t; if (late < swatTimes(k.speed).hover) { tool.start(v.fromArray(k.at), k.speed); tool.yaw = k.yaw; step = late / 1000; if (k.who === me && playing()) { audio.play('warn'); toast('Move!', true, 900) } }
+        shown = k.n; const late = time - k.t; if (late < swatTimes(k.speed).hover) {
+          // Where a blind blow comes down is known from the start. Any other one follows the spider it is after.
+          tool.start(v.fromArray(k.at), k.speed, {yaw: k.yaw, blind: !!k.locked}); step = late / 1000
+          if (k.who === me && playing()) { if (tool.blind) { lostYou(k.t - blindly > 5000 && sight.covered); blindly = k.t } else { audio.play('warn'); toast('Move!', true, 900) } }
+        }
       }
       if (tool.phase === 'away') return tool.update(step, at, vel, grounded, events)
       const mine = k?.who === me, one = !mine && rivals.get(k?.who), other = one?.body
@@ -828,8 +838,8 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
       }
       const was = tool.phase
       // It follows the one it is after. The rest is each spider's own business: am I under it?
-      if (was === 'hover') tool.update(step, mine ? at : one?.recorded ? v.fromArray(k.at) : other?.shown ? other.pos : tool.at, mine ? vel : NONE, grounded, events)
-      else tool.update(step, at, vel, grounded, {...events, hit: (how, ...rest) => { flatten(tool); events.hit(playing() ? how : MISS, ...rest) }})
+      if (was === 'hover') tool.update(step, mine ? at : one?.recorded ? v.fromArray(k.at) : other?.shown && exposed(other.pos) ? other.pos : tool.at, mine ? vel : NONE, grounded, events, mine ? sight : null)
+      else tool.update(step, at, vel, grounded, {...events, hit: (how, ...rest) => { flatten(tool); events.hit(playing() ? how : MISS, ...rest) }}, sight)
       if (tool.phase === 'stay' && !tool.body) for (const r of rivals.values()) if (r.state?.flat && blow(v.fromArray(r.state.at), tool.at, tool.yaw, tool.top).hit) tool.body = true // it lies on them too
       if (was === 'hover' && tool.phase === 'lock' && (mine || one?.recorded)) table.lock(k.n, [tool.at.x, tool.top, tool.at.z])
     }}

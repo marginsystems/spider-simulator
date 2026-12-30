@@ -32,6 +32,7 @@ They are all in `src/remix.config.js`, each with its unit and a sensible range. 
 | `texts.swatted`, `texts.morning` | The two ways a round ends: two title lines and a sentence | short |
 | `round.seconds`, `round.secondsPerCatch` | How long a round is, and what a catch wins back | 30 to 180, 0 to 10 |
 | `round.points`, `round.airTimes`, `round.dodgePoints` | Points for a catch, for one in mid leap, for a near miss | 10 to 1000, 1 to 5, 0 to 1000 |
+| `round.nervePoints` | Points for sitting still under cover until they stop looking | 0 to 1000 |
 | `round.comboMost`, `round.comboSeconds` | How high a row of catches counts, how long it lasts | 1 to 20, 2 to 20 |
 | `round.lessonSeconds` | How long the clock waits for a new player's first catch | 0 to 60 |
 | `spider.walk`, `spider.stalk` | Walking speed, and the part of it that is left with Shift | .1 to .35, .1 to .6 |

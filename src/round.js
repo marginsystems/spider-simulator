@@ -2,11 +2,12 @@
 // or the camera. It works on a plain object, `g`, and says what happened, so it can be tested and run anywhere.
 import {MathUtils} from 'three'
 import {REMIX} from './remix.config.js'
+import {BLOWS, blank as untried} from './search.js'
 const {clamp, lerp, damp} = MathUtils, {round: rule, swatter} = REMIX
-export const ROUND = rule.seconds, DODGE = rule.dodgePoints, LESSON = rule.lessonSeconds // seconds; points for a swat that just missed; seconds a first round teaches at most
+export const ROUND = rule.seconds, DODGE = rule.dodgePoints, NERVE = rule.nervePoints, LESSON = rule.lessonSeconds // seconds; points for a swat that just missed; points for sitting still while it is looked for; seconds a first round teaches at most
 
 // How every round starts.
-export const blank = () => ({next: 0, under: 0, time: ROUND, score: 0, combo: 0, comboTime: 0, caught: 0, topCombo: 0, idle: 0, onTable: 0, attack: 0, over: 0, slow: 1, grey: 0, shake: 0, elapsed: 0, spooked: 0, tick: 0, film: 1, calm: 0, told: 0, falls: 0, look: 0, seen: 0, walked: 0, longest: 0, fresh: 0, sent: false, reason: ''})
+export const blank = () => ({next: 0, under: 0, time: ROUND, score: 0, combo: 0, comboTime: 0, caught: 0, topCombo: 0, idle: 0, onTable: 0, attack: 0, over: 0, slow: 1, grey: 0, shake: 0, elapsed: 0, spooked: 0, tick: 0, film: 1, calm: 0, told: 0, falls: 0, look: 0, seen: 0, walked: 0, longest: 0, fresh: 0, sent: false, reason: '', search: untried(), held: 0, paid: -1})
 
 // A fly is caught, `far` metres from where the leap began. One caught in the air counts more.
 export function take(g, air, far) {
@@ -38,3 +39,12 @@ export function hunted(g, dt, pos, reach) {
   if (g.elapsed <= swatter.firstSeconds || g.attack > 0 || g.onTable <= patience || !reach()) return 0
   g.attack = lerp(...swatter.rest, clamp(g.elapsed / 90, 0, 1)); return lerp(...swatter.speed, clamp(g.elapsed / 110, 0, 1))
 }
+// A blind blow came down and it did not move. After the last one of a search that is worth something, but only once for every fly:
+// nobody gets rich by staying there. Gives back the points, 0 for none, or nothing while the search goes on.
+export function held(g) {
+  if (++g.held < BLOWS) return null
+  g.held = 0; if (g.caught <= g.paid) return 0
+  g.paid = g.caught; g.score += NERVE; return NERVE
+}
+// They saw it run out in the middle of a search: the next blow is for it.
+export function spotted(g, pos) { g.nest.copy(pos); g.onTable = 1e3; g.attack = Math.min(g.attack, .4) }

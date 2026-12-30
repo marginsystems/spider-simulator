@@ -37,6 +37,18 @@ export function createCrumbs(scene) {
         c.s = .0006 + Math.random() * .0016; c.f = floor
       }
     },
+    // A little comes loose from whatever is `high` over it and falls down around it.
+    fall(at, high, amount = 26) {
+      let k = 0
+      for (const c of list) {
+        if (k >= amount) break
+        if (c.s > .0002) continue
+        k++; busy = true
+        const a = Math.random() * 6.28, r = .006 + Math.random() * .034
+        c.p.set(at.x + Math.cos(a) * r, at.y + Math.min(high, .12) * (.75 + Math.random() * .2), at.z + Math.sin(a) * r)
+        c.v.set(Math.cos(a) * .02, -Math.random() * .05, Math.sin(a) * .02); c.s = .0003 + Math.random() * .0009; c.f = at.y - .005
+      }
+    },
     update(dt) {
       if (!busy) return
       let count = 0

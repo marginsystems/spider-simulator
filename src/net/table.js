@@ -43,16 +43,18 @@ export function spot(r, t) {
 // The bite that came first in time wins, not the message that came first. A dead heat goes to whoever has been here longer.
 export const settle = claims => claims.reduce((a, b) => b.t < a.t || b.t === a.t && b.id < a.id ? b : a)
 export const SOON = 9000, LATE = 1500, NEXT_TO = .12, OFF = .06 // recorded rivals: ms before a bite that a fly is sent there, and when it is too late for that; m the player has to be away from there, and the fly may be off
-const SLAM = 75, SPOKEN = 5200 // ms: the swatter on its way down, and how long before a recorded blow it goes for nobody else
+const SLAM = 75, STAY = 500, SPOKEN = 5200, PEEK = 200 // ms: the swatter on its way down, and how long before a recorded blow it goes for nobody else. How often it is checked who is out of sight
 const pace = ms => round(lerp(.72, 1.6, clamp(ms / 110_000, 0, 1)) * 100) / 100, offTable = p => abs(p[0]) > .9 || abs(p[2]) > .5
 export const swatTimes = speed => ({hover: 1350 / speed, lock: 300 + 140 / speed, rest: 1175})
 
 // seat(i, how, away, was, goal) finds fly i somewhere to go, or the way to `goal`: {home, up}, and for a flight {from, time, arch}. `how` is 'place', 'leave', 'flee' or
 // 'arrive', `was` its record so far. It gives nothing if there is no free way. send(e) reaches everyone else. won/lost tell this player about its own bites.
 // ahead(at, way) finds a place in plain sight for somebody at `at`: {home, up}, or nothing.
+// search(s, dt, covered, ready, at, seen, free) gives the next blind blow for somebody out of sight at `at`, last seen at `seen`: {x, z, yaw, top, speed}, or nothing.
+// It keeps what it has to remember in `s`, and sets `s.seen` when somebody runs out in the middle of it. See search.js.
 // cast(at) is asked while nobody else is here. It names recorded rivals who start now, `at` ms after the start, with the times of their own
 // round: {catches: [{by, t, home, up, ...}], blows: [{by, t, at}]}, see tape.js.
-export function createTable({seat, send, touches, ahead = () => null, cast = () => null, exposed = () => true, random = Math.random, won = () => {}, lost = () => {}}) {
+export function createTable({seat, send, touches, ahead = () => null, cast = () => null, exposed = () => true, search = () => null, random = Math.random, won = () => {}, lost = () => {}}) {
   const s = {me: 1, host: 1, term: 0, round: {n: 0, start: 0}, flies: Array(COUNT).fill(null), strike: null}
   let heard = 0, last = 0, flushed = 0, beaten = 0, turn = 0, ready = 0, blows = 0, vacant = 0
   let people = []
@@ -264,15 +266,26 @@ export function createTable({seat, send, touches, ahead = () => null, cast = () 
       b.done = true; if (!people.some(p => p.id === b.by && p.hunting) || hunters.some(p => p.learning && gap(p.at, b.at) < .25)) continue // not next to somebody who is still learning
       s.strike = {n: blows = next(blows), who: b.by, t: round(max(start, t)), speed, yaw: round((random() - .5) * 90) / 100, at: b.at.map(tidy), locked: null}; ready = now + AHEAD + hover + lock + rest + 3000; beaten = 0; return
     }
-    let worst = null, most = 1, age = 0
+    let worst = null, most = 1, age = 0, blind = null
     for (const p of hunters) if (!p.recorded) {
-      let n = nests.get(p.id); if (!n || n.life !== p.life) nests.set(p.id, n = {at: p.at, since: now, came: now, life: p.life, seen: now})
+      let n = nests.get(p.id); if (!n || n.life !== p.life) nests.set(p.id, n = {at: p.at, since: now, came: now, life: p.life, seen: now, peek: now, last: p.at, hunt: {}})
       if (gap(n.at, p.at) > .16 || now - n.seen > 500) { n.at = p.at; n.since = now } n.seen = now // back from a pause it starts counting again
       if (p.learning) n.came = n.since = now // not before somebody knows how to get away
-      const alive = now - n.came, k = clamp(alive / 90_000, 0, 1), over = (now - n.since) / lerp(7000, 3400, k)
-      if (alive >= CALM && over > most && !p.air && p.level > .5 && abs(p.at[0]) < .86 && abs(p.at[2]) < .48 && exposed(p.at)) { worst = p; most = over; age = alive }
+      const alive = now - n.came, k = clamp(alive / 90_000, 0, 1), over = (now - n.since) / lerp(7000, 3400, k), onTop = abs(p.at[0]) < .86 && abs(p.at[2]) < .48 && p.at[1] > -.005
+      if (now - n.peek >= PEEK && !blind) {
+        const covered = onTop && (!p.air && p.level <= .5 || !exposed(p.at)); if (!covered) n.last = p.at
+        const found = search(n.hunt, min(now - n.peek, 1000) / 1000, covered && alive >= CALM && !p.learning, now >= ready, p.at, n.last, (x, z) => !hunters.some(o => o.learning && hypot(o.at[0] - x, o.at[2] - z) < .25)); n.peek = now
+        if (n.hunt.seen) { n.at = p.at; n.since = now - 1e5; ready = min(ready, now + 400) } // it ran out in the middle of a search
+        if (found) blind = {id: p.id, ...found}
+      }
+      if (alive >= CALM && over > most && !p.air && p.level > .5 && onTop && exposed(p.at)) { worst = p; most = over; age = alive }
     }
     for (const id of nests.keys()) if (!people.some(p => p.id === id)) nests.delete(id)
+    if (blind) { // where it comes down is settled from the start, and that is how everybody knows that it follows nobody
+      const {id, x, z, top, yaw, speed} = blind, {hover, lock} = swatTimes(speed), at = [x, top, z].map(tidy)
+      s.strike = {n: blows = next(blows), who: id, t: round(now - s.round.start + AHEAD), speed, yaw: round(yaw * 100) / 100, at, locked: at}
+      ready = now + AHEAD + hover + lock + SLAM + STAY + 300; beaten = 0; return
+    }
     if (!worst || now < ready) return
     const speed = pace(age), {hover, lock, rest} = swatTimes(speed)
     s.strike = {n: blows = next(blows), who: worst.id, t: round(now - s.round.start + AHEAD), speed, yaw: round((random() - .5) * 90) / 100, at: worst.at.map(tidy), locked: null}
