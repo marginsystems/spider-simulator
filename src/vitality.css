@@ -40,9 +40,10 @@
 }
 @media(max-width:365px) and (max-aspect-ratio:1/1) {#level span {bottom:max(203px,calc(173px + env(safe-area-inset-bottom)))}} /* Weave is there */
 @media(max-width:330px) and (max-aspect-ratio:1/1) {
-  #level span {transition:translate .5s var(--spring)}
-  body:has(#toast.on) #level span {translate:0 -14px}
-  body:has(#toast.on):has(#hint.on) #level span {translate:0 calc(max(0px,var(--hint,0px) - var(--line,36px)) - 14px)} /* a long hint moves the message down */
+  #level span {bottom:max(201px,calc(171px + env(safe-area-inset-bottom)));padding:4px 7px;transition:translate .5s var(--spring),scale .5s var(--spring)}
+  body:has(#toast.on) #level span {translate:0 -20px}
+  body:has(#toast.on):has(#hint.on) #level span {translate:0 calc(max(0px,var(--hint,0px) - var(--line,36px)) - 20px)} /* a long hint moves the message down */
+  body:has(#toast.on):has(#card.on) #level span {scale:0;transition:translate .5s var(--spring),scale .25s ease-in} /* a whole fact and a message leave no room */
 }
 @media(max-width:480px) and (max-aspect-ratio:1/1) {
   #score:has(#nerve:not([hidden])) {left:max(12px,env(safe-area-inset-left));font-size:clamp(20px,6vw,26px);min-width:calc(50vw - 74px);height:36px;flex-direction:column;justify-content:center;gap:0}

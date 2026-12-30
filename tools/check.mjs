@@ -266,6 +266,7 @@ async function screens() {
       $('#level span')?.remove(); const news = document.createElement('span'); news.innerHTML = '<b>Level 12 · </b>+1 skill point'; $('#level').append(news)
       const words = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect() }, meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
       const look = (card, hint) => {
+        $('#cardText').rolled?.cancel() // the game folds a card after a while: measured is the whole one
         $('#card').classList.toggle('on', card); $('#hint').classList.toggle('on', hint)
         const seen = ['#card', '#hint', '#lab', '#toast', '#eyes', '#leap', '#stick', '#clock', '#score', '#level', '#level span', '#nerve', '#signals', '#corner', '#rivals', '#weave', '#tracker'].filter(k => getComputedStyle($(k)).display !== 'none' && getComputedStyle($(k)).opacity !== '0').map(k => [k, $(k).getBoundingClientRect()])
         if (!card && !seen.some(([k]) => k === '#rivals')) hits.add('#rivals is missing')
@@ -331,7 +332,7 @@ async function screens() {
           document.body.classList.add('quiet'); look(screen + ' without tips', parts); document.body.classList.remove('quiet')
         }
       }
-      const fits = innerWidth >= 900 && innerHeight >= 481 || innerWidth < innerHeight && innerHeight >= 720, facts = (...how) => { $('#card').classList.add('on'); for (const n of notes) { put({'#cardFigure': n.figure, '#cardTitle': n.title, '#cardText': n.text}); menu(...how) } if ((getComputedStyle($('#card')).opacity === '1') !== fits) hits.add('the fact in: ' + how[0]); $('#card').classList.remove('on') }
+      const fits = innerWidth >= 900 && innerHeight >= 481 || innerWidth < innerHeight && innerHeight >= 720, facts = (...how) => { $('#cardText').rolled?.cancel(); $('#card').classList.add('on'); for (const n of notes) { put({'#cardFigure': n.figure, '#cardTitle': n.title, '#cardText': n.text}); menu(...how) } if ((getComputedStyle($('#card')).opacity === '1') !== fits) hits.add('the fact in: ' + how[0]); $('#card').classList.remove('on') }
       $('#card').classList.remove('on')
       const round = [['Score', '12,840'], ['Best', '13,260'], ['Flies', 24], ['New facts', 12], ['Longest', '31.4 cm']]
       menu('menu', 'Spider', 'Simulator', STORY, 'Play'); for (const company of ['2 recorded rivals', '1 recorded, 1 bot', 'You and 2 bots']) menu('menu', 'Spider', 'Simulator', STORY, 'Play', [], company); menu('menu', 'Spider', 'Simulator', STORY, 'Reconnect', [], 'It is full right now')
