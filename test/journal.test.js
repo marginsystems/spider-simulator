@@ -32,7 +32,7 @@ test('a daily win counts once across both routes, tabs, reloads and idle days', 
   assert.equal(s.open().stats.days, 2)
 })
 
-test('all hunts can be finished peacefully and days unlock both special coats beyond level ten', () => {
+test('all hunts can be finished peacefully, and playing on two and on seven days brings the special coats beyond level ten', () => {
   const s = save(), book = createTrials({storage: s.storage}), skills = createSkills({storage: s.storage})
   for (let i = 0; i < 40; i++) skills.gain('win')
   skills.peaceful(true)
@@ -44,8 +44,8 @@ test('all hunts can be finished peacefully and days unlock both special coats be
       if (completed) skills.gain('daily')
     }
     book.progress(j.stats)
-    assert.equal(book.earned(14), i >= 3)
-    assert.equal(book.earned(15), i >= 10)
+    assert.equal(book.earned(14), i >= 2)
+    assert.equal(book.earned(15), i >= 7)
     assert.equal(j.earned(titles.at(-1)), i >= 30)
     s.advance(1)
   }

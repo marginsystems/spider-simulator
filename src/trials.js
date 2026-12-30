@@ -18,8 +18,8 @@ export const trials = [
   {coat: 6, key: 'catches', goal: 30, task: 'Catch 30 ' + many, tip: 'Every catch counts, across all your lives.'},
   {coat: 13, key: 'air', goal: 12, task: 'Catch 12 in midair', tip: 'Aim at ' + one + ' from a few centimetres away.',
     alt: REMIX.openKitchen ? {key: 'hits', goal: 3, task: 'Land 3 hits on rivals'} : null},
-  {coat: 14, key: 'days', goal: 3, task: 'Finish 3 daily hunts', tip: 'Open My spider to see today’s hunt.'},
-  {coat: 15, key: 'days', goal: 10, task: 'Finish 10 daily hunts', tip: 'Every completed day counts, even if you skip a day.'}
+  {coat: 14, key: 'played', goal: 2, task: 'Play on 2 days', tip: 'Come back tomorrow and catch ' + one + '.'},
+  {coat: 15, key: 'played', goal: 7, task: 'Play on 7 days', tip: 'Every day you play counts, even if you skip one.'}
 ]
 const KEY = 'spider-coats-v1'
 const limit = {}
@@ -35,7 +35,8 @@ export function createTrials({storage = () => localStorage, notes = new Set(), b
   try { saved = JSON.parse(storage().getItem(KEY)) } catch {}
   const stats = {}
   for (const key of Object.keys(limit)) stats[key] = count(key, saved?.stats?.[key])
-  // Credit the feats older saves can prove.
+  // Credit the feats older saves can prove. A finished hunt of the day was a day of play.
+  stats.played = Math.max(stats.played, count('played', saved?.stats?.days))
   stats.notes = Math.max(stats.notes, count('notes', notes.size))
   stats.score = Math.max(stats.score, count('score', best))
   if (notes.has('grip')) stats.inverted = 1
@@ -74,7 +75,7 @@ export function createTrials({storage = () => localStorage, notes = new Set(), b
     wear(n) { if (earned(n)) { worn = n; save() } },
     track(n) { if (locked(n)) { pin = n; save() } },
     catch({caught, combo, score}, air) { record({catches: stats.catches + 1, air: stats.air + Number(air), haul: caught, combo, score}) },
-    progress({hits, air, days}) { record({hits, air, days}) },
+    progress({hits, air, played}) { record({hits, air, played}) },
     land(metres) { record({landings: stats.landings + 1, jump: metres * 100}) },
     find(notes) { if (notes.size > stats.notes) record({notes: notes.size}) },
     climb(y, upsideDown) { if (y * 100 >= stats.height + 1 || upsideDown && !stats.inverted) record({height: y * 100, inverted: Number(upsideDown)}) },

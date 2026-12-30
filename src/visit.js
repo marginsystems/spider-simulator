@@ -4,12 +4,12 @@
 const PLACES = ['loading', 'menu', 'play', 'pause', 'over', 'notes', 'coats', 'spider']
 const OPENED = {pause: 'pauses', notes: 'notes', coats: 'coats', spider: 'journal'}
 
-// look() takes {game, player, net, skills, dialog, failed, sharp, soft}, called a few times a second with the seconds in between.
+// look() takes {game, player, net, skills, dialog, failed, sharp, soft, day}, called a few times a second with the seconds in between.
 export function createVisit({version, known = false}) {
   const steps = {}, n = {catches: 0, leaps: 0, swats: 0, losses: 0, wins: 0, lives: 0, rivals: 0, pauses: 0, coats: 0, notes: 0, journal: 0, skills: 0}
   let s = 0, ready = null, screen = 'loading', at = 'loading', since = null, by = null, mode = null, caught = 0, leaping = false, over = false, skills = false, wins = 0, frames = 0, seconds = 0, joined = false
   const reach = k => { if (ready !== null && !(k in steps)) steps[k] = Math.round(s - ready) }
-  function look(dt, {game, player, net, skills: trained, dialog, failed, sharp, soft}) {
+  function look(dt, {game, player, net, skills: trained, dialog, failed, sharp, soft, day}) {
     s += dt
     if (since !== null) since += dt
     if (game.screen !== 'loading' && ready === null) { ready = s; n.load = Math.round(s) }
@@ -17,6 +17,7 @@ export function createVisit({version, known = false}) {
     if (net && ready !== null) { const on = net.status === 'online' && !net.alone; if (on && !('join' in n)) n.join = Math.round(s - ready); if (joined && !on) n.drops = (n.drops || 0) + 1; joined = on; if (net.alone) n.alone = 1 }
     if (sharp) n.sharp = Math.round(sharp * 100) // per cent of the full picture, see pace.js
     if (soft) n.soft = 1 // the browser draws without the graphics card
+    if (day && !n.day) n.day = day // which day of playing this is for them, see days.js
     const playing = game.screen === 'play', dead = game.over > 0
     if (game.screen !== screen) { const k = OPENED[game.screen]; if (k) n[k]++; screen = game.screen }
     if (dialog && !skills) n.skills++
