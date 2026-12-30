@@ -54,11 +54,11 @@
 #who {display:flex;white-space:nowrap;font-variant-numeric:tabular-nums}
 #journalAccount {min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:700;color:var(--paper)}
 #journalAccount:not(:empty)+#standing::before {content:"·";margin:0 .5em}
-#bond>div:first-child,#today>div:first-child,#honours>div:first-child,#routes p {display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+#bond>div:first-child,#week>div:first-child,#today>div:first-child,#honours>div:first-child,#routes p {display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 #bond {margin-top:12px}
 #identity {font:600 italic 19px/1.2 Fraunces,serif;color:var(--paper)}
-#bond b,#bonus,#titleCount,#routes b {color:var(--butter);white-space:nowrap;font-variant-numeric:tabular-nums}
-#identity,#bond b,#bonus,#titleCount,#huntName {display:inline-block}
+#bond b,#bonus,#dayGift,#titleCount,#routes b {color:var(--butter);white-space:nowrap;font-variant-numeric:tabular-nums}
+#identity,#bond b,#bonus,#dayName,#dayGift,#titleCount,#huntName {display:inline-block}
 .bar {height:3px;margin-top:5px;border-radius:2px;overflow:hidden;background:#fff1d733}
 .bar i {display:block;height:100%;border-radius:2px;background:var(--butter);transform-origin:left;transition:transform .5s var(--spring)}
 /* What is within reach, on the pause. A small window has only the nearest one, in the line under the title. */
@@ -72,6 +72,9 @@
 #goals b {font-variant-numeric:tabular-nums;color:var(--butter);white-space:nowrap}
 #goals small {grid-column:1/-1;font:500 13px/1.25 Barlow,sans-serif;color:#fff6e6b8}
 #goals .bar {grid-column:1/-1;display:block;margin-top:3px}
+/* One piece for each of the seven days. */
+#goals [data-goal=day] .bar {mask:linear-gradient(90deg,#000 calc(100% - 3px),transparent 0) 0/calc((100% + 3px)/7) 100%}
+#goals button:nth-child(4) {animation-delay:165ms}
 @media(min-aspect-ratio:1/1) and (min-height:641px),(min-height:1000px) and (min-width:600px) {
   #goals.show {display:grid}
   #goals.show~#dailyHint {display:none}
@@ -86,6 +89,8 @@
 }
 /* On those phones the goals take the place of the controls, or the words would cover the spider. */
 @media(max-aspect-ratio:1/1) and (min-height:600px) and (max-height:759px) {#goals.show~#keys {display:none}}
+/* Upright there is room for three goals. Once there is a tomorrow to speak of, the hunt of the day is read in My spider. */
+@media(max-aspect-ratio:1/1) and (max-height:999px),(max-aspect-ratio:1/1) and (max-width:599px) {#goals:has([data-goal=day]:not([hidden])) [data-goal=daily] {display:none}}
 @media(min-aspect-ratio:1/1) and (min-height:400px) and (max-height:539px),(max-aspect-ratio:1/1) and (max-width:599px),(max-aspect-ratio:1/1) and (max-height:999px) {#goals small {display:none}}
 #records {display:grid;grid-template-columns:repeat(5,auto);justify-content:space-between;gap:8px;margin-top:14px;font-size:13px}
 #records b {display:block;font-size:22px;line-height:1.1;color:var(--paper);font-variant-numeric:tabular-nums}
@@ -124,7 +129,16 @@
   #guestTitle {font-size:19px}
   #guestSave p {font-size:14px;margin:4px 0 8px}
 }
-#today,#honours {margin-top:16px}
+#week,#today,#honours {margin-top:16px}
+#week ol {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:8px 0 0;padding:0;list-style:none}
+#week li {display:grid;align-content:center;justify-items:center;gap:3px;height:40px;border-radius:5px;background:#3a2416b8;font-size:12px;line-height:1;font-variant-numeric:tabular-nums;transition:background .25s,color .25s}
+#week li b {display:flex;align-items:center;gap:2px;height:16px;font-size:14px;color:var(--paper);transition:color .25s}
+#week li svg {width:14px;height:18px}
+#week li.done {background:#ffd98a24;color:var(--butter)}
+#week li.done b {color:var(--butter)}
+#week li.next {background:var(--butter);color:var(--ink);text-shadow:none}
+#week li.next b {color:var(--ink)}
+#dayHint {margin-top:8px;font-size:13px}
 #routes>div {margin-top:8px}
 #routes .done b {font-size:15px}
 #prize,#journalFoot {margin-top:8px;font-size:13px}
@@ -222,6 +236,7 @@
 }
 @container (max-width:240px) {
   #records {grid-template-columns:repeat(3,auto)}
+  #week ol {grid-template-columns:repeat(4,minmax(0,1fr))}
   #who {flex-direction:column;white-space:normal}
   #journalAccount:not(:empty)+#standing::before {content:none}
   #identity {font-size:16px}

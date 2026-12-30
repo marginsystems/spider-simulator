@@ -75,11 +75,13 @@ const trials = collection.book
 const training = createTraining({game, pause, catches: trials.catches, audio}), {skills} = training
 let ordered = null // a photo, for the next frame
 const profile = createProfile({game, screen: shown, pause, coats: collection.toggle, skills, trials, onOwnership: owned => net?.wire.refreshSupporter(owned),
-  take: () => new Promise((resolve, reject) => { ordered = {resolve, reject} }), sound: () => audio.play('shutter')})
+  take: () => new Promise((resolve, reject) => { ordered = {resolve, reject} }), sound: () => audio.play('shutter'), chime: () => audio.play('star'), turn: () => morning()})
 const record = profile.record
-const goals = createGoals({skills, trials, profile, name: n => coat(n).name, open: {level: training.toggle, coat: collection.toggle, daily: profile.toggle}})
+const goals = createGoals({skills, trials, profile, name: n => coat(n).name, open: {level: training.toggle, coat: collection.toggle, daily: () => profile.toggle('today'), day: () => profile.toggle('week')}})
 // Back at the pause from one of the pages: a skill point may be spent by now, or another coat tracked.
 const aims = () => { if (game.screen === 'pause') swap($('#story'), goals.draw()) }
+// Who comes back on another day reads at the start what it brings. A day can also begin while the pause is open.
+function morning() { if (game.screen === 'pause') flow($('#menu'), aims); else if (['loading', 'menu'].includes(game.screen) && goals.greeting && !soft) flow($('#menu'), () => swap($('#story'), goals.greeting)) }
 function shown(name) { setScreen(name); aims() }
 $('#training').addEventListener('close', aims)
 const signals = createSignals(game, () => !!net, audio)
@@ -204,7 +206,7 @@ function caught(p, air, bite, healed = false) {
 }
 
 let soft = false // the browser draws without the graphics card, see pace.js
-const visit = tellVisit({win: window, version: __VERSION__, known: lessons.done(), state: () => ({game, player, net, skills, dialog: training.open, failed: wait.failed, sharp: lens?.quality(), soft})})
+const visit = tellVisit({win: window, version: __VERSION__, known: lessons.done(), state: () => ({game, player, net, skills, dialog: training.open, failed: wait.failed, sharp: lens?.quality(), soft, day: profile.played + Number(!profile.today)})})
 
 // ---------------------------------------------------------------- learning
 const count = () => { $('#have').textContent = found().size + '/' + NOTES.length }
@@ -293,6 +295,7 @@ async function enter(room) {
   ;({flies, swatter} = net)
 }
 const together = createTogether({able, screen: () => game.screen, net: () => net, change: enter})
+morning()
 // The arcade's frame opens no new windows by itself: the page around it does it for the game.
 if (!PORTAL && window.OWA?.open) $('#maker').onclick = e => { e.preventDefault(); OWA.open($('#maker').href) }; else if (window.OWA) $('#maker').removeAttribute('href')
 

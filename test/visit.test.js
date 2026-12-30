@@ -82,3 +82,8 @@ test('it tells the arcade once a second, not while hidden, and nobody on a page 
   const alone = {...win}; alone.parent = alone; alone.postMessage = () => assert.fail('told itself')
   tellVisit({win: alone, version: '1.0.0', state: start}); pass(2)
 })
+
+test('the day of play is the one the visit began on, also after its first catch has counted', () => {
+  const v = visit(true); v.state.day = 3; v.wait(1); v.state.day = 4; v.wait(1); assert.equal(v.read().n.day, 3)
+  const w = visit(); w.wait(1); assert.equal('day' in w.read().n, false)
+})

@@ -79,7 +79,7 @@ When enabled on Open Web Arcade, **My spider** offers a one-time $4.99 Supporter
 
 After a guest spider dies, **Save my spider** opens free account signup to keep your level and skins. Press **G** to save or **L** to dismiss when the game has your mouse. The prompt disappears when play resumes.
 
-Open **My spider** or press **J**. The camera moves up to your own spider, in the coat, title and name the others see. Drag, scroll or use the arrow keys to look at it from every side. The journal beside it keeps catches, hits, wins, rescues and completed daily hunts across lives. A winning hit counts once. Choose an earned title to show above your name in the kitchen. Select it again to take it off. Bots and recordings count for practice and most titles. **Duelist** takes a win against a live player.
+Open **My spider** or press **J**. The camera moves up to your own spider, in the coat, title and name the others see. Drag, scroll or use the arrow keys to look at it from every side. The journal beside it keeps catches, hits, wins, rescues and completed daily hunts across lives. It also counts the days you played. From the second day on, your first catch of the day brings XP: 50 on day two, 25 more each day up to 175 on day seven and every day after that. A day away costs nothing. A winning hit counts once. Choose an earned title to show above your name in the kitchen. Select it again to take it off. Bots and recordings count for practice and most titles. **Duelist** takes a win against a live player.
 
 **Photo.** The camera button in the corner of **My spider** takes a picture from the side you turned to you, with the name, title, coat and level under it. A computer downloads it. A phone can also send it on. The game draws it at 1200 by 1500 between two frames. On Open Web Arcade the page around the game saves it, because the game's own frame may not.
 
@@ -95,7 +95,7 @@ Catch your first fly to earn the zebra spider's stripes. Open **Coats** to try o
 
 The pause shows what is within reach: your next level, your next coat and today’s hunt. Press one to open it. Pick **Track goal** to keep one challenge in view. All fifteen count as you play. Try walking upside down, landing five jumps or making three catches in midair. A duel win earns the fighting spider, and so does a score of 1,500 in one life. You can earn the whole collection alone.
 
-Earn **Wildfire** with three hits or twelve midair catches, **Moonveil** with three daily hunts and **Sun crown** with ten daily hunts. The three special coats are original designs.
+Earn **Wildfire** with three hits or twelve midair catches, **Moonveil** by playing on two days and **Sun crown** by playing on seven. The three special coats are original designs.
 
 Your coats, best attempts and chosen goal stay with your save across lives. They never change your reach, speed or score.
 

@@ -2,6 +2,9 @@ import {$, swap} from './hud.js'
 import {COATS, coat} from './coats.js'
 import {createJournal, mastery, titles, untilNext} from './journal.js'
 import {levels, XP} from './skills.js'
+import {brings, gift, times, WEEK} from './days.js'
+import {swatch} from './swatch.js'
+import {createNews} from './news.js'
 import {REMIX} from './remix.config.js'
 import {createArcade} from './arcade.js'
 import {createNameplate} from './nameplate.js'
@@ -34,7 +37,7 @@ function bar(parent, label) {
   }
 }
 // screen(name) goes there. The spider itself is the real one in the kitchen: camera.js frames it, orbit.js turns it.
-export function createProfile({game, screen, pause, coats, skills, trials, onOwnership, take, sound}) {
+export function createProfile({game, screen, pause, coats, skills, trials, onOwnership, take, sound, chime, turn}) {
   const book = createJournal({catches: trials.catches, air: trials.air, coats: COATS.length + 1})
   const button = $('#mySpider'), hint = $('#dailyHint'), back = $('#journalBack')
   const plate = createNameplate($('#journalAccount'))
@@ -50,7 +53,8 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
     // An owner's badge belongs on the very first picture too, but nobody waits long for a slow answer.
     sure: () => Promise.race([arcade?.told, new Promise(done => setTimeout(done, 1500))]),
     words: () => ({name: plate.name, title: titles[book.title - 1]?.name, coat: game.coat ? coat(game.coat).name : 'Original coat', level: skills.level, stars: skills.stars, supporter})})
-  let from = 'menu', opener = null, worn = -1
+  let from = 'menu', opener = null, worn = -1, catches = 0 // on this visit, since the day began
+  const news = createNews($('#level'))
   const isOpen = () => game.screen === 'spider'
   // How much of the window the words leave to the animal. Offsets, because they ignore the slide into view.
   const panel = $('#journal')
@@ -86,6 +90,18 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
     return {el, label, n, fill: bar(el)}
   })
   const mastered = bar($('#bond'))
+  const called = n => coat(n).name
+  // The seven days, and what each of them brings.
+  const week = Array.from({length: WEEK}, (_, i) => {
+    const el = document.createElement('li'), {xp, coat: n} = gift(i + 1), top = document.createElement('b'), what = document.createElement('span')
+    top.textContent = i + 1
+    if (n) top.insertAdjacentHTML('beforeend', swatch(n))
+    what.textContent = xp ? '+' + xp : 'Start'
+    el.append(top, what)
+    el.title = 'Day ' + (i + 1) + (xp ? ': ' + brings(i + 1, called) : '')
+    $('#week ol').append(el)
+    return el
+  })
   function route({el, label, n, fill}, text, value, goal) {
     label.textContent = text
     n.textContent = value === goal ? '✓' : value + ' / ' + goal
@@ -114,6 +130,11 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
       records[i].n.textContent = stats[k].toLocaleString('en')
       records[i].label.textContent = stats[k] === 1 ? one : many
     })
+    const {played} = stats, next = played + 1
+    say($('#dayName'), book.today ? 'Day ' + played : 'Day ' + next)
+    say($('#dayGift'), book.today ? 'Today ✓' : played ? '+' + gift(next).xp + ' XP' : '')
+    say($('#dayHint'), (book.today ? 'Tomorrow: ' + brings(next, called) : played ? 'Your first catch today: ' + brings(next, called) : 'Catch a fly to start. Day 2: ' + brings(2, called)) + '. Every day you play counts, even if you skip one.')
+    week.forEach((el, i) => { el.classList.toggle('done', i < played); el.classList.toggle('next', !book.today && i === played); el.toggleAttribute('aria-current', !book.today && i === played) })
     say($('#huntName'), d.name)
     say($('#bonus'), d.complete ? 'Complete ✓' : '+' + XP.daily + ' XP')
     route(routes[0], d.task, d.progress, d.goal)
@@ -121,9 +142,8 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
     // Once it is complete, only the way it was done is left.
     routes[0].el.hidden = d.complete && d.progress < d.goal
     routes[1].el.hidden = solo || d.complete && d.spar < d.hits
-    const next = [3, 10, 30].find(k => k > stats.days)
-    const reward = next === 3 ? coat(14).name + ' coat' : next === 10 ? coat(15).name + ' coat' : 'Legend title'
-    say($('#prize'), (next ? reward + ' at ' + next + ' daily hunts. ' : '') + 'Next hunt in ' + untilNext(Date.now()) + '.')
+    const title = titles.find(t => t.key === 'days' && t.goal > stats.days)
+    say($('#prize'), (title ? title.name + ' title at ' + title.goal + ' daily hunts. ' : '') + 'Next hunt in ' + untilNext(Date.now()) + '.')
     say($('#titleCount'), titles.filter(book.earned).length + ' of ' + titles.length)
     say($('#titleHint'), wearing ? 'Showing ' + wearing.name + '. Press it again to take it off.' : 'Wear an earned title above your name.')
     choices.forEach((b, i) => {
@@ -145,7 +165,8 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
     else document.activeElement?.blur()
     opener = null
   }
-  function toggle() {
+  // `part`: the section to show first, for whoever comes from one of the goals.
+  function toggle(part) {
     if (isOpen()) return close()
     if (game.screen === 'play') pause()
     if (button.disabled || !['menu', 'pause', 'over'].includes(game.screen)) return
@@ -157,12 +178,16 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
     photo.ready()
     book.refresh()
     draw(false)
-    $('#ledger').scrollTop = 0
+    $('#ledger').scrollTop = typeof part === 'string' ? $('#' + part).offsetTop - 8 : 0
     back.focus({preventScroll: true})
   }
   function record(kind, live) {
-    const {completed, unlocked, mastered} = book.record(kind, game.coat, live)
+    const {completed, unlocked, mastered, played} = book.record(kind, game.coat, live)
     if (kind !== 'long') skills.gain(kind)
+    if (played > 1) { skills.gain('day', times(played)); news.push('Day ' + played + ' · +' + gift(played).xp + ' XP', chime) }
+    // Once a visit, when the hunt is on its way: what the next day brings.
+    if (played) catches = 0
+    if ((kind === 'fly' || kind === 'air') && ++catches === 3) { const {coat: n, xp} = gift(book.stats.played + 1); news.push('Tomorrow · ' + (n ? called(n) + ' coat' : '+' + xp + ' XP')) }
     const before = skills.totalXP
     if (completed) skills.gain('daily')
     trials.progress(book.stats)
@@ -171,30 +196,25 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
     button.classList.add('new')
     const msg = completed ? 'Daily hunt ✓' + (skills.totalXP > before ? ' +' + (skills.totalXP - before) + ' XP' : '')
       : unlocked.length ? 'New title · ' + unlocked[0].name : 'Coat mastered!'
-    const flash = document.createElement('span')
-    flash.textContent = msg
-    flash.setAttribute('role', 'status')
-    const meter = $('#level')
-    meter.querySelector('.reward')?.remove()
-    flash.className = 'reward'
-    if (meter.querySelector('span')) flash.style.animationDelay = '3s'
-    meter.append(flash)
-    flash.onanimationend = () => flash.remove()
+    news.push(msg)
   }
   button.onclick = hint.onclick = back.onclick = toggle
   // Coats comes back here, see collection.js.
   $('#journalCoats').onclick = coats
   addEventListener('storage', refresh)
-  // A kitchen can stay open for days. Keep the displayed hunt current even in the menu.
-  const timer = setInterval(refresh, 60000)
+  // A kitchen can stay open for days. Keep the displayed hunt current even in the menu, and at once for who comes back to the tab.
+  const tick = () => { if (!document.hidden) { refresh(); turn?.() } }
+  const timer = setInterval(tick, 60000)
+  document.addEventListener('visibilitychange', tick)
   trials.progress(book.stats)
   draw()
-  return {toggle, record, refresh, photo, get daily() { return book.daily }, get days() { return book.stats.days }, get solo() { return alone() },
+  return {toggle, record, refresh, photo, get daily() { return book.daily }, get played() { return book.stats.played }, get today() { return book.today }, get solo() { return alone() },
     update(camera, player) {
       arcade?.update(game)
+      news.step(game.screen === 'play')
       if (isOpen() && worn !== game.coat) draw(false) // it changed in Coats
       const {level, stars} = skills
       plate.update({camera, player, on: isOpen(), title: titles[book.title - 1]?.name || '', badge: 'Lv ' + level + (stars ? ' ' + '★'.repeat(Math.min(3, stars)) : '')})
     },
-    dispose() { plate.dispose(); photo.dispose(); arcade?.dispose(); clearInterval(timer); removeEventListener('storage', refresh); removeEventListener('resize', measure); sized.disconnect() }}
+    dispose() { plate.dispose(); photo.dispose(); arcade?.dispose(); clearInterval(timer); document.removeEventListener('visibilitychange', tick); removeEventListener('storage', refresh); removeEventListener('resize', measure); sized.disconnect() }}
 }

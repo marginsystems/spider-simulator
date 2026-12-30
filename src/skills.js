@@ -2,7 +2,7 @@
 export const levels = [0, 10, 35, 75, 135, 220, 330, 475, 660, 900]
 export const starXP = 500 // No extra combat points after level 10.
 const cap = levels.at(-1)
-export const XP = {fly: 10, air: 15, hit: 5, win: 25, rescue: 20, daily: 25}
+export const XP = {fly: 10, air: 15, hit: 5, win: 25, rescue: 20, daily: 25, day: 25}
 export const traits = ['spring', 'grip', 'mend']
 export const impact = (spring, grip) => (1 + .08 * spring) * (1 - .1 * grip)
 
@@ -31,10 +31,11 @@ export function createSkills({storage = () => localStorage, catches = 0, changed
       for (const k of traits) ranks[k] = 0
       for (const k of traits) ranks[k] = integer(saved.ranks?.[k], Math.min(3, free()))
     } catch { return }
-    if (notify) changed(false)
+    if (notify) changed()
   }
   refresh(false)
-  function save(up = false, star = false) {
+  // `up`: how many levels it went up, a day's reward can be worth two.
+  function save(up = 0, star = false) {
     try {
       const raw = JSON.stringify({xp, extra, ranks, peace})
       storage().setItem(key, raw)
@@ -52,13 +53,13 @@ export function createSkills({storage = () => localStorage, catches = 0, changed
     get peace() { return peace },
     get free() { return free() },
     ranks, refresh,
-    gain(kind) {
+    gain(kind, times = 1) {
       refresh()
       if (!Object.hasOwn(XP, kind)) return
-      const before = level(), previous = stars(), total = xp + XP[kind]
+      const before = level(), previous = stars(), total = xp + XP[kind] * times
       xp = Math.min(cap, total)
       extra = Math.min(1e9, extra + total - xp)
-      save(level() !== before, stars() > previous)
+      save(level() - before, stars() > previous)
     },
     spend(k) {
       refresh()

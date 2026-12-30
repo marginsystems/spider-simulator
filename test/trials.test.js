@@ -32,7 +32,7 @@ test('a first catch unlocks one coat even while tracking a different one, withou
   assert.equal(createTrials({storage}).worn, 0)
 })
 
-test('every coat can be earned solo across daily hunts, with personal bests distinct from totals', () => {
+test('every coat can be earned solo across days of play, with personal bests distinct from totals', () => {
   const rewards = [], b = createTrials({changed: a => rewards.push(...a), storage: memory()})
   assert.equal(trials.length, COATS.length)
   b.track(4)
@@ -48,7 +48,7 @@ test('every coat can be earned solo across daily hunts, with personal bests dist
   for (const n of [1, 7, 12]) assert.ok(!b.earned(n))
   b.catch({caught: 8, combo: 3, score: 1600}, false)
   assert.equal(b.earned(13), true)
-  b.progress({days: 10})
+  b.progress({played: 7})
   assert.equal(b.total, COATS.length)
   assert.equal(b.focus(), undefined)
   assert.equal(rewards.length, COATS.length)
@@ -80,15 +80,15 @@ test('daily rewards survive reloads and repeated or stale totals', () => {
   const storage = memory(), rewards = [], changed = a => rewards.push(...a)
   const b = createTrials({storage, changed})
   b.track(15)
-  for (const days of [2, 3, 3, 1, 9]) b.progress({days})
+  for (const played of [1, 2, 2, 1, 6]) b.progress({played})
   assert.deepEqual(rewards.map(t => t.coat), [14])
   b.wear(14)
   const again = createTrials({storage, changed})
   assert.equal(again.worn, 14)
   assert.equal(again.focus().coat, 15)
-  assert.equal(again.value(again.focus()), 9)
-  again.progress({days: 10})
-  again.progress({days: 11})
+  assert.equal(again.value(again.focus()), 6)
+  again.progress({played: 7})
+  again.progress({played: 8})
   assert.deepEqual(rewards.map(t => t.coat), [14, 15])
   assert.equal(again.focus().coat, 3)
 })
@@ -120,4 +120,11 @@ test('unavailable storage, broken counters and locked choices cannot break a gam
     b.catch({caught: 1, combo: 1, score: 100}, false); b.wear(3)
     assert.equal(b.worn, 3)
   }
+})
+
+test('coats that were earned with daily hunts stay, and hunts from before count as days of play', () => {
+  const b = createTrials({storage: memory('{"worn":15,"stats":{"days":10}}')})
+  assert.deepEqual([b.worn, b.earned(14), b.earned(15)], [15, true, true])
+  const c = createTrials({storage: memory('{"stats":{"days":1}}')})
+  assert.deepEqual([c.earned(14), c.value(trialFor(14))], [false, 1])
 })

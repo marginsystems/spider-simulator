@@ -29,7 +29,10 @@ export async function checkSpider(page, url) {
   assert.equal(await page.textContent('#records div:nth-child(1)'), '56Catches')
   assert.equal(await page.textContent('#records div:nth-child(3)'), '1Win')
   assert.equal(await page.textContent('#titleCount'), '3 of 8')
-  assert.match(await page.textContent('#prize'), /Moonveil coat at 3 daily hunts\. Next hunt in (\d+ h( \d+ min)?|\d+ min)\./)
+  assert.match(await page.textContent('#prize'), /Regular title at 3 daily hunts\. Next hunt in (\d+ h( \d+ min)?|\d+ min)\./)
+  // A save from before the days were counted. It was written today, so today counts already.
+  assert.deepEqual(await page.evaluate(() => [...['#dayName', '#dayGift', '#week li.done'].map(k => document.querySelector(k).textContent), document.querySelectorAll('#week li.next').length]), ['Day 1', 'Today ✓', '1Start', 0])
+  assert.match(await page.textContent('#dayHint'), /^Tomorrow: the Moonveil coat and \+50 XP\. Every day/)
   // Its name is over it, and nowhere else.
   await page.evaluate(() => { document.querySelector('#journalAccount').textContent = 'Playing as Pip' })
   await page.waitForSelector('#nameplate.on')
@@ -168,7 +171,7 @@ export async function fitSpider(page) {
       if (offered !== tried) out.push('a preview moves the page: ' + offered + ' px of words, then ' + tried)
       if (box('#getBadge').right > box('#ledger').right + .5) out.push('the badge offer does not fit')
       if (ledger.scrollWidth > ledger.clientWidth) out.push('scrolls sideways: ' + [...ledger.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > box('#ledger').right + .5).map(e => e.id || e.textContent))
-      for (const e of document.querySelectorAll('#titles strong,#titles small,#routes span,#records div')) if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push('cut off: ' + e.textContent)
+      for (const e of document.querySelectorAll('#titles strong,#titles small,#routes span,#records div,#week li,#week li span')) if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push('cut off: ' + e.textContent)
       const upright = innerWidth <= innerHeight, left = upright ? panel.top / innerHeight : 1 - panel.right / innerWidth
       if (left < .42) out.push('only ' + left.toFixed(2) + ' of the window is left for the spider')
       ledger.scrollTop = 1e5
