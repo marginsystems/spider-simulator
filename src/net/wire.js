@@ -98,8 +98,8 @@ export function createWire({world, session, on, hosted = false, open = url => ne
       over = true; return on.status('none')
     }
     const mine = socket = open(pass.server); let code = ''
-    // Some networks neither let a socket through nor say so.
-    const answer = setTimeout(() => { if (socket === mine) mine.close() }, WELCOME)
+    // Some networks neither let a socket through nor say so, and a browser may take its time to report such a line as closed.
+    const answer = setTimeout(() => { if (socket === mine) { mine.onclose({}); mine.close() } }, WELCOME)
     // A badge expires with its five-minute ticket. Renew without rejoining the room.
     // Old relays close on unknown messages, so wait for explicit support.
     let supporter = false, refresh = 0

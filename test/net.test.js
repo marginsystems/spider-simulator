@@ -313,6 +313,11 @@ function relay(t, how) {
     open() { const s = {readyState: 0, sent: [], send(m) { this.sent.push(JSON.parse(m)) }, close() { if (this.readyState === 3) return; this.readyState = 3; this.onclose({code: 1006}) }}; sockets.push(s); if (net.how === 'open') queueMicrotask(() => { s.readyState = 1; s.onopen(); s.onmessage({data: JSON.stringify({t: 'welcome', id: '7', room: 'kitchen-s', players: []})}) }); return s }})
   return {wire, said, heard, sockets, net, async pass(ms) { for (let n = 0; n < ms; n += 500) { clock += 500; t.mock.timers.tick(500); for (let k = 0; k < 4; k++) await Promise.resolve() } }}
 }
+test('a dead line the browser does not report as closed is given up all the same, and only once', async t => {
+  const r = relay(t, 'silent'); await r.wire.connect(); const dead = r.sockets[0]; dead.close = () => { dead.readyState = 2 } // closing, for as long as it takes
+  await r.pass(WELCOME + 1500); assert.equal(dead.readyState, 2); assert.equal(r.sockets.length, 2); r.net.how = 'open'; dead.readyState = 3; dead.onclose({code: 1006}); assert.equal(r.sockets.length, 2, 'its end is no news by then')
+  await r.pass(WELCOME + 3000); assert.deepEqual(r.said, ['connecting', 'alone', 'online']); assert.equal(r.sockets.length, 3); r.wire.close()
+})
 test('a network that swallows the connection does not keep anybody from hunting', async t => {
   const r = relay(t, 'silent'); await r.wire.connect(); await r.pass(PATIENCE - 500); assert.deepEqual(r.said, ['connecting']); await r.pass(500); assert.deepEqual(r.said, ['connecting', 'alone'])
   assert.deepEqual(r.heard, [{t: 'welcome', id: 1, room: OPEN, players: []}]); assert.ok(r.wire.clock.set); assert.ok(r.wire.alone); assert.equal(r.wire.event({k: 'b'}), true); assert.equal(r.sockets[0].sent.length, 0, 'nobody is there to hear it')
