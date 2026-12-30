@@ -285,7 +285,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   function identity(text) { document.querySelector('#journalAccount').textContent = text }
   // Hunting alone until the others can be reached, see wire.js. A line that is back a moment later is not worth a word.
   let solo = false, news = 0, spoken = false
-  const lonely = () => { if (solo && run.entered) { spoken = true; toast(...ALONE, 2600) } }
+  const lonely = () => { if (solo && run.entered && !spoken) { spoken = true; toast(...ALONE, 2600) } }
   const wire = createWire({world: worldOf(), hosted: !!window.OWA?.realtime?.session, session: () => ticket(window, {dev}), clock, on: {message, identity, status(name, detail, alone = false) {
     if (name === 'connecting' || name === status && alone === solo) return
     const back = wire.hosted ? spoken : status === 'offline'; status = name; solo = alone; clearTimeout(news)

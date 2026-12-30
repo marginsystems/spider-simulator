@@ -39,6 +39,8 @@ export function parseRoom(input) {
   return slug ? roomOf(slug) : ''
 }
 export const STORY = (PORTAL ? 'Eight legs. One breakfast.' : 'Breakfast on the kitchen table.') + '\nCatch flies. Follow the red thread.'
+// Instead of it where the browser draws without the graphics card, see pace.js.
+export const SOFT = 'Your browser is not using your graphics card, so this will be slow. Turn on graphics acceleration in its settings.'
 const OVER = {none: 'Only on Open Web Arcade', full: 'It is full right now', elsewhere: 'Open in another tab', refused: 'It could not be reached'}
 // Who is there, in a few words. `net` is null for who hunts alone.
 export function company(net, room = OPEN) {

@@ -48,7 +48,7 @@ import {createOrbit} from './orbit.js'
 import {blank, take, run, fade, hunted, held, spotted, ROUND, DODGE} from './round.js'
 import {look, places, BLIND, BLOWS} from './search.js'
 import {createWait} from './wait.js'
-import {createTogether} from './together.js'
+import {createTogether, SOFT} from './together.js'
 import {LOOK, PHONE, files} from './phone.js'
 import {createTape, keep} from './net/tape.js'
 import {tellVisit} from './visit.js'
@@ -680,7 +680,7 @@ const mark = step => performance.mark?.('boot: ' + step) // for tools/start-time
 async function start() {
   lens = createLens($('#world'), scene, camera, sun); survive($('#world'))
   // Loading alone takes minutes there, so it is said right away.
-  soft = software(lens.renderer.getContext()); if (soft && !TEST) flow($('#menu'), () => swap($('#story'), 'Your browser is not using your graphics card, so this will be slow. Turn on graphics acceleration in its settings.'))
+  soft = software(lens.renderer.getContext()); if (soft && !TEST) flow($('#menu'), () => swap($('#story'), SOFT))
   lifecycle.scheduleFrame()
   const {renderer} = lens, level = await loadLevel(), total = files(LOOK).reduce((sum, f) => sum + __SIZES__[f], 0)
   if (lifecycle.disposed) return

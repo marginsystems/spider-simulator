@@ -93,11 +93,17 @@ try {
   for (const line of [...lines]) await line.close({code: 1001})
   members.clear()
   await shows(b, 'On your own')
+  // The hunt goes on alone while the first tries come to nothing, and only then is the network back.
+  for (const end = Date.now() + 20000; visits.length === before && Date.now() < end;) await new Promise(r => setTimeout(r, 100))
+  assert.ok(visits.length > before)
+  assert.equal(members.size, 0)
+  await shows(b, 'On your own')
+  const tried = visits.length
   away = false
   await shows(b, '1 other here now')
   // Nobody moves the spider here, so the swatter may have found it. That is the only other screen there can be.
   assert.deepEqual(await b.evaluate(() => window.seen.filter(s => s !== 'play' && s !== 'over')), [])
-  assert.ok(visits.length > before)
+  assert.ok(visits.length > tried)
   console.log('ok  A broken line keeps the hunt going, and leads back to the same kitchen')
   await b.context().close()
   await a.page().context().close()

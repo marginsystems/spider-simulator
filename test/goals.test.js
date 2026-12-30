@@ -31,3 +31,8 @@ test('there is always something to say, also for who has everything', () => {
   const p = player(); for (let n = 0; n < 400; n++) { const {list, line} = p.goals; assert.ok(line.length > 8 && line.length < 64 && !/undefined|NaN/.test(line), n + ': ' + line); for (const g of list) { assert.ok(g.value >= 0 && g.value <= g.goal && g.goal > 0, JSON.stringify(g)); assert.ok(!/undefined|NaN/.test(g.task + g.gives + (g.tail ?? ''))) } p.fly(1, n % 3 === 0); if (n % 5 === 0) p.skills.spend(['spring', 'grip', 'mend'][n % 3]); if (n % 7 === 0) { p.trials.dodge(0); p.trials.land(.1); p.trials.progress({hits: n, days: n}) } }
   assert.equal(p.skills.level, levels.length); assert.match(of(p.goals, 'level').task, /^Reach star|skill point/)
 })
+test('hits and rescues count for the hunt of the day, whichever way is further along', () => {
+  const p = player(), {hits} = p.book.daily; for (let i = 1; i < hits; i++) p.book.record('hit', 0)
+  const d = of(p.goals, 'daily'); assert.deepEqual([d.task, d.value, d.goal], ['Today: hit or rescue rivals', hits - 1, hits]); assert.equal(d.line, `Today’s hunt: ${hits - 1} of ${hits} done.`)
+  const alone = of(within({skills: p.skills, trials: p.trials, daily: p.book.daily, days: 0, solo: true, name: n => coat(n).name, now: rush}), 'daily'); assert.deepEqual([alone.task, alone.value, alone.goal], ['Today: catch 4 flies', 0, 4])
+})

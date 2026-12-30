@@ -92,9 +92,10 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
     el.classList.toggle('done', value === goal)
     fill(value, goal, text)
   }
+  const alone = () => !REMIX.openKitchen || skills.peace || $('#table').hidden // no rivals to hit
   // `settled`: the panel is in view, so words that change do it in motion.
   function draw(settled = true) {
-    const d = book.daily, stats = book.stats, solo = !REMIX.openKitchen || skills.peace || $('#table').hidden
+    const d = book.daily, stats = book.stats, solo = alone()
     const max = skills.level === levels.length
     game.title = book.title
     const spar = d.spar * d.goal > d.progress * d.hits && !solo
@@ -188,7 +189,7 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
   const timer = setInterval(refresh, 60000)
   trials.progress(book.stats)
   draw()
-  return {toggle, record, refresh, photo, get daily() { return book.daily }, get days() { return book.stats.days },
+  return {toggle, record, refresh, photo, get daily() { return book.daily }, get days() { return book.stats.days }, get solo() { return alone() },
     update(camera, player) {
       arcade?.update(game)
       if (isOpen() && worn !== game.coat) draw(false) // it changed in Coats
