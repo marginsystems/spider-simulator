@@ -15,6 +15,8 @@ import {play} from './recorded.mjs'
 import {checkCoats, fitCoats} from './check-coats.mjs'
 import {checkBadge, checkSpider, fitSpider} from './check-spider.mjs'
 
+// The game's box on the arcade's page, on windows 1280, 1366, 1536 and 1720 wide.
+const BOXES = [[793, 446], [857, 482], [966, 543], [1083, 609]]
 const parts = {panels, hunt, company, screens}, wanted = process.argv.slice(2), unknown = wanted.filter(name => !Object.hasOwn(parts, name))
 if (unknown.length) { console.error(`No such part: ${unknown.join(', ')}. There are ${Object.keys(parts).join(', ')}.`); process.exit(1) }
 const server = await preview({build: {outDir: process.env.CHECK_OUT_DIR || 'dist'}, preview: {host: '127.0.0.1', port: 0}, logLevel: 'warn'}), url = server.resolvedUrls.local[0]
@@ -317,7 +319,7 @@ async function screens() {
     }, [NOTES.map(({figure, title, text}) => ({figure, title, text})), JUMPS.reduce((a, b) => b.length > a.length ? b : a), vitality, [...Object.values(SAY).map(t => t[+(who === pocket)]), who === pocket ? 'Aim at a spider. Hold Pounce, then release.' : 'Aim at a spider. Hold Space, then release.']]), [], width + ' by ' + height + (who === desk ? ' with a mouse' : ''))
   }
   // The menu, a round's end, the pause and the notebook, the same way. Text counts as wide as its words.
-  for (const [width, height, who = pocket] of [[390, 800], [375, 553], [320, 568], [844, 390], [734, 283], [667, 331], [568, 320], [366, 229], [340, 213], [390, 844, desk], [540, 960, desk], [760, 900, desk], [366, 229, desk]]) {
+  for (const [width, height, who = pocket] of [[390, 800], [375, 553], [320, 568], [844, 390], [734, 283], [667, 331], [568, 320], [366, 229], [340, 213], [390, 844, desk], [540, 960, desk], [760, 900, desk], [366, 229, desk], ...BOXES.map(s => [...s, desk])]) {
     await who.setViewportSize({width, height})
     assert.deepEqual(await who.evaluate(([notes, STORY, SOFT]) => {
       const $ = s => document.querySelector(s), hits = new Set(), put = o => { for (const k in o) $(k).textContent = o[k] }
@@ -327,7 +329,7 @@ async function screens() {
         seen.forEach(([k, a], i) => { if (a.left < -1 || a.right > innerWidth + 1 || a.top < -1 || a.bottom > innerHeight + 1) hits.add(name + ': ' + k + ' leaves the screen'); for (const [l, b] of seen.slice(i + 1)) if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) hits.add(name + ': ' + k + ' on ' + l) })
       }
       const menu = (screen, a, b, story, label, results = [], company = '11 others here now') => {
-        document.body.dataset.screen = screen; $('#rivals').className = ''; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = true; $('#table').hidden = $('#invite').hidden = false
+        document.body.dataset.screen = $('#menu').dataset.at = screen; $('#rivals').className = ''; $('#menu').classList.toggle('round', screen !== 'menu'); $('#again').hidden = true; $('#table').hidden = $('#invite').hidden = false
         $('#goals').classList.toggle('show', screen === 'pause'); if (screen === 'pause') $('#goals').querySelectorAll('button').forEach((e, i) => { e.hidden = false; e.querySelector('span').textContent = ['Reach level 10', 'Score 1,500 in one life', 'Today: land 5 jumps of 6 cm'][i]; e.querySelector('b').textContent = ['239 / 240 XP', '1499 / 1500', '4 / 5'][i]; e.querySelector('small').textContent = ['+1 skill point', 'Ant-walking jumper coat', 'Next in 23 h 59 min  ·  Moonveil coat at 10'][i] })
         put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '36/36', '#inviteLabel': 'Invite a friend', '#company': company}); $('#results').classList.toggle('show', results.length > 0)
         $('#results').innerHTML = results.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')

@@ -76,6 +76,14 @@
   #goals.show {display:grid}
   #goals.show~#dailyHint {display:none}
 }
+/* The box on the arcade's page is 446 to 609px high on most computers, and a phone is narrow. There the title takes one line, and each goal too. */
+@media(min-aspect-ratio:1/1) and (min-height:400px) and (max-height:640px),(max-aspect-ratio:1/1) and (min-height:700px) and (max-height:999px),(max-aspect-ratio:1/1) and (min-height:700px) and (max-width:599px) {
+  #goals.show {display:grid;gap:0;margin-bottom:12px}
+  #goals.show~#dailyHint {display:none}
+  #goals button {padding:4px 8px 6px;font-size:14px}
+  #menu[data-at=pause] h1 {display:flex;align-items:baseline;gap:.2em}
+}
+@media(min-aspect-ratio:1/1) and (min-height:400px) and (max-height:539px),(max-aspect-ratio:1/1) and (max-width:599px),(max-aspect-ratio:1/1) and (max-height:999px) {#goals small {display:none}}
 #records {display:grid;grid-template-columns:repeat(5,auto);justify-content:space-between;gap:8px;margin-top:14px;font-size:13px}
 #records b {display:block;font-size:22px;line-height:1.1;color:var(--paper);font-variant-numeric:tabular-nums}
 /* The arcade answers a moment later. The row opens up instead of pushing the rest down between two frames. */
