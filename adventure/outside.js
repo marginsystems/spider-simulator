@@ -1,5 +1,4 @@
 import * as T from 'three'
-import {createSpider} from '../src/spider.js'
 import {createWardrobe} from '../src/coats.js'
 import {resolveRoaches} from './raiders.mjs'
 import {pipeView} from './pipes.js'
@@ -8,7 +7,7 @@ import {createSling,CAST,ARRIVE} from './sling.js'
 import {ORIGIN} from './world.js'
 import {createPip, NEST} from './pip.js'
 import {LOOK} from '../src/phone.js'
-import {compileView,drawables} from '../src/warmup.js'
+import {caster,compileView,drawables,slices} from '../src/warmup.js'
 import {field} from '../src/light.js'
 import {disposeScene} from '../src/lifecycle.js'
 import {createRoachArt} from './roach-art.js'
@@ -18,6 +17,7 @@ import {createSpiderContact} from './contact.js'
 import {createPassage,illuminate} from './passage.js'
 import {createGarden} from './garden.js'
 import {constrain,letter,hemCrossed,inDrain} from './travel.js'
+import {WAIT} from './trail.js'
 
 const $=s=>document.querySelector(s), V=T.Vector3
 const {clamp,smoothstep,damp}=T.MathUtils
@@ -36,9 +36,8 @@ function dress(spider,n){
   coat.wear(n);coat.update(1)
 }
 
-function spiderBody(scene,density,coat){
-  const s=createSpider({density})
-  if(coat)dress(s,coat)
+function spiderBody(scene,make){
+  const s=make()
   s.root.traverse(o=>o.layers.set(4))
   scene.add(s.root)
   s.shadow=createSpiderContact(scene)
@@ -55,24 +54,65 @@ function pose(s,dt,pos,q,vel,flight=0,charge=0,wave=0,extra={}){
 }
 
 
-// Build the extension alongside the kitchen during the initial boot. All of its
-// meshes use one survey transform. The player never inherits that transform.
-export async function buildExtension({scene:world,camera,lens,coarse}){
+// All meshes out there use one survey transform. The player never inherits that transform.
+async function buildExtension({scene:world,camera,lens,coarse,lamps},rest,tally){
   const {renderer}=lens,scene=new T.Group()
   scene.name='Under the kitchen and out to the crossing'
   const water=waterView(lens,world,camera,coarse),{reflection}=water
   const roaches=createRoachArt(scene)
-  const [street,path,garden]=await Promise.all([
-    createStreet({scene,renderer,camera,reflection}),createPassage(scene,renderer,reflection),
-    createGarden(scene),roaches.ready])
+  const parts=await Promise.allSettled([
+    createStreet({scene,renderer,camera,reflection,hemi:lamps.hemi,rest,tally}),createPassage(scene,renderer,reflection,{rest,tally}),
+    createGarden(scene,{rest,tally}),roaches.ready])
+  const [street,path,garden]=parts.map(part=>part.value),failed=parts.find(part=>part.status==='rejected')
+  if(failed){
+    // What the others had finished by then goes as well.
+    roaches.dispose();garden?.dispose?.();water.dispose();path?.grids.forEach(t=>t.dispose());disposeScene(scene)
+    throw failed.reason
+  }
   scene.position.copy(ORIGIN)
   return {scene,street,path,garden,roaches,water}
 }
 
-export async function loadPath(ctx,book){
+// The crumbs down there are drawn with the croissant's own pictures. Those stay with the croissant.
+function giveBack(scene,kitchen){
+  const lent=new Set()
+  const each=(root,f)=>root?.traverse(o=>{for(const m of o.material?[].concat(o.material):[])for(const k in m)if(m[k]?.isTexture)f(m,k)})
+  each(kitchen,(m,k)=>lent.add(m[k]))
+  each(scene,(m,k)=>{if(lent.has(m[k]))m[k]=null})
+}
+
+// What is only half there when something fails is taken away again, or the next try would put a second one beside it.
+export async function loadPath(ctx,book,options={}){
+  const undo=[],clear=()=>{while(undo.length)undo.pop()()}
+  try {return await build(ctx,book,options,undo,clear)}
+  catch(e){clear();throw e}
+}
+// It comes while somebody plays, in small steps. `hurried` says whether they already hang there waiting
+// for it, `closed` whether the game is gone, `onPart` hears how much of it is there, 0 to 1.
+async function build(ctx,book,{hurried=()=>false,closed=()=>false,onPart=()=>{}},undo,clear){
   const {net,cam,player,spider:hero,lens,game,input,toast,learn,earn,audio,camera,daylight,scene:world}=ctx
-  const {scene,street,path,garden,roaches,water}=await ctx.extension
-  path.decorate(ctx.kitchen,garden)
+  const wait=slices(ctx.pause,()=>hurried()?14:5)
+  const rest=()=>{
+    if(closed())throw new Error('The game is closed')
+    return wait()
+  }
+  // The files are most of the way there. What is left is building it.
+  const got=new Map(),whole=typeof __WAY_DOWN__==='undefined'?1:__WAY_DOWN__
+  const tally=name=>e=>{
+    got.set(name,e.loaded)
+    let sum=0
+    for(const n of got.values())sum+=n
+    onPart(.7*Math.min(1,sum/whole))
+  }
+  const {scene,street,path,garden,roaches,water}=await buildExtension(ctx,rest,tally)
+  undo.push(()=>{
+    giveBack(scene,ctx.kitchen)
+    roaches.dispose();garden.dispose?.();water.dispose();scene.removeFromParent();disposeScene(scene)
+    path.ground?.geometry.dispose();path.grids.forEach(t=>t.dispose())
+  })
+  performance.mark?.('way: files')
+  await path.decorate(ctx.kitchen,garden)
+  await rest()
   street.stage.userData.step=(dx,dz)=>audio.streetEvent('step',dx,dz,cam.yaw)
   const {sun,close}=daylight
   world.add(scene)
@@ -87,9 +127,12 @@ export async function loadPath(ctx,book){
     shoes.length=now.length
     now.forEach((shoe,i)=>{Object.assign(shoes[i]??={},shoe,{x:shoe.x-ORIGIN.x,z:shoe.z-ORIGIN.z})})
   }
-  const pip=createPip(world,path.ground)
+  const pip=createPip(world,path.ground,ctx.twin)
+  undo.push(pip.dispose)
+  await rest()
   const friends=new Map(),pool=[]
   const ring=document.createElement('i');ring.id='threadAim';ring.hidden=true
+  undo.push(()=>ring.remove())
   const weave=$('#weave'),label=weave.querySelector('strong'),oldTitle=weave.title
   let found=false,checkpoint=0,hurt=0,skipUntil=0,hasThread=false,lit=null,returning=false
   const collect=scavenger(scene,book,ctx)
@@ -123,7 +166,8 @@ export async function loadPath(ctx,book){
   const mirrorHidden=[street.road.plane,...path.hidden]
   const streetOrigin=new V(-2,.015,-7.5).add(ORIGIN).toArray()
   // Keep the same material variants in play as the light changes.
-  const kitchenMap=world.environment,roomYaw=world.environmentRotation.y
+  let kitchenMap=world.environment
+  const roomYaw=world.environmentRotation.y
   // Three specializes standard materials for the size of the filtered cube.
   // Match the kitchen's reflection atlas so turning toward the vent only
   // updates uniforms and never recompiles every visible material.
@@ -134,16 +178,10 @@ export async function loadPath(ctx,book){
     cube.fromEquirectangularTexture(lens.renderer,scene.environment)
     streetMap=filter.fromCubemap(cube.texture)
   } finally {cube.dispose();filter.dispose()}
-  world.add(street.hemi);street.hemi.intensity=0
-  // Direct spill from the same window and crack used by the Cycles bake.
-  // Their bounce is already in the probe grid. Local attenuation confines
-  // the highlights to the wet boards, spoon and splintered edge.
-  const windowLight=new T.PointLight(0xffe2b6,.76,.96,2)
-  windowLight.position.set(-.52,.32,1.81)
-  const gapLight=new T.PointLight(0xffbe69,.009,.185,2)
-  gapLight.position.set(.006,.045,1.641)
-  scene.add(windowLight,gapLight)
+  undo.push(()=>streetMap.dispose())
+  await rest()
   const shadow=createSpiderContact(world)
+  undo.push(shadow.dispose)
   const startY=ORIGIN.y+.0052
   let indoorPower=null,exterior=false
   function light(){
@@ -151,6 +189,7 @@ export async function loadPath(ctx,book){
     const outside=amount>.01
     if(outside!==exterior){
       exterior=outside
+      if(outside)kitchenMap=world.environment // the room may have been filmed again since
       world.environment=outside?streetMap.texture:kitchenMap
       world.environmentRotation.y=outside?scene.environmentRotation.y:roomYaw
       world.background=outside?scene.background:backdrop
@@ -291,7 +330,7 @@ export async function loadPath(ctx,book){
     }
     for(const [id,p] of poses){
       if(!friends.has(id)){
-        const s=pool.pop()||spiderBody(scene,.7,0)
+        const s=pool.pop()||spiderBody(scene,ctx.twin)
         dress(s,p.colour);friends.set(id,s)
       }
       const friend=friends.get(id)
@@ -432,34 +471,58 @@ export async function loadPath(ctx,book){
     ring.hidden=!player.charging
     if(player.charging){ring.classList.toggle('lock',!!target);pin(ring,target||player.aim,camera,target?.011:.001)}
   }
-  // Upload the route materials and prepare the main lens before Play opens.
+  // Upload the materials and prepare the main lens before anybody can get there,
+  // one picture at a time and out of sight.
   const ready=new Set()
   scene.traverse(o=>{
     if(!o.material)return
     for(const m of [].concat(o.material))for(const t of Object.values(m))
       if(t?.isTexture&&!t.isRenderTargetTexture)ready.add(t)
   })
-  for(const t of ready)lens.renderer.initTexture(t)
-  scene.visible=true
-  const meshes=drawables(scene)
+  performance.mark?.('way: built')
+  let sent=0
+  for(const t of ready){
+    await rest()
+    lens.renderer.initTexture(t);t.userData.sent?.()
+    onPart(.7+.05*++sent/ready.size)
+  }
+  const meshes=[scene,...pip.parts].flatMap(drawables)
   // Reuse the kitchen's offscreen warmup, including the animated shoes,
   // insect rigs and both shadow and reflection material variants.
-  await lens.warm(compileView(meshes))
-  await lens.rehearse(meshes,[...daylight.lights,street.hemi,windowLight,gapLight],
-    scene.background,ctx.pause,{shadows:true})
+  let drawn=0
+  // Whatever the graphics card has to build waits its turn, also what the game
+  // needs this very moment. So it never gets more than a few at a time.
+  const kinds=new Map()
+  for(const o of meshes)for(const m of [].concat(o.material))kinds.set(m,[...kinds.get(m)??[],o])
+  performance.mark?.('way: pictures')
+  const lots=[...kinds.values()].flatMap(list=>{
+    const cast=list.filter(o=>o.castShadow&&!Array.isArray(o.material))
+    return cast.length?[list,cast.map(caster)]:[list]
+  })
+  for(const all=lots.length;lots.length;onPart(.75+.2*(1-lots.length/all))){
+    await lens.warm(compileView(lots.splice(0,hurried()?10:3).flat()),()=>{},ctx.pause)
+    await rest()
+  }
+  performance.mark?.('way: shaders')
+  await lens.rehearse(meshes,[...daylight.lights,...ctx.lamps.all],
+    scene.background,ctx.pause,{shadows:true,tell:()=>onPart(.95+.05*++drawn/meshes.length)})
+  await rest()
+  performance.mark?.('way: drawn')
   water.fit()
   street.stage.visible=garden.visible=false
+  // The gap below the cupboard opens while nobody looks that way.
+  const gap=new V(0,.06,1.68).add(ORIGIN),at=new V()
+  const seen=()=>at.copy(gap).project(camera).z<1&&Math.abs(at.x)<1.3&&Math.abs(at.y)<1.3
+  for(let i=0;i<600&&!hurried()&&seen();i++)await ctx.pause()
+  await rest()
+  scene.visible=true
   path.installed(true)
+  undo.push(()=>path.installed(false))
+  // Pip climbs up over the edge of the table, or waits further down for whoever is on the way.
+  pip.arrive(hurried()?WAIT+.24:.3)
   return {enter,update,cast,camera,scene:world,root:scene,street,reflection:water.reflection,ground:path.ground,get stage(){return stage},
     idle(dt){surroundings(dt,net.streetView())},
     reflect(){if(p.y<.24)water.reflect(mirrorHidden,path.surfaces,street.stage.visible&&street.road.plane.visible)},
     exposure(){return T.MathUtils.lerp(1.48,1.04,smoothstep(-p.z,-.76,-.22))},
-    dispose(){
-      path.installed(false)
-      ring.remove();shadow.dispose();pip.dispose();street.hemi.removeFromParent()
-      roaches.dispose();garden.dispose?.();water.dispose();scene.removeFromParent();disposeScene(scene)
-      // disposeScene already releases and clears both scene textures.
-      streetMap.dispose()
-      path.ground.geometry.dispose();path.grids.forEach(t=>t.dispose())
-    }}
+    dispose:clear}
 }

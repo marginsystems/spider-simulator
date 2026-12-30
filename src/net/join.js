@@ -657,11 +657,11 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     const looking = active && suppliesReady(), touching = supply.contact || legSupply.contact
     if (supply.step(t - table.round.start, looking, player, session.shield, table.drop(0, t, run.life), table.drop(0, t, run.life, true) === 'won')) {
       session.equip(); sent = 0; audio.play('shell')
-      toast('Bionic shell · Blocks one swat', true, 2300)
+      toast('Bionic shell · Blocks one swat', false, 2300)
     }
     if (legSupply.step(t - table.round.start, looking, player, player.bionic, table.drop(1, t, run.life), table.drop(1, t, run.life, true) === 'won')) {
       player.bionic = true; sent = 0; audio.play('legs')
-      toast('Bionic legs · Run 25% faster and jump farther', true, 2800)
+      toast('Bionic legs · Run 25% faster and jump farther', false, 2800)
     }
     // A quick leap can go all the way through a pickup between two poses.
     if (!table.hosting() && !touching && (supply.contact || legSupply.contact)) sent = 0

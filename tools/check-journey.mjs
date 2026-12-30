@@ -45,8 +45,7 @@ async function enter(page) {
 }
 
 async function descend(page, identity) {
-  console.log('    Spider', identity.id, 'has not caught anything. Loading the path…')
-  await page.waitForFunction(() => journey.ready, null, {timeout: 120000})
+  console.log('    Spider', identity.id, 'has not caught anything.')
   await page.evaluate(() => {
     player.pos.set(.44, .0052, -.357)
     player.safe.copy(player.pos)
@@ -117,6 +116,26 @@ export async function checkJourney() {
       return page
     }
     const a = await open(), b = await open()
+    // A load that breaks off leaves nothing behind for the next try to stand beside.
+    // Once while its files come, once when it is all but there.
+    await b.route('**/street/roach.glb', route => route.fulfill({body: 'not a model'}))
+    const [before, early, there] = await b.evaluate(async () => {
+      const before = scene.children.length
+      await journey.prepare()
+      return [before, scene.children.length, journey.ready]
+    })
+    await b.unroute('**/street/roach.glb')
+    const [end, still] = await b.evaluate(async () => {
+      const {rehearse} = lens
+      lens.rehearse = () => { lens.rehearse = rehearse; throw new Error('Cut off by the check') }
+      await journey.prepare()
+      return [scene.children.length, journey.ready]
+    })
+    assert.deepEqual([early, end, there, still], [before, before, false, false])
+    console.log('ok  A way down that broke off is cleared away')
+    // At the menu, where no swatter gets a spider that sits and waits.
+    await a.evaluate(() => { journey.prepare() })
+    await a.waitForFunction(() => journey.ready, null, {timeout: 120000})
     const ia = await enter(a), ib = await enter(b)
     await a.waitForFunction(id => net.rivals.get(id)?.body?.shown, ib.id)
     await b.waitForFunction(id => net.rivals.get(id)?.body?.shown, ia.id)

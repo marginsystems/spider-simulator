@@ -38,9 +38,17 @@ export function show(el, on) {
   el.grow = el.animate(on ? [{...none, ...from}, full] : [from, none], {duration: on ? 520 : 260, easing: on ? SPRING : 'cubic-bezier(.3,0,.2,1)', fill: 'backwards'})
   el.grow.onfinish = () => { el.style.overflow = ''; if (!on) el.hidden = true }
 }
+// Rolls the text of an element up until only what stands above it is left, or puts it back.
+export function roll(el, up) {
+  el.rolled?.cancel(); el.rolled = null; if (!up) return
+  const {overflow} = el.style, h = el.offsetHeight; el.style.overflow = 'hidden'
+  el.rolled = el.animate([{height: h + 'px', opacity: 1}, {height: 0, opacity: 0}], {duration: 620, easing: SPRING, fill: 'forwards'})
+  el.rolled.oncancel = () => { el.style.overflow = overflow }
+}
 export function bump(el) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump') }
 let toastTimer, hintTimer
-export function toast(text, bad = false, ms = 1100) { const t = $('#toast'); t.textContent = text; t.classList.toggle('low', $('#card').classList.contains('on')); t.classList.toggle('bad', bad); t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), ms) }
+// What comes after a dot is the small print: it stands below in a line of its own.
+export function toast(text, bad = false, ms = 1100) { const t = $('#toast'), [head, ...more] = text.split(/\s+·\s+/); t.textContent = head; if (more.length) { const s = document.createElement('small'); s.textContent = more.join(' · '); t.append(' ', s) } t.classList.toggle('low', $('#card').classList.contains('on')); t.classList.toggle('bad', bad); t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), ms) }
 // One line at a time: the old one leaves before the next comes in. `ms` = 0 keeps it until something else is said.
 let said = ''
 // Upright, the panels below a hint make room for every line it has. The styles need its height for that.

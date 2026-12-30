@@ -53,7 +53,9 @@ function prepare(part){
   geometry.boundingSphere=part.boundingSphere.clone()
   geometry.setAttribute('walkJoints',new T.BufferAttribute(ids,4))
   geometry.setAttribute('walkWeights',skinWeight)
-  const palette=new Float32Array(16*joints.length)
+  // Room for 16 joints or for 39, so that all garments share two programs. Each
+  // number of its own would be one more for the graphics card to build.
+  const palette=new Float32Array(16*(joints.length>16?Math.max(39,joints.length):16))
   const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
   animateMaterial(material,palette)
   animateMaterial(depth,palette)

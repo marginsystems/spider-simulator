@@ -31,6 +31,7 @@ try{
  },gpu)
  await page.goto(url,{waitUntil:'domcontentloaded'})
  await page.waitForFunction(()=>window.journey&&net?.status==='online')
+ await page.evaluate(()=>journey.prepare())
  console.log('Ready on the table')
  await page.click('#play')
  await page.evaluate(()=>{

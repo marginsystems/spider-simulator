@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {BRINK, HALF, cloth, end, createTowel, locate} from './towel.js'
+import {BRINK, HALF, cloth, end, locate} from './towel.js'
 
 const V=T.Vector3, Q=T.Quaternion
 const {smoothstep:smooth,clamp,lerp,damp}=T.MathUtils
@@ -9,13 +9,13 @@ export const EXIT=new V(.44,.0052,-.448)
 // leaps on it. Here it goes on where the wood ends. `HOLD` is how near to a
 // selvage its body gets on the way down, `LEAVE` is where it is back on the table.
 const HOLD=HALF-.004, ENTER=BRINK-.044, LEAVE=BRINK-.062, PACE=.18
+// As far as it gets while there is no floor yet: the view still hangs beside it there.
+export const WAIT=.76
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)), up1=new V(0,1,0)
 
 // Body and feet follow the same surface as the woven stripes. The frame is
 // averaged over a body length so a single raised thread cannot turn the camera.
-export function createTrail({scene,camera,player,swatter,input,cam}){
-  const towel=typeof document==='undefined'?null:createTowel()
-  if(towel)scene.add(towel)
+export function createTrail({camera,player,swatter,input,cam,towel=null}){
   const center=new V(),prev=new V(),delta=new V(),forward=new V(),up=new V(),right=new V()
   const a=new V(),b=new V(),side=new V(),basis=new T.Matrix4(),view=new V()
   const from=new T.Spherical(),to=new T.Spherical(),look=new V(),target=new V()
@@ -128,7 +128,8 @@ export function createTrail({scene,camera,player,swatter,input,cam}){
     const cos=Math.cos(way),sin=Math.sin(way),x=input.x*mirror
     return a.set(x*cos-input.y*sin,input.y*cos+x*sin,0)
   }
-  function update(dt,playing=true){
+  // `open`: is there somewhere to go at the bottom?
+  function update(dt,playing=true,open=true){
     const p=player.pos
     if(!descending){
       if(!playing||player.mode!=='ground'||player.climb||player.down||player.charging||!on())return
@@ -144,7 +145,9 @@ export function createTrail({scene,camera,player,swatter,input,cam}){
     go.x+=(across/full-go.x)*ease;go.y+=(along/full-go.y)*ease
     if(!along&&!across&&go.length()<.03)go.set(0,0)
     prev.copy(p)
-    s=clamp(s+go.y*PACE*dt,LEAVE,end)
+    const stop=open||s>WAIT?end:WAIT
+    s=clamp(s+go.y*PACE*dt,LEAVE,stop)
+    if(s===stop&&!open)go.y=Math.min(0,go.y)
     u=clamp(u+go.x*PACE*dt,-HOLD,HOLD)
     frame()
     if(along||across){
@@ -163,17 +166,24 @@ export function createTrail({scene,camera,player,swatter,input,cam}){
     if(go.x||go.y||slip.lengthSq()>1e-10)player.vel.subVectors(p,prev).divideScalar(dt).clampLength(0,.24)
     else player.vel.set(0,0,0)
     follow(dt)
-    if(s>=end&&along>0)return 'floor'
+    if(s>=stop&&along>0)return open?'floor':'wait'
     // On the tabletop the cloth has no end: past its selvage lies the wood.
     if(s<=LEAVE&&along<0||s<BRINK-.006&&Math.abs(u)>=HOLD&&u*across>0)return 'table'
   }
   function reset(){descending=false}
   function dispose(){
     towel?.removeFromParent()
-    towel?.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}})
+    towel?.traverse(o=>{
+      if(!o.isMesh)return
+      const m=o.material
+      for(const t of [m.map,m.normalMap,m.roughnessMap]){t?.dispose();t?.image?.close?.()}
+      o.geometry.dispose();m.dispose()
+    })
   }
   return {update,reset,dispose,surface,on,climb:()=>begin(true),
     get descending(){return descending},
+    // How far along the cloth it is.
+    get far(){return s},
     // Still over the table, where it can leap.
     get level(){return descending&&s<BRINK-.004},
     // What the lens looks at, for whoever takes over from here.

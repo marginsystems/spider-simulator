@@ -1,4 +1,4 @@
-import {buildExtension} from '../adventure/outside.js'
+import {createLamps} from '../adventure/lamps.js'
 import {createJourney} from '../adventure/journey.js'
 import {ended} from './together.js'
 import {HOME} from './portal.js'
@@ -15,7 +15,7 @@ import {createSignals} from './signals.js'
 import * as T from 'three'
 import {createLens} from './lens.js'
 import {loadLevel, loadWorld} from './world.js'
-import {clothShape} from '../adventure/towel.js'
+import {clothShape, createTowel} from '../adventure/towel.js'
 import {createStage, createDawn, levelGround} from './stage.js'
 import {createSpider, RIDE} from './spider.js'
 import {createPlayer, START} from './player.js'
@@ -25,10 +25,10 @@ import {createFlies} from './flies.js'
 import {createSwatter} from './swatter.js'
 import {createAudio} from './audio.js'
 import {createInput} from './input.js'
-import {$, swap, flow, bump, toast, hint as showHint, floater, createLab, createMarks, createNerve, struckFrom, dressTag, clearHudTimers} from './hud.js'
+import {$, swap, flow, bump, roll, toast, hint as showHint, floater, createLab, createMarks, createNerve, struckFrom, dressTag, clearHudTimers} from './hud.js'
 import {createLifecycle, disposeScene, releaseRenderer} from './lifecycle.js'
 import {createArc, createCrumbs, createDust, createTufts} from './effects.js'
-import {gear, screen as hairScreen, turn} from './hair.js'
+import {alike, gear, screen as hairScreen, turn} from './hair.js'
 import {blockers, field} from './light.js'
 import {createSun} from './sun.js'
 import {createView, dip} from './view.js'
@@ -45,7 +45,7 @@ import {createOrbit} from './orbit.js'
 import {blank, take, run, fade, hunted, ROUND, DODGE} from './round.js'
 import {createWait} from './wait.js'
 import {createTogether} from './together.js'
-import {LOOK, files} from './phone.js'
+import {LOOK, PHONE, files} from './phone.js'
 import {createTape, keep} from './net/tape.js'
 import {tellVisit} from './visit.js'
 import {LIGHT_MENU, PORTAL, createPortal} from './portal.js'
@@ -56,7 +56,7 @@ const query = new URLSearchParams(location.search), TEST = import.meta.env.DEV &
 if (TEST) { window.errs = []; for (const k of ['error', 'warn']) { const f = console[k]; console[k] = (...a) => { errs.push(a.map(String).join(' ').slice(0, 1500)); f(...a) } } }
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(58, 1, .0035, 14)
 const audio = createAudio(), orbit = createOrbit(), cam = createCamera(camera, orbit)
-const daylight = createSun(), {sun, close, lights} = daylight, wait = createWait()
+const daylight = createSun(), {sun, close} = daylight, lamps = REMIX.openKitchen ? createLamps() : null, lights = [...daylight.lights, ...lamps?.all ?? []], wait = createWait()
 let journey, eyesight, lens, world, sky, coming, ground, spider, wardrobe, player, silk, flies, swatter, view, remains, dust, crumbs, tufts, arc, tape, cook = null, net = null // cook: whoever holds the swatter. net: only in the open kitchen, see src/net
 
 // ---------------------------------------------------------------- interface
@@ -225,6 +225,12 @@ function nextCard() {
   const n = up = cards.shift() || null; if (!n) return
   $('#cardFigure').textContent = n.figure; $('#cardTitle').textContent = n.title; $('#cardText').textContent = n.text
   game.calm = 0; $('#card').classList.add('on'); audio.play('note')
+  // In the smallest box there is only room for its name. With nothing to read it need not wait to be closed.
+  // On any other phone it covers a third of the kitchen: once there was time to read it, only its name stays.
+  const text = $('#cardText'), bare = getComputedStyle(text).display === 'none'; let time = bare ? 6 : n.text.length / 15 + 4
+  roll(text, false)
+  const read = () => { if (up !== n) return; if (time <= 0) return bare ? shut() : roll(text, true); if (game.screen === 'play') time -= .5; setTimeout(read, 500) }
+  if (coarse) read()
 }
 // The old one leaves before the next comes in.
 function shut() {
@@ -534,7 +540,7 @@ function expose(real, playing) {
   const speed = player.leaping ? 0 : clamp((player.vel.length() - .7) * .9, 0, 1)
   close.shadow.radius = turn.value = (turn.value + 1) % 32
   const below=smoothstep(-player.pos.y,.08,.57)
-  lens.render({time: clock, near: cam.near, far: cam.far, aperture: cam.open, fade: Math.max(cam.dusk || 0, 1 - smoothstep(cam.dawn = Math.min(1, (cam.dawn || 0) + real / 1.1), 0, 1)), speed: playing ? speed : 0, exposure: T.MathUtils.lerp(adapt(real),journey?.path.exposure()??1,below), grey: cam.grey, eyes: smoothstep(cam.first || 0, .35, .95), gaze, movers, animal: spider, mist: field.settled.value*(1-.96*below)})
+  lens.render({time: clock, near: cam.near, far: cam.far, aperture: cam.open, fade: Math.max(cam.dusk || 0, 1 - smoothstep(cam.dawn = Math.min(1, (cam.dawn || 0) + real / 1.1), 0, 1)), speed: playing ? speed : 0, exposure: T.MathUtils.lerp(adapt(real),journey?.exposure()??1,below), grey: cam.grey, eyes: smoothstep(cam.first || 0, .35, .95), gaze, movers, animal: spider, mist: field.settled.value*(1-.96*below)})
 }
 const EXPOSURE = Number(query.get('ev')) || REMIX.light.exposure
 // Eyes open up in the shade.
@@ -625,11 +631,12 @@ async function start() {
   world = {bvh: ground, sunDir: new V(...level.sun).normalize()}
   daylight.rise(world.sunDir, level.sunEnergy, LOOK); const stage = createStage(scene, START.at); scene.add(...lights)
   coming = loadWorld(level, renderer, n => { wait.bytes = Math.min(1, n / total) }, late => { wait.late = late }, able ? clothShape : null)
-  const extension=able ? buildExtension({scene,camera,lens,coarse}) : null
-  extension?.catch(()=>{}) // awaited with the other boot work before Play
+  const towel = able ? createTowel() : null; towel?.ready.catch(() => {}) // without its pictures it is plain cotton
   const others = able ? import('./net/join.js').catch(() => null) : null // if it does not come, enter() asks again and says so
   room = createRoom(renderer, scene, sun)
-  spider = createSpider({density: Number(query.get('fur')) || (coarse ? .45 : 1) * REMIX.spider.fur}); gear.value = spider.gear; scene.add(spider.root); wardrobe = createWardrobe(spider); eyesight = createMirror(renderer, scene, spider, sun)
+  // Everybody down on the street has the same fur in another colour, so it is grown only once.
+  const fur = [], density = Number(query.get('fur')) || (coarse ? .45 : 1) * REMIX.spider.fur, twin = () => alike(fur, () => createSpider({density}))
+  spider = twin(); gear.value = spider.gear; scene.add(spider.root); wardrobe = createWardrobe(spider); eyesight = createMirror(renderer, scene, spider, sun)
   player = createPlayer(world.bvh, events); player.reset(); tape = createTape(player); view = createView(world.bvh); dust = createDust(scene); dawn = createDawn(scene, sun, stage)
   spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.whole(); spider.plant(player.surface)
   await lens.warm(scene); if (lifecycle.disposed) return; awake = true
@@ -639,7 +646,7 @@ async function start() {
   const shape = await coming.shape; if (lifecycle.disposed || !shape) return
   world = {...world, ...shape}; wait.jobs.read = 1
   const bvh = world.bvh, scenery = [world.scene, ...lights], here = new Set(scene.children)
-  const parts = {remains: createRemains(scene), silk: createSilk(scene), flies: createFlies(scene, bvh), swatter: createSwatter(scene, bvh), crumbs: createCrumbs(scene), tufts: createTufts(scene), arc: createArc(scene)}; (await others)?.first(scene, bvh, coarse)
+  const parts = {remains: createRemains(scene), silk: createSilk(scene), flies: createFlies(scene, bvh), swatter: createSwatter(scene, bvh), crumbs: createCrumbs(scene), tufts: createTufts(scene), arc: createArc(scene)}; if (towel) scene.add(towel); (await others)?.first(scene, bvh, coarse)
   if (lifecycle.disposed) return
   const guests = scene.children.filter(o => !here.has(o)), shown = guests.filter(o => o.visible); for (const o of guests) o.visible = false
   const looks = coming.looks.then(async l => {
@@ -663,7 +670,7 @@ async function start() {
   const kitchen = drawn([world.scene]), company = drawn(guests), all = kitchen.length + company.length; let done = 0; const tell = () => { wait.jobs.tried = ++done / all }
   await lens.rehearse(kitchen, lights, sky.texture, pause, {tell}); if (lifecycle.disposed) return
   await lens.rehearse(company, lights, sky.texture, pause, {tell, shadows: true}); if (lifecycle.disposed) return
-  await looks; await steady(); if (lifecycle.disposed) return
+  await looks; await towel?.ready.then(send => send(renderer, pause), () => {}); await steady(); if (lifecycle.disposed) return
   await dawn.close(); await steady(); if (lifecycle.disposed) return
   for (const o of shown) o.visible = true
   world.scene.visible = true; world.show(scene); const dark = room; room = createRoom(renderer, scene, sun, undefined, scenery); dark.dispose(); eyesight.forget()
@@ -671,14 +678,13 @@ async function start() {
   strand = createReturnLine({player, skills, button: $('#weave'), toast, sound: (name, ...a) => audio.play(name, ...a), hint: (text, ms) => hint(text, ms), touch: coarse})
   ground?.geometry?.dispose?.(); ground = null
   await together.open(); if (lifecycle.disposed) return
-  if(able) journey=await createJourney({pause,nerve,struckFrom,extension,kitchen:world.scene,daylight,scene,camera,player,bvh,net,cam,lens,spider,swatter:parts.swatter,shoes:()=>cook?.shoes,game,toast,hint,coarse,input,wardrobe,audio,learn,earn,shadeGround,eyesight,
+  if(able) journey=createJourney({pause,nerve,struckFrom,towel,lamps,twin,say:showHint,kitchen:world.scene,daylight,scene,camera,player,bvh,net,cam,lens,spider,swatter:parts.swatter,shoes:()=>cook?.shoes,game,toast,hint,coarse,input,wardrobe,audio,learn,earn,shadeGround,eyesight,
     clear(){
       if(tape.enough)shelve(false)
       strand.clear();silk.clear();shut();clearTimeout(cardTimer);cardTimer=cards.length=0;game.prey=null;game.film=1;game.combo=0
       marks(null,player,false,false);nerve(null);lab(0,player,false);hint('')
     },
     resume(look){cam.blend=0;cam.fov=camera.fov;cam.aim.subVectors(look,player.pos);view.reset()}})
-  if(lifecycle.disposed){journey?.dispose();return}
   dawn.open(); setScreen('menu'); wait.done(); together.draw(); profile.refresh(); $('#dailyHint').disabled = $('#mySpider').disabled = $('#skills').disabled = $('#collection').disabled = tips.disabled = false
   // Sharper pictures slide in one by one, slower while somebody plays.
   const rest = ms => new Promise(r => { if (lifecycle.disposed) return r(); sharpenTimer = setTimeout(() => { sharpenTimer = 0; r() }, ms) })
@@ -690,6 +696,8 @@ async function start() {
     cook = m.createCook({scene, room: world.scene, renderer: lens.renderer, swatter: parts.swatter}); if (TEST) window.cook = cook
     return cook.ready
   }).catch(e => { if (!lifecycle.disposed) console.info('Nobody is at breakfast:', e.message) })
+  // And only then the way down. A phone waits until somebody comes near the towel: it has neither the memory nor the time to spare.
+  .then(() => { if (!lifecycle.disposed && !PHONE) return journey?.prepare() })
   if (TEST) Object.assign(window, {journey,caught,net, view, orbit, audio, game, strand, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close, wardrobe, lifecycle, disposeAll})
   if (TEST) window.setClock = v => { clock = v; wasStep = 0 }
   if (TEST) window.shot = (p, l, fov = 60, focus = .1, ev = EXPOSURE, ap = 1) => { window.__manual = 1; camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(...l); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); lens.render({time: 1, near: focus - .005, far: focus + .005, aperture: ap, exposure: ev}) }

@@ -46,7 +46,7 @@ function paletteFor(part){
 test('walkers draw both shoes and a complete posed body on the translated street',async t=>{
   const [cast,shoes]=await fixtures(t)
   const stage=new T.Group(),scene=new T.Scene(),eye=new T.PerspectiveCamera(58,1.8,.001,100)
-  const walkers=crowd(stage,cast,await data('walk.bin'),null,{splash(){}},shoes)
+  const walkers=await crowd(stage,cast,await data('walk.bin'),null,{splash(){}},shoes)
   stage.position.copy(ORIGIN)
   scene.add(stage)
   scene.updateMatrixWorld(true)

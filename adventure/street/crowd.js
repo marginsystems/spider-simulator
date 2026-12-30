@@ -25,7 +25,7 @@ export function shadows(scene){
  }
 }
 
-export function crowd(scene,cast,bytes,shadow,fx,scans){
+export async function crowd(scene,cast,bytes,shadow,fx,scans,rest=()=>{}){
 
  const templates=['man','woman'].map(k=>prepare(cast.getObjectByName(k)))
  const walks=templates.map(model=>groundedWalk(model,bytes))
@@ -49,6 +49,7 @@ export function crowd(scene,cast,bytes,shadow,fx,scans){
  const ring=new T.RingGeometry(.88,1,56).rotateX(-Math.PI/2)
  for(let lane=0;lane<people.lanes.length;lane++){
  for(const j of [0,2,4]){
+ await rest()
  const i=lane*6+j,female=(j+lane)%2===0,model=clone(templates[+female])
  const size=(female?.89:.96)+.12*((i*7)%13)/13
  const route=itinerary(lane,j,size)

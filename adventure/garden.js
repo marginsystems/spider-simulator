@@ -3,6 +3,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {lit} from '../src/light.js'
+import {aside} from './aside.js'
 import {NEST,spacing,depth as retreatDepth,lip} from './nest.js'
 
 // Grounded placements in metres. The fern scan contains four separate plants,
@@ -67,60 +68,29 @@ function plant(root, mesh, positions, ground, preserveTransform = false) {
 // Keep every triangle and all original vertex attributes. Bin the packed
 // signed-normalized positions once, before upload. Both trees then share one
 // index buffer and one set of attributes per material, across all draw ranges.
-function treeCells(source, divisions) {
+async function treeCells(source, divisions) {
   const position = source.attributes.position
   const data = position.array, stride = position.data?.stride ?? position.itemSize
   // An unpacked source asset can use arbitrary units. Draw that directly.
   if (!position.normalized || !(data instanceof Int16Array)) return [source]
-  const offset = position.offset ?? 0
-  const ids = source.index.array
-  const cell = new Uint8Array(ids.length/3)
-  const counts = new Uint32Array(divisions**3)
-  const factor = divisions / 65536
-  for (let i=0; i<ids.length; i+=3) {
-    const v = ids[i]*stride + offset
-    const x = Math.floor((data[v]+32768)*factor)
-    const y = Math.floor((data[v+1]+32768)*factor)
-    const z = Math.floor((data[v+2]+32768)*factor)
-    const key = x + divisions*(y + divisions*z)
-    cell[i/3] = key
-    counts[key] += 3
-  }
-  const cursor = new Uint32Array(counts.length)
-  for (let i=1; i<cursor.length; i++) cursor[i] = cursor[i-1]+counts[i-1]
-  const sorted = new ids.constructor(ids.length)
-  for (let i=0; i<ids.length; i+=3) {
-    const key = cell[i/3], j = cursor[key]
-    sorted[j] = ids[i]; sorted[j+1] = ids[i+1]; sorted[j+2] = ids[i+2]
-    cursor[key] += 3
-  }
+  const {sorted,boxes} = await aside('crown',{data,stride,offset:position.offset ?? 0,ids:source.index.array,divisions})
   const index = new T.BufferAttribute(sorted,1)
-  const point = new T.Vector3(), parts = []
-  for (let i=0; i<counts.length; i++) {
-    if (!counts[i]) continue
+  return boxes.map(({start,count,low,high})=>{
     const part = new T.BufferGeometry()
     for (const [key,attr] of Object.entries(source.attributes)) part.setAttribute(key,attr)
     part.setIndex(index)
-    const end = cursor[i], start = end-counts[i]
-    part.setDrawRange(start,counts[i])
-    // A triangle may cross a cell edge. Bound all its corners, so no view
-    // (including the mirror and shadow cameras) loses the overlapping part.
-    const box = new T.Box3()
-    for (let j=start; j<end; j++) {
-      const v = sorted[j]*stride + offset
-      box.expandByPoint(point.fromArray(data,v))
-    }
+    part.setDrawRange(start,count)
+    const box = new T.Box3(new T.Vector3().fromArray(low),new T.Vector3().fromArray(high))
     box.min.multiplyScalar(1/32767).clampScalar(-1,1)
     box.max.multiplyScalar(1/32767).clampScalar(-1,1)
     part.boundingBox = box.expandByScalar(.000001)
     part.boundingSphere = box.getBoundingSphere(new T.Sphere())
-    parts.push(part)
-  }
-  return parts
+    return part
+  })
 }
 
-function plantTrees(root,tree) {
-  const parts = treeCells(tree.geometry, tree.material.alphaTest ? 6 : 3)
+async function plantTrees(root,tree) {
+  const parts = await treeCells(tree.geometry, tree.material.alphaTest ? 6 : 3)
   for (const [x,z,scale,yaw] of [[-.52,.24,.39,-.37],[.66,.16,.37,2.38]]) {
     const pose = new T.Matrix4().makeRotationY(yaw).scale(new T.Vector3(scale,scale,scale))
     // Preserve the source node's Meshopt dequantization transform.
@@ -170,7 +140,7 @@ function tube(points, radius, sides = 5) {
 
 // Three plies twist around a continuous cord. Its ends wrap over the
 // entrance rims, with a heart loop and an over-under crossing at the middle.
-function keepsake(home) {
+async function keepsake(home, rest) {
   const path=new T.CatmullRomCurve3([
     [-22,21,-6],[-21,24,0],[-18,24,1],[-12,21,2],[-6,17.4,3.6],[-1,16,4.3],
     [1,16.4,4.4],[5.6,20.8,4.1],[7,24.4,3.4],[5.3,27,3],[2.4,26.8,3.2],
@@ -196,9 +166,11 @@ function keepsake(home) {
   for(const [j,color] of [0xd62421,0xb30e12,0xeb4734].entries()){
     const ply=centers.map((_,i)=>offset(i,i*twist+2*Math.PI*j/3,.00029))
     yarn(ply,.000335,8,color)
+    await rest()
   }
   // Fine, raised loops catch grazing light without an extra render pass.
   for(let j=0;j<72;j++){
+    if(j%8===0)await rest()
     const k=j*79%(n-7)
     yarn(Array.from({length:7},(_,i)=>offset(k+i,j*2.4+i*.19,
       .00041+(.00029+.00018*Math.sin(j)**2)*Math.sin(Math.PI*i/6))),.000027,4,0xf56a51)
@@ -231,7 +203,7 @@ function shelterShadow(home){
   shadow.renderOrder=-1
   home.add(shadow)
 }
-function reunion(root, leaves) {
+async function reunion(root, leaves, rest) {
   const home = new T.Group()
   home.name = 'Two silk retreats'
   root.add(home)
@@ -256,6 +228,7 @@ function reunion(root, leaves) {
     }),.00021))
   }
   addMesh(home,'Leaf veins',mergeGeometries(veins),new T.MeshStandardMaterial({color:0xc28227,roughness:.77}))
+  await rest()
 
   // Two open-ended hammocks, big enough for a 21 mm jumping spider. Arching
   // strands follow the silk wall and its uneven lip around each entrance.
@@ -278,6 +251,7 @@ function reunion(root, leaves) {
         return point(s,depth+bend*(.73*Math.sin(s*8+i*17+sign)+.23*Math.sin(s*19+i*.8)))
       }), i<5 ? .00019 : .000083))
     }
+    await rest()
     for (let i=1;i<28;i++) {
       strands.push(tube(Array.from({length:13}, (_,j) =>
         point(i/28+.029*Math.sin(i*7+j*.6+sign)+.013*Math.sin(j*1.2+i)*Math.sin(j*Math.PI/12),j/12)),.000082))
@@ -287,6 +261,7 @@ function reunion(root, leaves) {
       const q = leaf((p.x-.083)/.124,.77)
       strands.push(tube([p,p.clone().lerp(q,.5).addScalar(-.00045),q],.000074))
     }
+    await rest()
     // Thread the lower margins together so the sides grip the asphalt.
     for(let i=0;i<13;i++){
       strands.push(tube(Array.from({length:19},(_,j)=>{
@@ -304,15 +279,16 @@ function reunion(root, leaves) {
   lace.castShadow = false
   addMesh(home,'Woven silk',mergeGeometries(strands),new T.MeshStandardMaterial({color:0xfff8e6,roughness:.42}))
 
-  keepsake(home)
+  await rest()
+  await keepsake(home, rest)
 }
 
-export async function createGarden(scene) {
+export async function createGarden(scene, {rest = () => {}, tally} = {}) {
   const root = new T.Group()
   root.name = 'Garden'
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const load = async name => {
-    const {scene} = await loader.loadAsync(new URL('path/'+name+'/model.glb',document.baseURI).href)
+    const {scene} = await loader.loadAsync(new URL('path/'+name+'/model.glb',document.baseURI).href,tally?.(name))
     scene.updateMatrixWorld(true)
     const meshes = []
     scene.traverse(o=>{ if (o.isMesh) meshes.push(o) })
@@ -327,7 +303,8 @@ export async function createGarden(scene) {
     return meshes
   }
   const [trees, ferns, rocks] = await Promise.all(['tree_small_02','fern_02','rock_07'].map(load))
-  for (const tree of trees) plantTrees(root,tree)
+  await Promise.all(trees.map(tree => plantTrees(root,tree)))
+  await rest()
   for (const fern of ferns) plant(root,fern,beds[fern.name],-.005)
   // Use the same scanned stone in small clusters along the damp wall.
   const bank = Array.from({length:28},(_,i)=>[
@@ -335,7 +312,8 @@ export async function createGarden(scene) {
     .126+.083*Math.cos(i*1.65),i*2.39,-.012-.006*Math.sin(i*3.3),1.28
   ])
   for (const rock of rocks) plant(root,rock,[...stones,...bank],-.011,true)
-  reunion(root, trees.find(t=>t.material.name==='tree_small_02_leaves').material)
+  await rest()
+  await reunion(root, trees.find(t=>t.material.name==='tree_small_02_leaves').material, rest)
   root.dispose = () => {
     root.removeFromParent()
     const resources = new Set()

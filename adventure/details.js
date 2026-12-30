@@ -297,7 +297,7 @@ function pastry(kitchen){
   return {material,patches:patches.slice(0,28)}
 }
 
-function scatter(scene,kitchen,marks){
+async function scatter(scene,kitchen,marks,rest){
   const source=pastry(kitchen)
   if(!source)return
   const pieces=[]
@@ -307,6 +307,7 @@ function scatter(scene,kitchen,marks){
   const piles=[[-.113,2.11],[-.087,1.878],[-.157,1.805],[.114,2.063],[.163,1.954],
     [.086,1.831],[.137,1.753],[-.048,1.793],[.076,2.139],[-.174,2.013]]
   for(const [cx,cz] of piles){
+    await rest()
     const tilt=rnd()*PI*2
     const size=.0026+rnd()*.0025
     for(let j=0;j<13;j++){
@@ -511,11 +512,14 @@ function gutters(scene,textures){
   }
 }
 
-export function dressPassage(scene,kitchen,garden,textures){
+export async function dressPassage(scene,kitchen,garden,textures,rest=()=>{}){
   const marks=[]
-  scatter(scene,kitchen,marks)
+  await scatter(scene,kitchen,marks,rest)
+  await rest()
   bobbin(scene,textures,marks)
+  await rest()
   riverbank(garden,marks)
   gutters(scene,textures)
+  await rest()
   return contactShadows(scene,marks)
 }

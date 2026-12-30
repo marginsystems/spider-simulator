@@ -1,4 +1,4 @@
-import {Object3D} from 'three'
+import {BackSide, DoubleSide, FrontSide, MeshDepthMaterial, Object3D, RGBADepthPacking} from 'three'
 
 // Keep the loading animation responsive while sharing scene traversal between nearby draws.
 // No temporary render state may survive a yield: the visible scene uses this same renderer.
@@ -14,6 +14,12 @@ export async function batches(things, pause, work) {
     if (left <= 0) { await pause(); start = performance.now(); size = 1 }
     else size = left > 2 && now - before <= 2 ? Math.min(size * 2, 4) : 1
   }
+}
+
+// Long work in small steps while somebody plays: await it often. It gives way once a slice of the frame is used up.
+export function slices(pause, most = () => 6) {
+  let since = performance.now()
+  return () => performance.now() - since < most() ? null : pause().then(() => { since = performance.now() })
 }
 
 // Three's compile(object, camera, targetScene) collects lights from targetScene. Give
@@ -66,4 +72,14 @@ export function drawBatch(renderer, scene, eye, lights, sky, spot, plain, batch,
     lights.forEach((l, i) => { l.layers.mask = masks[i] })
     scene.background = background; renderer.shadowMap.autoUpdate = auto; renderer.setRenderTarget(target)
   }
+}
+
+// The shadow pass draws with materials of its own, which three.js picks at the first draw and builds on the spot.
+// This is the same choice ahead of time: the drawable once more, with the material that will cast its shadow.
+const turned = {[FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide}
+export function caster(o) {
+  const m = o.material
+  const depth = o.customDepthMaterial ?? new MeshDepthMaterial({depthPacking: RGBADepthPacking})
+  Object.assign(depth, {side: m.shadowSide ?? turned[m.side], map: m.map ?? null, alphaMap: m.alphaMap ?? null, alphaTest: m.alphaToCoverage ? .5 : m.alphaTest})
+  return Object.create(o, {material: {value: depth}})
 }

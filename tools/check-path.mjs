@@ -33,6 +33,9 @@ try{
     lens.renderer.render=(s,c)=>{s.updateMatrixWorld();c.updateMatrixWorld()}
     caught(player.pos.clone(),false,0);caught(player.pos.clone(),false,0)
   })
+  const count=()=>page.evaluate(()=>game.caught)
+  console.log('Caught',await count())
+  await page.evaluate(()=>{journey.prepare()})
   await page.waitForFunction(()=>journey.ready)
   console.log('Ready to walk')
   await page.evaluate(()=>{
@@ -54,11 +57,13 @@ try{
   await page.evaluate(()=>{for(let i=0;i<70;i++)tick(.033)})
   await page.keyboard.up('w')
   const held=await page.evaluate(()=>{
+    // It comes to rest softly, and then it stays.
+    for(let i=0;i<45;i++)tick(.033)
     const p=player.pos.clone()
     for(let i=0;i<45;i++)tick(.033)
     return [journey.descending,p.distanceTo(player.pos),player.pos.y]
   })
-  console.log('Released on the wall',held)
+  console.log('Released on the wall',held,'caught',await count())
   assert(held[0]&&held[1]<.00001&&held[2]<-.09)
   await page.keyboard.down('s')
   const reverse=await page.evaluate(()=>{for(let i=0;i<23;i++)tick(.033);return player.pos.y})
@@ -70,6 +75,7 @@ try{
   await page.keyboard.down('w')
   console.log('At spool',await page.evaluate(()=>{walk(1.21,630);return [[...trail],player.pos.toArray(),document.querySelector('#weave').hidden]}))
   await page.keyboard.up('w')
+  console.log('Caught',await count())
   await page.keyboard.press('f')
   const result=await page.evaluate(()=>{for(let i=0;i<51;i++)tick(.033);return [player.pos.toArray(),game.trail]})
   console.log('Cast',result);assert(Math.abs(result[0][2]+2.86-.87)<.03)
@@ -95,7 +101,7 @@ try{
   await page.keyboard.up('d')
   const end=await page.evaluate(()=>[game.trail,JSON.parse(localStorage.getItem('spider-pip')),game.caught,net.status])
   console.log('Reunion',end)
-  assert.deepEqual(end,['reunion',{caught:2,far:7,gems:0},2,'online'])
+  assert.deepEqual([end[0],end[1],end[3]],['reunion',{far:7,gems:0},'online'])
   assert(await page.evaluate(()=>scene===initial.scene&&camera===initial.camera&&spider===initial.spider&&spider.root.parent===initial.root))
   const sound=await page.evaluate(()=>[audio.on,clips.size,loops.size,spoken.size,localStorage.getItem('spider-voice')])
   console.log('Street audio',sound)

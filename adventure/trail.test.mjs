@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
-import {createTrail,EXIT} from './trail.js'
+import {createTrail,EXIT,WAIT} from './trail.js'
 import {cloth,end,rise} from './towel.js'
 import {readFileSync} from 'node:fs'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
@@ -128,4 +128,34 @@ test('The installed chair clears the spider and camera along the whole hanging t
     }
     assert.ok(player.pos.y<-.75)
   }
+})
+
+test('Whoever gets there before the way down does waits on the cloth and then goes on without a jump',()=>{
+  const {trail,player,camera,input}=fixture(.453,-.43)
+  input.y=1
+  const prev=new T.Vector3(),eye=new T.Vector3()
+  let open=false,held=0,edge
+  for(let i=0;i<60*14&&edge!=='floor';i++){
+    prev.copy(player.pos);eye.copy(camera.position)
+    edge=trail.update(1/60,true,open)
+    assert.ok(prev.distanceTo(player.pos)<.34/60,'body jumped')
+    assert.ok(eye.distanceTo(camera.position)<1.8/60,'camera jumped')
+    if(edge==='wait'){
+      held++
+      assert.ok(!open&&Math.abs(trail.far-WAIT)<1e-9)
+      assert.ok(player.pos.y>-.76+.17,'It is already in the light of the floor')
+      if(held===90)open=true
+    }
+  }
+  assert.equal(held,90);assert.equal(edge,'floor')
+})
+test('It can climb back up while it waits',()=>{
+  const {trail,input}=fixture(.453,-.43)
+  input.y=1
+  let edge
+  for(let i=0;i<60*8&&edge!=='wait';i++)edge=trail.update(1/60,true,false)
+  assert.equal(edge,'wait')
+  input.y=-1
+  for(let i=0;i<60*8&&edge!=='table';i++)edge=trail.update(1/60,true,false)
+  assert.equal(edge,'table')
 })

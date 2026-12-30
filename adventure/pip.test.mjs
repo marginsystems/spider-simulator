@@ -48,6 +48,8 @@ for (const fps of [20, 60, 120]) test('Pip runs the whole route from cloth to ne
 test('A visitor starts the chase on the towel. The same spider waits and waves if nobody follows', () => {
   const world = new Scene(), pip = createPip(world, floor)
   const root = world.getObjectByName('Pip'), start = root.position.clone()
+  assert.ok(!root.visible, 'Pip stood there before the way down was ready')
+  pip.arrive(.114)
   const ctx = {net:{status:'online', run:{entered:true}, rivals:new Map()}, game:{screen:'play'}, player:{pos:new Vector3(-.2,.0052,.3)}}
   const frame = {players:new Map()}
   const step = () => pip.update(1/60, ctx, frame)
@@ -74,6 +76,19 @@ test('A visitor starts the chase on the towel. The same spider waits and waves i
   for (let i = 0; i < 65; i++) step()
   assert.ok(root.position.y < -.05)
   pip.dispose()
+})
+
+test('Pip comes up over the edge of the table once the way down is there', () => {
+  const pip = createScuttle(floor), home = pip.pos.clone(), prev = new Vector3()
+  pip.begin(.3)
+  assert.ok(pip.pos.y < -.09, 'Pip appeared in plain sight')
+  prev.copy(pip.pos)
+  for (let i = 0; i < 6 * 60; i++) {
+    pip.step(1/60, 0)
+    assert.ok(pip.pos.distanceTo(prev) < .016)
+    prev.copy(pip.pos)
+  }
+  assert.ok(home.distanceTo(pip.pos) < .001)
 })
 
 test('When everyone leaves, Pip scuttles back up the same cloth for the next visitor', () => {

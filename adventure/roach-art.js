@@ -14,7 +14,8 @@ async function read(url) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   for (let attempt = 0; ; attempt++) {
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 8000)
+    // It shares the line with everything else out there. On a slow one that takes a while.
+    const timeout = setTimeout(() => controller.abort(), 60000)
     try {
       const response = await fetch(url, {signal: controller.signal})
       if (!response.ok) throw new Error(`Cockroach model unavailable (${response.status})`)

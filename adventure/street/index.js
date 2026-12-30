@@ -7,14 +7,15 @@ import {crowd, shadows} from './crowd.js'
 import {street, wet} from './road.js'
 import {waterFX, dress} from './dressing.js'
 import {loadProbes, lightActors} from './probes.js'
+import {picture} from '../picture.js'
 
 export {lightActors, wet}
 
-async function loadStreet() {
+async function loadStreet(tally) {
   const asset = name => new URL('street/' + name, document.baseURI).href
   const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  const images = new T.TextureLoader()
-  const model = async name => (await gltf.loadAsync(asset(name))).scene
+  const image = (name, size) => picture(asset(name), {flip: true, size, tally})
+  const model = async name => (await gltf.loadAsync(asset(name), tally?.(name))).scene
   const motion = async () => {
     const response = await fetch(asset('walk.bin'))
     if (!response.ok) throw new Error('Walking motion unavailable')
@@ -22,18 +23,19 @@ async function loadStreet() {
   }
   const [probes, ground, sky, hdr, cast, shoes, walk, props] = await Promise.all([
     loadProbes(asset('crossing.bin')),
-    Promise.all(['Diffuse', 'nor_gl', 'arm', 'light'].map(n => images.loadAsync(asset(n + (n==='arm'||n==='nor_gl'?'.avif':'.webp'))))),
-    images.loadAsync(asset('london.webp')),
+    Promise.all(['Diffuse', 'nor_gl', 'arm', 'light'].map(n => image(n + (n==='arm'||n==='nor_gl'?'.avif':'.webp')))),
+    image('london.webp', [4096, 2048]),
     new HDRLoader().loadAsync(asset('sky.hdr')),
     model('civilians.glb'), model('footwear.glb'), motion(),
     Promise.all(['chips.glb', 'can_rusted.gltf', 'trashbag.gltf', 'street_lamp_01.gltf'].map(model))
   ])
-  if (sky.image.width !== 4096 || sky.image.height !== 2048) throw new Error('Expected 4K Urban Street panorama')
   return {probes, ground, sky, hdr, cast, shoes, walk, props}
 }
 
-export async function createStreet({scene, renderer, camera, reflection}) {
-  const {probes, ground, sky, hdr, cast, shoes, walk, props} = await loadStreet()
+// `hemi` is the light from above. Whoever shows the street with something else hands in one that is in the scene from the start.
+export async function createStreet({scene, renderer, camera, reflection, hemi = new T.HemisphereLight(0xb6d6ff, 0xbba094, .59), rest = () => {}, tally}) {
+  const {probes, ground, sky, hdr, cast, shoes, walk, props} = await loadStreet(tally)
+  await rest()
   sky.mapping = hdr.mapping = T.EquirectangularReflectionMapping
   sky.colorSpace = T.SRGBColorSpace
   scene.background = sky
@@ -61,13 +63,14 @@ export async function createStreet({scene, renderer, camera, reflection}) {
   stage.name = 'Street'
   scene.add(stage)
   // Keep the reference sun detached. The kitchen's sun casts across both.
-  const hemi = new T.HemisphereLight(0xb6d6ff, 0xbba094, .59)
-  stage.add(hemi)
+  if (!hemi.parent) stage.add(hemi)
   const origin = new T.Vector3()
   const road = street(stage, ground, reflection)
   const shadow = shadows(stage)
   const drops = waterFX(stage)
+  await rest()
   dress(stage, props, shadow)
+  await rest()
   let clock = 0, lastWet = false, travel = 0
   const previous = new T.Vector3()
   const fx = {
@@ -77,7 +80,8 @@ export async function createStreet({scene, renderer, camera, reflection}) {
       drops.burst(x, z, big, sign, width, roll)
     }
   }
-  const walkers = crowd(stage, cast, walk, shadow, fx, shoes)
+  const walkers = await crowd(stage, cast, walk, shadow, fx, shoes, rest)
+  await rest()
   const sightline = {value: new T.Vector4()}
   lightActors(stage, probes, sightline)
   const anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy())

@@ -3,7 +3,9 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshBVH} from 'three-mesh-bvh'
 import {baked, field, cutaway, passageOpening} from '../src/light.js'
 import {ORIGIN} from './world.js'
-import {pipeSurfaces} from './pipes.js'
+import {aside} from './aside.js'
+import {jobs} from './heavy.js'
+import {picture} from './picture.js'
 import {dressPassage,wetEdge,waterSurfaces} from './details.js'
 const V=T.Vector3
 const floorMaps={
@@ -16,88 +18,37 @@ const paint={
  copper:[0xc38261,.76,.85,.7],band:[0xa2a393,.57,.63,.68],brass:[0xdca458,.42,.31,.79],steel:[0xe5e6ef,.29,.06,.91],
  wall:[0xb1a597,.91,1.2],soil:[0xb5a77f,.92,1],sage:[0x8ba087,.62,.16]
 }
-// Join the top surface of the spoon, scanned rocks and pastry to one floor.
-// Keep the bowl hollow and bridge undercuts too narrow for the body to enter.
-// The two sweeps bound slope without spreading each vertex over a large disc.
-export function walkway(spoon,offset=null,garden=null,crumbs=null){
-  const v=new V(),matrix=new T.Matrix4(),pts=[]
-  const left=-2.24,right=1.68
-  function flat(l,r,a,b){
-    pts.push(l,0,a,l,0,b,r,0,b,l,0,a,r,0,b,r,0,a)
-  }
-  const stones=[]
+// The corners of a mesh as plain numbers, for heavy.js.
+function corners(attr){
+  if(!attr.isInterleavedBufferAttribute&&!attr.normalized&&attr.itemSize===3)return attr.array
+  const out=new Float32Array(attr.count*3),v=new V()
+  for(let i=0;i<attr.count;i++)v.fromBufferAttribute(attr,i).toArray(out,i*3)
+  return out
+}
+function underfoot(spoon,offset=null,garden=null,crumbs=null){
+  const stones=[],matrix=new T.Matrix4(),flat=new Map()
   garden?.traverse(o=>{
     if(o.isInstancedMesh&&/rock/i.test(o.name+' '+o.material.name)){
+      const at=o.geometry.attributes.position
+      if(!flat.has(at))flat.set(at,corners(at))
       for(let i=0;i<o.count;i++){
         o.getMatrixAt(i,matrix)
-        stones.push([o.geometry.attributes.position,matrix.clone()])
+        stones.push([flat.get(at),matrix.toArray()])
       }
     }
   })
-  function region(l,r,a,b,d,parts,base){
-    const w=Math.round((r-l)/d)+1,h=Math.round((b-a)/d)+1
-    const dx=(r-l)/(w-1),dz=(b-a)/(h-1)
-    const heights=new Float32Array(w*h)
-    if(base)for(let j=0;j<h;j++)for(let i=0;i<w;i++)
-      heights[i+j*w]=base(l+i*dx,a+j*dz)
-    for(const [attr,m] of parts){
-      const z=m.elements[14]
-      if(z && (z<a-.2||z>b+.2))continue
-      for(let i=0;i<attr.count;i++){
-        v.fromBufferAttribute(attr,i).applyMatrix4(m)
-        if(v.x<=l||v.x>=r||v.z<=a||v.z>=b)continue
-        const k=Math.round((v.x-l)/dx)+w*Math.round((v.z-a)/dz)
-        if(v.y>heights[k])heights[k]=v.y
-      }
-    }
-    for(const dir of [1,-1]){
-      for(let k=dir===1?0:w*h-1;k>=0&&k<w*h;k+=dir){
-        const x=k%w,prev=k-dir*w
-        const side=x-dir>=0&&x-dir<w
-        let y=heights[k]
-        if(side)y=Math.max(y,heights[k-dir]-dx*.63)
-        if(prev>=0&&prev<heights.length){
-          y=Math.max(y,heights[prev]-dz*.63)
-          if(x>0)y=Math.max(y,heights[prev-1]-d*.9)
-          if(x<w-1)y=Math.max(y,heights[prev+1]-d*.9)
-        }
-        heights[k]=y
-      }
-    }
-    flat(left,l,a,b);flat(r,right,a,b)
-    for(let j=1;j<h;j++){
-      const z=a+j*dz
-      let start=l
-      for(let i=1;i<w;i++){
-        const x=l+i*dx,k=i+j*w
-        const y0=heights[k-w-1],y1=heights[k-1],y2=heights[k],y3=heights[k-w]
-        if(!y0&&!y1&&!y2&&!y3)continue
-        if(start<x-dx-.000001)flat(start,x-dx,z-dz,z)
-        pts.push(x-dx,y0,z-dz,x-dx,y1,z,x,y2,z,x-dx,y0,z-dz,x,y2,z,x,y3,z-dz)
-        start=x
-      }
-      if(start<r-.000001)flat(start,r,z-dz,z)
-    }
-  }
-  const parts=[[spoon.geometry.attributes.position,spoon.matrixWorld]]
-  if(crumbs)parts.push([crumbs.geometry.attributes.position,new T.Matrix4()])
-  flat(left,right,-2.21,-2.09)
-  region(-.09,.44,-2.09,-1.795,.003,stones)
-  flat(left,right,-1.795,.09)
-  region(-1.65,1.65,.09,.54,.005,stones,(x,z)=>
-    -.005*clamp01((Math.abs(x)-.154)/.009)*clamp01((z-.117)/.009)*clamp01((.51-z)/.018))
-  region(-.245,.26,.54,1.67,.0028,stones,(x,z)=>
-    clamp01((z-.54)/.012)*clamp01((1.655-z)/.01)*(x>.098?-.00055:x<-.098?-.002:0))
-  flat(left,right,1.67,1.71)
-  region(-.254,.254,1.71,2.21,.0017,parts)
-  flat(left,right,2.21,5.22)
-  pipeSurfaces(pts)
-  const geom=new T.BufferGeometry()
-  geom.setAttribute('position',new T.Float32BufferAttribute(pts,3))
-  if(offset)geom.translate(offset.x,offset.y,offset.z)
-  return new MeshBVH(geom)
+  return {stones,offset:offset?.toArray(),
+    spoon:[corners(spoon.geometry.attributes.position),spoon.matrixWorld.toArray()],
+    crumbs:crumbs&&[corners(crumbs.geometry.attributes.position),new T.Matrix4().toArray()]}
 }
-function clamp01(x){return Math.max(0,Math.min(1,x))}
+function walkable({corners,index,roots}){
+  const geom=new T.BufferGeometry()
+  geom.setAttribute('position',new T.BufferAttribute(corners,3))
+  return MeshBVH.deserialize({version:1,roots,index,indirectBuffer:null},geom)
+}
+// One floor of the spoon, the scanned rocks and the pastry, here and now or beside the game.
+export const walkway=(...parts)=>walkable(jobs.ground(underfoot(...parts))[0])
+const walkwayAside=async(...parts)=>walkable(await aside('ground',underfoot(...parts)))
 function gridTextures(data,{counts:[x,y,z]}){
   const n=x*y*z*4
   if(data.byteLength!==n*2)throw Error('Unexpected crawlspace light probe count')
@@ -116,17 +67,18 @@ function silk(scene,points,radius=.00014,color=0xffe8c4){
   const strand=new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p=>new V(...p))),96,radius,8),new T.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.19,roughness:.41}))
   scene.add(strand);return strand
 }
-export async function createPassage(scene,renderer,reflection){
+export async function createPassage(scene,renderer,reflection,{rest=()=>{},tally}={}){
   const asset=n=>new URL('path/'+n,document.baseURI).href
   const get=async n=>{const r=await fetch(asset(n));if(!r.ok)throw Error('Missing '+n);return r}
-  const load=n=>new T.TextureLoader().loadAsync(asset(n))
+  const load=n=>picture(asset(n),{tally})
   const textures={}
-  const [model,atlas,probes,level]=await Promise.all([new GLTFLoader().loadAsync(asset('route.glb')),load('light.webp'),get('probes.bin').then(r=>r.arrayBuffer()),get('route.json').then(r=>r.json()),
+  const [model,atlas,probes,level]=await Promise.all([new GLTFLoader().loadAsync(asset('route.glb'),tally?.('route.glb')),load('light.webp'),get('probes.bin').then(r=>r.arrayBuffer()),get('route.json').then(r=>r.json()),
     ...Array.from(new Set(Object.values(floorMaps)),async name=>{
       const maps=textures[name]=await Promise.all(['Diffuse','nor_gl','arm'].map(k=>load(name+'/'+k+'.avif')))
       maps[0].colorSpace=T.SRGBColorSpace
       for(const t of maps){t.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());t.wrapS=t.wrapT=T.RepeatWrapping;t.flipY=false}
     })])
+  await rest()
   const grids=gridTextures(probes,level.grid)
   Object.assign(atlas,{flipY:false,colorSpace:T.SRGBColorSpace,channel:1,anisotropy:8})
   const structure=model.scene,hidden=[]
@@ -188,6 +140,7 @@ export async function createPassage(scene,renderer,reflection){
     }
   })
   let ground
+  await rest()
   scene.add(structure)
   const water=waterSurfaces(scene,reflection,textures)
   hidden.push(...water.surfaces)
@@ -212,10 +165,11 @@ export async function createPassage(scene,renderer,reflection){
   const {origin,spacing,counts,range}=level.grid
   const probeOrigin=new V().fromArray(origin).add(ORIGIN).toArray(),viewPoint=new V()
   return {get ground(){return ground},hidden,surfaces:water.surfaces,structure,grids,
-    decorate(kitchen,garden){
-      const shadows=dressPassage(scene,kitchen,garden,textures)
+    async decorate(kitchen,garden){
+      const shadows=await dressPassage(scene,kitchen,garden,textures,rest)
       hidden.push(shadows)
-      ground=walkway(spoon,ORIGIN,garden,scene.getObjectByName('Torn croissant crumbs'))
+      await rest()
+      ground=await walkwayAside(spoon,ORIGIN,garden,scene.getObjectByName('Torn croissant crumbs'))
     },
     installed(visible){
       passageOpening.value.set(ORIGIN.x,ORIGIN.y,ORIGIN.z,visible?1:0)

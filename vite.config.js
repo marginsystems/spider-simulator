@@ -13,7 +13,7 @@ const extra = {
   configurePreviewServer({httpServer}){ if(httpServer) kitchen(httpServer) },
   writeBundle({dir}){ cpSync(resolve('adventure/static'),dir,{recursive:true}) }
 }
-import {statSync, existsSync, readFileSync} from 'node:fs'
+import {statSync, existsSync, readFileSync, readdirSync} from 'node:fs'
 import {defineConfig} from 'vite'
 import {LOOKS, PARTS, files as needs, more} from './src/phone.js'
 import {cutUp} from './tools/pieces.mjs'
@@ -24,8 +24,10 @@ const files = [...new Set(Object.values(LOOKS).flatMap(l => [...needs(l), ...mor
 const {title, story, start} = REMIX.texts, words = {name: title.join(' '), titleA: title[0], titleB: title[1], story, start, seconds: REMIX.round.seconds}
 const fill = {name: 'words', transformIndexHtml: {order: 'pre', handler: html => html.replace(/{{(\w+)}}/g, (_, k) => String(words[k]).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'))}}
 const portal = portalOf(process.env.PORTAL)
+// How many bytes the pictures and models on the way down have, for the line that says how much is still missing.
+const wayDown = String(['path', 'street'].flatMap(d => readdirSync('adventure/static/' + d, {recursive: true, withFileTypes: true})).filter(f => f.isFile() && /\.(avif|webp|glb)$/.test(f.name) && f.name !== 'roach.glb' && !/towel/.test(f.parentPath)).reduce((sum, f) => sum + statSync(f.parentPath + '/' + f.name).size, 0))
 export default defineConfig({
   plugins: [extra, fill, portalPage(portal), cutUp(files.filter(f => PARTS.test(f)))],
-  define: {__PORTAL__: JSON.stringify(portal), __Y8_APP__: JSON.stringify(process.env.Y8_APP_ID || ''), __Y8_GAME__: JSON.stringify(process.env.Y8_GAME_ID || ''), __VERSION__: JSON.stringify(JSON.parse(readFileSync('package.json')).version), __SIZES__: Object.fromEntries(files.map(f => ['public/data/' + f, f]).map(([path, f]) => [f, existsSync(path) ? statSync(path).size : 0]))},
+  define: {__WAY_DOWN__: wayDown, __PORTAL__: JSON.stringify(portal), __Y8_APP__: JSON.stringify(process.env.Y8_APP_ID || ''), __Y8_GAME__: JSON.stringify(process.env.Y8_GAME_ID || ''), __VERSION__: JSON.stringify(JSON.parse(readFileSync('package.json')).version), __SIZES__: Object.fromEntries(files.map(f => ['public/data/' + f, f]).map(([path, f]) => [f, existsSync(path) ? statSync(path).size : 0]))},
   build: {outDir: portal ? 'dist-' + portal : 'dist', target: 'es2022', chunkSizeWarningLimit: 1200}
 })

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {lit} from '../src/light.js'
+import {picture} from './picture.js'
 
 // One continuous material coordinate, in metres, from the top fringe to the
 // floor. The same surface guides the climbing gait through both rounded hems.
@@ -88,24 +89,23 @@ export function lift(x, y, z) {
   return more>.0005&&more<.012?more:0
 }
 
-let maps
+// The weave of a scanned cloth. The textures are there at once, their pictures follow.
 function threads(){
-  if(maps)return maps
-  const loader=new T.TextureLoader()
-  const load=name=>{
-    const tex=loader.load(new URL('street/towel/'+name+'.avif',document.baseURI).href)
-    tex.wrapS=tex.wrapT=T.RepeatWrapping
-    tex.anisotropy=16
-    return tex
+  const coming=[], load=name=>{
+    const into=new T.Texture()
+    into.wrapS=into.wrapT=T.RepeatWrapping
+    into.anisotropy=16
+    coming.push(picture(new URL('street/towel/'+name+'.avif',document.baseURI).href,{flip:true,whole:true,into}))
+    return into
   }
   const map=load('Diffuse'), normalMap=load('nor_gl'), roughnessMap=load('arm')
   map.colorSpace=T.SRGBColorSpace
-  return maps={map,normalMap,roughnessMap}
+  return {maps:{map,normalMap,roughnessMap},coming}
 }
 
-function weave(){
+function weave(maps){
   const material = new T.MeshStandardMaterial({
-    ...threads(),side:T.DoubleSide,roughness:.96,normalScale:new T.Vector2(.8,.8)
+    ...maps,side:T.DoubleSide,roughness:.96,normalScale:new T.Vector2(.8,.8)
   })
   // Remove the blue dye of the scan, retaining luminance and individual
   // yarns. A very slight meander keeps the jacquard edge off a perfect line.
@@ -256,11 +256,16 @@ function fringe(){
 export function createTowel(){
   const group=new T.Group()
   group.name='The striped tea towel'
-  const body=new T.Mesh(linen(),weave())
+  const {maps,coming}=threads()
+  const body=new T.Mesh(linen(),weave(maps))
   const yarn=new T.Mesh(fringe(),lit(new T.MeshStandardMaterial({vertexColors:true,roughness:.97,side:T.DoubleSide})))
   for(const part of [body,yarn]){
     part.receiveShadow=part.castShadow=true
     group.add(part)
   }
+  // Hands over how to send the pictures to the graphics card, one per frame.
+  group.ready=Promise.all(coming).then(all=>async(renderer,pause)=>{
+    for(const t of all){await pause();renderer.initTexture(t);t.userData.sent?.()}
+  })
   return group
 }

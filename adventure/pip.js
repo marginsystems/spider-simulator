@@ -79,6 +79,11 @@ export function createScuttle(ground) {
     else orientation.copy(facing)
   }
   place(0)
+  // Pip comes up over the edge, or from the floor when somebody hangs there already.
+  function begin(d){
+    s=from=goal=d;elapsed=travel=rest=alone=0
+    place(0)
+  }
   // Once greeted, Pip belongs at this retreat. Back through the opening
   // facing the visitor and plant on the same pavement as the player.
   function settle(){
@@ -123,13 +128,14 @@ export function createScuttle(ground) {
     }
     place(dt)
   }
-  return {step, settle, pos, velocity, orientation, surface, at, up,
+  return {step, settle, begin, pos, velocity, orientation, surface, at, up,
     get distance() { return s }, get arrived() { return s >= finish },
     get wave() { return wave }, get crouch() { return crouch }}
 }
 
-export function createPip(world, ground) {
-  const spider = createSpider({density: 1, seed: 71}), motion = createScuttle(ground)
+// `make` gives another spider like the player's.
+export function createPip(world, ground, make = () => createSpider({density: 1, seed: 71})) {
+  const spider = make(), motion = createScuttle(ground)
   const coat = createWardrobe(spider)
   coat.wear(7)
   coat.update(1)
@@ -171,7 +177,15 @@ export function createPip(world, ground) {
     plane.quaternion.setFromUnitVectors(up, motion.up)
     shadow.update(spider)
   }
-  return {update, settle:motion.settle, resolve(p,camera=false){resolveNest(p,local,camera)},
+  root.visible=plane.visible=false
+  return {update, settle:motion.settle, parts:[root,plane],
+    arrive(d){
+      motion.begin(d)
+      root.position.copy(motion.pos);root.quaternion.copy(motion.orientation)
+      root.visible=plane.visible=true
+      spider.plant(motion.surface)
+    },
+    resolve(p,camera=false){resolveNest(p,local,camera)},
     get arrived() { return motion.arrived }, get wave() { return motion.wave },
-    dispose() { shadow.dispose(); plane.removeFromParent() }}
+    dispose() { shadow.dispose(); plane.removeFromParent(); root.removeFromParent() }}
 }
