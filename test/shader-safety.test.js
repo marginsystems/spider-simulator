@@ -28,3 +28,24 @@ test('the lamp for the shade shines on what lives, not on what is part of the ro
   assert.ok(!alive.includes('#define STILL') && /\n#define STILL\n/.test(still)); assert.ok(alive.includes('#ifndef STILL')); assert.notEqual(a, b)
   assert.match(readFileSync(new URL('world.js', SRC), 'utf8'), /lit\(m, \{still: true\}\)/)
 })
+
+test('indoors nothing beside or behind the sun\'s shadow picture is in full sun', async () => {
+  const T = await import('three'), {baked} = await import('../src/light.js'), {createSun} = await import('../src/sun.js')
+  assert.ok('INDOORS' in baked(new T.MeshStandardMaterial({name: 'plaster'}), null, 1, true).defines); assert.ok(!('INDOORS' in (baked(new T.MeshStandardMaterial({name: 'plaster'}), null, 1).defines ?? {})), 'the street has no walls round it')
+  assert.match(T.ShaderChunk.lights_fragment_begin, /defined\( INDOORS \)[\s\S]{0,240}directLight\.color = vec3\( 0\. \)/)
+  // three.js counts whatever lies in front of the picture or beyond its end as lit, so the whole kitchen has to fit in between.
+  const level = JSON.parse(readFileSync(new URL('../public/data/level.json', import.meta.url), 'utf8')), light = createSun(); light.rise(new T.Vector3(...level.sun).normalize(), 1, {sun: 1024, close: 1024})
+  const {near, far} = light.sun.shadow.camera, dir = light.sun.position.clone().sub(light.sun.target.position).normalize()
+  for (const x of [-1.75, 1.75]) for (const y of [-.76, 1.7]) for (const z of [-1.02, 2.3]) { const side = new T.Vector3(0, 1, 0).cross(dir).normalize(), top = dir.clone().cross(side), p = new T.Vector3(x, y, z).sub(light.sun.target.position); if (Math.abs(p.dot(side)) > 1.3 || Math.abs(p.dot(top)) > 1) continue; const deep = 2.2 - p.dot(dir); assert.ok(deep > near && deep < far, `the corner ${[x, y, z]} is ${deep.toFixed(2)} m deep`) }
+  // What stops the sun on its way to the far wall is the ceiling and the wall over the window.
+  for (const [x, y] of [[.3, -.3], [.9, -.3], [1.2, -.3]]) { const p = new T.Vector3(x, y, 2.3), t = (1.7 - y) / dir.y, deep = 2.2 - p.addScaledVector(dir, t).sub(light.sun.target.position).dot(dir); assert.ok(deep > near, `at ${x} the ceiling is ${deep.toFixed(2)} m deep`) }
+})
+
+test('what is not a number never gets into the picture of the past', async () => {
+  const T = await import('three'), {createSteady} = await import('../src/steady.js'), u = {value: null}; let made
+  createSteady((uniforms, shader) => (made = shader, {uniforms, dispose() {}}), {texture: null}, {frame: u, depth: u, pixel: {value: new T.Vector2()}}, new T.PerspectiveCamera(), 'float blurOf(float d){return 0.;}', 'float metres(float z){return z;}').dispose()
+  assert.match(made, /float k=there\?keep:0\.;if\(!there\)uv=vUv;[^]*vec4 old=earlier\(uv\)/, 'nothing is looked up outside the picture')
+  // It would be black for good there and grow by some dots every frame. The bits are looked at: `x != x` may be left out by the compiler.
+  assert.match(made, /bool broken\(vec4 v\)\{return any\(equal\(floatBitsToUint\(v\)&0x7f800000u,uvec4\(0x7f800000u\)\)\);\}/)
+  assert.deepEqual([...made.matchAll(/gl_FragColor=([^;]+);/g)].map(m => m[1]), ['broken(result)?vec4(0.):result'])
+})

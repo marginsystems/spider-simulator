@@ -114,7 +114,7 @@ async function build(level, renderer, atlas, glb, laid) {
       for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) if (m[k]) m[k].anisotropy = anis
       if (light) {
         if (m.emissiveIntensity > 1 || m.name === 'bulb') { bulbs.push(m); m.emissive.setRGB(...REMIX.light.bulbs); m.emissiveIntensity = 7; m.color.setRGB(.5, .3, .12) }
-        lit(m, {still: true})
+        lit(m, {still: true}); m.defines = {...m.defines, INDOORS: ''}
       } else baked(m, atlas, level.lightRange, true)
       if (/curtain|linen/.test(m.name)) m.side = T.DoubleSide
       arrives(m)

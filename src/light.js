@@ -19,6 +19,11 @@ T.ShaderChunk.lights_fragment_begin = chunk.replace(direct, `if (any(notEqual(di
     #if UNROLLED_LOOP_INDEX == 0 && NUM_DIR_LIGHT_SHADOWS > 1
       directLight.color = min( directLight.color, sunlit * closeShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize.x, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, directionalLightShadows[ 1 ].shadowIntensity, vDirectionalShadowCoord[ 1 ] ) );
     #endif
+    // The sun comes into the kitchen through one window, and all of the window is on the first map. So whatever of the room lies
+    // beside that map is behind a wall: three.js would have it in full sun.
+    #if UNROLLED_LOOP_INDEX == 0 && defined( INDOORS )
+      { vec2 off = abs( vDirectionalShadowCoord[ 0 ].xy / vDirectionalShadowCoord[ 0 ].w - .5 ); if ( max( off.x, off.y ) > .499 ) directLight.color = vec3( 0. ); }
+    #endif
     }`)
 
 // The close shadow. The sun is a disc, so a shadow is crisp where it starts and softens with distance from
@@ -201,7 +206,9 @@ export function baked(material, atlas, range, kitchen = false) {
   const surface = kind(material.name), close = !!material.map
   const frame = kitchen && /^(floor|plaster)\b/.test(material.name)
   material.lightMap = atlas
-  material.lightMapIntensity = range * Math.PI
+  // The walls twice as bright as they were measured: an eye gets used to the shade at the far end of a room, this camera does not.
+  material.lightMapIntensity = range * Math.PI * (kitchen && /^plaster\b/.test(material.name) ? 2 : 1)
+  if (kitchen) material.defines = {...material.defines, INDOORS: ''}
   material.onBeforeCompile = shader => {
     shader.uniforms.cutaway = cutaway; shader.uniforms.turn = turn; shader.uniforms.blockers = blockers
     if (frame) {

@@ -249,6 +249,7 @@ async function screens() {
     await who.setViewportSize({width, height})
     assert.deepEqual(await who.evaluate(async ([notes, why, vitality, long]) => {
       const $ = s => document.querySelector(s), hits = new Set()
+      document.body.dataset.screen = 'play' // a window that lost the mouse to the other page is on its pause by now
       const put = o => { for (const k in o) { $(k).textContent = o[k] } }
       put({'#points': '1840', '#combo': 'x4', '#labTitle': 'Slowed 10 times', '#gap': '12.3 cm', '#speed': '0.88 m/s', '#angle': '42°', '#air': '120 ms', '#why': why, '#toast': 'Saved by the dragline'})
       const health = () => {

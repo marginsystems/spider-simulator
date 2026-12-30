@@ -29,6 +29,7 @@ export function createSteady(pass, frame, common, camera, coc, zfn) {
     vec4 s=texture2D(past,vec2(p1.x,p0.y))*bc.x*a.y+texture2D(past,vec2(p0.x,p1.y))*a.x*bc.y+texture2D(past,p1)*bc.x*bc.y+texture2D(past,vec2(p2.x,p1.y))*d.x*bc.y+texture2D(past,vec2(p1.x,p2.y))*bc.x*d.y;
     return s/(bc.x*a.y+a.x*bc.y+bc.x*bc.y+d.x*bc.y+bc.x*d.y);
   }
+  bool broken(vec4 v){return any(equal(floatBitsToUint(v)&0x7f800000u,uvec4(0x7f800000u)));}
   float edge(float silk){return mix(SOFT.y,SOFT.x,min(silk*SILK,1.))*BLUR;}
   void main(){
     vec3 sum=vec3(0.),mean=vec3(0.),square=vec3(0.);float weight=0.,front=2.,back=0.,low=9.,high=-9.,own=0.,least=1.,most=0.,mine=0.,bare=0.,room=0.,thick=0.,hazy=0.;vec3 thread=vec3(0.);vec2 lead=vec2(0.);
@@ -53,18 +54,24 @@ export function createSteady(pass, frame, common, camera, coc, zfn) {
       if(who>=0){from=(moved[who]*vec4(p,1.)).xyz;loose=2.2;}
     }
     vec4 a=view*vec4(p,1.),b=before*vec4(from,1.);vec2 uv=vUv-(a.xy/a.w-b.xy/b.w)*.5;
-    float k=b.w>0.&&uv.x>0.&&uv.y>0.&&uv.x<1.&&uv.y<1.?keep:0.;
+    // What was not in the picture before, or beside the lens, has no past. Far outside there is not even a colour to be had, and
+    // that would not go away by counting for nothing: nothing times no number is still no number.
+    bool there=b.w>0.&&uv.x>0.&&uv.y>0.&&uv.x<1.&&uv.y<1.;float k=there?keep:0.;if(!there)uv=vUv;
     vec4 old=earlier(uv);vec3 h=split(old.rgb);
     // What was there before may only differ from what is there now as far as the neighbours differ.
     vec3 away=h-mean,reach=abs(away)/(spread*loose+.002);float far=max(reach.x,max(reach.y,reach.z));if(far>1.)h=mean+away/far;
     // A leg that moves across the picture leaves bits of table in what was there before, and those would stand around it
     // as loose dots. There the past counts for less, and the neighbours stand in for the frames that are missing.
-    if(near){float loss=max(clamp((far-.9)*1.5,0.,1.),smoothstep(.6,3.,length((uv-vUv)/pixel)));k*=1.-.62*loss;sum=mix(sum,mean,.9*loss);}
+    if(near){float loss=there?max(clamp((far-.9)*1.5,0.,1.),smoothstep(.6,3.,length((uv-vUv)/pixel))):1.;k*=1.-.62*loss;sum=mix(sum,mean,.9*loss);}
     // Beside a strand that sweeps by, the past still shows the strand where it was: a dotted second line. So the past
     // only counts there while next to nothing moves, and where it agrees with what is there now: the same light and,
     // against a blurred background, as much silk.
     if(most>0.)k*=(1.-smoothstep(.4,2.,length((uv-vUv)/pixel)))*(1.-smoothstep(.6,1.4,abs(h.x-sum.x)/(spread.x+.004)))*(1.-hazy*smoothstep(.2,.45,abs(old.a-own)/((SOFT.y-SOFT.x)*BLUR)));
-    gl_FragColor=vec4(joined(mix(sum,h,k)),mix(own,clamp(old.a,low,high),k));
+    vec4 result=vec4(joined(mix(sum,h,k)),mix(own,clamp(old.a,low,high),k));
+    // One dot that is no number would be black for good and grow every frame, like an ink stain, until all is black. So none
+    // ever gets into the past. The bits say it, since a compiler may take it that x is always x.
+    if(broken(result))result=vec4(joined(sum),own);
+    gl_FragColor=broken(result)?vec4(0.):result;
   }`)
   const plain = new T.Matrix4(), clean = new T.Matrix4()
   let disposed = false

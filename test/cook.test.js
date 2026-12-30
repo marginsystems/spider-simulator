@@ -105,6 +105,14 @@ test('others in the kitchen do not bend the cook their way', () => {
     for (const k of Object.keys(FOUR)) { assert.ok(!shader.vertexShader.includes(`#include <${k}>`), n); assert.ok(shader.vertexShader.includes(FOUR[k]), n) }
   }
 })
+test('every corner knows how closed in it is: dark in the collar and the sleeves, open on the chest', async () => {
+  for (const from of ['public/data/cook/cook.glb', 'public/data/cook/phone/cook.glb']) {
+    const seen = {}, {scene} = await loadCook(from); scene.traverse(o => { if (!o.isMesh) return; const a = o.geometry.attributes._shade; assert.ok(a, `${from} ${o.name}`); seen[o.name.replace(/_\d+$/, '')] = Array.from({length: a.count}, (_, i) => a.getX(i)).sort((a, b) => a - b) })
+    for (const n of ['shirt', 'arms', 'head', 'trousers']) { const s = seen[n]; assert.ok(s[0] >= 0 && s.at(-1) <= 1 && s.at(-1) > .95, n); assert.ok(s[Math.floor(s.length * .05)] < .3, n) }
+  }
+  const {materials} = createLooks({}, {toSun: v, self: {}, probes: {}}), {vertexShader, fragmentShader} = T.ShaderLib.standard, shader = {vertexShader, fragmentShader, uniforms: {}}; materials.shirt.onBeforeCompile(shader, null)
+  assert.match(shader.vertexShader, /open = _shade;/); assert.ok(shader.uniforms.inner.value < .3, 'inside a shirt it is dark')
+})
 test('the slippers and the legs above them stay inside what a spider on the floor walks round', async () => {
   const s = stage(await loadCook()), {actor} = s, at = new T.Vector3()
   // Where they stand at first, and where strikes at both ends of the table leave them.

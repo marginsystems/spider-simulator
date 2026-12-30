@@ -202,6 +202,27 @@ if want:
     views = {'fistA': (p, back * .36 + a * .1, 60), 'fistB': (p, back * -.3 + a * .2, 60), 'fistC': (p, a * .36 + back * .06, 60), 'fistD': (p, a.cross(back) * .36 + a * .06, 60), 'fistE': (p, a.cross(back) * -.36 + a * .06, 60), 'mugA': (c, (.2, -.4, .12), 60), 'mugB': (c, (-.36, -.2, .1), 60), 'shoeA': ((-.13, -.06, .05), (-.36, -.42, .16), 55), 'shoeB': ((0, -.06, .06), (.1, -.7, .06), 50), 'shoeC': ((-.13, -.06, .05), (-.05, -.15, .55), 55), 'whole': ((0, 0, .92), (.9, -3, .3), 48)}
     shoot(f'{OUT}/{want}.png', *views[want]); sys.exit()
 
+# ---------------------------------------------------------------- how closed in every point is
+# Under the arms, the collar, the chin and the hair less light comes in. Looked for in the pose they stand in most of the time, and only
+# close by, because the arms move. One number for each corner: 1 is open air.
+def closed_in(far=.22, rays=80):
+    dep = bpy.context.evaluated_depsgraph_get(); V, F, spots, base = [], [], {}, 0
+    for k, o in parts.items():
+        e = o.evaluated_get(dep).data; n = len(e.vertices); assert n == len(o.data.vertices); c, m = np.empty(n * 3, 'f'), np.empty(n * 3, 'f'); e.vertices.foreach_get('co', c); e.vertices.foreach_get('normal', m); c, m = c.reshape(-1, 3), m.reshape(-1, 3)
+        e.calc_loop_triangles(); t = np.empty(len(e.loop_triangles) * 3, 'i'); e.loop_triangles.foreach_get('vertices', t); V.append(c); F.append(t.reshape(-1, 3) + base); base += n; spots[k] = c, m
+    tree = BVHTree.FromPolygons(np.concatenate(V).tolist(), np.concatenate(F).tolist(), all_triangles=True); i = np.arange(rays); r, a = np.sqrt((i + .5) / rays), i * 2.399963
+    for k, (c, m) in spots.items():
+        side = np.cross(m, np.where(np.abs(m[:, 2:]) < .9, [[0, 0, 1.]], [[1., 0, 0]])); side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-9); up = np.cross(m, side); out = np.empty(len(c), 'f'); turn = rng.random(len(c)) * math.tau
+        for j in range(len(c)):
+            d = np.outer(r * np.cos(a + turn[j]), side[j]) + np.outer(r * np.sin(a + turn[j]), up[j]) + np.outer(np.sqrt(1 - r * r), m[j]); at = Vector((c[j] + m[j] * .0012).tolist()); shut = 0
+            for q in d.tolist():
+                h = tree.ray_cast(at, q, far)[3]
+                if h is not None: shut += 1 - h / far
+            out[j] = 1 - shut / rays
+        me = parts[k].data; e = np.empty(len(me.edges) * 2, 'i'); me.edges.foreach_get('vertices', e); e = e.reshape(-1, 2); s, n = out.copy(), np.ones(len(out)); np.add.at(s, e[:, 0], out[e[:, 1]]); np.add.at(s, e[:, 1], out[e[:, 0]]); np.add.at(n, e[:, 0], 1); np.add.at(n, e[:, 1], 1); out = s / n
+        me.attributes.new('_SHADE', 'FLOAT', 'POINT').data.foreach_set('value', out.astype('f')); say(k, 'open', np.percentile(out, (2, 25, 50, 90)).round(2))
+closed_in()
+
 # ---------------------------------------------------------------- out
 # The performances go into a file of their own, as turns against the rest, and pack.mjs puts them back in.
 takes = {}
@@ -215,7 +236,7 @@ for b in rig.pose.bones: b.matrix_basis = Matrix()
 bpy.context.view_layer.update()
 for b in rig.data.bones: b.name = R.short(b.name)
 sc.render.fps = 30; bpy.ops.object.select_all(action='SELECT')
-bpy.ops.export_scene.gltf(filepath=OUT + ('/cook.glb' if FINE else '/cook-phone.glb'), export_format='GLB', use_selection=True, export_yup=True, export_animations=False, export_materials='EXPORT', export_image_format='NONE', export_skins=True, export_def_bones=False, export_tangents=False, export_influence_nb=4)
+bpy.ops.export_scene.gltf(filepath=OUT + ('/cook.glb' if FINE else '/cook-phone.glb'), export_format='GLB', use_selection=True, export_yup=True, export_animations=False, export_materials='EXPORT', export_image_format='NONE', export_skins=True, export_def_bones=False, export_tangents=False, export_influence_nb=4, export_attributes=True)
 # How many metres one step of the picture covers, along and across, so that cloth can be laid on in its real size.
 tris, size = 0, {}
 for k, o in parts.items():

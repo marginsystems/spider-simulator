@@ -10,9 +10,9 @@ const u = value => ({value})
 const LINEN = .2707, DENIM = .2702, PORES = .024
 export const LOOKS = {
   // sun: the low sun comes through between table and window rail and hits a cook just at the belt. That much of it is let through.
-  shirt: {sun: .55, pictures: 'body', weave: 'rough_linen_weave', tile: [2.276 / LINEN, 2.39 / LINEN], depth: .8, rub: .30, fuzz: [.10, 3]},
-  tee: {pictures: 'body', weave: 'rough_linen_weave', tile: [5, 5], depth: .4, rub: .2, fuzz: [.08, 3]},
-  trousers: {sun: .07, pictures: 'body', weave: 'denim_fabric_05_weave', tile: [2.036 / DENIM, 2.787 / DENIM], depth: .9, rub: .30, fuzz: [.06, 3]},
+  shirt: {sun: .08, folds: 1.5, cloth: true, pictures: 'body', weave: 'rough_linen_weave', tile: [2.276 / LINEN, 2.39 / LINEN], depth: .8, rub: .30, fuzz: [.10, 3]},
+  tee: {cloth: true, pictures: 'body', weave: 'rough_linen_weave', tile: [5, 5], depth: .4, rub: .2, fuzz: [.08, 3]},
+  trousers: {sun: .16, folds: 1.5, cloth: true, color: [1.7, 1.7, 1.75], pictures: 'body', weave: 'denim_fabric_05_weave', tile: [2.036 / DENIM, 2.787 / DENIM], depth: .9, rub: .30, fuzz: [.06, 3]},
   arms: {pictures: 'arms', weave: 'skin_weave', tile: [.805 / PORES, .442 / PORES], depth: .42, rub: .34, skin: 1},
   head: {pictures: 'head', weave: 'skin_weave', tile: [.64 / PORES, .628 / PORES], depth: .30, rub: .25, skin: 1},
   hair: {map: 'hair_color', rough: .62, cut: .30, fuzz: [.05, 4]},
@@ -41,7 +41,7 @@ float itself(vec3 p, vec3 n) {
   float a = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), sum = 0.; vec2 texel = 1. / vec2(textureSize(selfMap, 0));
   for (int i = 0; i < 6; i++) { float k = float(i) * 2.399963 + a; sum += texture(selfMap, vec3(c.xy + vec2(cos(k), sin(k)) * sqrt((float(i) + .5) / 6.) * 2.2 * texel, c.z - .0012)); }
   return sum / 6.;
-}`, CLOTH = 'uniform sampler2D weave; uniform vec2 weaveTile; uniform float weaveDepth, weaveRub, skin, sunny; uniform vec2 fuzz;'
+}`, CLOTH = 'uniform sampler2D weave; uniform vec2 weaveTile; uniform float weaveDepth, weaveRub, skin, sunny, inner; uniform vec2 fuzz; varying float open;'
 const FADE = `#include <clipping_planes_fragment>
       if (shown < 1. && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) >= shown) discard;`
 const swapper = shader => (a, b) => { if (!shader.fragmentShader.includes(a)) throw new Error('Three.js changed: ' + a); shader.fragmentShader = shader.fragmentShader.replace(a, b) }
@@ -62,30 +62,34 @@ function shaded(like, shared) {
 }
 function dress(name, look, pictures, blank, shared) {
   const map = pictures[look.pictures ? look.pictures + '_color' : look.map] ?? blank.white, m = lit(new T.MeshStandardMaterial({
-    map, normalMap: pictures[look.pictures + '_normal'] ?? blank.flat, roughnessMap: pictures[look.pictures + '_rough'] ?? blank.full, roughness: look.rough ?? 1, metalness: 0,
+    map, normalMap: pictures[look.pictures + '_normal'] ?? blank.flat, roughnessMap: pictures[look.pictures + '_rough'] ?? blank.full, roughness: look.rough ?? 1, metalness: 0, normalScale: new T.Vector2(look.folds ?? 1, look.folds ?? 1),
     color: new T.Color(...(look.color ?? [1, 1, 1])), side: T.DoubleSide, shadowSide: T.DoubleSide, ...(look.cut && {alphaTest: look.cut})
-  })), before = m.onBeforeCompile, own = {weave: u(pictures[look.weave] ?? blank.flat), weaveTile: u(new T.Vector2(...(look.tile ?? [1, 1]))), weaveDepth: u(look.weave ? look.depth : 0), weaveRub: u(look.weave ? look.rub : 0), skin: u(look.skin ?? 0), sunny: u(look.sun ?? 1), fuzz: u(new T.Vector2(...(look.fuzz ?? [0, 3])))}
+  })), before = m.onBeforeCompile, own = {weave: u(pictures[look.weave] ?? blank.flat), weaveTile: u(new T.Vector2(...(look.tile ?? [1, 1]))), weaveDepth: u(look.weave ? look.depth : 0), weaveRub: u(look.weave ? look.rub : 0), skin: u(look.skin ?? 0), sunny: u(look.sun ?? 1), inner: u(look.cloth ? .12 : 1), fuzz: u(new T.Vector2(...(look.fuzz ?? [0, 3])))}
   m.name = 'cook ' + name
   m.onBeforeCompile = function (shader, renderer) {
     before.call(this, shader, renderer); Object.assign(shader.uniforms, own, shared)
     const swap = swapper(shader)
     swap('void main() {', SUN + CLOTH + '\nvoid main() {')
+    shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute float _shade; varying float open;\nvoid main() { open = _shade;')
     swap('#include <clipping_planes_fragment>', FADE)
     swap('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       vec3 threads = texture2D(weave, vMapUv * weaveTile).xyz; roughnessFactor = clamp(roughnessFactor + (threads.z - .7) * weaveRub * step(.0001, weaveDepth), .05, 1.);`)
     swap('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy = mapN.xy * normalScale + (threads.xy * 2. - 1.) * weaveDepth;'))
     swap('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
       vec3 spot = cameraPosition - vViewPosition * mat3(viewMatrix), wn = geometryNormal * mat3(viewMatrix), seen = normalize(cameraPosition - spot);
-      { float open = window(spot) * mix(1., sunny, smoothstep(-.71, -.62, spot.y)), clear = open > 0. ? open * itself(spot, normalize(nonPerturbedNormal * mat3(viewMatrix)) * (dot(nonPerturbedNormal * mat3(viewMatrix), toSun) < 0. ? 0. : 1.)) : 0.;
+      { float lit = window(spot) * mix(1., sunny, smoothstep(-.71, -.62, spot.y)), clear = lit > 0. ? lit * itself(spot, normalize(nonPerturbedNormal * mat3(viewMatrix)) * (dot(nonPerturbedNormal * mat3(viewMatrix), toSun) < 0. ? 0. : 1.)) : 0.;
         reflectedLight.directDiffuse *= clear; reflectedLight.directSpecular *= clear;
         // Light goes a few millimetres round the edge in flesh, and comes out red.
         #if NUM_DIR_LIGHTS > 0
-        float facing = dot(wn, toSun); reflectedLight.directDiffuse += skin * open * mix(.25, 1., clear) * RECIPROCAL_PI * directionalLights[0].color * material.diffuseColor * vec3(.42, .10, .045) * max(0., (facing + .38) / 1.38 - max(facing, 0.)) * smoothstep(-.38, -.05, facing);
+        float facing = dot(wn, toSun); reflectedLight.directDiffuse += skin * lit * mix(.25, 1., clear) * RECIPROCAL_PI * directionalLights[0].color * material.diffuseColor * vec3(.42, .10, .045) * max(0., (facing + .38) / 1.38 - max(facing, 0.)) * smoothstep(-.38, -.05, facing);
         #endif
       }`)
     swap('#include <aomap_fragment>', `{ // Nothing under a table mirrors the window. And the loose hairs of cloth catch the light along the edge.
         vec3 to = reflect(-seen, wn); reflectedLight.indirectSpecular *= clamp(dot(bounce(spot, to), vec3(.2126, .7152, .0722)) * 1.5, .03, 1.);
-        reflectedLight.indirectDiffuse += fuzz.x * pow(1. - clamp(dot(wn, seen), 0., 1.), fuzz.y) * mix(material.diffuseColor, vec3(.5), .25) * bounce(spot, normalize(wn - seen * .6)); }
+        reflectedLight.indirectDiffuse += fuzz.x * pow(1. - clamp(dot(wn, seen), 0., 1.), fuzz.y) * mix(material.diffuseColor, vec3(.5), .25) * bounce(spot, normalize(wn - seen * .6));
+        // How closed in this point is, from build.py. A bright surface lights its own corners a little (Jimenez 2016), and inside a shirt it is dark.
+        float air = open * (gl_FrontFacing ? 1. : inner); vec3 c = material.diffuseColor;
+        reflectedLight.indirectDiffuse *= max(vec3(air), ((air * (2.0404 * c - .3324) - 4.7951 * c + .6417) * air + 2.7552 * c + .6903) * air); reflectedLight.indirectSpecular *= air * air; }
       #include <aomap_fragment>`)
   }
   return fourBones(m, 'cook' + (look.cut ? 'cut' : ''))

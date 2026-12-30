@@ -18,7 +18,7 @@ for (const [name, {turns, hips}] of Object.entries(takes)) {
   for (const [bone, qs] of Object.entries(turns)) { const n = nodes.get(bone); if (!n) throw new Error('No bone ' + bone); const rest = n.getRotation(); track(n, 'rotation', 'VEC4', qs.map(q => multiply(rest, q))) }
   if (hips) { const n = nodes.get('Pelvis'), rest = n.getRotation(), t = n.getTranslation(); track(n, 'translation', 'VEC3', hips.map(h => spun(rest, h).map((v, i) => v + t[i]))) }
 }
-await doc.transform(dedup(), weld(), resample({tolerance: 2e-4}), prune({keepAttributes: true, keepLeaves: true}), reorder({encoder: MeshoptEncoder}), quantize({quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 13, quantizeWeight: 8}))
+await doc.transform(dedup(), weld(), resample({tolerance: 2e-4}), prune({keepAttributes: true, keepLeaves: true}), reorder({encoder: MeshoptEncoder}), quantize({quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 13, quantizeWeight: 8, quantizeGeneric: 8}))
 doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({method: EXTMeshoptCompression.EncoderMethod.FILTER})
 mkdirSync(dirname(to), {recursive: true}); await io.write(to, doc)
 const prims = root.listMeshes().flatMap(m => m.listPrimitives())

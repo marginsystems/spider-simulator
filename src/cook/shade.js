@@ -48,7 +48,7 @@ export function createCast(scene, shade, taps) {
       float a=6.2832*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),open=0.;
       for(int i=0;i<${taps};i++){float k=float(i)*2.399963+a;open+=texture(selfMap,vec3(c.xy+vec2(cos(k),sin(k))*sqrt((float(i)+.5)/${taps}.)*.0034,c.z-.002));}
       float dark=1.-open/${taps}.;if(dark<=0.)discard;
-      vec4 s=sunMatrix*vec4(p+vec3(0.,.002,0.),1.);s.xyz/=s.w;dark*=step(s.z-.0012,unpackRGBAToDepth(texture2D(sunMap,s.xy)));
+      vec4 s=sunMatrix*vec4(p+vec3(0.,.002,0.),1.);s.xyz/=s.w;dark*=step(s.z-.00094,unpackRGBAToDepth(texture2D(sunMap,s.xy)));
       vec3 n=(closeMatrix*vec4(p,1.)).xyz;vec2 e=abs(n.xy-.5);dark*=1.-near*(1.-smoothstep(.47,.495,max(e.x,e.y)))*step(abs(n.z-.5),.5);
       if(dark<=0.)discard;vec3 rest=bounce(p,vec3(0.,1.,0.));gl_FragColor=vec4(mix(vec3(1.),rest/(rest+sunlight),dark*shown),1.);
     }`}), o = new T.Mesh(geometry, material), group = new T.Group(); o.position.y = .0005; group.add(o)

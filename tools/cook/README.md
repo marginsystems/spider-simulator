@@ -27,4 +27,4 @@ The smallest change to the picture that fixes it: the net, its middle, height an
 
 ## Rebuilding
 
-Linux machines only: `bash tools/cook/build.sh make`, `node tools/cook/pack.mjs .cook-out/build/cook.glb public/data/cook/cook.glb` (and `cook-phone.glb` to `phone/cook.glb`), `bash tools/cook/textures.sh public/data/cook`, `bash tools/cook/light.sh`, `node tools/cook/manifest.mjs`. `reach.mjs` sweeps every target, `film.mjs` takes silent pictures, `rooms.mjs` plays with two people.
+Linux machines only: `bash tools/cook/build.sh make`, `node tools/cook/pack.mjs .cook-out/build/cook.glb public/data/cook/cook.glb` (and `cook-phone.glb` to `phone/cook.glb`), `bash tools/cook/textures.sh public/data/cook`, `bash tools/cook/light.sh`, `node tools/cook/manifest.mjs`. `build.py` also looks how closed in every corner of the figure is and keeps it as `_SHADE`, which `looks.js` takes off the light that comes from all around. `reach.mjs` sweeps every target, `film.mjs` takes silent pictures, `rooms.mjs` plays with two people.
