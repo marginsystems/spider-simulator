@@ -287,6 +287,8 @@ async function screens() {
         document.body.classList.toggle('arcade', arcade)
         for (const n of notes) { put({'#cardFigure': n.figure, '#cardTitle': n.title, '#cardText': n.text, '#hint': 'Left thumb crawls, right thumb looks'}); look(true, true) }
         for (const text of ['Close enough. Hold Pounce to crouch', 'Got it! Drag Pounce to aim again', 'Got it! Now mind the swatter', 'WASD to crawl, mouse to look', 'It heard you run. Hold Shift to creep', 'Pounce on another spider to fight it']) { put({'#hint': text, '#toast': 'You saved Maximilia…'}); look(false, true) }
+        // A message of two lines.
+        for (const [first, second] of [['They lost you', 'Hold still'], ['Shell broke', 'Swat blocked']]) { put({'#toast': first + ' ', '#hint': 'Got it! Now mind the swatter'}); const line = document.createElement('small'); line.textContent = second; $('#toast').append(line); look(false, true) }
         put({'#toast': 'Saved by the dragline'})
       }
       // On silk, with the longest hints, the button, the next coat's task and a fact. The panels move once the hint is measured.

@@ -65,6 +65,8 @@ export function createAudio() {
     land: v => { tone({f: 150, f1: 70, d: .09, v: .22 * v}); hiss({f0: 900, d: .05, v: .1 * v}) },
     snap: k => { hiss({f0: 3200, d: .04, v: .3, q: 1.4}); hiss({f0: 1500, d: .05, v: .22, t: now() + .045}); const scale = [0, 2, 4, 7, 9, 12, 14, 16]; tone({f: hz(76 + scale[Math.min(7, k - 1)]), d: .5, v: .15}); tone({f: hz(83 + scale[Math.min(7, k - 1)]), d: .4, v: .08, t: now() + .06}) },
     warn: () => { hiss({f0: 260, f1: 620, d: .9, v: .2, a: .4}) }, lock: () => tone({f: 880, f1: 860, d: .16, v: .14, type: 'square'}), swing: () => hiss({f0: 500, f1: 3200, d: .09, v: .55, a: .02}),
+    // The same blow, heard from under a book. The middle one is for phones, which cannot play the lowest.
+    thud: () => { hiss({f0: 520, f1: 90, d: .3, v: .8, q: .5, type: 'lowpass'}); tone({f: 84, f1: 30, d: .5, v: 1}); tone({f: 215, f1: 95, d: .17, v: .4, type: 'triangle'}); for (let i = 0; i < 5; i++) tone({f: 240 + Math.random() * 420, d: .09 + Math.random() * .12, v: .05, t: now() + .05 + Math.random() * .22}) },
     slam: () => { hiss({f0: 2400, f1: 300, d: .16, v: .95, q: .4}); tone({f: 120, f1: 38, d: .32, v: .85}); for (let i = 0; i < 7; i++) tone({f: 1700 + Math.random() * 3600, d: .2 + Math.random() * .35, v: .035, t: now() + .02 + Math.random() * .14}) },
     squash: () => { hiss({f0: 700, f1: 180, d: .2, v: .5, q: .7}); tone({f: 260, f1: 55, d: .5, v: .24, type: 'sawtooth'}) },
     alarm: () => { for (let i = 0; i < 34; i++) { const t = now() + i * .052; tone({f: 2350, d: .06, v: .13, t}); tone({f: 2910, d: .05, v: .1, t: t + .02}) } },

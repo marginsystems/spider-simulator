@@ -11,7 +11,7 @@ export const ease = (x, a = 0, b = 1) => M.smoothstep(x, a, b)
 export const GRIP = .585, FROM = .085, FULL = .42, RISE = .068, ROOM = .062 // m along the rod: the fist, where the bend begins and ends; how far it rises; what a fist needs below the handle
 export const bend = z => ease(z, FROM, FULL)
 
-const tall = (x, z) => { const i = Math.round((x + SIDE) / CELL), j = Math.round((z + EDGE) / CELL); return i < 0 || j < 0 || i >= WIDE || j >= DEEP ? 0 : heights[j * WIDE + i] }
+export const tall = (x, z) => { const i = Math.round((x + SIDE) / CELL), j = Math.round((z + EDGE) / CELL); return i < 0 || j < 0 || i >= WIDE || j >= DEEP ? 0 : heights[j * WIDE + i] }
 // How much the handle has to rise so that fist and rod clear the breakfast when the net lies at `at`, `top` up.
 export function clearance(at, yaw, top = 0, high = tall) {
   const s = Math.sin(yaw), c = Math.cos(yaw); let need = RISE

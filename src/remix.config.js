@@ -25,6 +25,7 @@ export const REMIX = {
     comboMost: 8, // each catch in a row is worth one more time `points`, up to this; 1 to 20
     comboSeconds: 8, // how long the row lasts without a catch; 2 to 20
     dodgePoints: 250, // for jumping clear of the swatter in the last moment; 0 to 1000
+    nervePoints: 250, // for sitting still under cover while it is looked for; 0 to 1000
     lessonSeconds: 40 // the clock waits for a new player's first catch, this long at most; 0 to 60
   },
 

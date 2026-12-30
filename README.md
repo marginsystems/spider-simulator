@@ -49,7 +49,7 @@ On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator), press **
 
 **Keep score.** The three bars beside your score show your HP. **K/D** counts your knockouts and deaths in this room session. Getting swatted counts as a death. A flame marks a streak of two or more wins in one life.
 
-**Beat the swatter.** The longer you live, the less patience it has with you. On your first visit it waits up to 40 seconds for you to catch the fly in front of you. Crawl over the glowing turquoise and gold shell near the apple to arm a shield. It absorbs one swat automatically, even in peaceful mode. Pounces still do full damage. The first spider to collect the shell takes it for the whole room. You can carry one at a time. When a life ends, the next begins a moment later.
+**Beat the swatter.** The longer you live, the less patience it has with you. On your first visit it waits up to 40 seconds for you to catch the fly in front of you. Crawl over the glowing turquoise and gold shell near the apple to arm a shield. It absorbs one swat automatically, even in peaceful mode. Nobody can sit under a book for ever: whoever holds the swatter comes back to [search blind](src/search.js), sooner each time. Pounces still do full damage. The first spider to collect the shell takes it for the whole room. You can carry one at a time. When a life ends, the next begins a moment later.
 
 **Bionic legs.** Look for the violet double arrow on the table. Run 25% faster and jump about 3 cm farther at full charge. You can still stalk at the same speed. The legs and shell have separate winners, so you can carry both. The legs stay on after a shield blocks a swat and come off when you die. Every 30 seconds a new pair of pickups appears. The kitchen host settles competing claims.
 
@@ -104,6 +104,8 @@ For a quieter hunt, turn off **Tips & notes** on the start, pause or results scr
 Get within about 9 cm of a fly. Walk the last stretch slowly, because running scares it. Hold Space to crouch and follow the dots that show the path of the leap. Let go to pounce. Catch another fly before the gold line under the multiplier runs out to build a combo.
 
 Stay in one place too long and a red mark appears. Jump clear before the swatter lands, or get under something: it stops at the highest thing below it.
+
+Under cover they lose sight of you. After a few seconds they strike blind: once on top of your cover, then twice on the open table beside it, where a red mark shows each blow. Your cover holds. Sit still until they give up and you earn 250 points. Catch a fly before you can earn them again. Run out in the middle of it and they have seen you.
 
 | Action | Keyboard and mouse | Touch |
 | --- | --- | --- |

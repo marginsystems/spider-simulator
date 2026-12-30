@@ -1,7 +1,8 @@
 // The open kitchen, played by several players over a make-believe relay that is late and loses messages.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {DRY, createTable, settle, pack, unpack, spot, COUNT, STALE, CALM, VACANT, BYTES, SILENT, CAUGHT, FLY, PUT} from '../src/net/table.js'
+import {blank as untried, look, places, BLIND} from '../src/search.js'
+import {DRY, swatTimes, createTable, settle, pack, unpack, spot, COUNT, STALE, CALM, VACANT, BYTES, SILENT, CAUGHT, FLY, PUT} from '../src/net/table.js'
 import {createTrack, present, between, pack as packState, unpack as unpackState, STATE, LAG} from '../src/net/track.js'
 import {createClock, createWire, read, ticket, worldOf, roomOf, OPEN, EVENTS} from '../src/net/wire.js'
 
@@ -18,12 +19,12 @@ test('a hidden or silent guest cannot occupy a place on the table', () => {
 const dice = (n = 7) => () => (n = n * 16807 % 2147483647) / 2147483647
 // Players in one kitchen. `late` is how long a message takes from one to another, `lose` decides which ones never arrive. Who is only in the `menu` is
 // connected, but not among those who hunt.
-function kitchen({late = 60, lose = () => false, seed = 7} = {}) {
+function kitchen({late = 60, lose = () => false, seed = 7, ...rules} = {}) {
   const all = new Map(), post = []; let next = 1, t = 1_000_000
   const place = dice(seed + 1), k = {all, sent: [], get t() { return t },
     join(more = {}, menu = false) {
       const id = next++, won = [], lost = []; const me = {id, won, lost, menu, person: {id, life: 1, away: false, hunting: true, at: [9, 0, 9], speed: 0, air: false, level: 1, ...more}}
-      me.table = createTable({random: dice(seed + id), ahead: at => ({home: [at[0] + .15, .004, at[2]], up: [0, 1, 0]}), seat: (i, how, away, was, goal) => ({home: goal?.home || [place() * 1.6 - .8, .004, place() * .86 - .43], up: [0, 1, 0]}), won: i => won.push(i), lost: (i, by) => lost.push([i, by]),
+      me.table = createTable({...rules, random: dice(seed + id), ahead: at => ({home: [at[0] + .15, .004, at[2]], up: [0, 1, 0]}), seat: (i, how, away, was, goal) => ({home: goal?.home || [place() * 1.6 - .8, .004, place() * .86 - .43], up: [0, 1, 0]}), won: i => won.push(i), lost: (i, by) => lost.push([i, by]),
         send: e => { const text = JSON.stringify(e); assert.ok(text.length <= BYTES, 'an event of ' + text.length); k.sent.push([t, id, e]); for (const o of all.values()) if (o !== me && !lose(id, o.id, e)) post.push({at: t + late, to: o, from: id, text}) }})
       me.table.arrive(id, k.here.map(o => o.person.id), t); for (const o of all.values()) o.table.greet(); all.set(id, me); return me
     },
@@ -156,6 +157,31 @@ test('the swatter gets impatient with each of them by the time that one has been
   b.person.life = 2; const n = a.table.strike.n, again = k.t; first = 0; k.run(CALM - 100, roam); assert.equal(a.table.strike.n, n); k.run(3000, () => { roam(); if (a.table.strike.n > n && !first) first = k.t }); assert.ok(first > again + CALM - 50)
   // Back from a pause it does not count the time that was spent there.
   a.person.hunting = false; k.run(20_000); a.person.at = [0, .005, 0]; const m = a.table.strike.n; a.person.hunting = true; b.person.hunting = false; k.run(3000); assert.equal(a.table.strike.n, m)
+})
+test('for one that is out of sight the host strikes blind, and everybody knows at once where', () => {
+  const roof = at => Math.hypot(at[0] - .2, at[2] - .1) < .05, search = (s, dt, covered, ready, at, seen, free) => {
+    const next = look(s.left ? s : Object.assign(s, untried()), dt, covered, ready, () => places(at, seen, {random: dice(3), free})); return next && {...next, top: .04, speed: BLIND}
+  }
+  const k = kitchen({exposed: at => !roof(at), search}), a = k.join(), b = k.join({at: [.2, .005, .1]}), came = k.t; let t = 0; const seen = [], heard = []
+  const roam = () => { a.person.at = [Math.sin(t += .01) * .5, .005, -.3]; for (const [p, all] of [[a, seen], [b, heard]]) { const w = p.table.strike; if (w && all.at(-1)?.n !== w.n) all.push({...w, now: k.t, blind: !!w.locked}) } }
+  start(k); k.run(30_000, roam); assert.ok(seen.length >= 3, seen.length + ' blows'); assert.ok(seen[0].now - came >= CALM, 'not before it had time to look round')
+  for (const w of seen) { assert.equal(w.who, b.id); assert.ok(w.blind); assert.deepEqual(w.at, w.locked); assert.equal(w.speed, BLIND) }
+  assert.deepEqual(heard.map(w => [w.n, w.blind, w.at]), seen.slice(0, heard.length).map(w => [w.n, true, w.at]), 'the one it is for knows from the first message on')
+  const {hover, lock} = swatTimes(BLIND); assert.ok(seen[1].now - seen[0].now > hover + lock + 575, 'one after the other'); assert.ok(seen[2].now - seen[0].now < 6000, 'and without a rest')
+  // It is for whoever hides. Somebody new who sits right beside it is left alone.
+  const c = k.join({at: [.2, .005, .2], learning: true}), n = seen.length; k.run(20_000, roam); assert.ok(seen.length > n); for (const w of seen.slice(n)) if (Math.hypot(w.at[0] - .2, w.at[2] - .1) > .03) assert.ok(Math.hypot(w.at[0] - .2, w.at[2] - .2) >= .25, w.at.join(' ')); assert.equal(c.table.strike.n, a.table.strike.n)
+})
+test('a correction of the clock does not hold up the search', () => {
+  for (const jump of [-20_000, 20_000]) {
+    let asked = 0; const search = () => { asked++; return null }, k = kitchen({exposed: () => false, search}), a = k.join({at: [.2, .005, .1]}); start(k); k.run(1000); const before = asked; assert.ok(before > 3)
+    a.table.shift(jump); k.skip(jump); k.run(1000); assert.ok(asked - before > 3, `asked ${asked - before} times after ${jump} ms`)
+  }
+})
+test('whoever runs out in the middle of the search gets a blow that follows', () => {
+  let out = false; const search = (s, dt, covered, ready, at) => { const next = look(s.left ? s : Object.assign(s, untried()), dt, covered, ready, () => places(at)); return next && {...next, top: 0, speed: BLIND} }
+  const k = kitchen({exposed: () => out, search}), a = k.join({at: [.2, .005, .1]}); start(k); k.run(40_000, () => { if (a.table.strike && !out) { out = true; a.person.at = [.3, .005, .1] } }); assert.ok(out)
+  const all = []; out = false; a.person.life = 2; a.table.strike.n; let last = a.table.strike.n, ran = 0; k.run(CALM + 14_000, () => { const w = a.table.strike; if (w.n !== last) { last = w.n; all.push([!!w.locked, k.t]); if (!ran) { ran = k.t; out = true } } })
+  assert.deepEqual(all.slice(0, 2).map(x => x[0]), [true, false]); const {hover, lock} = swatTimes(BLIND), took = all[1][1] - ran; assert.ok(took > hover + lock + 575, `the one on its way was cut short after ${took} ms`); assert.ok(took < hover + lock + 575 + 900, `after ${took} ms`)
 })
 test('the swatter waits for whoever is still learning, whoever hosts', () => {
   const k = kitchen(), a = k.join(), b = k.join({at: [.2, .005, .1], learning: true}); let t = 0, first = 0; const roam = () => { a.person.at = [Math.sin(t += .01) * .5, .005, 0]; if (a.table.strike && !first) first = k.t }

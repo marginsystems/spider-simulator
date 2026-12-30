@@ -45,6 +45,8 @@
   body:has(#toast.on):has(#hint.on) #level span {translate:0 calc(max(0px,var(--hint,0px) - var(--line,36px)) - 20px)} /* a long hint moves the message down */
   body:has(#toast.on):has(#card.on) #level span {scale:0;transition:translate .5s var(--spring),scale .25s ease-in} /* a whole fact and a message leave no room */
 }
+/* Small windows have something right below a message, so its second line stands beside the first. */
+@media(max-width:420px) and (max-height:680px) and (max-aspect-ratio:1/1),(max-height:385px) and (min-width:351px) {#toast small {display:inline;margin:0}}
 @media(max-width:480px) and (max-aspect-ratio:1/1) {
   #score:has(#nerve:not([hidden])) {left:max(12px,env(safe-area-inset-left));font-size:clamp(20px,6vw,26px);min-width:calc(50vw - 74px);height:36px;flex-direction:column;justify-content:center;gap:0}
   #score:has(#nerve:not([hidden])) #combo {font-size:13px;line-height:1}

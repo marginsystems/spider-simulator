@@ -44,7 +44,8 @@ import {createCollection} from './collection.js'
 import {createTubes, glance, story} from './show.js'
 import {PRINT} from './photo.js'
 import {createOrbit} from './orbit.js'
-import {blank, take, run, fade, hunted, ROUND, DODGE} from './round.js'
+import {blank, take, run, fade, hunted, held, spotted, ROUND, DODGE} from './round.js'
+import {look, places, BLIND, BLOWS} from './search.js'
 import {createWait} from './wait.js'
 import {createTogether} from './together.js'
 import {LOOK, PHONE, files} from './phone.js'
@@ -278,7 +279,7 @@ async function enter(room) {
   if (net) return
   const {join} = await import('./net/join.js')
   if (net || lifecycle.disposed) return
-  net = join({room, skills, spider, dev: import.meta.env.DEV, game, scene, camera, bvh: world.bvh, player, flies, swatter, caught, beaten: name => finish('fight', name), earn, record, onBeat: trials.win, tufts, struckFrom, dressTag, toast, hint, audio, exposed: at => exposed(at), coarse, tape, shelf: window.OWA?.ghosts})
+  net = join({room, skills, spider, dev: import.meta.env.DEV, game, scene, camera, bvh: world.bvh, player, flies, swatter, caught, beaten: name => finish('fight', name), earn, record, onBeat: trials.win, tufts, struckFrom, dressTag, toast, hint, audio, exposed: at => exposed(at), sight, lostYou, coarse, tape, shelf: window.OWA?.ghosts})
   ;({flies, swatter} = net)
 }
 const together = createTogether({able, screen: () => game.screen, net: () => net, change: enter})
@@ -333,13 +334,21 @@ const FILM = 1 / REMIX.spider.slowMotion, DUEL = Math.max(FILM, .5), lab = creat
 const swat = {
   lock: () => audio.play('lock'), swing: () => audio.play('swing'),
   hit({hit, saved, close}, p, floor) {
-    audio.play('slam'); crumbs.burst(p, floor); const d = p.distanceTo(player.pos); game.shake = Math.max(game.shake, clamp(1.15 - d * 1.6, .25, 1))
+    const d = p.distanceTo(player.pos), roofed = sight.roof && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < .06
+    audio.play(roofed ? 'thud' : 'slam'); crumbs.burst(p, floor); if (roofed) crumbs.fall(player.pos, sight.high) // it came down on the roof over it
+    game.shake = Math.max(game.shake, clamp(1.15 - d * 1.6, .25, 1))
     if (hit && !game.over && net?.absorb()) {
       toast('Shell broke · Swat blocked', true, 1900); audio.play('shield')
       return
     }
     if (hit && !game.over) { if (journey?.level) journey.leap(); finish('swat'); learn(found().has('curl') ? 'blue' : 'curl'); player.squash = 1; player.pin(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.root.updateMatrixWorld(true); remains.leave(spider.root.matrixWorld, player.closest, -RIDE); audio.play('squash') }
-    else if (saved && !game.over) { toast('Under cover'); learn('nest') }
+    else if (swatter.blind && sight.covered && !game.over) {
+      if (Math.hypot(p.x - player.pos.x, p.z - player.pos.z) > .35) return // that was for somebody else
+      const points = held(game); learn('nest'); if (points === null) return
+      if (!points) { toast('They gave up'); return }
+      treasure(); trials.score(game.score); $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); toast('Kept your nerve +' + points, false, 1900)
+    }
+    else if ((saved || sight.covered && d < .2) && !game.over) { toast('Under cover'); learn('nest') }
     else if (close && !game.over) { game.score += DODGE; treasure(); trials.dodge(game.score); $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); toast('Close one +' + DODGE); learn('hear') }
   }
 }
@@ -354,6 +363,7 @@ function control(dt) {
   else if (player.mode === 'silk' && player.charging) player.plan(still, cam.yaw, target(), cam.pitch) // the keys climb, the view aims
 }
 function rules(dt, real) {
+  watched(dt)
   if (game.over) {
     const done = fade(game, real, dt), again = net && game.walked; player.squash = game.reason === 'swat' ? 1 : 0; if (again) cam.dusk = smoothstep(game.over, 2.6, 3.15)
     if (done && again) { fresh(); cam.dusk = cam.dawn = 0; cam.set = false } // in the open kitchen the next life begins at once, but not for somebody who has walked away
@@ -377,6 +387,11 @@ function rules(dt, real) {
   if (player.mode === 'ground' && player.up.y > .6 && player.pos.y > .1) learn('high')
   if (game.elapsed > 40 && !game.sent) { game.sent = true; report(true) }
   if (game.look && (game.seen += real) > 1.2) learn('window')
+  // Out of sight they look for it blind. In the open kitchen the host does that for everybody.
+  const {search} = game, free = swatter.phase === 'away' || swatter.phase === 'leave' && swatter.t > .3
+  const next = !net && look(search, dt, sight.covered && !game.lesson && game.elapsed > REMIX.swatter.firstSeconds, free && (search.left.length || game.attack <= 0), () => places(player.pos.toArray(), sight.at.toArray()))
+  if (search.seen) spotted(game, player.pos)
+  if (next) { game.attack = REMIX.swatter.rest[1]; swatter.start(at.set(next.x, 0, next.z), BLIND, {yaw: next.yaw, blind: true}); lostYou(search.left.length === BLOWS - 1) }
   const pace = hunted(game, dt, player.pos, () => swatter.phase === 'away' && player.mode === 'ground' && player.up.y > .5 && Math.abs(player.pos.x) < .86 && Math.abs(player.pos.z) < .48 && exposed())
   if (pace) { swatter.start(player.pos, pace); audio.play('warn'); toast('Move!', true, 900) }
 }
@@ -386,7 +401,18 @@ function target() {
   return best && at.copy(best.pos)
 }
 // Under a plate or between two books the swatter cannot reach.
-const exposed = (at = player.pos) => { ray.origin.copy(at); ray.direction.set(0, 1, 0); const h = world.bvh.raycastFirst(ray, T.DoubleSide); return !h || h.distance > .3 }
+const above = at => { ray.origin.copy(at); ray.direction.set(0, 1, 0); return world.bvh.raycastFirst(ray, T.DoubleSide, 0, .3)?.distance ?? Infinity }
+const exposed = (at = player.pos) => above(at) === Infinity
+// What the one with the swatter sees of this spider: nothing while something is over it (`roof`, `high` above it) or while it clings to
+// a steep side. `at` is where they saw it last, `out` how long it has been in the open.
+const sight = {covered: false, roof: false, high: 0, at: new V(), out: 0}
+function watched(dt) {
+  const {pos, mode, up} = player, near = game.screen === 'play' && !game.over && !journey?.active && !journey?.descending && pos.y > -.005 && Math.abs(pos.x) < .86 && Math.abs(pos.z) < .48, high = near ? above(pos) : Infinity
+  sight.roof = high < Infinity; sight.high = high; sight.covered = sight.roof || near && mode === 'ground' && up.y <= .5
+  if (sight.covered) sight.out = 0; else { sight.at.copy(pos); if ((sight.out += dt) > .3) game.held = 0 }
+}
+// The first of the blind blows says what is going on. The others are only heard and seen.
+function lostYou(first) { audio.play('warn'); if (first) toast('They lost you · Hold still', false, 2200) }
 const ray = new T.Ray(), UP = new V(0, 1, 0), wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
 // Claws and sliding silk, quiet when it hangs still.
 let ticked = 0, slid = 0
@@ -438,6 +464,7 @@ function tick(real) {
       spider.root.updateMatrixWorld(true)
       // The kitchen above goes on without it.
       flies.update(real,clock,game.screen==='play'?player.pos:spinner.set(0,-9,0),{airborne:false,speed:player.vel.length(),mouth:tmp.set(0,-3.3,9.9).applyMatrix4(spider.head.matrixWorld),quat:spider.head.getWorldQuaternion(quat)},()=>{},()=>{})
+      watched(real)
       swatter.update(real,player.pos,player.vel,true,swatOnCloth)
     }else{journey.move(real);spider.root.updateMatrixWorld(true)}
     if(world.scene.visible)cook?.update(real) // breakfast goes on while the spider is on the floor
@@ -511,7 +538,7 @@ function tick(real) {
     hunt = flies.update(dt, clock, playing && !game.over ? player.pos : spinner.set(0, -9, 0), {airborne: player.mode === 'air', speed: player.vel.length(), mouth: tmp.set(0, -3.3, 9.9).applyMatrix4(spider.head.matrixWorld), quat: spider.head.getWorldQuaternion(quat)}, (p, f) => caught(p, player.mode === 'air' && player.leaping, tape.bite(f)), () => { game.scared = 2.6; if (!game.lesson) learn('fly'); if ((!game.spooked++ || skills.novice) && !game.lesson) hint(`Running scares ${texts.prey[1]}. ` + (coarse ? 'Push gently' : 'Hold Shift to creep closer')) })
     const guide = playing && net?.guide; if (guide?.alive && guide.trip >= 1 && hunt.nearest > .1) hunt = {near: guide, nearest: guide.pos.distanceTo(player.pos)} // the arrow, the hint and the view all mean this one
     if (playing) { coach(real, hunt.nearest); onward(real, guide); below(real); lead(real, hunt); if (!game.over) chat(real, hunt.nearest) }
-    swatter.update(dt, player.pos, player.vel, player.mode === 'ground', swat); cook?.update(dt)
+    swatter.update(dt, player.pos, player.vel, player.mode === 'ground', swat, sight); cook?.update(dt)
     silk.follow(player, spinner.copy(spider.spinneret).applyMatrix4(spider.tail.matrixWorld), tmp.set(0, -2.6, 11).applyMatrix4(spider.root.matrixWorld))
     strands.length = 0
     if (playing) silkSounds(real)
@@ -728,7 +755,7 @@ async function start() {
   }).catch(e => { if (!lifecycle.disposed) console.info('Nobody is at breakfast:', e.message) })
   // And only then the way down. A phone waits until somebody comes near the towel: it has neither the memory nor the time to spare.
   .then(() => { if (!lifecycle.disposed && !PHONE) return journey?.prepare() })
-  if (TEST) Object.assign(window, {journey,caught,net, view, double: () => double, orbit, audio, game, strand, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close, wardrobe, lifecycle, disposeAll})
+  if (TEST) Object.assign(window, {journey,caught,net, sight, view, double: () => double, orbit, audio, game, strand, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close, wardrobe, lifecycle, disposeAll})
   if (TEST) window.setClock = v => { clock = v; wasStep = 0 }
   if (TEST) window.shot = (p, l, fov = 60, focus = .1, ev = EXPOSURE, ap = 1) => { window.__manual = 1; camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(...l); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); lens.render({time: 1, near: focus - .005, far: focus + .005, aperture: ap, exposure: ev}) }
 }
