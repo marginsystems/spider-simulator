@@ -275,7 +275,7 @@ export function createTable({seat, send, touches, ahead = () => null, cast = () 
       if (now - n.peek >= PEEK && !blind) {
         const covered = onTop && (!p.air && p.level <= .5 || !exposed(p.at)); if (!covered) n.last = p.at
         const found = search(n.hunt, min(now - n.peek, 1000) / 1000, covered && alive >= CALM && !p.learning, now >= ready, p.at, n.last, (x, z) => !hunters.some(o => o.learning && hypot(o.at[0] - x, o.at[2] - z) < .25)); n.peek = now
-        if (n.hunt.seen) { n.at = p.at; n.since = now - 1e5; ready = min(ready, now + 400) } // it ran out in the middle of a search
+        if (n.hunt.seen) { n.at = p.at; n.since = now - 1e5 } // it ran out in the middle of a search: the blow on its way still falls, and the next one is for it
         if (found) blind = {id: p.id, ...found}
       }
       if (alive >= CALM && over > most && !p.air && p.level > .5 && onTop && exposed(p.at)) { worst = p; most = over; age = alive }

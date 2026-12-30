@@ -5,7 +5,7 @@ import {HIT} from './swatter.js'
 import {tall} from './cook/plan.js'
 const {PI, abs, atan2, cos, hypot, max, min, sin} = Math
 export const BLOWS = 3, BLIND = 1.5 // in one search, and how fast each of them comes: a good second to get out from under it
-const WAIT = [4, 9, 7, 5, 4] // s out of sight before the first search and before each one after that: whoever stays there is looked for sooner and sooner
+const WAIT = [4, 9, 7, 5, 4] // s out of sight before the first search, then from the end of one to the next: a while to slip away in, and shorter every time for whoever stays
 const GLIMPSE = .3, FORGET = 6 // s in the open until they have seen it, and until they start from the beginning
 
 export const blank = () => ({hid: 0, out: 0, tries: 0, left: [], seen: false})

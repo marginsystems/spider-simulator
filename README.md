@@ -105,7 +105,7 @@ Get within about 9 cm of a fly. Walk the last stretch slowly, because running sc
 
 Stay in one place too long and a red mark appears. Jump clear before the swatter lands, or get under something: it stops at the highest thing below it.
 
-Under cover they lose sight of you. After a few seconds they strike blind: once on top of your cover, then twice on the open table beside it, where a red mark shows each blow. Your cover holds. Sit still until they give up and you earn 250 points, once for every fly you catch. Run out in the middle of it and they have seen you.
+Under cover they lose sight of you. After a few seconds they strike blind: once on top of your cover, then twice on the open table beside it, where a red mark shows each blow. Your cover holds. Sit still until they give up and you earn 250 points. Catch a fly before you can earn them again. Run out in the middle of it and they have seen you.
 
 | Action | Keyboard and mouse | Touch |
 | --- | --- | --- |

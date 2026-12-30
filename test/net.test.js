@@ -175,7 +175,7 @@ test('whoever runs out in the middle of the search gets a blow that follows', ()
   let out = false; const search = (s, dt, covered, ready, at) => { const next = look(s.left ? s : Object.assign(s, untried()), dt, covered, ready, () => places(at)); return next && {...next, top: 0, speed: BLIND} }
   const k = kitchen({exposed: () => out, search}), a = k.join({at: [.2, .005, .1]}); start(k); k.run(40_000, () => { if (a.table.strike && !out) { out = true; a.person.at = [.3, .005, .1] } }); assert.ok(out)
   const all = []; out = false; a.person.life = 2; a.table.strike.n; let last = a.table.strike.n, ran = 0; k.run(CALM + 14_000, () => { const w = a.table.strike; if (w.n !== last) { last = w.n; all.push([!!w.locked, k.t]); if (!ran) { ran = k.t; out = true } } })
-  assert.deepEqual(all.slice(0, 2).map(x => x[0]), [true, false]); assert.ok(all[1][1] - ran < 1500, `after ${all[1][1] - ran} ms`)
+  assert.deepEqual(all.slice(0, 2).map(x => x[0]), [true, false]); const {hover, lock} = swatTimes(BLIND), took = all[1][1] - ran; assert.ok(took > hover + lock + 575, `the one on its way was cut short after ${took} ms`); assert.ok(took < hover + lock + 575 + 900, `after ${took} ms`)
 })
 test('the swatter waits for whoever is still learning, whoever hosts', () => {
   const k = kitchen(), a = k.join(), b = k.join({at: [.2, .005, .1], learning: true}); let t = 0, first = 0; const roam = () => { a.person.at = [Math.sin(t += .01) * .5, .005, 0]; if (a.table.strike && !first) first = k.t }

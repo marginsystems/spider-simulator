@@ -39,8 +39,8 @@ export function hunted(g, dt, pos, reach) {
   if (g.elapsed <= swatter.firstSeconds || g.attack > 0 || g.onTable <= patience || !reach()) return 0
   g.attack = lerp(...swatter.rest, clamp(g.elapsed / 90, 0, 1)); return lerp(...swatter.speed, clamp(g.elapsed / 110, 0, 1))
 }
-// A blind blow came down and it did not move. After the last one of a search that is worth something, but only once for every fly:
-// nobody gets rich by staying there. Gives back the points, 0 for none, or nothing while the search goes on.
+// A blind blow came down and it did not move. After the last one of a search that is worth something: the first time in a life, and
+// again after each fly, so nobody gets rich by staying there. Gives back the points, 0 for none, or nothing while the search goes on.
 export function held(g) {
   if (++g.held < BLOWS) return null
   g.held = 0; if (g.caught <= g.paid) return 0
