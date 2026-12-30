@@ -120,21 +120,30 @@ export async function checkJourney() {
     // A load that breaks off leaves nothing behind for the next try to stand beside.
     // Once while its files come, once when it is all but there.
     await b.route('**/street/roach.glb', route => route.fulfill({body: 'not a model'}))
-    // What the others are drawn with joins the kitchen behind the menu. Counted once it is in.
+    // Only what the way down adds is looked at. The kitchen itself still changes behind the menu: a body for whoever comes
+    // next joins it, and the backdrop of the loading screen leaves.
     await b.waitForFunction(() => performance.getEntriesByName('boot: others').length, null, {timeout: 120000, polling: 100})
-    const [before, early, there] = await b.evaluate(async () => {
-      const before = scene.children.length
+    const early = await b.evaluate(async () => {
+      window.fromBelow = []
+      scene.add = function (...all) {
+        if (new Error().stack.includes('/adventure/')) fromBelow.push(...all)
+        return Object.getPrototypeOf(this).add.apply(this, all)
+      }
+      window.leftBehind = () => fromBelow.filter(o => o.parent).map(o => o.name || o.type)
       await journey.prepare()
-      return [before, scene.children.length, journey.ready]
+      return {left: leftBehind(), ready: journey.ready}
     })
     await b.unroute('**/street/roach.glb')
-    const [end, still] = await b.evaluate(async () => {
+    const late = await b.evaluate(async () => {
       const {rehearse} = lens
       lens.rehearse = () => { lens.rehearse = rehearse; throw new Error('Cut off by the check') }
       await journey.prepare()
-      return [scene.children.length, journey.ready]
+      delete scene.add
+      return {came: fromBelow.length, left: leftBehind(), ready: journey.ready}
     })
-    assert.deepEqual([early, end, there, still], [before, before, false, false])
+    assert.deepEqual(early, {left: [], ready: false})
+    assert.ok(late.came, 'the second try has to get as far as the kitchen')
+    assert.deepEqual([late.left, late.ready], [[], false])
     console.log('ok  A way down that broke off is cleared away')
     // At the menu, where no swatter gets a spider that sits and waits.
     await a.evaluate(() => { journey.prepare() })
