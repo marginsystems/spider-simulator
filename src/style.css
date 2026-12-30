@@ -165,7 +165,7 @@ h1,.round h1{font-size:34px;display:flex;align-items:baseline;gap:.22em}#story{m
    `.low` is for phones on their side, where only a fact is in its way. */
 @media(max-aspect-ratio:1/1){
   :is(#lab,#card,#toast){transition:transform .6s var(--spring),translate .6s var(--spring),opacity .3s,visibility .3s}#rivals{transition:translate .6s var(--spring),opacity .3s}
-  [data-screen=play]:has(#hint.on) :is(#lab,#card,#toast,#rivals){translate:0 max(0px,calc(var(--hint,0px) - var(--line,36px)))}
+  [data-screen=play]:has(#hint.on) :is(#lab,#card,#toast,#rivals,#tracker){translate:0 max(0px,calc(var(--hint,0px) - var(--line,36px)))}
 }
 @media(max-aspect-ratio:1/1) and (max-width:365px){#hint{max-width:calc(100vw - 44px)}}
 @media(max-aspect-ratio:1/1) and (max-width:350px){body{--line:59px}#hint{font-size:14px}}

@@ -1,4 +1,4 @@
-import {$} from './hud.js'
+import {$, swap, SPRING} from './hud.js'
 import {coat} from './coats.js'
 import {createTrials, trialFor, trials} from './trials.js'
 import {swatch} from './swatch.js'
@@ -124,9 +124,9 @@ export function createCollection({game, screen, pause, notes, best, spare = () =
     if (showing === id) return
     showing = id
     tracker.classList.toggle('won', won)
-    tracker.querySelector('span').innerHTML = swatch(t.coat)
-    tracker.querySelector('strong').textContent = won ? several > 1 ? several + ' new coats' : 'New coat · ' + name(t.coat) : route.task
-    tracker.querySelector('small').textContent = won ? several > 1 ? shortcut.replace(/ it$/, ' them') : shortcut : name(t.coat) + '  ·  ' + progress(route, value)
+    const icon = tracker.querySelector('span'); if (icon.dataset.coat !== '' + t.coat) { icon.dataset.coat = t.coat; icon.innerHTML = swatch(t.coat); icon.animate?.([{opacity: 0, scale: .6}, {}], {duration: 520, easing: SPRING}) }
+    swap(tracker.querySelector('strong'), won ? several > 1 ? several + ' new coats' : 'New coat · ' + name(t.coat) : route.task)
+    swap(tracker.querySelector('small'), won ? several > 1 ? shortcut.replace(/ it$/, ' them') : shortcut : name(t.coat) + '  ·  ' + progress(route, value))
   }
   return {book, update, toggle, browse, get preview() { return preview || REMIX.spider.coat }}
 }

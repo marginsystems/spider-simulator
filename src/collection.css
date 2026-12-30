@@ -74,17 +74,19 @@ body:not([data-screen=play]) #pause {display:none}
 @media(max-width:480px){#combo {min-width:0}}
 #combo:before,#combo:after {content:"";position:absolute;left:0;top:100%;width:100%;height:3px;border-radius:3px;background:#26140a80}
 #combo:after {background:var(--butter);transform-origin:left;transform:scaleX(var(--left,1));transition:transform .1s linear}
-#tracker:not([hidden]) {
+#tracker {
   position:absolute;display:flex;align-items:center;gap:8px;left:max(24px,env(safe-area-inset-left));top:calc(26px + clamp(34px,3.6vw,54px));
   background:#160b06a1;padding:6px 11px 6px 5px;border-radius:8px;backdrop-filter:blur(9px);
-  font:500 15px/1.15 Barlow,sans-serif;transition:opacity .2s
+  font:500 15px/1.15 Barlow,sans-serif
 }
+#tracker[hidden] {display:none;opacity:0}
+@starting-style {#tracker:not([hidden]) {opacity:0}}
 .arcade #tracker {margin-top:36px}
 #tracker svg {display:block;width:34px;height:34px}
 #tracker small {display:block;margin-top:3px;color:var(--butter);font-size:13px;font-variant-numeric:tabular-nums}
 #tracker.won {box-shadow:inset 0 0 0 1px #ffda8b80;animation:rise .6s var(--spring)}
 @media(pointer:coarse),(max-height:620px),(max-width:890px) {
-  #tracker:not([hidden]) {top:auto;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);font-size:14px;white-space:nowrap;animation:none}
+  #tracker {top:auto;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);font-size:14px;white-space:nowrap;animation:none}
   #tracker small {font-size:12px}
   body:has(#lab.on) #tracker {opacity:0}
 }
@@ -92,8 +94,10 @@ body:not([data-screen=play]) #pause {display:none}
   #shade::before {background:linear-gradient(0deg,#140a0599,#140a0548 43%,transparent 78%)}
   #closet {top:auto;bottom:max(24px,env(safe-area-inset-bottom));left:50%;width:min(415px,calc(100vw - 2 * var(--pad)));transform:translate(-50%,30px)}
   [data-screen=coats] #closet {transform:translateX(-50%)}
-  #tracker:not([hidden]) {bottom:max(194px,calc(env(safe-area-inset-bottom) + 158px))}
-  body:has(#toast.on) #tracker {opacity:0}
+  /* Under the spider it stood in the way of the hunt. Here the numbers of a jump and the facts take turns with it. */
+  #tracker {top:156px;bottom:auto;left:max(24px,env(safe-area-inset-left));transform:none;white-space:normal;max-width:calc(100vw - 150px)}
+  .arcade #tracker {margin-top:0}
+  body:has(#card.on) #tracker {opacity:0}
 }
 @media(max-width:990px),(max-height:540px) {
   #species {font-size:clamp(25px,3.45vw,36px)}
@@ -120,7 +124,7 @@ body:not([data-screen=play]) #pause {display:none}
 @media(max-height:420px) and (min-aspect-ratio:1/1) {
   #closet {left:18px}
   #collection b {display:none}
-  #tracker:not([hidden]) {bottom:76px}
+  #tracker {bottom:76px}
   body:has(#hint.on,#toast.on) #tracker {opacity:0}
 }
 @media(max-height:330px) {

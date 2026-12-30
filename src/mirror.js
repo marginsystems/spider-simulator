@@ -47,7 +47,7 @@ export function createMirror(renderer, scene, spider, sun) {
   const cube = new T.WebGLCubeRenderTarget(256, {type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter})
   const eye = new T.CubeCamera(.0014, 8, cube), last = new T.Vector3(9, 9, 9), now = new T.Vector3(), a = new T.Vector3()
   eye.layers.enable(GLOW); scene.add(eye); mirror.scenery.value = cube.texture; cube.texture.isRenderTargetTexture = true
-  let face = 6, disposed = false
+  let face = 6, turn = 0, disposed = false
   const film = k => litUp(scene, () => shoot(k))
   function shoot(k) {
     // Sky and sunlit plaster are far brighter than the room. A wet eye reflects only three percent, so
@@ -60,12 +60,13 @@ export function createMirror(renderer, scene, spider, sun) {
   if (eye.coordinateSystem !== renderer.coordinateSystem) { eye.coordinateSystem = renderer.coordinateSystem; eye.updateCoordinateSystem() }
   return {
     forget() { last.set(9, 9, 9) },
-    // watched: someone can see the eyes well enough for it to matter.
-    update(watched) {
+    // watched: someone can see the eyes well enough for it to matter. A new face every so many frames.
+    update(watched, every = 1) {
       if (disposed) return
       now.set(0, 1.2, 9.4).applyMatrix4(spider.head.matrixWorld)
       const far = now.distanceTo(last)
       if (far > 1) { place(); while (face < 6) film(face++) } // the first time, all at once. After that one face a frame, and only while someone sees the eyes
+      else if (++turn % every) {} // a phone in the middle of a hunt has better things to do
       else if (face < 6) film(face++)
       else if (watched && far > .0012) { place(); film(face++) }
       mirror.clad.value.set(spider.gear.y, spider.gear.w); let n = 0

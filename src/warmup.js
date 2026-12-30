@@ -2,7 +2,8 @@ import {BackSide, DoubleSide, FrontSide, MeshDepthMaterial, Object3D, RGBADepthP
 
 // Keep the loading animation responsive while sharing scene traversal between nearby draws.
 // No temporary render state may survive a yield: the visible scene uses this same renderer.
-export async function batches(things, pause, work) {
+// `most` says how many ms of a frame it may take: more when somebody already waits for it.
+export async function batches(things, pause, work, most = () => 8) {
   // Probe each frame with one draw. Only group more when the previous
   // submission was cheap, and return to single draws near the budget.
   let start = performance.now(), size = 1
@@ -10,9 +11,9 @@ export async function batches(things, pause, work) {
     const before = performance.now()
     work(things.slice(i, i + size))
     i += size
-    const now = performance.now(), left = 8 - (now - start)
+    const now = performance.now(), whole = most(), left = whole - (now - start)
     if (left <= 0) { await pause(); start = performance.now(); size = 1 }
-    else size = left > 2 && now - before <= 2 ? Math.min(size * 2, 4) : 1
+    else size = left > whole / 4 && now - before <= whole / 4 ? Math.min(size * 2, whole / 2) : 1
   }
 }
 

@@ -174,6 +174,7 @@ export const coat = n => n ? COATS[(n + COATS.length - 1) % COATS.length] : SPEC
 export function createWardrobe(spider) {
   let list = null, on = 0, k = 1; const skins = [spider.hide, spider.pale, spider.jaw], own = skins.map(m => m.color.clone()), old = own.map(c => c.clone()), next = own.map(c => c.clone()), feel = [spider.hide.roughness, spider.hide.metalness], was = [...feel], will = [...feel]
   return {
+    get still() { return k >= 1 }, get worn() { return on },
     wear(n) {
       if (n === on) return; on = n; k = 0
       if (!list) { const all = new Set(); spider.root.traverse(o => { if (o.geometry?.isInstancedBufferGeometry && o.geometry.userData.part) all.add(o.geometry) }); list = [...all].map(g => { const now = g.attributes.tint.array; return {g, own: now.slice(), from: now.slice(), to: now.slice()} }) }

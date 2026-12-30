@@ -89,7 +89,7 @@ body.quiet .tag.target:before {display:none}
 #level span {position:absolute;left:110%;top:0;background:var(--butter);color:var(--ink);padding:5px 7px;border-radius:5px;animation:newRank 3s both}
 @keyframes newRank {0%,100%{opacity:0} 10%,85%{opacity:1}}
 @media(min-height:621px) and (min-width:891px) and (pointer:fine) and (min-aspect-ratio:1/1) {
-  #tracker:not([hidden]) {top:calc(54px + clamp(34px,3.6vw,54px))}
+  #tracker {top:calc(54px + clamp(34px,3.6vw,54px))}
 }
 @media(min-aspect-ratio:1/1) {.arcade #level {margin-top:36px}}
 @media(max-aspect-ratio:1/1) {

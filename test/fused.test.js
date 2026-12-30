@@ -5,7 +5,8 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {createSpider, RIDE} from '../src/spider.js'
 import {createRival, createSpace, detail, HAIRS} from '../src/net/rivals.js'
-import {fuse} from '../src/net/fused.js'
+import {fuse, stand, LAYER} from '../src/net/fused.js'
+import {castSize} from '../src/hair.js'
 
 const V = T.Vector3, M4 = T.Matrix4, ground = (p, out) => out.copy(p).setY(0), hairy = o => !!o.geometry?.isInstancedBufferGeometry
 let s = 5; const random = () => (s = s * 16807 % 2147483647) / 2147483647, far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
@@ -140,4 +141,20 @@ test('from afar it wears less of its coat, and the next one all of it', () => {
 test('it grows, shrinks and goes as one piece', () => {
   const a = rival(8), size = () => new V().fromArray(skin(a).skeleton.boneMatrices).length(); a.show({}); const whole = size(); a.size = .5; a.show({}); assert.ok(Math.abs(size() - whole / 2) < 1e-9); a.size = 0; a.show({}); assert.equal(a.drawn.visible, false)
   a.size = 1; a.show({}); assert.ok(a.drawn.visible); a.show({here: false}); assert.ok(!a.drawn.visible); assert.equal(a.drawn.parent.children.length, 1, 'more of it is in the scene')
+})
+
+test("the player's own spider on a phone: the same hairs in the picture and in the shadow, and the made one comes back", () => {
+  const own = createSpider({density}), made = taken(own), fur = made.filter(m => m.kind === 'hair'), double = stand(own), {group} = double, list = group.children, sun = new T.OrthographicCamera(-.13, .13, .13, -.13, .01, 1); pose(own, 1); own.root.scale.setScalar(.001); own.root.updateMatrixWorld(true)
+  const seen = o => { for (; o; o = o.parent) if (!o.visible) return false; return true }
+  assert.ok(!group.visible && made.every(({o}) => seen(o))); double.own(true, 0); assert.ok(group.visible && !made.some(({o}) => seen(o))); assert.ok(list.length < 9); list.forEach(o => assert.equal(o.layers.mask, 1 << LAYER))
+  const coats = list.filter(hairy), all = coats.reduce((n, o) => n + o.geometry.instanceCount, 0); assert.equal(all, fur.reduce((n, {o}) => n + o.geometry.userData.lots.length, 0)); assert.ok(coats.every(o => o.castShadow && o.customDepthMaterial))
+  for (const size of [512, 1024, 2048]) {
+    castSize.value.set(size, size); const wide = sun.projectionMatrix.elements[0] * size / 2.4 * .001 * 1.1
+    let old = 0; for (const {o} of fur) { o.onBeforeShadow(null, o, null, sun); old += o.geometry.instanceCount; o.onAfterShadow() }
+    let now = 0; for (const o of coats) { o.onBeforeShadow(null, o, null, sun); const {shape} = o.geometry.attributes; for (let i = 0; i < o.geometry.instanceCount; i++) { const x = Math.fround(shape.getZ(i)) * 57.31; if (x - Math.floor(x) <= shape.getY(i) * wide) now++ } o.onAfterShadow() }
+    let should = 0; for (const {o} of fur) { const {shape} = o.geometry.attributes; for (let i = 0; i < shape.count; i++) { const x = Math.fround(shape.getZ(i)) * 57.31; if (x - Math.floor(x) <= shape.getY(i) * wide) should++ } }
+    assert.equal(now, should, 'hairs in the shadow at ' + size); assert.ok(old >= should)
+  }
+  castSize.value.set(2048, 2048); assert.equal(coats.reduce((n, o) => n + o.geometry.instanceCount, 0), all)
+  double.own(false); assert.ok(!group.visible && made.every(({o}) => seen(o)))
 })

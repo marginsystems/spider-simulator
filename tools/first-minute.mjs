@@ -41,6 +41,7 @@ await Promise.all((names.length ? names : Object.keys(SCREENS)).map(async name =
     await walk(touch || Math.abs(wrong) < .4, way); await page.waitForTimeout(40)
   }
   await picture(); const {dark, frames} = await page.evaluate(() => ({dark, frames})); say(`${frames} frames, ${dark.length} looks with more than 1% pure black`, dark.map(d => (d[0] / 1000).toFixed(1) + ' s ' + d[1].toFixed(0) + '%').slice(0, 14).join(', ')); dark.filter(d => d[2]).forEach((d, i) => writeFileSync(`${OUT}/${name}-black${i}.jpg`, Buffer.from(d[2].split(',')[1], 'base64')))
+  say('marks, s:', await page.evaluate(() => performance.getEntriesByType('mark').map(m => m.name + ' ' + (m.startTime / 1000).toFixed(1)).join(', ')))
   say('errors:', bad.length ? JSON.stringify([...new Set(bad)].slice(0, 5)) : 'none'); await server.close()
 }))
 await browser.close(); process.exit(0)

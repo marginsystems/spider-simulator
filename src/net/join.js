@@ -25,6 +25,7 @@ import {impact} from '../skills.js'
 import {showSignal} from '../signals.js'
 import {bearing, distance, point} from './bearing.js'
 import {beyond, edge, stack} from './pins.js'
+import {pane} from '../size.js'
 import {createSession} from './session.js'
 import {createSupply} from './supply.js'
 import {createShell} from './shell.js'
@@ -383,12 +384,12 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   const held = [], over = new V()
   function hang(r, at, here, shown) {
     apart(r, at)
-    const far = at.distanceTo(player.pos), other = here && !r.recorded && beyond(player.pos.y, at.y, far), x = (v.x * .5 + .5) * innerWidth, y = (.5 - v.y * .5) * innerHeight
+    const far = at.distanceTo(player.pos), other = here && !r.recorded && beyond(player.pos.y, at.y, far), x = (v.x * .5 + .5) * pane.w, y = (.5 - v.y * .5) * pane.h
     r.tag.classList.toggle('level', other)
     if (!other && !(r.pin && shown)) { r.pin = null; hold(r.tag, x, y, shown); return }
     // A name that is already up slides over to its new place, one that was not appears there.
     r.pin ||= {up: 0, to: 0, fresh: true, k: shown && r.tag.style.opacity === '1' ? 0 : 1}
-    edge(camera, over.copy(at).addScaledVector(UP, .013), innerWidth, innerHeight, coarse, r.pin).far = far
+    edge(camera, over.copy(at).addScaledVector(UP, .013), pane.w, pane.h, coarse, r.pin).far = far
     Object.assign(r.pin, {other, plain: shown, px: x, py: y}); if (!other) r.pin.held = false
     held.push(r)
   }

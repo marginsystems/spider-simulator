@@ -130,12 +130,13 @@ export const castSize = {value: new T.Vector2(2048, 2048)} // of the close shado
 export const wind = {value: new T.Vector3()}
 export const puff = {value: 0}
 export const gear = {value: new T.Vector4()} // of the player's own spider
-let look, cast, crowd, plain
+let look, cast, crowd, crowdCast, plain
 const strands = (vertexShader, worn = gear) => new T.ShaderMaterial({
   lights: true, side: T.DoubleSide, alphaToCoverage: true, vertexShader, fragmentShader: fragment,
   uniforms: {...T.UniformsUtils.clone(T.UniformsLib.lights), ...field, screen, wind, puff, turn, gear: worn, gloss: {value: 1}}
 })
 export const fusedLook = parts => crowd ??= strands(vertex(false, parts)) // the same for everybody
+export const fusedCast = parts => crowdCast ??= new T.ShaderMaterial({side: T.DoubleSide, vertexShader: vertex(true, parts), fragmentShader: depth, uniforms: {screen: castSize, wind, puff}}) // and its shadow
 export const plainLook = () => plain ??= strands(vertex(false), {value: new T.Vector4()}) // for one that wears no metal, whatever the player wears
 function materials() {
   look ??= strands(vertex(false))
@@ -149,6 +150,8 @@ function materials() {
 // the shader. Hairs are stored in that order, so those that never cast are not even sent to be thrown away.
 const lot = x => { x = Math.fround(x) * 57.31; return x - Math.floor(x) }
 export const casting = (lots, kept) => { let a = 0, b = lots.length; while (a < b) { const m = a + b >> 1; if (lots[m] <= kept + .001) a = m + 1; else b = m } return a }
+const across = new T.Vector3()
+export const shaded = ({userData: {lots, widest}}, at, sun) => casting(lots, widest * across.setFromMatrixColumn(at, 0).length() * 1.1 * sun.projectionMatrix.elements[0] * castSize.value.x / 2.4) // how many of a piece cast
 // Growing a coat takes a while, and so do the shapes under it. Spiders that only differ in colour are made within
 // alike(list, make): the first one fills the empty list, and all of them have those shapes and hairs, each with a tint of its own.
 let shelf = null, next = 0
@@ -182,8 +185,8 @@ export function furMesh(geometry) {
   mesh.customDepthMaterial = cast
   mesh.castShadow = mesh.receiveShadow = true
   mesh.frustumCulled = false
-  const {widest, lots} = geometry.userData, across = new T.Vector3()
-  mesh.onBeforeShadow = (renderer, object, camera, sun) => { geometry.instanceCount = casting(lots, widest * across.setFromMatrixColumn(mesh.matrixWorld, 0).length() * 1.1 * sun.projectionMatrix.elements[0] * castSize.value.x / 2.4) }
+  const {lots} = geometry.userData
+  mesh.onBeforeShadow = (renderer, object, camera, sun) => { geometry.instanceCount = shaded(geometry, mesh.matrixWorld, sun) }
   mesh.onAfterShadow = () => { geometry.instanceCount = lots.length }
   return mesh
 }

@@ -30,6 +30,7 @@ import {$, swap, flow, bump, roll, toast, hint as showHint, floater, createLab, 
 import {createLifecycle, disposeScene, releaseRenderer} from './lifecycle.js'
 import {createArc, createCrumbs, createDust, createTufts} from './effects.js'
 import {alike, gear, screen as hairScreen, turn} from './hair.js'
+import {measure} from './size.js'
 import {blockers, field} from './light.js'
 import {createSun} from './sun.js'
 import {createView, dip} from './view.js'
@@ -58,7 +59,7 @@ if (TEST) { window.errs = []; for (const k of ['error', 'warn']) { const f = con
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(58, 1, .0035, 14)
 const audio = createAudio(), orbit = createOrbit(), cam = createCamera(camera, orbit)
 const daylight = createSun(), {sun, close} = daylight, lamps = REMIX.openKitchen ? createLamps() : null, lights = [...daylight.lights, ...lamps?.all ?? []], wait = createWait()
-let journey, eyesight, lens, world, sky, coming, ground, spider, wardrobe, player, silk, flies, swatter, view, remains, dust, crumbs, tufts, arc, tape, cook = null, net = null // cook: whoever holds the swatter. net: only in the open kitchen, see src/net
+let journey, eyesight, lens, world, sky, coming, ground, spider, wardrobe, player, silk, flies, swatter, view, remains, dust, crumbs, tufts, arc, tape, double = null, cook = null, net = null // double: the same spider in few strokes, for phones. cook: whoever holds the swatter. net: only in the open kitchen, see src/net
 
 // ---------------------------------------------------------------- interface
 const best = key => ({get() { try { return Number(localStorage.getItem(key)) || 0 } catch { return this.v || 0 } }, set(v) { this.v = v; try { localStorage.setItem(key, v) } catch {} }}), store = best('spider-best'), life = best('spider-life') // of a timed hunt, and of a life in the open kitchen
@@ -418,6 +419,7 @@ let tubes = null // the eyes seen through the head, made when that page is first
 const still = new T.Vector2(), spinner = new V(), idleLook = new T.Vector2(), idle = new T.Vector2(), idle0 = new T.Vector2()
 const seen = () => ({game, player, spider, view, bvh: world.bvh, clock})
 function tick(real) {
+  measure()
   signals.update(); net?.step(real); together.step(real)
   if (net && game.screen==='play' && net.status!=='online') {
     pause();together.draw()
@@ -534,7 +536,7 @@ function tick(real) {
   daylight.follow(tmp, playing || game.screen === 'over' ? .13 : .055)
   dust.time.value = clock; dust.open.value = field.settled.value; dust.map.value = sun.shadow.map?.texture; dust.matrix.value.copy(sun.shadow.matrix)
   // From straight behind only the two rear eyes show, and they are small.
-  tmp.subVectors(camera.position, player.pos).normalize(); eyesight.update(tmp.dot(player.forward) > -.35)
+  tmp.subVectors(camera.position, player.pos).normalize(); eyesight.update(tmp.dot(player.forward) > -.35, coarse && game.screen === 'play' ? 3 : 1)
   shadeGround(); interfaceMarks(hunt.near); audio.update({fly: hunt.nearest, level: playing ? clamp(game.combo / 5 + (player.charging ? .3 : 0), .15, 1) : 0})
   profile.update(camera, player)
   journey?.step(real)
@@ -554,6 +556,7 @@ function expose(real, playing) {
   const speed = player.leaping ? 0 : clamp((player.vel.length() - .7) * .9, 0, 1)
   close.shadow.radius = turn.value = (turn.value + 1) % 32
   const below=smoothstep(-player.pos.y,.08,.57)
+  double?.own(game.screen === 'play' && !player.squash && wardrobe.still, wardrobe.worn)
   lens.render({time: clock, near: cam.near, far: cam.far, aperture: cam.open, fade: Math.max(cam.dusk || 0, 1 - smoothstep(cam.dawn = Math.min(1, (cam.dawn || 0) + real / 1.1), 0, 1)), speed: playing ? speed : 0, exposure: T.MathUtils.lerp(adapt(real),journey?.exposure()??1,below), grey: cam.grey, eyes: smoothstep(cam.first || 0, .35, .95), gaze, movers, animal: spider, mist: field.settled.value*(1-.96*below)})
 }
 const EXPOSURE = Number(query.get('ev')) || REMIX.light.exposure
@@ -665,9 +668,10 @@ async function start() {
   const bvh = world.bvh, scenery = [world.scene, ...lights], here = new Set(scene.children)
   // The swatter, the others and whatever a leap or a bite leaves behind are not there to be seen yet. Their shaders come
   // right behind the menu, so that nobody waits for them there. Until then they stay out of the scene.
-  const joining = await others; if (lifecycle.disposed) return
+  const joining = await others, few = coarse ? await import('./net/fused.js').catch(() => null) : null; if (lifecycle.disposed) return
   const parts = {flies: createFlies(scene, bvh)}; if (towel) scene.add(towel)
   const soon = new Set(scene.children); Object.assign(parts, {remains: createRemains(scene), silk: createSilk(scene), swatter: createSwatter(scene, bvh), crumbs: createCrumbs(scene), tufts: createTufts(scene), arc: createArc(scene)}); joining?.first(scene, bvh, coarse)
+  const stand = few?.stand(spider); if (stand) { scene.add(stand.group); camera.layers.enable(few.LAYER) }
   const late = scene.children.filter(o => !soon.has(o)); scene.remove(...late)
   const guests = scene.children.filter(o => !here.has(o)), shown = guests.filter(o => o.visible); for (const o of guests) o.visible = false
   const looks = coming.looks.then(async l => {
@@ -709,7 +713,7 @@ async function start() {
     if (lifecycle.disposed) return
     scene.add(...late); return lens.rehearse(drawn(late), lights, sky.texture, pause, {shadows: true})
   }).catch(e => { if (!lifecycle.disposed) console.info('Some shaders come later:', e.message) })
-  behind.then(() => mark('others'))
+  behind.then(() => { mark('others'); if (!lifecycle.disposed) double = stand })
   if (!early) behind.then(() => woven).then(() => { if (!lifecycle.disposed) return cloth?.(renderer, pause, true) }).catch(e => { if (!lifecycle.disposed) console.info('The towel stays plain:', e.message) })
   // Sharper pictures slide in one by one, slower while somebody plays.
   const rest = ms => new Promise(r => { if (lifecycle.disposed) return r(); sharpenTimer = setTimeout(() => { sharpenTimer = 0; r() }, ms) })
@@ -723,7 +727,7 @@ async function start() {
   }).catch(e => { if (!lifecycle.disposed) console.info('Nobody is at breakfast:', e.message) })
   // And only then the way down. A phone waits until somebody comes near the towel: it has neither the memory nor the time to spare.
   .then(() => { if (!lifecycle.disposed && !PHONE) return journey?.prepare() })
-  if (TEST) Object.assign(window, {journey,caught,net, view, orbit, audio, game, strand, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close, wardrobe, lifecycle, disposeAll})
+  if (TEST) Object.assign(window, {journey,caught,net, view, double: () => double, orbit, audio, game, strand, player, cam, camera, lens, scene, swatter, flies, spider, silk, tick, input, keys: hands.keys, leap, learn, page, openNotes, NOTES, begin, T, world, sun, close, wardrobe, lifecycle, disposeAll})
   if (TEST) window.setClock = v => { clock = v; wasStep = 0 }
   if (TEST) window.shot = (p, l, fov = 60, focus = .1, ev = EXPOSURE, ap = 1) => { window.__manual = 1; camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(...l); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); lens.render({time: 1, near: focus - .005, far: focus + .005, aperture: ap, exposure: ev}) }
 }

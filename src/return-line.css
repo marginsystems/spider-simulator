@@ -34,7 +34,8 @@
   #weave small {width:100%}
 }
 /* The next coat's task has the same place at the bottom: it stands on the button, and steps aside for a hint there or a fact above. */
-#tracker:not([hidden]) {transition:translate .6s var(--spring),opacity .3s}
+#tracker {transition:translate .6s var(--spring),opacity .3s}
+@supports (transition-behavior:allow-discrete) {#tracker {transition:translate .6s var(--spring),opacity .3s,display .3s allow-discrete}}
 @media(min-aspect-ratio:1/1) and (min-height:481px),(min-aspect-ratio:1/1) and (pointer:fine) {
   body:has(#weave:not([hidden])) #tracker {translate:0 -46px}
 }
@@ -49,16 +50,16 @@
 }
 /* On its side a phone has room for the task where the hint goes, between the stick and the buttons. Any higher it stands on the spider. */
 @media(pointer:coarse) and (min-aspect-ratio:1/1) and (min-height:331px) and (max-height:480px) {
-  #tracker:not([hidden]) {bottom:max(18px,env(safe-area-inset-bottom))}
+  #tracker {bottom:max(18px,env(safe-area-inset-bottom))}
 }
 @media(pointer:coarse) and (min-aspect-ratio:1/1) and (min-height:331px) and (max-height:480px) and (max-width:740px) {
-  #tracker:not([hidden]) {left:calc(50% - 46px);bottom:max(14px,env(safe-area-inset-bottom));max-width:calc(100vw - 376px);white-space:normal}
+  #tracker {left:calc(50% - 46px);bottom:max(14px,env(safe-area-inset-bottom));max-width:calc(100vw - 376px);white-space:normal}
 }
 @media(pointer:fine) and (min-aspect-ratio:1/1) and (max-height:420px) {
-  #tracker:not([hidden]) {bottom:24px}
+  #tracker {bottom:24px}
 }
-@media(max-aspect-ratio:1/1) and (max-width:365px) {
-  body:has(#weave:not([hidden])) #tracker {translate:0 -12px}
+@media(max-aspect-ratio:1/1) and (max-width:350px) {
+  #tracker {top:174px}
 }
 /* On a low screen the button sits right on Eyes, clear of a fact. Hints and messages keep to the strip between it and the stick. */
 @media(pointer:coarse) and (max-height:330px) and (min-aspect-ratio:1/1) {

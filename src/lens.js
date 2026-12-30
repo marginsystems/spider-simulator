@@ -213,7 +213,7 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
     }
   }
   // Pay the first draw cost off screen, sharing the scene and shadow passes within each batch.
-  async function rehearse(things, lights, sky, pause, {tell = () => {}, shadows = false} = {}) {
+  async function rehearse(things, lights, sky, pause, {tell = () => {}, shadows = false, most} = {}) {
     if (disposed) return
     const eye = camera.clone(), spot = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: frame.samples}), plain = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType})
     eye.layers.set(5)
@@ -222,7 +222,7 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
         if (disposed) return
         drawBatch(renderer, scene, eye, lights, sky, spot, plain, batch, shadows)
         for (let i = 0; i < batch.length; i++) tell()
-      })
+      }, most)
     } finally { spot.dispose(); plain.dispose() }
   }
   // Hold the frame rate by moving resolution in small steps.

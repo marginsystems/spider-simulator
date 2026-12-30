@@ -7,13 +7,13 @@ import {createTrack} from './track.js'
 import {RISE} from './tower.js'
 import {riderLine} from './lines.js'
 import {createSeat} from './seat.js'
-import {fuse} from './fused.js'
+import {fuse, LAYER} from './fused.js'
 import {COATS, coat, dye} from '../coats.js'
 import {lift} from '../../adventure/towel.js'
 
 const V = T.Vector3, {smoothstep, clamp} = T.MathUtils, still = new Proxy({}, {get: () => () => {}})
 export const COLOURS = COATS.map(c => c.ring), shade = n => coat(n).ring // 12 species followed by earned special coats; 0 has not picked one yet
-export const LAYER = 4 // the camera sees it, the small camera that films what the eyes reflect does not
+export {LAYER}
 const UP = new V(0, 1, 0), R = RIDE * .001
 const NEAR = .16, WIDE = .62 // m: closer than this a rival wears its whole coat and is worked out every frame; further than this a fifth of it, every third
 

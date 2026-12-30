@@ -505,7 +505,7 @@ async function build(ctx,book,{hurried=()=>false,closed=()=>false,onPart=()=>{}}
   }
   performance.mark?.('way: shaders')
   await lens.rehearse(meshes,[...daylight.lights,...ctx.lamps.all],
-    scene.background,ctx.pause,{shadows:true,tell:()=>onPart(.95+.05*++drawn/meshes.length)})
+    scene.background,ctx.pause,{shadows:true,most:()=>hurried()?22:8,tell:()=>onPart(.95+.05*++drawn/meshes.length)})
   await rest()
   performance.mark?.('way: drawn')
   water.fit()

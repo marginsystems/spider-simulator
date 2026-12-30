@@ -4,7 +4,9 @@
 // spider. The shapes and the materials are made once and shared by everybody: changing the material between two draws is what
 // costs most of all. Of its own a spider has that picture, which also holds its colours, and the tint of its hairs.
 import * as T from 'three'
-import {fusedLook, plainLook} from '../hair.js'
+import {fusedLook, fusedCast, plainLook, shaded} from '../hair.js'
+
+export const LAYER = 4 // the camera sees it, the small camera that films what the eyes reflect does not
 
 // three.js mixes four bones in every corner. Here a corner has one, which is a quarter of the work, and its normal is
 // turned the way three.js turns that of an instance, so that it is also right on a part that is pressed flat.
@@ -58,13 +60,15 @@ function weld(list, more = []) {
 // All hairs of several coats in one row. In each coat they are shuffled, so that any first part of it is a whole coat, only
 // thinner. Hair i of n takes its place at i / n: then a first part of the row is that same part of every coat in it.
 function comb(list, coats) {
-  const row = list.flatMap(({mesh, n}) => { const g = mesh.geometry, m = g.userData.lots.length, from = coats.indexOf(g); return Array.from({length: m}, (_, i) => ({g, n, i, from, at: i / m, by: mesh.position})) }).sort((a, b) => a.at - b.at)
-  const own = {root: 3, normalDir: 3, lean: 3, under: 3, shape: 4}, all = Object.fromEntries(Object.entries(own).map(([k, size]) => [k, new Float32Array(row.length * size)])), v = new V()
-  row.forEach(({g, n, i, by}, to) => {
-    for (const k in own) all[k].set(g.attributes[k].array.subarray(i * 3, i * 3 + 3), to * own[k])
-    v.fromArray(all.root, to * 3).add(by).toArray(all.root, to * 3); all.shape[to * 4 + 3] = n
-  })
-  return {hairs: Object.fromEntries(Object.entries(own).map(([k, size]) => [k, new T.InstancedBufferAttribute(all[k], size)])), strand: list[0].mesh.geometry, from: Uint8Array.from(row, h => h.from), i: Uint32Array.from(row, h => h.i), at: Float64Array.from(row, h => h.at)}
+  // Sorted as plain numbers, the place in the list behind each: sixty thousand hairs take a few milliseconds.
+  const M = 2 ** 20, pieces = list.map(({mesh: {geometry: g, position}, n}) => ({g, n, by: position, m: g.userData.lots.length, from: coats.indexOf(g)})), most = pieces.reduce((n, p) => n + p.m, 0)
+  const order = new Float64Array(most), whose = new Uint8Array(most), place = new Uint32Array(most); let next = 0
+  pieces.forEach(({m}, l) => { for (let i = 0; i < m; i++) { order[next] = Math.floor(i / m * 2 ** 26) * M + next; whose[next] = l; place[next++] = i } }); order.sort()
+  const own = {root: 3, normalDir: 3, lean: 3, under: 3, shape: 4}, all = Object.fromEntries(Object.entries(own).map(([k, size]) => [k, new Float32Array(most * size)])), from = new Uint8Array(most), nth = new Uint32Array(most), at = new Float64Array(most)
+  for (let to = 0; to < most; to++) { const k = order[to] % M, p = pieces[whose[k]]; nth[to] = place[k]; from[to] = p.from; at[to] = nth[to] / p.m; order[to] = whose[k] }
+  for (const k in own) { const size = own[k], out = all[k], arrays = pieces.map(p => p.g.attributes[k].array); for (let to = 0; to < most; to++) { const a = arrays[order[to]], i = nth[to] * 3, o = to * size; out[o] = a[i]; out[o + 1] = a[i + 1]; out[o + 2] = a[i + 2] } }
+  for (let to = 0; to < most; to++) { const {n, by} = pieces[order[to]], o = to * 3; all.root[o] += by.x; all.root[o + 1] += by.y; all.root[o + 2] += by.z; all.shape[to * 4 + 3] = n }
+  return {hairs: Object.fromEntries(Object.entries(own).map(([k, size]) => [k, new T.InstancedBufferAttribute(all[k], size)])), strand: list[0].mesh.geometry, from, i: nth, at}
 }
 // What all spiders with the same coat share. `coats` are the hairs of one of them, each once: a left and a right leg wear the same.
 function melt(spider, parts, coats) {
@@ -80,14 +84,20 @@ function melt(spider, parts, coats) {
   return {skin: weld(found.skin), pale: weld(found.pale), jaws: weld(found.jaws, ['uv', 'color']), rims: weld(found.rims), fangs: weld(found.fangs), ball, places: new T.InstancedBufferAttribute(places, 16), body: comb(found.body, coats), fine: comb(found.fine, coats), rim: found.rims[0].mesh.material, fang: found.fangs[0].mesh.material, eyes: spider.eyes, worn: wears(spider).map(dressed)}
 }
 
-// `mould` keeps what is shared. `reach` is how far a spider ever gets from its middle, hair and all, in metres.
-export function fuse(spider, mould, coats, reach = .03) {
+// The player's own spider in few strokes. main.js lets it stand in for the made one on a phone, as long as somebody hunts.
+export function stand(spider) {
+  const coats = new Set(); spider.root.traverse(o => { if (o.geometry?.isInstancedBufferGeometry) coats.add(o.geometry) })
+  const drawn = fuse(spider, {}, [...coats], .03, true); drawn.group.traverse(o => { o.layers.set(LAYER) }); return drawn
+}
+// `mould` keeps what is shared. `reach` is how far a spider ever gets from its middle, hair and all, in metres. The player's `own`
+// is drawn whole, hairs in the shadow and all, and keeps the meshes it is made of, for when somebody looks closely: see own().
+export function fuse(spider, mould, coats, reach = .03, own = false) {
   const {head, tail} = spider, parts = numbered(spider), all = mould.fused ??= melt(spider, parts, coats), group = new T.Group(), near = [], around = new T.Sphere(new V(), reach)
   if (parts.length !== COLOURS) throw new Error('A spider has ' + parts.length + ' parts')
   const bones = [...parts, new T.Object3D(), new T.Object3D()], skeleton = new T.Skeleton(bones, bones.map(() => new M4())).computeBoneTexture(), {boneMatrices: places, boneTexture: picture} = skeleton, none = () => {}
   skeleton.update = none; group.updateMatrixWorld = none // pose() does that, once, when there is something new
   const add = (o, shadow = true) => { o.receiveShadow = shadow; group.add(o); return o }
-  const net = o => { o.onBeforeRender = () => choose(o, rough); o.onBeforeShadow = () => choose(o, true); return o }; let rough = false
+  const net = o => { o.onBeforeRender = () => choose(o, rough); o.onBeforeShadow = () => choose(o, !own); return o }; let rough = false
   const limp = (g, material) => { const o = add(new T.SkinnedMesh(g, material)); o.bind(skeleton, new M4()); o.boundingSphere = around; return o }, solid = (g, material) => net(limp(g, material)), [hide, pale, jaw] = all.worn
   const fixed = o => { o.matrixWorld = head.matrixWorld; return o } // the very same matrix
   const strands = ({hairs, strand, i}) => {
@@ -97,6 +107,24 @@ export function fuse(spider, mould, coats, reach = .03) {
   const skin = solid(all.skin, hide), coat = strands(all.body), lenses = net(add(fixed(new T.InstancedMesh(all.ball, all.eyes, 0)), false)), fuzz = strands(all.fine), furs = [[coat, all.body], [fuzz, all.fine]]
   const THICK = COLOURS * 16 + 15, GEAR = COLOURS * 16 + 16; places[THICK] = 1; skin.castShadow = true; skin.customDepthMaterial = deep; lenses.instanceMatrix = all.places; lenses.count = all.places.count; lenses.computeBoundingSphere()
   near.push(fuzz, solid(all.pale, pale), solid(all.jaws, jaw), ...[[all.rims, all.rim], [all.fangs, all.fang]].map(([g, m]) => net(add(fixed(new T.Mesh(g, m))))))
+  const pose = () => { parts.forEach((p, i) => p.matrixWorld.toArray(places, i * 16)); spider.gear.toArray(places, GEAR); picture.needsUpdate = true; around.center.setFromMatrixPosition(spider.root.matrixWorld) }
+  const dye = () => {
+    wears(spider).forEach((m, n) => { const at = COLOURS * 16; m.color.toArray(places, at + n * 4); places[at + n * 4 + 3] = m.roughness; places[at + 12 + n] = m.metalness }); picture.needsUpdate = true
+    const tints = coats.map(g => g.attributes.tint.array)
+    for (const [{geometry}, {from, i}] of furs) { const {tint} = geometry.attributes, to = tint.array; for (let k = 0; k < i.length; k++) { const own = tints[from[k]], a = i[k] * 3, b = k * 3; to[b] = own[a]; to[b + 1] = own[a + 1]; to[b + 2] = own[a + 2] } tint.needsUpdate = true }
+  }
+  if (own) {
+    for (const o of near) if (o.isSkinnedMesh && o !== fuzz) { o.castShadow = true; o.customDepthMaterial = deep }
+    for (const [mesh, {at}] of furs) {
+      const g = mesh.geometry; mesh.castShadow = true; mesh.customDepthMaterial = fusedCast(COLOURS); g.instanceCount = at.length
+      // Hairs too fine for the shadow are the last ones of every piece, and so of the row.
+      mesh.onBeforeShadow = (renderer, object, camera, sun) => { const share = coats.reduce((most, c) => Math.max(most, shaded(c, head.matrixWorld, sun) / c.userData.lots.length), 0); let a = 0, b = at.length; while (a < b) { const m = a + b >> 1; if (at[m] < share) a = m + 1; else b = m } g.instanceCount = a }
+      mesh.onAfterShadow = () => { g.instanceCount = at.length }
+    }
+    const made = [...parts.flatMap(p => p.children.filter(o => !parts.includes(o))), ...spider.jaws]; let on = null, worn = null; group.visible = false
+    // `coat` is the one it wears: another one, and it is dyed again. Both ways look the same, so nobody sees it change.
+    return {group, own(now, coat = 0) { if (now && worn !== coat) { worn = coat; dye() } if (now !== on) { on = now; group.visible = now; for (const o of made) o.visible = !now } if (now) pose() }}
+  }
   // Pressed flat the abdomen changes its shape, and only that of this one spider. Then its own two meshes are drawn instead.
   // They stay on the abdomen, which moves them, and are listed here as well, which draws them.
   const bag = [...tail.children]; bag[1].castShadow = false; bag[1].material = plainLook(); for (const part of parts) if (part !== tail) for (const o of [...part.children]) if (!parts.includes(o)) part.remove(o)
@@ -106,13 +134,9 @@ export function fuse(spider, mould, coats, reach = .03) {
   return {
     group, squash,
     // The parts are where they should be: tell the graphics card.
-    pose() { parts.forEach((p, i) => p.matrixWorld.toArray(places, i * 16)); if (flat) places.fill(0, 16, 32); spider.gear.toArray(places, GEAR); picture.needsUpdate = true; around.center.setFromMatrixPosition(spider.root.matrixWorld) },
+    pose() { pose(); if (flat) places.fill(0, 16, 32) },
     // Its colours have changed.
-    dye() {
-      wears(spider).forEach((m, n) => { const at = COLOURS * 16; m.color.toArray(places, at + n * 4); places[at + n * 4 + 3] = m.roughness; places[at + 12 + n] = m.metalness }); picture.needsUpdate = true
-      const tints = coats.map(g => g.attributes.tint.array)
-      for (const [{geometry}, {from, i}] of furs) { const {tint} = geometry.attributes, to = tint.array; for (let k = 0; k < i.length; k++) { const own = tints[from[k]], a = i[k] * 3, b = k * 3; to[b] = own[a]; to[b + 1] = own[a + 1]; to[b + 2] = own[a + 2] } tint.needsUpdate = true }
-    },
+    dye,
     // How much of it is drawn, see detail() in rivals.js, and whether what is too small to be seen from afar. Says how many hairs that is.
     show({share, thick, simple}, close) {
       rough = simple; places[THICK] = thick

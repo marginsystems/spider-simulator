@@ -1,6 +1,7 @@
 // Everything written over the picture: how words change, short messages, the leap panel and the markers.
 import * as T from 'three'
 import {G} from './player.js'
+import {pane} from './size.js'
 import {JUMPS} from './notes.js'
 
 export const $ = s => document.querySelector(s)
@@ -21,7 +22,7 @@ export function swap(el, text) {
   el.classList.remove('swap'); void el.offsetWidth; el.classList.add('swap')
 }
 // Whatever moves because something above it grew or shrank glides to its new place.
-const SPRING = 'linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,1.129 32.8%,1.051 39.6%,1.017 43.1%,.991,.977 51%,.974 53.8%,.975 57.1%,.997 69.8%,1.003 76.9%,1)'
+export const SPRING = 'linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,1.129 32.8%,1.051 39.6%,1.017 43.1%,.991,.977 51%,.974 53.8%,.975 57.1%,.997 69.8%,1.003 76.9%,1)'
 export function flow(box, change) {
   const kids = [...box.children], top = e => e.offsetTop, size = box.offsetHeight, middle = innerWidth > innerHeight, was = kids.map(e => e.offsetParent ? top(e) : null)
   for (const e of box.querySelectorAll('[id]')) places.set(e, {offsetLeft: e.offsetLeft, offsetTop: e.offsetTop, offsetWidth: e.offsetWidth})
@@ -48,7 +49,7 @@ export function roll(el, up) {
 export function bump(el) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump') }
 let toastTimer, hintTimer
 // What comes after a dot is the small print: it stands below in a line of its own.
-export function toast(text, bad = false, ms = 1100) { const t = $('#toast'), [head, ...more] = text.split(/\s+·\s+/); t.textContent = head; if (more.length) { const s = document.createElement('small'); s.textContent = more.join(' · '); t.append(' ', s) } t.classList.toggle('low', $('#card').classList.contains('on')); t.classList.toggle('bad', bad); t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), ms) }
+export function toast(text, bad = false, ms = 1100) { const t = $('#toast'), [head, ...more] = text.split(/\s+·\s+/); t.textContent = head; if (more.length) { const s = document.createElement('small'); s.textContent = more.join(' · '); t.append(' ', s) } t.classList.toggle('low', $('#card').classList.contains('on')); t.classList.toggle('bad', bad); t.classList.add('on'); aside(); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), ms) }
 // One line at a time: the old one leaves before the next comes in. `ms` = 0 keeps it until something else is said.
 let said = ''
 // Upright, the panels below a hint make room for every line it has. The styles need its height for that.
@@ -71,6 +72,17 @@ export function floater(p, text, camera, healed = false) {
   b.style.top = clamp(50 - v.y * 50, 12, 84) + '%'
   $('#floaters').append(b)
   b.onanimationend = () => b.remove()
+  aside([b])
+}
+// Points that rise where a message stands start below it. Those already on their way stay as they are.
+function aside(all = $('#floaters').children) {
+  const message = $('#toast'); if (!message.classList.contains('on')) return
+  const top = message.offsetTop, left = message.offsetLeft - message.offsetWidth / 2, right = left + message.offsetWidth, low = top + message.offsetHeight
+  for (const b of all) {
+    if (b.getAnimations?.()[0]?.currentTime > 60) continue
+    const x = b.offsetLeft, y = b.offsetTop
+    if (y < low + 4 && y + b.offsetHeight > top - 4 && x < right + 8 && x + b.offsetWidth > left - 8) b.style.top = `calc(${low + 10}px + .7em)`
+  }
 }
 // The launch, live: the same numbers the physics is about to use.
 export function createLab(slowed) {
@@ -94,13 +106,13 @@ export function createMarks(camera) {
   return (near, player, playing, inRange) => {
     if (inRange !== close) { close = inRange; prey.classList.toggle('close', inRange) }
     const showR = playing && player.charging
-    if (showR) { tmp.copy(player.aim).project(camera); if (tmp.z < 1) ret.style.transform = `translate(${(tmp.x * 50 + 50) * innerWidth / 100}px,${(50 - tmp.y * 50) * innerHeight / 100}px)` }
+    if (showR) { tmp.copy(player.aim).project(camera); if (tmp.z < 1) ret.style.transform = `translate(${(tmp.x * 50 + 50) * pane.w / 100}px,${(50 - tmp.y * 50) * pane.h / 100}px)` }
     ret.style.setProperty('--s', showR ? 1 : .4); ret.style.setProperty('--o', showR ? 1 : 0)
     if (near && playing) {
       tmp.copy(near.pos).project(camera); let x = tmp.x, y = tmp.y; const behind = tmp.z > 1; if (behind) { x = -x; y = -Math.abs(y) - 1 }
       const off = behind || Math.abs(x) > .93 || Math.abs(y) > .86; let r = 0
-      if (off) { const k = Math.max(Math.abs(x) / .92, Math.abs(y) / .8, 1e-3); x /= k; y /= k; r = Math.atan2(-x * innerWidth, -y * innerHeight) * 180 / Math.PI }
-      prey.style.transform = `translate(${(x * 50 + 50) * innerWidth / 100}px,${(50 - y * 50) * innerHeight / 100}px)`; prey.style.setProperty('--r', (off ? r : 0) + 'deg'); prey.style.setProperty('--o', 1)
+      if (off) { const k = Math.max(Math.abs(x) / .92, Math.abs(y) / .8, 1e-3); x /= k; y /= k; r = Math.atan2(-x * pane.w, -y * pane.h) * 180 / Math.PI }
+      prey.style.transform = `translate(${(x * 50 + 50) * pane.w / 100}px,${(50 - y * 50) * pane.h / 100}px)`; prey.style.setProperty('--r', (off ? r : 0) + 'deg'); prey.style.setProperty('--o', 1)
     } else prey.style.setProperty('--o', 0)
   }
 }
