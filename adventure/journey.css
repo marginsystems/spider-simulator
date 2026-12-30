@@ -1,6 +1,6 @@
 body.below :is(#tracker,#outcomes,#gear,#prey,#reticle,#combo,#lab){display:none!important}
 #threadAim{position:fixed;pointer-events:none;transform:translate(-50%,-50%);width:34px;height:34px;border-radius:50%;border:2px solid #fff8d9;box-shadow:0 0 0 2px #271b0a66}
-#threadAim.lock{border-color:#9ef9dc;box-shadow:0 0 18px #baf8c7}
+#threadAim.lock{border-color:#9ef9dc}
 body.below #weave strong{white-space:nowrap}
 body.below #weave:not([hidden])~#eyes{display:none}
 body.below:not([data-screen=play]) #threadAim{display:none}

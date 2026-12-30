@@ -37,6 +37,19 @@ test('a ten-centimetre opening leap lands a hit, then a second makes it flee and
   assert.equal(bug.phase, 'prowl')
 })
 
+test('a defeated roach pivots and scurries away from a spider when it has room', () => {
+  for (const side of [-1, 1]) {
+    const r = createRaid(), a = r.actors[0], x = a.x
+    const here = pose(x + .012 * side, a.z, leap(1))
+    assert.equal(r.step(.005, [here])[0].kind, 'hit')
+    assert.equal(r.step(.005, [{...here, seq: 2}])[0].kind, 'win')
+    assert.equal(a.yaw, 0)
+    ticks(r, 16)
+    assert.ok((a.x - x) * side < -.07)
+    assert.ok(createRaid().restore(r.save()))
+  }
+})
+
 test('a fast low sweep hits between snapshots, a high pass or teleport does not', () => {
   function pass(start, end, y, dt) {
     const r = createRaid()
@@ -86,13 +99,13 @@ test('two players can share the fight and only one gets the finishing hit', () =
   assert.deepEqual(ticks(r, 75, players), [])
 })
 
-test('a grounded spider gets a long warning, a single bump and time to leave', () => {
+test('a grounded spider gets a visible warning, a single bump and time to leave', () => {
   const r = createRaid(), a = r.actors[0], p = pose(.245, -.09)
-  assert.deepEqual(ticks(r, 36, [p]), [])
+  assert.deepEqual(ticks(r, 14, [p]), [])
   assert.equal(a.phase, 'windup')
-  assert.deepEqual(ticks(r, 42, [p]), [])
+  assert.deepEqual(ticks(r, 26, [p]), [])
   assert.equal(a.phase, 'windup')
-  const events = ticks(r, 48, [p])
+  const events = ticks(r, 30, [p])
   assert.equal(events.length, 1)
   assert.equal(events[0].kind, 'bump')
   assert.ok(events[0].dx > .99)
@@ -102,11 +115,41 @@ test('a grounded spider gets a long warning, a single bump and time to leave', (
 
 test('a sidestep after the warning dodges the locked charge', () => {
   const r = createRaid(), p = pose(.245, -.09)
-  ticks(r, 45, [p])
+  ticks(r, 32, [p])
   assert.equal(r.actors[0].phase, 'windup')
   p.z = -.16
-  assert.deepEqual(ticks(r, 80, [p]), [])
+  assert.deepEqual(ticks(r, 46, [p]), [])
   assert.equal(r.actors[0].phase, 'dazed')
+})
+
+test('a hit makes the roach recoil then counterattack, including after host handoff', () => {
+  const r = createRaid(), a = r.actors[0]
+  const attacker = pose(.183, -.09, leap(1))
+  assert.equal(r.step(.01, [attacker])[0].kind, 'hit')
+  const p = pose(.224, -.09, {seq: 1})
+  assert.deepEqual(ticks(r, 32, [p]), [])
+  assert.ok(a.x < .16)
+  assert.equal(a.phase, 'windup')
+  const next = createRaid()
+  assert.ok(next.restore(r.save()))
+  for (const raid of [r, next]) {
+    assert.deepEqual(ticks(raid, 24, [p]), [])
+    const contacts = ticks(raid, 54, [p])
+    assert.deepEqual(contacts.map(e => e.kind), ['bump'])
+    assert.ok(contacts[0].dx > .99)
+  }
+})
+
+test('a charge cannot bite from the tail or above the head', () => {
+  for (const evade of ['tail', 'high', 'jump', 'wait']) {
+    const raid = createRaid(), a = raid.actors[0], p = pose(.245, -.09)
+    assert.deepEqual(ticks(raid, 39, [p]), [])
+    assert.equal(a.phase, 'windup')
+    const contact = pose(a.x + (evade === 'tail' ? -.022 : .024), a.z,
+      {id: 2, y: evade === 'high' ? .014 : .0052, leaping: evade === 'jump'})
+    const hits = ticks(raid, 20, [contact])
+    assert.deepEqual(hits.map(e => e.kind), evade === 'wait' ? ['bump'] : evade === 'jump' ? ['hit'] : [])
+  }
 })
 
 test('the left passage stays open and malformed poses cannot poison a patrol', () => {

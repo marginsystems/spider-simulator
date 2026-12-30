@@ -82,6 +82,18 @@ export function createStreetSound(ctx,master,music,level,tone,hiss){
         start('step',.48/(1+14*d*d),.85*(dx*cos(yaw)-dz*sin(yaw))/max(.05,d),false,.88+Math.random()*.21)
         lastFoot=now
       }
+    }else if(kind==='scuttle'){
+      // A short dry scrape and uneven footfalls from the nearby shell.
+      const v=.115*max(0,1-hypot(dx,dz)/.21)
+      if(v>0){
+        hiss({f0:2950,f1:980,d:.114,v:v*.68,to:all})
+        for(const dt of [0,.022,.061,.077,.108,.15]){
+          hiss({f0:4650-7500*dt,f1:1850,d:.022,v,t:now+dt,to:all})
+        }
+      }
+    }else if(kind==='shell'){
+      hiss({f0:3100,f1:540,d:.081,v:.19,to:all})
+      tone({f:235,f1:102,d:.068,v:.12,to:all})
     }else if(kind in replies&&now>=reactAt){
       pending=kind;reactAt=now+9;next=now+.42
     }

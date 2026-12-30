@@ -14,9 +14,9 @@ You can explore the kitchen at your own pace. Release the keys or stick
 to stop, even on the cloth. Reverse to climb back up. Press F or tap
 Cast silk near the spool. If you lose sight of Pip, watch for two waves.
 
-Walk up the pipe supports to explore above the water. Jump on the roaches
-or dodge them. A bite costs one heart and a shoe costs two. Take a breath
-on the median. At the nest, look to the right for three lost earrings.
+Walk up the pipe supports to explore above the water. Dodge the rush when
+a roach draws back. Pounce twice to chase it off. A bite costs one heart
+and a shoe costs two. Take a breath on the median. At the nest, look to the right for three lost earrings.
 Use the speaker button for music, footsteps and voices.
 
 Close the server with Ctrl+C when finished.

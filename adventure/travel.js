@@ -98,7 +98,7 @@ export function constrain(p,previous,shoes=[],camera=false){
 
 // Progress is recorded in the save and exposed to the test harness. It
 // doesn't write navigation instructions into the player's field of view.
-export function letter({z,x},met,reunited,thread){
+export function letter({z},met,reunited){
   if(z>2.13)return ['floor']
   if(z>1.775)return ['spoon']
   if(z>1.56)return ['crack']
@@ -107,7 +107,7 @@ export function letter({z,x},met,reunited,thread){
   if(z>.67)return ['beam']
   if(z>.46)return ['vent']
   if(z>.125)return ['garden']
-  if(z>-.4)return [x>.062&&!thread?'thread':'curb']
+  if(z>-.4)return ['curb']
   if(z>-.965)return ['lane']
   if(z>-1.161)return ['rest']
   if(z>-1.724)return ['lane2']

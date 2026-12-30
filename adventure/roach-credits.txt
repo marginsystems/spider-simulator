@@ -7,4 +7,4 @@ The rigged model, textures and walk cycle in street/roach.glb come from
 Cockroach Simulator by Margin Systems. Spider Simulator uses the same
 compressed asset, scaled to a 36 mm body. Runtime changes include shell
 tinting, six articulated foot placements, a distance-driven gait, soft
-contact shadows, a thread and combat cues.
+contact shadows and animated strike and recoil poses.

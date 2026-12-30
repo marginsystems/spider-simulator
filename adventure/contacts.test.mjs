@@ -37,7 +37,7 @@ test('Walk the back of the room along both sides and across the old width limit'
     assert(p.z>5.12&&p.z<5.145)
     for(let i=0;i<1600;i++)step(p,sign*.0016,0)
     assert(sign<0?p.x< -2.15:p.x>1.27)
-    assert.equal(letter(p,false,false,false).length,1)
+    assert.equal(letter(p,false,false).length,1)
   }
 })
 test('Fast contacts stay outside the lathed chair, table foot and bobbin',()=>{
@@ -88,7 +88,7 @@ test('The 16-value network packet preserves the entire floor and both street edg
 
 test('A return visit remembers the reunion at the far curb',()=>{
   const home={x:.139,z:-1.82}
-  assert.deepEqual(letter(home,false,false,false),['home'])
-  assert.deepEqual(letter(home,false,true,false),['reunion'])
-  assert.deepEqual(letter(home,true,false,false),['reunion'])
+  assert.deepEqual(letter(home,false,false),['home'])
+  assert.deepEqual(letter(home,false,true),['reunion'])
+  assert.deepEqual(letter(home,true,false),['reunion'])
 })

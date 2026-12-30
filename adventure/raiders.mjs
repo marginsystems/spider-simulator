@@ -45,13 +45,19 @@ function spawn(r) {
   const [x, z] = r.strip.route[0]
   Object.assign(r.actor, {x, y: 0, z, yaw: r.bot ? -1.1 : 0, hp: 2, flash: 0})
   r.next = 1
-  enter(r, 'prowl', 1.25)
+  enter(r, 'prowl', .34)
 }
 
 function move(r, dx, dz, length) {
   const a = r.actor
   a.x = clamp(a.x + dx * length, .08, .34)
   a.z = clamp(a.z + dz * length, r.strip.min, r.strip.max)
+}
+
+function turnTo(a, aim, limit) {
+  const turn = aim - a.yaw
+  a.yaw += clamp(atan2(sin(turn), cos(turn)), -limit, limit)
+  return cos(aim - a.yaw)
 }
 
 function advance(r, dt, guests, canWarn) {
@@ -65,41 +71,46 @@ function advance(r, dt, guests, canWarn) {
   }
   if (a.phase === 'prowl') {
     // Lock the direction at the start of the warning. A sidestep is enough.
-    let prey, nearest = .131
+    let prey, nearest = .132
     if (canWarn) for (const p of guests) {
       if (p.x < .065 || p.x > .355 || p.z < strip.min - .027 || p.z > strip.max + .027 ||
           p.y < 0 || p.y > .034 || p.memory.safe > 0) continue
       const d = distance(a, p)
-      if (d < nearest && (d < .031 || r.time >= .55)) { prey = p; nearest = d }
+      if (d < nearest && (d < .031 || a.hp === 1 || r.time >= .2)) { prey = p; nearest = d }
     }
     if (prey) {
       r.aim = nearest < .001 ? a.yaw : atan2(prey.x - x, prey.z - z)
-      enter(r, 'windup', nearest < .031 ? .36 : .9)
+      enter(r, 'windup', nearest < .031 ? .35 : .48)
       return
     }
     if (a.progress === 1) {
       const [tx, tz] = strip.route[r.next], d = hypot(tx - x, tz - z)
       if (d < .002) {
         r.next = (r.next + 1) % strip.route.length
-        enter(r, 'prowl', .62)
+        enter(r, 'prowl', .32 + .1 * r.next)
       } else {
-        const turn = atan2(tx - x, tz - z) - a.yaw
-        a.yaw += clamp(atan2(sin(turn), cos(turn)), -6 * dt, 6 * dt)
-        if (cos(turn) > .96) move(r, sin(a.yaw), cos(a.yaw), min(d, .044 * dt))
+        if (turnTo(a, atan2(tx - x, tz - z), 13 * dt) > .96) {
+          const speed = r.next === 1 ? .093 : .132
+          move(r, sin(a.yaw), cos(a.yaw), min(d, speed * dt))
+        }
       }
     }
   } else if (a.phase === 'windup') {
-    const turn = r.aim - a.yaw
-    a.yaw += clamp(atan2(sin(turn), cos(turn)), -12 * dt, 12 * dt)
-    if (a.progress === 1) enter(r, 'charge', .43)
+    // Square up, then draw back on planted legs. This leaves room to
+    // strike even when facing a spider at the edge of the patrol strip.
+    const facing = turnTo(a, r.aim, 16 * dt)
+    if (facing > .99 && a.progress > .55) move(r, -sin(a.yaw), -cos(a.yaw), .06 * dt)
+    if (a.progress === 1) enter(r, 'charge', .33)
   } else if (a.phase === 'charge') {
-    move(r, sin(a.yaw), cos(a.yaw), .31 * dt)
+    // A short burst on the ground. Hold the heading once committed.
+    const speed = .41 * min(1, .35 + 6 * a.progress, .4 + 4 * (1 - a.progress))
+    move(r, sin(a.yaw), cos(a.yaw), speed * dt)
   } else if (a.phase === 'dazed') {
-    // Brief knockback followed by a generous second-pounce window.
+    // A hit knocks it back. Give the spider a beat to spring again.
     if (r.recoil) move(r, r.recoil.dx, r.recoil.dz, .19 * dt * max(0, 1 - r.time / .18))
-    if (a.progress === 1) enter(r, 'prowl', .65)
+    if (a.progress === 1) enter(r, 'prowl', .32)
   } else if (a.phase === 'flee') {
-    move(r, sin(a.yaw), cos(a.yaw), .42 * dt)
+    if (turnTo(a, r.aim, 23 * dt) > .8) move(r, sin(a.yaw), cos(a.yaw), .41 * dt)
     if (a.progress === 1) enter(r, 'away', 6)
   }
   a.speed = hypot(a.x - x, a.z - z) / dt
@@ -121,11 +132,13 @@ function contact(r, p, leap) {
   const a = r.actor, x = p.px - r.x, z = p.pz - r.z
   const dx = p.x - a.x - x, dz = p.z - a.z - z, length2 = dx * dx + dz * dz
   const reach = leap ? .0175 : bite, sx = sin(a.yaw), sz = cos(a.yaw)
-  for (const offset of [-spine, spine]) {
+  // A pounce can land on any part of the shell. Only the jaws can bite.
+  for (const offset of leap ? [-spine, spine] : [spine]) {
     const u = x - sx * offset, v = z - sz * offset
     const t = length2 ? clamp(-(u * dx + v * dz) / length2, from, to) : from
     if (hypot(u + t * dx, v + t * dz) <= reach) return true
   }
+  if (!leap) return false
   const cross = x * sz - z * sx, delta = dx * sz - dz * sx
   const t = delta ? clamp(-cross / delta, from, to) : from
   return abs(cross + t * delta) <= reach && abs((x + t * dx) * sx + (z + t * dz) * sz) <= spine
@@ -133,7 +146,7 @@ function contact(r, p, leap) {
 
 function recover(r, recoil) {
   r.recoil = recoil
-  enter(r, 'dazed', recoil ? 1.45 : .78)
+  enter(r, 'dazed', recoil ? .48 : .6)
 }
 
 // Pounces take priority over a bump, including on the last frame of a charge.
@@ -149,15 +162,15 @@ function interact(r, guests, events) {
     events.push({kind: a.hp ? 'hit' : 'win', id: p.id, bot, ...push})
     if (a.hp) recover(r, push)
     else {
-      // Run for the further edge, even when cornered by a player.
-      a.yaw = a.x < .21 ? Math.PI / 2 : -Math.PI / 2
-      enter(r, 'flee', .32)
+      // Break away from the attacker. When pinned against the edge,
+      // turn along the strip instead of racing into the boundary.
+      const right = Math.abs(push.dx) < .15 ? a.x < .21 : push.dx > 0
+      r.aim = (right ? a.x < .29 : a.x <= .13) ? Math.PI / 2 : -Math.PI / 2
+      enter(r, 'flee', .39)
       return
     }
   }
-  // A spider that stays pressed against a winding-up roach can be bitten
-  // before it runs. A clean escape during the warning still avoids damage.
-  if (a.phase !== 'charge' && !(a.phase === 'windup' && r.time >= .32)) return
+  if (a.phase !== 'charge') return
   for (const p of guests) {
     if (p.leaping || p.memory.safe > 0 || !contact(r, p, false)) continue
     p.memory.safe = 1.2

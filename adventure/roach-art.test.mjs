@@ -31,11 +31,13 @@ test('both visible shell meshes follow the shipped rig in the translated street'
   const p=new T.Vector3(), expected=new T.Vector3(), bounds=new T.Box3()
   const disposed=new Set()
   for(let tick=0;tick<12;tick++){
-    actors[0].flash=Math.max(0,1-tick/3)
+    Object.assign(actors[0],{phase:'dazed',flash:Math.max(0,1-tick/5),progress:tick/11})
+    Object.assign(actors[1],{phase:tick<6?'windup':'charge',progress:(tick%6)/5})
     for(const actor of actors){
-      actor.yaw+=.45
-      actor.speed=.09
-      actor.x+=.001
+      actor.speed=actor.phase==='windup'?0:.09
+      if(actor.phase==='windup')actor.yaw+=.2
+      actor.x+=Math.sin(actor.yaw)*actor.speed/60
+      actor.z+=Math.cos(actor.yaw)*actor.speed/60
     }
     art.update(1/60,actors)
     scene.updateMatrixWorld(true)
@@ -48,20 +50,11 @@ test('both visible shell meshes follow the shipped rig in the translated street'
       if(!tick)mesh.geometry.addEventListener('dispose',()=>disposed.add(mesh))
       const {geometry:g,material:m}=mesh
       assert.ok(m.map && m.normalMap && m.roughnessMap && m.visible && m.opacity===1)
-      if(actor.flash)assert.ok(m.emissiveIntensity>0 && m.emissiveIntensity<.25)
-      else assert.equal(m.emissiveIntensity,0)
+      assert.equal(m.emissiveIntensity,0)
+      assert.equal(m.emissive.getHex(),0)
       assert.equal(g.index.count,88362)
       const center=root.getWorldPosition(new T.Vector3())
-      const spool=root.getObjectByName('Crimson silk spool')
-      assert.ok(spool.visible && spool.castShadow && spool.receiveShadow)
-      const jaw=root.getObjectByName('head_e_02').getWorldPosition(expected)
-      assert.ok(spool.getWorldPosition(p).distanceTo(jaw)<.0025,'silk stays in the jaws')
-      bounds.setFromObject(spool,true)
-      assert.ok(bounds.min.y>center.y,'spool clears the road')
-      // A world-aligned box grows as the raider turns. Measure the local spool itself.
-      spool.geometry.computeBoundingSphere()
-      assert.ok(spool.geometry.boundingSphere.radius<.0048,'no long thread trailing from the spool')
-      if(!tick)spool.geometry.addEventListener('dispose',()=>disposed.add(spool))
+      assert.equal(root.children.length,1,'only the roach rig, no props or markers')
       camera.position.copy(center).add(new T.Vector3(0,.045,.1))
       camera.lookAt(center)
       camera.updateMatrixWorld()
@@ -81,17 +74,37 @@ test('both visible shell meshes follow the shipped rig in the translated street'
       assert.ok(bounds.max.x>.011 && bounds.min.x<-.011)
     }
   }
-  actors[0].thread=false
-  actors[1].phase='flee'
-  art.update(.01,actors)
-  for(const i of [1,2])assert.equal(stage.getObjectByName('Crumb raider '+i).getObjectByName('Crimson silk spool').visible,false)
-  actors[0].thread=true
-  art.update(.01,actors)
-  assert.equal(stage.getObjectByName('Crumb raider 1').getObjectByName('Crimson silk spool').visible,true)
+  // Freeze the authored gait and world transform to isolate the reaction.
+  const root=stage.getObjectByName('Crumb raider 1')
+  function jaw(phase,progress,flash=0){
+    Object.assign(actors[0],{phase,progress,flash,speed:0})
+    art.update(0,actors)
+    return root.worldToLocal(root.getObjectByName('head_e_02').getWorldPosition(new T.Vector3()))
+  }
+  const braced=jaw('windup',1), lunging=jaw('charge',.27)
+  assert.ok(lunging.z>braced.z+.002 && lunging.y>braced.y+.001,'thrust forward and up')
+  const hit=jaw('dazed',0,1), settled=jaw('dazed',1)
+  assert.ok(hit.distanceTo(settled)>.0006,'flinch on impact')
+  assert.ok(braced.distanceTo(jaw('windup',1))<1e-7,'no cumulative rig drift')
   actors[0].visible=false
   art.update(.01,actors)
   assert.equal(stage.getObjectByName('Crumb raider 1').visible,false)
+  // Turning back to the spawn heading while hidden isn't a footstep.
+  const rig=root.getObjectByProperty('isSkinnedMesh',true)
+  const planted=[]
+  for(const yaw of [Math.PI,0]){
+    Object.assign(actors[0],{visible:true,phase:'prowl',yaw,speed:0,progress:0,flash:0})
+    art.update(1/60,actors)
+    const toe=new T.Vector3()
+    for (const id of [8018,11134,9056,12173,13212,10094]) {
+      rig.getVertexPosition(id,toe).applyMatrix4(rig.matrixWorld)
+      planted.push(root.worldToLocal(toe.clone()))
+    }
+    actors[0].visible=false
+    art.update(.01,actors)
+  }
+  for(let i=0;i<6;i++)assert.ok(planted[i].distanceTo(planted[i+6])<.00001,'planted on respawn')
   art.dispose()
-  assert.equal(disposed.size,4)
+  assert.equal(disposed.size,2)
   assert.equal(stage.children.length,0)
 })

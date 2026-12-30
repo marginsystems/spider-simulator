@@ -134,7 +134,7 @@ async function build(ctx,book,{hurried=()=>false,closed=()=>false,onPart=()=>{}}
   const ring=document.createElement('i');ring.id='threadAim';ring.hidden=true
   undo.push(()=>ring.remove())
   const weave=$('#weave'),label=weave.querySelector('strong'),oldTitle=weave.title
-  let found=false,checkpoint=0,hurt=0,skipUntil=0,hasThread=false,lit=null,returning=false
+  let found=false,checkpoint=0,hurt=0,skipUntil=0,lit=null,returning=false
   const collect=scavenger(scene,book,ctx)
   const reunited=book.far>=7
   let hp=3,immunity=0,greeting=0,clue=false
@@ -275,17 +275,18 @@ async function build(ctx,book,{hurried=()=>false,closed=()=>false,onPart=()=>{}}
     label.textContent='Weave';weave.title=oldTitle;weave.hidden=true
     game.trail='';returning=false
   }
+  const lastPhase=[]
   function event(e,ours){
     if(e.kind==='win'){
       if(ours)earn(25,player.pos)
-      if(!found&&p.z>opening-.05&&p.z<.17)toast(ours?'You got the thread!':'A spider chased one off!')
-      if(ours&&p.z<.17)hasThread=true
+      if(!found&&p.z>opening-.05&&p.z<.17)toast(ours?'You chased it off!':'A spider chased one off!')
     }
     if(!ours)return
     const d=new V(e.dx,0,e.dz)
     if(e.kind==='bump'){
       damage(1,d)
     }else{
+      audio.streetEvent('shell')
       if(player.mode==='air')player.bounce(d.negate())
       if(e.kind==='hit')toast('One more pounce!')
     }
@@ -342,7 +343,7 @@ async function build(ctx,book,{hurried=()=>false,closed=()=>false,onPart=()=>{}}
     if(greeting>0&&(greeting-=dt)<=0&&book.gems!==7)
       toast('A glint in the stones to the right of Pip’s leaf…',false,3200)
     if(!clue&&z<.17&&z>-.31&&x>.052){
-      clue=true;toast('Pounce twice on a roach to steal the thread.',false,2600)
+      clue=true;toast('Dodge the rush. Two pounces chase a roach off.',false,2600)
     }
     collect(p,time)
     if(z>opening)checkpoint=0
@@ -352,7 +353,7 @@ async function build(ctx,book,{hurried=()=>false,closed=()=>false,onPart=()=>{}}
     if(z<.11)book.reach(4)
     if(z<opening)book.reach(5)
     if(checkpoint)book.reach(6)
-    const [next]=letter(p,found,reunited,hasThread)
+    const [next]=letter(p,found,reunited)
     if(stage!==next){stage=next;game.trail=next}
     weave.hidden=!(Math.hypot(x-.036,z-1.214)<.062&&!silk.active)
     if(!weave.hidden){
@@ -401,6 +402,12 @@ async function build(ctx,book,{hurried=()=>false,closed=()=>false,onPart=()=>{}}
       immunity=Math.max(0,immunity-dt)
       if(!hp&&immunity<1.55)hp=3
       for(const e of frame.events)if(p.z<.16)event(e,e.id===net.me)
+      for(let i=0;i<frame.actors.length;i++){
+        const a=frame.actors[i]
+        if(a.phase!==lastPhase[i]&&(a.phase==='windup'||a.phase==='flee'))
+          audio.streetEvent('scuttle',a.x-p.x,a.z-p.z)
+        lastPhase[i]=a.phase
+      }
       accumulator+=dt
       while(accumulator>=1/120){
         const last=p.z
