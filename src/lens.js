@@ -14,6 +14,8 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
   const pass = (uniforms, fragmentShader) => passes[passes.push(new T.ShaderMaterial({uniforms, vertexShader: full, fragmentShader: 'varying vec2 vUv;\n' + fragmentShader, depthTest: false, depthWrite: false, toneMapped: false})) - 1]
   const renderer = injectedRenderer || new T.WebGLRenderer({canvas, powerPreference: 'high-performance', alpha: false, antialias: false})
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.toneMapping = T.NoToneMapping
+  // Asking the driver for its report after every shader makes the page wait for it each time. Only a test wants to read it.
+  renderer.debug.checkShaderErrors = new URLSearchParams(win.location?.search ?? '').has('test')
   renderer.info.autoReset = false
   const half = {type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false, stencilBuffer: false}
   const frame = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: Number(new URLSearchParams(win.location?.search ?? '').get('aa')) || LOOK.samples, depthTexture: new T.DepthTexture(4, 4, T.UnsignedIntType)})

@@ -47,6 +47,7 @@ async function enter(page) {
 async function descend(page, identity) {
   console.log('    Spider', identity.id, 'has not caught anything.')
   await page.evaluate(() => {
+    flies.ahead = () => null // or one sits right in its way to help a beginner, and is caught in passing
     player.pos.set(.44, .0052, -.357)
     player.safe.copy(player.pos)
     player.vel.set(0, 0, 0)
@@ -119,6 +120,8 @@ export async function checkJourney() {
     // A load that breaks off leaves nothing behind for the next try to stand beside.
     // Once while its files come, once when it is all but there.
     await b.route('**/street/roach.glb', route => route.fulfill({body: 'not a model'}))
+    // What the others are drawn with joins the kitchen behind the menu. Counted once it is in.
+    await b.waitForFunction(() => performance.getEntriesByName('boot: others').length, null, {timeout: 120000, polling: 100})
     const [before, early, there] = await b.evaluate(async () => {
       const before = scene.children.length
       await journey.prepare()
@@ -180,7 +183,8 @@ export async function checkJourney() {
       Math.abs(player.pos.x - .44) < .1 && player.pos.z > -.39, null, {timeout: 45000}) }
     finally { await next.keyboard.up('s') }
     assert.deepEqual(await next.evaluate(() => ({id: net.me, life: net.run.life})), next === a ? ia : ib)
-    assert.ok(await next.evaluate(() => scene === originScene && game.caught === 0 && !document.querySelector('#rivals').hidden &&
+    // A fly may sit right where it comes up. Beginners who go without for long get calm ones, and walking into one is a catch.
+    assert.ok(await next.evaluate(() => scene === originScene && game.caught < 2 && !document.querySelector('#rivals').hidden &&
       game.screen === 'play' && net.status === 'online'))
     assert.deepEqual(worlds, ['kitchen-s', 'kitchen-s'])
     assert.deepEqual(bad, [])

@@ -44,6 +44,7 @@ export function createSkills({storage = () => localStorage, catches = 0, changed
   }
   return {
     get level() { return level() },
+    get novice() { return level() < 3 }, // a fly or two, in all lives together
     get xp() { return xp },
     get totalXP() { return xp + extra },
     get stars() { return stars() },

@@ -72,6 +72,7 @@ kbd{font:700 13px Barlow,sans-serif;color:var(--butter);margin-right:4px}.touch{
 #reticle,#prey{position:absolute;left:0;top:0;will-change:transform}
 #reticle:before{content:"";position:absolute;width:26px;height:26px;margin:-13px;border-radius:50%;background:radial-gradient(circle,transparent 45%,#ffe9b8 50%,#ffe9b8 58%,transparent 64%);transform:scale(var(--s,0));opacity:var(--o,0);transition:transform .45s var(--spring),opacity .2s}
 #prey i{position:absolute;margin:-26px 0 0 -5px;width:10px;height:8px;background:var(--butter);clip-path:polygon(0 0,100% 0,50% 100%);opacity:var(--o,0);transition:opacity .3s;transform:rotate(var(--r,0deg))}
+@media(pointer:coarse){#prey i{width:16px;height:13px;margin:-31px 0 0 -8px}}
 #prey.close i{animation:close .5s infinite alternate ease-in-out}@keyframes close{to{translate:0 -5px}}
 #lab{position:absolute;left:max(24px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom));width:228px;padding:11px 13px;border-radius:9px;background:#1a0f088c;backdrop-filter:blur(14px);transform:translateY(24px) scale(.96);transform-origin:left bottom;opacity:0;transition:transform .6s var(--spring),opacity .3s}#lab.on{transform:none;opacity:1}
 #labTitle{font:600 italic 17px/1.1 Fraunces,serif;color:var(--butter);margin-bottom:7px}#lab dl div{display:flex;justify-content:space-between;line-height:1.5}#lab dt{color:#fff6e6b8;font-size:14px}#lab dd{font-weight:700;font-size:15px;font-variant-numeric:tabular-nums}

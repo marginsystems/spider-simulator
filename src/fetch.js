@@ -1,22 +1,30 @@
 // Downloads that survive a bad connection. When nothing arrives for a while the request is dropped and
 // asked for again, from where it stopped if the server can do that, from the start if it cannot.
-const STALL = 20000, TRIES = 5, REST = 1000 // ms; tries in a row that bring nothing; ms, doubled each time
+const STALL = 20000, QUIET = 7000, TRIES = 8, REST = 1000 // ms; ms; tries in a row that bring nothing; ms, doubled each time up to eight seconds
+// Counts whatever arrives, for any download. As long as others bring something, a silent one may only stand in line behind
+// them, and has the whole STALL. Once nothing at all comes in, waiting on does not help and QUIET is enough.
+let flow = 0
 const pause = ms => new Promise(r => setTimeout(r, ms))
 
 // onBytes(n): n new bytes. Bytes that come a second time are not counted twice.
 // onWait(true) when it has to ask again, onWait(false) when bytes come in again. `whole` is the size, if known.
-export async function get(url, {onBytes = () => {}, onWait = () => {}, whole = 0, stall = STALL, rest = REST, priority = 'auto'} = {}) {
+export async function get(url, {onBytes = () => {}, onWait = () => {}, whole = 0, stall = STALL, quiet = QUIET, rest = REST, priority = 'auto'} = {}) {
   let all = new Uint8Array(whole), size = 0, counted = 0, idle = 0, resume = true, odd = 0
   for (;;) {
     const before = counted, from = resume ? size : 0, stop = new AbortController(); let timer
     // Give queued network events a turn if a long shader compile blocked the main thread.
     // A genuinely silent connection still expires after the same two halves of the deadline.
-    const watch = () => {
+    const step = Math.min(quiet, stall); let silent = 0
+    const wait = () => {
+      const was = flow
       clearTimeout(timer)
       timer = setTimeout(() => {
-        timer = setTimeout(() => stop.abort(new Error('Nothing came in from ' + url)), stall / 2)
-      }, stall / 2)
-    }
+        timer = setTimeout(() => {
+          silent += step
+          if (flow === was || silent >= stall) stop.abort(new Error('Nothing came in from ' + url)); else wait()
+        }, step / 2)
+      }, step / 2)
+    }, watch = () => { silent = 0; wait() }
     try {
       watch()
       const r = await fetch(url, {signal: stop.signal, priority, ...(from && {headers: {Range: `bytes=${from}-`}})})
@@ -25,6 +33,7 @@ export async function get(url, {onBytes = () => {}, onWait = () => {}, whole = 0
       const reader = r.body.getReader()
       for (;;) {
         watch(); const {done, value} = await reader.read(); if (done) break
+        flow++
         if (size + value.length > all.length) { const more = new Uint8Array(Math.max(size + value.length, all.length * 2)); more.set(all.subarray(0, size)); all = more }
         all.set(value, size); size += value.length
         if (size > counted) { if (counted === before) onWait(false); onBytes(size - counted); counted = size }
@@ -35,7 +44,7 @@ export async function get(url, {onBytes = () => {}, onWait = () => {}, whole = 0
     } catch (e) {
       idle = counted > before ? 0 : idle + 1; if (e.final || idle >= TRIES) throw e
       resume = !from || counted > before // a server that will not go on from the middle is asked for all of it
-      console.info('Asking again:', e.message); onWait(true); await pause(rest * 2 ** idle)
+      console.info('Asking again:', e.message); onWait(true); await pause(Math.min(8 * rest, rest * 2 ** idle))
     } finally { clearTimeout(timer) }
   }
 }

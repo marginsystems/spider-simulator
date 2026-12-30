@@ -14,6 +14,7 @@ export const AHEAD = 120 // flies and swatter are announced this long before the
 export const CONTEST = 150, REACH = .1, FAR = .15 // how long a catch stays open for an earlier one, how near a rival has to be for that, and how far off a claim may be
 export const BEAT = 500, FLUSH = 66, SILENT = 2000, RETRY = 400, GIVE_UP = 3000, BYTES = 480
 export const SUPPLY_MS = 30_000
+export const DRY = 20_000 // ms without a catch, after which anybody gets a fly in plain sight
 const FRESH_POSE = 350
 export const PUT = 0, FLY = 1, CAUGHT = 2
 
@@ -55,7 +56,7 @@ export function createTable({seat, send, touches, ahead = () => null, cast = () 
   const s = {me: 1, host: 1, term: 0, round: {n: 0, start: 0}, flies: Array(COUNT).fill(null), strike: null}
   let heard = 0, last = 0, flushed = 0, beaten = 0, turn = 0, ready = 0, blows = 0, vacant = 0
   let people = []
-  const changed = new Set(), bites = new Map(), claims = new Map(), verdicts = new Map(), nests = new Map(), guides = new Map(), old = new Set() // `old`: flies the host of now has not told about yet
+  const changed = new Set(), bites = new Map(), claims = new Map(), verdicts = new Map(), nests = new Map(), guides = new Map(), fed = new Map(), needy = new Set(), old = new Set() // `old`: flies the host of now has not told about yet
   const care = Array.from({length: COUNT}, () => ({alarm: 0, stay: 0, wait: 0})) // what only the host needs to know about a fly
 
   // What the recorded rivals are going to catch, `i` being the fly that was sent there, and when the swatter comes for them.
@@ -64,7 +65,7 @@ export function createTable({seat, send, touches, ahead = () => null, cast = () 
 
   const hosting = () => s.host === s.me, running = t => s.round.n > 0 && t >= s.round.start
   function put(i, r) { s.flies[i] = r; changed.add(i); Object.assign(care[i], {alarm: 0, stay: 7000 + random() * 9000, wait: 2300 + random() * 1200}) }
-  const calm = p => p.learning ? .4 : 1
+  const calm = p => needy.has(p.id) ? .4 : 1
   const tell = (to, e) => to === s.me ? hear(s.me, e, last) : recorded(to) || send(e)
 
   // One shell and one pair of legs per stop. Only the host judges contacts,
@@ -143,7 +144,7 @@ export function createTable({seat, send, touches, ahead = () => null, cast = () 
   }
   // Whoever becomes the host goes on counting from what is there, so it must leave room to count.
   const renumber = () => s.flies.forEach((r, i) => { if (r?.v > TOP / 2) s.flies[i] = {...r, v: 1} })
-  function take(t) { s.host = s.me; s.term = min(TOP, s.term + 1); heard = t; renumber(); claims.clear(); verdicts.clear(); nests.clear(); guides.clear(); ready = max(ready, t + 3000); vacant = t - s.round.start + VACANT; for (let i = 0; i < COUNT; i++) { changed.add(i); care[i].alarm = 0; care[i].wait ||= 2300 + random() * 1200; care[i].stay ||= 7000 + random() * 9000 } }
+  function take(t) { s.host = s.me; s.term = min(TOP, s.term + 1); heard = t; renumber(); claims.clear(); verdicts.clear(); nests.clear(); guides.clear(); fed.clear(); ready = max(ready, t + 3000); vacant = t - s.round.start + VACANT; for (let i = 0; i < COUNT; i++) { changed.add(i); care[i].alarm = 0; care[i].wait ||= 2300 + random() * 1200; care[i].stay ||= 7000 + random() * 9000 } }
   function elect(t, awake, slept) {
     const here = awake.some(p => p.id === s.me), gone = s.host && !awake.some(p => p.id === s.host); if (hosting()) { if (!here) s.host = 0; return }
     if (here && awake.length === 1) return take(t) // nobody to wait for
@@ -158,7 +159,7 @@ export function createTable({seat, send, touches, ahead = () => null, cast = () 
   // ---------- the host ----------
   function begin(t, alone, fresh) {
     drops.fill(null); waiting.fill(null)
-    s.round = {n: next(s.round.n), start: round(t)}; s.strike = null; claims.clear(); verdicts.clear(); nests.clear(); guides.clear(); ready = t + 6000; catches = []; blowsDue = []
+    s.round = {n: next(s.round.n), start: round(t)}; s.strike = null; claims.clear(); verdicts.clear(); nests.clear(); guides.clear(); fed.clear(); ready = t + 6000; catches = []; blowsDue = []
     for (let i = 0; i < COUNT; i++) s.flies[i] = null
     if (alone) invite(0); else vacant = VACANT
     // What a recorded rival catches early sits there from the start, and so does the first fly of somebody new.
@@ -176,18 +177,28 @@ export function createTable({seat, send, touches, ahead = () => null, cast = () 
     const from = (way.from || was.home || way.home).map(tidy), home = way.home.map(tidy)
     put(i, {v: was.v + 1, kind: FLY, t: round(t + AHEAD), dur: round(1000 * (way.time || .7 + gap(from, home) * 1.1)), by, from, home, up: way.up, arch: way.arch || 0, fled: how === 'flee'}); return true
   }
-  // Whoever is still learning always has a fly in plain sight, and it stays for a while.
+  // Whoever is still learning always has a fly in plain sight, and it stays for a while. So has a novice, who has caught one or two
+  // in all: on a phone the second fly was the hard one to find. And so has anybody who has gone without for too long.
+  function hungry(t, hunters) {
+    needy.clear()
+    for (const p of hunters) if (!p.recorded) {
+      const f = fed.get(p.id); if (whole(p.caught, 0, LONGEST) && (!f || f.life !== p.life || f.caught !== p.caught)) fed.set(p.id, {life: p.life, caught: p.caught, since: t})
+      if (p.learning || p.novice || t - fed.get(p.id)?.since > DRY) needy.add(p.id)
+    }
+    for (const id of fed.keys()) if (!people.some(p => p.id === id)) fed.delete(id)
+  }
   function lead(p, i, t) { guides.set(p.id, {life: p.life, i, v: s.flies[i]?.v, next: t + 2500}); if (i >= 0) care[i].stay = 45_000 }
   const guided = i => [...guides.values()].some(g => g.i === i && g.v === s.flies[i].v)
   function guide(t, hunters) {
-    for (const p of hunters) if (p.learning && !p.recorded && !p.air && p.level > .9) {
+    hungry(t, hunters)
+    for (const p of hunters) if (needy.has(p.id) && !p.air && p.level > .9) {
       const g = guides.get(p.id), r = g && s.flies[g.i]; if (g && g.life === p.life && (t < g.next || r && r.v === g.v && !claims.has(g.i) && gap(r.home, p.at) < .4)) continue
       const goal = ahead(p.at, p.way); lead(p, -1, t); if (goal) for (const i of spare(goal, t, hunters)) if (go(i, t, goal)) { lead(p, i, t); break }
     }
-    for (const id of guides.keys()) if (!hunters.some(p => p.id === id && p.learning)) guides.delete(id)
+    for (const id of guides.keys()) if (!needy.has(id)) guides.delete(id)
   }
   // Running at a fly scares it, creeping up does not, but sitting right next to it for half a second does. Those of a beginner put up with more,
-  // and a recorded rival running past does not take the one that sits there for somebody new.
+  // and a recorded rival running past does not take the one that sits there for somebody new. Nobody is heard through the table.
   function tend(dt, t, hunters) {
     for (let i = 0; i < COUNT; i++) {
       const r = s.flies[i], c = care[i], held = sent(i); if (claims.has(i)) continue
@@ -196,7 +207,7 @@ export function createTable({seat, send, touches, ahead = () => null, cast = () 
       if (!landed(r, t)) continue
       if (!held && (c.stay -= dt * 1000) < 0) { fly(i, t, 'leave', null, 0); continue }
       let rate = -.8, who = null; const kept = held || guided(i)
-      for (const p of hunters) if (!p.air && !(kept && p.recorded)) { const d = gap(r.home, p.at), k = d < .12 && p.speed > .06 ? (1 - d / .15) * 5 * calm(p) : d < .035 ? 2 * calm(p) : -.8; if (k > rate) { rate = k; who = p } }
+      for (const p of hunters) if (!p.air && !(p.level < -.3) && !(kept && p.recorded)) { const d = gap(r.home, p.at), k = d < .12 && p.speed > .06 ? (1 - d / .15) * 5 * calm(p) : d < .035 ? 2 * calm(p) : -.8; if (k > rate) { rate = k; who = p } }
       c.alarm = max(0, c.alarm + dt * rate); if (c.alarm > 1) fly(i, t, 'flee', who.at, who.id)
     }
   }
@@ -332,7 +343,7 @@ export function createTable({seat, send, touches, ahead = () => null, cast = () 
   function lock(n, at) { if (s.strike?.n !== n || s.strike.who !== s.me && !recorded(s.strike.who) || s.strike.locked) return; const w = at.map(v => round(v * 1e4)); s.strike.locked = w.map(v => v / 1e4); send({k: 'l', n, at: w}) }
 
   // Everyone who hunts here, this player (unless it is only in the menu) and the recorded ones included: {id, life, recorded, away, hunting, at: [x, y, z],
-  // speed, air, level, learning, way: where it is going}. `life` counts how often it has come in.
+  // speed, air, level, learning, novice, caught, way: where it is going or looking}. `life` counts how often it has come in.
   function step(t, crowd) {
     const dt = clamp(t - last, 0, 100) / 1000, slept = t - last > 1000; if (slept) heard = max(heard, t); last = t; // after a sleep the others get a moment to be heard
     people = crowd; const live = crowd.filter(p => !p.recorded); elect(t, live.filter(p => !p.away), slept)

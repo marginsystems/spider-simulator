@@ -10,8 +10,9 @@ export function createWait() {
     late: false, // the connection has gone quiet
     bytes: 0, // how much has come down, up to 1
     jobs: {read: 0, shaders: 0, tried: 0, sent: 0}, // what is done with it meanwhile, each up to 1
-    get built() { const {read, shaders, tried, sent} = this.jobs; return .1 * read + .25 * shaders + .4 * tried + .25 * sent },
-    get all() { return .6 * this.bytes + .4 * this.built },
+    // Each counts for about the time it takes, so the line moves on evenly: the graphics driver needs the longest.
+    get built() { const {read, shaders, tried, sent} = this.jobs; return .1 * read + .6 * shaders + .2 * tried + .1 * sent },
+    get all() { return .5 * this.bytes + .5 * this.built },
     // The line runs after the real number and never goes back. Between two steps it creeps on a little, so it never looks stuck.
     step(real) {
       const goal = this.late ? this.all : Math.min(1, Math.max(this.all, Math.min(this.all + .05, shown + .012 * real)))

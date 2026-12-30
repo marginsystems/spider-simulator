@@ -201,6 +201,7 @@ async function screens() {
   const pocket = await open(true), asked = []; pocket.on('request', r => asked.push(new URL(r.url()).pathname))
   // Its graphics are reset once on the way, with most of the pictures sent. None may be sent empty after that.
   await pocket.addInitScript(() => {
+    localStorage.setItem('spider-skills-v1', '{"xp":35}') // level 3: before that a phone shows no facts
     const proto = WebGL2RenderingContext.prototype, send = proto.compressedTexSubImage2D; window.sent = 0; window.resets = 0
     proto.compressedTexSubImage2D = function (...a) {
       send.apply(this, a); if (++window.sent !== 500) return

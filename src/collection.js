@@ -9,11 +9,11 @@ const name = n => n ? coat(n).name : 'Original coat'
 const progress = (t, v) => (['combo', 'score', 'haul', 'jump', 'height'].includes(t.key) ? 'Best ' : '') + v + ' / ' + t.goal
 const shortcut = matchMedia('(pointer:coarse)').matches ? 'Pause to wear it' : 'Press C to try it on'
 
-export function createCollection({game, screen, pause, notes, best}) {
+export function createCollection({game, screen, pause, notes, best, spare = () => false}) {
   const button = $('#collection'), rack = $('#swatches'), action = $('#choose'), tracker = $('#tracker')
   const book = createTrials({notes, best, changed})
   const rewards = []
-  let from, preview, latest, remaining = 0
+  let from, preview, latest, remaining = 0, several = 1 // `several`: how many coats one message is about. A good hunt brings a handful at once.
   const buttons = trials.map(({coat: n}) => {
     const b = document.createElement('button')
     b.innerHTML = swatch(n)
@@ -108,25 +108,25 @@ export function createCollection({game, screen, pause, notes, best}) {
   }
   function update(dt) {
     const won = rewards.length > 0, t = rewards[0] || book.focus()
-    const visible = !!t && game.screen === 'play' && !game.over && !game.lesson
+    const visible = !!t && game.screen === 'play' && !game.over && !game.lesson && (won || !spare()) // `spare`: the screen is needed for the hunt
     if (tracker.hidden !== !visible) tracker.hidden = !visible
     if (!visible) return
     if (won) {
       latest = t.coat
-      if (!remaining) remaining = 4.5
+      if (!remaining) { remaining = 4.5; several = rewards.length }
       // On a small screen the instruction and aiming panels get the space first.
       if (innerHeight > 330 && !(innerHeight <= 420 && ($('#hint').classList.contains('on') || $('#toast').classList.contains('on'))) && !$('#lab').classList.contains('on')) {
         remaining = Math.max(0, remaining - dt)
-        if (!remaining) rewards.shift()
+        if (!remaining) rewards.splice(0, several)
       }
     }
-    const route = book.route(t), value = book.value(route), id = t.coat + '-' + route.key + '-' + value
+    const route = book.route(t), value = book.value(route), id = t.coat + '-' + route.key + '-' + value + (won ? 'x' + several : '')
     if (showing === id) return
     showing = id
     tracker.classList.toggle('won', won)
     tracker.querySelector('span').innerHTML = swatch(t.coat)
-    tracker.querySelector('strong').textContent = won ? 'New coat · ' + name(t.coat) : route.task
-    tracker.querySelector('small').textContent = won ? shortcut : name(t.coat) + '  ·  ' + progress(route, value)
+    tracker.querySelector('strong').textContent = won ? several > 1 ? several + ' new coats' : 'New coat · ' + name(t.coat) : route.task
+    tracker.querySelector('small').textContent = won ? several > 1 ? shortcut.replace(/ it$/, ' them') : shortcut : name(t.coat) + '  ·  ' + progress(route, value)
   }
   return {book, update, toggle, browse, get preview() { return preview || REMIX.spider.coat }}
 }

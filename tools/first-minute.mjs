@@ -1,10 +1,10 @@
 // The first minute as a new visitor has it: the built game, its own buttons, stick and arrow, no test handles, no sound.
-// Mergestorm machines only. npm run build && node tools/first-minute.mjs [desktop phone box] writes .cook-out/first/
+// Mergestorm machines only. npm run build && node tools/first-minute.mjs [desktop phone tall box] writes .cook-out/first/
 import {existsSync, mkdirSync, readdirSync, writeFileSync} from 'node:fs'
 import {chromium} from 'playwright-core'
 import {preview} from 'vite'
 if (process.env.MERGESTORM_BOX !== '1' && process.platform === 'darwin') throw new Error('Run this on a Mergestorm machine')
-const SCREENS = {desktop: {width: 1280, height: 720, dpr: 1}, phone: {width: 844, height: 390, dpr: 2, touch: true}, box: {width: 366, height: 229, dpr: 3, touch: true}}
+const SCREENS = {desktop: {width: 1280, height: 720, dpr: 1}, phone: {width: 800, height: 340, dpr: 2, touch: true}, tall: {width: 390, height: 716, dpr: 2, touch: true}, box: {width: 366, height: 229, dpr: 3, touch: true}}
 const args = process.argv.slice(2), names = args.filter(n => SCREENS[n]).map((n, i, all) => all.indexOf(n) === i ? n : n + i), QUIET = args.includes('--quiet'), LONG = Number(args.find(n => /^\d+$/.test(n)) ?? 45) * 1000, OUT = process.env.OUT ?? '.cook-out/first', outDir = process.env.DIST ?? 'dist'; mkdirSync(OUT, {recursive: true})
 const base = 'C:/ms-playwright', dir = existsSync(base) && readdirSync(base).filter(n => /^chromium-/.test(n)).sort()[0], path = dir && ['chrome-win', 'chrome-win64'].map(d => `${base}/${dir}/${d}/chrome.exe`).find(existsSync)
 const browser = await chromium.launch({...(path ? {executablePath: path} : {channel: 'chrome'}), headless: process.platform !== 'win32', args: ['--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows']})
@@ -27,7 +27,7 @@ await Promise.all((names.length ? names : Object.keys(SCREENS)).map(async name =
   await page.waitForFunction(() => document.body.dataset.screen === 'play', null, {timeout: 30000, polling: 50}).catch(() => say('no play')); say('playing'); const t0 = Date.now(); let next = 0, said = {}, points = {}, down = false, drag = {x: width * .55, y: height * .45}, pounce = 0, rest = 0
   const stick = touch && await middle('#stick'), leap = touch && await middle('#leap'), fingers = new Map()
   const finger = async (id, p) => { const had = fingers.has(id); if (p) fingers.set(id, {x: p.x, y: p.y, id}); else { if (!had) return; fingers.delete(id) } await cdp.send('Input.dispatchTouchEvent', {type: p ? had ? 'touchMove' : 'touchStart' : 'touchEnd', touchPoints: [...fingers.values()]}) }
-  const walk = async on => { if (touch) await finger(1, on ? {x: stick.x, y: stick.y - (down ? stick.r * .7 : 0)} : null); else if (on !== down) await page.keyboard[on ? 'down' : 'up']('KeyW'); if (touch && on && !down) { await finger(1, {x: stick.x, y: stick.y - stick.r * .7}) } down = on }
+  const walk = async (on, way = 0) => { const to = {x: stick.x + Math.sin(way) * stick.r * .7, y: stick.y - Math.cos(way) * stick.r * .7}; if (touch) await finger(1, on ? down ? to : {x: stick.x, y: stick.y} : null); else if (on !== down) await page.keyboard[on ? 'down' : 'up']('KeyW'); if (touch && on && !down) await finger(1, to); down = on }
   const look = async dx => { if (!dx) return; if (!touch) { drag.x += dx; await page.mouse.move(drag.x, drag.y); return } const y = height * .4; if (!fingers.has(2)) { drag.x = width * .6; await finger(2, {x: drag.x, y}) } drag.x += dx; await finger(2, {x: drag.x, y}); if (drag.x < width * .35 || drag.x > width * .9) await finger(2, null) }
   while (Date.now() - t0 < LONG) {
     if (Date.now() - t0 >= next) { await picture(); next += 2500 }
@@ -35,9 +35,10 @@ await Promise.all((names.length ? names : Object.keys(SCREENS)).map(async name =
     for (const k of ['hint', 'toast', 'card', 'screen', 'points']) if (s[k] !== said[k]) { said[k] = s[k]; if (s[k]) say(k + ':', s[k].slice(0, 120)) }
     if (s.screen !== 'play') { await page.waitForTimeout(100); continue }
     const now = Date.now(); if (pounce) { if (now > pounce) { if (touch) await finger(3, null); else await page.keyboard.up('Space'); pounce = 0; rest = now + 1100 } await page.waitForTimeout(40); continue }
-    const wrong = s.seen ? (s.x / width - .5) * (s.off && Math.abs(s.off) > 100 ? 2 : 1) : .3; await look(Math.max(-24, Math.min(24, wrong * 60)))
+    // It pushes the stick to where the arrow is, seen from the spider in the middle, and turns the view that way too, unless that is behind it.
+    const way = s.seen ? Math.atan2(s.x - width * .5, height * .62 - s.y) : .7, wrong = way / 2.4; await look(Math.abs(way) < 2 ? Math.max(-24, Math.min(24, wrong * 60)) : 0)
     if (s.close && Math.abs(wrong) < .12 && now > rest) { await walk(false); if (touch) { await finger(2, null); await finger(3, leap) } else await page.keyboard.down('Space'); pounce = now + 520; continue }
-    await walk(Math.abs(wrong) < .4); await page.waitForTimeout(40)
+    await walk(touch || Math.abs(wrong) < .4, way); await page.waitForTimeout(40)
   }
   await picture(); const {dark, frames} = await page.evaluate(() => ({dark, frames})); say(`${frames} frames, ${dark.length} looks with more than 1% pure black`, dark.map(d => (d[0] / 1000).toFixed(1) + ' s ' + d[1].toFixed(0) + '%').slice(0, 14).join(', ')); dark.filter(d => d[2]).forEach((d, i) => writeFileSync(`${OUT}/${name}-black${i}.jpg`, Buffer.from(d[2].split(',')[1], 'base64')))
   say('errors:', bad.length ? JSON.stringify([...new Set(bad)].slice(0, 5)) : 'none'); await server.close()

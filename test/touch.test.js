@@ -7,7 +7,7 @@ import {createInput} from '../src/input.js'
 import {createCamera} from '../src/camera.js'
 import {createOrbit} from '../src/orbit.js'
 import {createPlayer} from '../src/player.js'
-import {sighted} from '../src/hunt.js'
+import {edge, hanging, sighted} from '../src/hunt.js'
 import {REMIX} from '../src/remix.config.js'
 
 const flat = new MeshBVH(new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2))
@@ -112,4 +112,10 @@ test('keyboard and touch share one crouch until the last release', t => {
   key('keyup', 'Space'); assert.deepEqual(actions, ['press'])
   pounce('pointerup', 1)
   assert.deepEqual(actions, ['press', 'release'])
+})
+test('under the table the arrow leads over the nearest edge, and does not jump at a corner', () => {
+  const at = (x, y, z) => new T.Vector3(x, y, z), out = new T.Vector3(), down = {up: at(0, -1, 0), mode: 'ground'}
+  assert.ok(hanging({...down, pos: at(.3, -.04, .2)})); assert.ok(!hanging({...down, up: at(0, 1, 0), pos: at(.3, .005, .2)})); assert.ok(!hanging({...down, pos: at(.3, -.6, .2)}), 'on the way down the towel'); assert.ok(!hanging({...down, mode: 'air', pos: at(.3, -.04, .2)}))
+  assert.equal(edge(at(.3, -.04, .2), null, out), 'z'); assert.deepEqual(out.toArray(), [.3, -.015, .48]); assert.equal(edge(at(-.8, -.04, -.1), null, out), 'x'); assert.deepEqual(out.toArray(), [-.86, -.015, -.1])
+  for (const was of ['x', 'z']) assert.equal(edge(at(.66, -.04, .27), was, out), was)
 })

@@ -1,6 +1,5 @@
 import {createTrail,EXIT} from './trail.js'
 import {record} from './travel.js'
-import {loadPath} from './outside.js'
 import './journey.css'
 
 // How near to the towel somebody has to come for the way down to be fetched.
@@ -20,9 +19,9 @@ export function createJourney(context) {
   let told=book.far>0
   function prepare(){
     if(path||gone)return Promise.resolve(path)
-    return coming??=loadPath(context,book,{
+    return coming??=import('./outside.js').then(({loadPath})=>loadPath(context,book,{
       hurried:()=>trail.descending,closed:()=>gone,onPart:p=>{part=p}
-    }).then(made=>{
+    })).then(made=>{
       if(gone)made.dispose()
       else {path=made;performance.mark?.('way down')}
       return path

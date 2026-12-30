@@ -14,12 +14,13 @@ import {createTraining} from './training.js'
 import {createSignals} from './signals.js'
 import * as T from 'three'
 import {createLens} from './lens.js'
+import {compileView} from './warmup.js'
 import {loadLevel, loadWorld} from './world.js'
 import {clothShape, createTowel} from '../adventure/towel.js'
 import {createStage, createDawn, levelGround} from './stage.js'
 import {createSpider, RIDE} from './spider.js'
 import {createPlayer, START} from './player.js'
-import {sighted} from './hunt.js'
+import {edge, hanging, sighted} from './hunt.js'
 import {createSilk} from './silk.js'
 import {createFlies} from './flies.js'
 import {createSwatter} from './swatter.js'
@@ -64,7 +65,7 @@ const best = key => ({get() { try { return Number(localStorage.getItem(key)) || 
 
 // ---------------------------------------------------------------- state
 const game = {screen: 'loading', note: 0, nest: new V(), ...blank()}
-const collection = createCollection({game, screen: setScreen, pause, notes: found(), best: Math.max(store.get(), life.get())})
+const collection = createCollection({game, screen: setScreen, pause, notes: found(), best: Math.max(store.get(), life.get()), spare: () => coarse && skills.novice})
 const trials = collection.book
 const training = createTraining({game, pause, catches: trials.catches, audio}), {skills} = training
 let ordered = null // a photo, for the next frame
@@ -130,6 +131,16 @@ function coach(real, nearest) {
   game.scared = Math.max(0, (game.scared || 0) - real)
   if (game.scared && game.stage < 3 && game.stage) hint(coarse ? 'It heard you. Push gently' : 'It heard you run. Hold Shift to creep', 0)
   else hint([coarse ? 'Left thumb crawls, right thumb looks' : 'WASD to crawl, mouse to look', 'Approach a fly slowly', coarse ? 'Close enough. Hold Pounce to crouch' : 'Close enough. Hold Space to crouch', player.prey ? 'Locked on. Let go!' : coarse ? 'Drag Pounce to aim' : 'Turn until it locks on ' + texts.prey[0]][game.stage], 0)
+}
+// The first one is caught. Where the next one sits is said once, when it is there.
+function onward(real, guide) {
+  if (game.caught !== 1 || !skills.novice || game.over || game.next < 0) return
+  if ((game.next += real) > 4.6 && guide?.alive && guide.trip >= 1 && player.mode === 'ground' && !player.charging) { game.next = -1; hint('Follow the arrow to the next one', 3600) }
+}
+// Crawling over the edge is easy, finding back is not: said each time somebody new stays under the table.
+function below(real) {
+  if (!hanging(player) || !skills.novice || game.over) { game.under = 0; return }
+  const was = game.under; game.under += real; if (was < 1.6 && game.under >= 1.6) hint(`The ${texts.prey[1]} are on top. Crawl over the edge`, 4500)
 }
 // In the open kitchen the first fly may sit off to the side. The view finds it by itself, until somebody takes over.
 function lead(real, {near, nearest}) {
@@ -214,6 +225,7 @@ const reading = () => game.lesson && game.walked < .05 && !game.longest && !game
 function learn(id) {
   const n = !reading() && find(id); if (!n) return
   count(); trials.find(found())
+  if (coarse && skills.novice) return // on a phone it would cover the next fly
   if (!game.tips || journey?.active || journey?.descending) return
   game.fresh = n; cards.push(n); if (!cardTimer) nextCard()
 }
@@ -226,10 +238,10 @@ function nextCard() {
   $('#cardFigure').textContent = n.figure; $('#cardTitle').textContent = n.title; $('#cardText').textContent = n.text
   game.calm = 0; $('#card').classList.add('on'); audio.play('note')
   // In the smallest box there is only room for its name. With nothing to read it need not wait to be closed.
-  // On any other phone it covers a third of the kitchen: once there was time to read it, only its name stays.
+  // On any other phone it covers a third of the kitchen: once there was time to read it only its name stays, and soon nothing. It is in the notebook.
   const text = $('#cardText'), bare = getComputedStyle(text).display === 'none'; let time = bare ? 6 : n.text.length / 15 + 4
   roll(text, false)
-  const read = () => { if (up !== n) return; if (time <= 0) return bare ? shut() : roll(text, true); if (game.screen === 'play') time -= .5; setTimeout(read, 500) }
+  const read = () => { if (up !== n) return; if (time <= 0) { if (bare || text.rolled) return shut(); roll(text, true); time = 5 } if (game.screen === 'play') time -= .5; setTimeout(read, 500) }
   if (coarse) read()
 }
 // The old one leaves before the next comes in.
@@ -390,6 +402,7 @@ function shadeGround() {
   for (let i = 0; i < 4; i++) close[i] ? set(10 + i, close[i].pos, .0024) : b[10 + i].set(0, -9, 0, 0)
 }
 const nerve = createNerve(), marks = createMarks(camera), reticle = $('#reticle')
+const wayUp = {pos: new V(), side: null}
 function interfaceMarks(near) {
   const playing = game.screen === 'play' && !game.over
   const ready = playing && player.mode === 'ground' && !player.charging && !!target() && !game.prey.foe
@@ -397,7 +410,8 @@ function interfaceMarks(near) {
   // The nearest fly may be behind the spider while a different one is in its sights.
   const duel = game.prey?.foe && (player.charging || player.leaping)
   if (coarse) reticle.classList.toggle('locked', !!locked)
-  marks(ready || locked || duel ? game.prey : near, player, playing, ready)
+  const under = playing && near && hanging(player); wayUp.side = under ? edge(player.pos, wayUp.side, wayUp.pos) : null
+  marks(ready || locked || duel ? game.prey : under ? wayUp : near, player, playing, ready)
 }
 const quat = new T.Quaternion()
 let tubes = null // the eyes seen through the head, made when that page is first opened
@@ -491,9 +505,9 @@ function tick(real) {
   let hunt = {near: null, nearest: 9}
   // During a solo close-up the camera and fur still move. The hunt stays paused, even mid-swat.
   if (flies && (net || !['coats', 'notes', 'spider'].includes(game.screen))) {
-    hunt = flies.update(dt, clock, playing && !game.over ? player.pos : spinner.set(0, -9, 0), {airborne: player.mode === 'air', speed: player.vel.length(), mouth: tmp.set(0, -3.3, 9.9).applyMatrix4(spider.head.matrixWorld), quat: spider.head.getWorldQuaternion(quat)}, (p, f) => caught(p, player.mode === 'air' && player.leaping, tape.bite(f)), () => { game.scared = 2.6; if (!game.lesson) learn('fly'); if (!game.spooked++ && !game.lesson) hint(`Running scares ${texts.prey[1]}. ` + (coarse ? 'Push gently' : 'Hold Shift to creep closer')) })
-    const guide = playing && game.lesson && net?.guide; if (guide?.alive && guide.trip >= 1 && hunt.nearest > .1) hunt = {near: guide, nearest: guide.pos.distanceTo(player.pos)} // the arrow, the hint and the view all mean this one
-    if (playing) { coach(real, hunt.nearest); lead(real, hunt); if (!game.over) chat(real, hunt.nearest) }
+    hunt = flies.update(dt, clock, playing && !game.over ? player.pos : spinner.set(0, -9, 0), {airborne: player.mode === 'air', speed: player.vel.length(), mouth: tmp.set(0, -3.3, 9.9).applyMatrix4(spider.head.matrixWorld), quat: spider.head.getWorldQuaternion(quat)}, (p, f) => caught(p, player.mode === 'air' && player.leaping, tape.bite(f)), () => { game.scared = 2.6; if (!game.lesson) learn('fly'); if ((!game.spooked++ || skills.novice) && !game.lesson) hint(`Running scares ${texts.prey[1]}. ` + (coarse ? 'Push gently' : 'Hold Shift to creep closer')) })
+    const guide = playing && net?.guide; if (guide?.alive && guide.trip >= 1 && hunt.nearest > .1) hunt = {near: guide, nearest: guide.pos.distanceTo(player.pos)} // the arrow, the hint and the view all mean this one
+    if (playing) { coach(real, hunt.nearest); onward(real, guide); below(real); lead(real, hunt); if (!game.over) chat(real, hunt.nearest) }
     swatter.update(dt, player.pos, player.vel, player.mode === 'ground', swat); cook?.update(dt)
     silk.follow(player, spinner.copy(spider.spinneret).applyMatrix4(spider.tail.matrixWorld), tmp.set(0, -2.6, 11).applyMatrix4(spider.root.matrixWorld))
     strands.length = 0
@@ -506,7 +520,7 @@ function tick(real) {
   }
   if (ordered) develop()
   hairScreen.value.set(...lens.size()) // first, since it may give the camera another shape
-  cam.frame(dt, real, seen()); net?.afterFrame(real); arc?.(real, player, game.screen === 'play'); lab(real, player, playing && !game.over && game.tips)
+  cam.frame(dt, real, seen()); net?.afterFrame(real); arc?.(real, player, game.screen === 'play'); lab(real, player, playing && !game.over && game.tips && !(coarse && skills.novice))
   if (cam.first > .002) {
     // The retinas wander, then settle on the nearest fly in view.
     gazeTo.set(Math.sin(clock * 1.3) * .22, Math.sin(clock * 2.1) * .07); if (hunt.near) { tmp.copy(hunt.near.pos).applyMatrix4(camera.matrixWorldInverse); if (tmp.z < 0) { const x = Math.atan(tmp.x / -tmp.z), y = Math.atan(tmp.y / -tmp.z); if (Math.abs(x) < .45 && Math.abs(y) < .35 && clock % 5 > 1.2) gazeTo.set(x, y) } }
@@ -543,11 +557,11 @@ function expose(real, playing) {
   lens.render({time: clock, near: cam.near, far: cam.far, aperture: cam.open, fade: Math.max(cam.dusk || 0, 1 - smoothstep(cam.dawn = Math.min(1, (cam.dawn || 0) + real / 1.1), 0, 1)), speed: playing ? speed : 0, exposure: T.MathUtils.lerp(adapt(real),journey?.exposure()??1,below), grey: cam.grey, eyes: smoothstep(cam.first || 0, .35, .95), gaze, movers, animal: spider, mist: field.settled.value*(1-.96*below)})
 }
 const EXPOSURE = Number(query.get('ev')) || REMIX.light.exposure
-// Eyes open up in the shade.
-let iris = 1
+// Eyes open up in the shade, more under a roof, and most on the dark wood under the table.
+const SHADE = 2.5, ROOF = 3.8, HANG = 9; let iris = 1
 function adapt(real) {
   ray.origin.copy(player.pos).addScaledVector(player.up, .003); ray.direction.copy(world.sunDir); const shade = world.bvh.raycastFirst(ray, T.DoubleSide) ? 1 : 0
-  ray.direction.copy(UP); const roof = shade && world.bvh.raycastFirst(ray, T.DoubleSide), open = roof && roof.distance < .2 ? 3 : shade ? 1.8 : 1
+  ray.direction.copy(UP); const roof = shade && world.bvh.raycastFirst(ray, T.DoubleSide), open = roof && hanging(player) ? HANG : roof && roof.distance < .2 ? ROOF : shade ? SHADE : 1
   iris = damp(iris, open, shade ? 1.6 : 3, real); return EXPOSURE * iris
 }
 // A graphics reset wipes every picture on the card. The game waits, then takes them again and fades back in.
@@ -621,6 +635,7 @@ function stuck(why) {
 }
 
 let dawn = null
+const mark = step => performance.mark?.('boot: ' + step) // for tools/start-time.mjs
 async function start() {
   lens = createLens($('#world'), scene, camera, sun); survive($('#world'))
   lifecycle.scheduleFrame()
@@ -631,7 +646,9 @@ async function start() {
   world = {bvh: ground, sunDir: new V(...level.sun).normalize()}
   daylight.rise(world.sunDir, level.sunEnergy, LOOK); const stage = createStage(scene, START.at); scene.add(...lights)
   coming = loadWorld(level, renderer, n => { wait.bytes = Math.min(1, n / total) }, late => { wait.late = late }, able ? clothShape : null)
-  const towel = able ? createTowel() : null; towel?.ready.catch(() => {}) // without its pictures it is plain cotton
+  const towel = able ? createTowel() : null; let cloth = null
+  // Its weave follows once the kitchen's own pictures are in. Until then, or without it, it is plain cotton.
+  const woven = coming.looks.then(() => towel?.fetch()).then(put => { cloth = put }); woven.catch(() => {})
   const others = able ? import('./net/join.js').catch(() => null) : null // if it does not come, enter() asks again and says so
   room = createRoom(renderer, scene, sun)
   // Everybody down on the street has the same fur in another colour, so it is grown only once.
@@ -639,15 +656,19 @@ async function start() {
   spider = twin(); gear.value = spider.gear; scene.add(spider.root); wardrobe = createWardrobe(spider); eyesight = createMirror(renderer, scene, spider, sun)
   player = createPlayer(world.bvh, events); player.reset(); tape = createTape(player); view = createView(world.bvh); dust = createDust(scene); dawn = createDawn(scene, sun, stage)
   spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.whole(); spider.plant(player.surface)
-  await lens.warm(scene); if (lifecycle.disposed) return; awake = true
+  const up = lens.warm(scene).then(() => { if (!lifecycle.disposed) { awake = true; mark('spider') } }); up.catch(() => {})
 
-  // Then the kitchen, built out of sight. Its shapes come first. While the pictures are on their way, all shaders are built
+  // Then the kitchen, built out of sight. Its shapes come first, put together while the driver is still busy with the spider. While the pictures are on their way, all shaders are built
   // and everything is drawn once where nobody sees it. Everyone else in the kitchen waits outside until their own shaders are ready.
   const shape = await coming.shape; if (lifecycle.disposed || !shape) return
-  world = {...world, ...shape}; wait.jobs.read = 1
+  world = {...world, ...shape}; wait.jobs.read = 1; mark('shapes')
   const bvh = world.bvh, scenery = [world.scene, ...lights], here = new Set(scene.children)
-  const parts = {remains: createRemains(scene), silk: createSilk(scene), flies: createFlies(scene, bvh), swatter: createSwatter(scene, bvh), crumbs: createCrumbs(scene), tufts: createTufts(scene), arc: createArc(scene)}; if (towel) scene.add(towel); (await others)?.first(scene, bvh, coarse)
-  if (lifecycle.disposed) return
+  // The swatter, the others and whatever a leap or a bite leaves behind are not there to be seen yet. Their shaders come
+  // right behind the menu, so that nobody waits for them there. Until then they stay out of the scene.
+  const joining = await others; if (lifecycle.disposed) return
+  const parts = {flies: createFlies(scene, bvh)}; if (towel) scene.add(towel)
+  const soon = new Set(scene.children); Object.assign(parts, {remains: createRemains(scene), silk: createSilk(scene), swatter: createSwatter(scene, bvh), crumbs: createCrumbs(scene), tufts: createTufts(scene), arc: createArc(scene)}); joining?.first(scene, bvh, coarse)
+  const late = scene.children.filter(o => !soon.has(o)); scene.remove(...late)
   const guests = scene.children.filter(o => !here.has(o)), shown = guests.filter(o => o.visible); for (const o of guests) o.visible = false
   const looks = coming.looks.then(async l => {
     if (lifecycle.disposed) return
@@ -656,22 +677,20 @@ async function start() {
     await l.send(async () => { if (lifecycle.disposed) return; if (performance.now() - since > 4) { await frame(); since = performance.now() } }, n => { wait.jobs.sent = n })
   }); looks.catch(() => {})
   // Compiling needs the meshes and lights. Only the first draw needs the finished sky.
-  const panorama = coming.sky.then(async s => {
-    await steady(); if (lifecycle.disposed) return
-    sky = s; await sky.fill()
-  })
   const pause = async () => { await frame(); await steady() }, drawn = roots => { const list = []; for (const r of roots) r.traverse(o => { if (o.isMesh || o.isLine || o.isPoints) list.push(o) }); return list }
   world.scene.visible = false; scene.add(world.scene)
-  await Promise.all([panorama, steady().then(() => {
-    if (!lifecycle.disposed) return lens.warm(scene, n => { wait.jobs.shaders = n }, pause)
-  })])
+  await up; await steady(); if (lifecycle.disposed) return
+  await lens.warm(scene, n => { wait.jobs.shaders = n }, pause)
+  // The sky draws itself with a shader of its own. Asked for any earlier it would stand in line behind all of the kitchen's, and everything with it.
+  const panorama = await coming.sky; await steady(); if (lifecycle.disposed) return
+  sky = panorama; await sky.fill()
   if (lifecycle.disposed) return
-  await steady(); if (lifecycle.disposed) return
+  await steady(); if (lifecycle.disposed) return; mark('shaders')
   const kitchen = drawn([world.scene]), company = drawn(guests), all = kitchen.length + company.length; let done = 0; const tell = () => { wait.jobs.tried = ++done / all }
   await lens.rehearse(kitchen, lights, sky.texture, pause, {tell}); if (lifecycle.disposed) return
   await lens.rehearse(company, lights, sky.texture, pause, {tell, shadows: true}); if (lifecycle.disposed) return
-  await looks; await towel?.ready.then(send => send(renderer, pause), () => {}); await steady(); if (lifecycle.disposed) return
-  await dawn.close(); await steady(); if (lifecycle.disposed) return
+  mark('drawn'); await looks; mark('pictures'); const early = cloth; await early?.(renderer, pause); await steady(); if (lifecycle.disposed) return
+  mark('cloth'); await dawn.close(); mark('dusk'); await steady(); if (lifecycle.disposed) return
   for (const o of shown) o.visible = true
   world.scene.visible = true; world.show(scene); const dark = room; room = createRoom(renderer, scene, sun, undefined, scenery); dark.dispose(); eyesight.forget()
   player = createPlayer(bvh, events); player.reset(); tape = createTape(player); view = createView(bvh); ({remains, silk, flies, swatter, crumbs, tufts, arc} = parts); flies.reset(START.at)
@@ -685,13 +704,19 @@ async function start() {
       marks(null,player,false,false);nerve(null);lab(0,player,false);hint('')
     },
     resume(look){cam.blend=0;cam.fov=camera.fov;cam.aim.subVectors(look,player.pos);view.reset()}})
-  dawn.open(); setScreen('menu'); wait.done(); together.draw(); profile.refresh(); $('#dailyHint').disabled = $('#mySpider').disabled = $('#skills').disabled = $('#collection').disabled = tips.disabled = false
+  dawn.open(); mark('menu'); setScreen('menu'); wait.done(); together.draw(); profile.refresh(); $('#dailyHint').disabled = $('#mySpider').disabled = $('#skills').disabled = $('#collection').disabled = tips.disabled = false
+  const behind = lens.warm(compileView(drawn(late)), () => {}, pause).catch(e => console.info('Some shaders come later:', e.message)).then(() => {
+    if (lifecycle.disposed) return
+    scene.add(...late); return lens.rehearse(drawn(late), lights, sky.texture, pause, {shadows: true})
+  }).catch(e => { if (!lifecycle.disposed) console.info('Some shaders come later:', e.message) })
+  behind.then(() => mark('others'))
+  if (!early) behind.then(() => woven).then(() => { if (!lifecycle.disposed) return cloth?.(renderer, pause, true) }).catch(e => { if (!lifecycle.disposed) console.info('The towel stays plain:', e.message) })
   // Sharper pictures slide in one by one, slower while somebody plays.
   const rest = ms => new Promise(r => { if (lifecycle.disposed) return r(); sharpenTimer = setTimeout(() => { sharpenTimer = 0; r() }, ms) })
   const begun = async () => { while (LIGHT_MENU && game.screen !== 'play' && !lifecycle.disposed) await rest(250) }
   rest(1500).then(begun).then(() => { if (!lifecycle.disposed) return world.sharpen(async () => { await rest(game.screen === 'play' ? 120 : 30); if (!lifecycle.disposed) await frame() }) }).catch(e => { if (!lifecycle.disposed) console.info('It stays a little softer:', e.message) })
   // Last of all, once a round runs, so that nothing on the way to the menu waits for them.
-  rest(2500).then(begun).then(() => lifecycle.disposed ? null : import('./cook/index.js')).then(m => {
+  behind.then(() => rest(2500)).then(begun).then(() => lifecycle.disposed ? null : import('./cook/index.js')).then(m => {
     if (!m || lifecycle.disposed) return
     cook = m.createCook({scene, room: world.scene, renderer: lens.renderer, swatter: parts.swatter}); if (TEST) window.cook = cook
     return cook.ready

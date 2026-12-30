@@ -10,18 +10,19 @@ const sunLine = /directLight\.color \*= \( directLight\.visible && receiveShadow
 const direct = /getDirectionalLightInfo\( directionalLight, directLight \);[^]*?RE_Direct\( directLight,[^;]+;/
 const chunk = T.ShaderChunk.lights_fragment_begin
 if (!sunLine.test(chunk.match(direct)?.[0] ?? '')) throw new Error('Three.js light chunk changed')
-// The black light still renders its shadow map for the sun. Skip its own shadow
-// lookup and material evaluation. This condition is uniform across the draw.
-T.ShaderChunk.lights_fragment_begin = chunk.replace(direct, `if (any(notEqual(directionalLight.color, vec3(0.)))) {
+// The black light still renders its shadow map for the sun. Its own light and shadow code is left out of every shader:
+// it was a sixth of the time a driver needs for each of them, and all of that stands before the menu on a first visit.
+T.ShaderChunk.lights_fragment_begin = chunk.replace(direct, `
+    #if UNROLLED_LOOP_INDEX == 0
     $&
-  }`).replace(sunLine, line => `{ vec3 sunlit = directLight.color;
+    #endif`).replace(sunLine, line => `{ vec3 sunlit = directLight.color;
     ` + line + `
-    #if UNROLLED_LOOP_INDEX == 0 && NUM_DIR_LIGHT_SHADOWS > 1
+    #if NUM_DIR_LIGHT_SHADOWS > 1
       directLight.color = min( directLight.color, sunlit * closeShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize.x, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, directionalLightShadows[ 1 ].shadowIntensity, vDirectionalShadowCoord[ 1 ] ) );
     #endif
     // The sun comes into the kitchen through one window, and all of the window is on the first map. So whatever of the room lies
     // beside that map is behind a wall: three.js would have it in full sun.
-    #if UNROLLED_LOOP_INDEX == 0 && defined( INDOORS )
+    #if defined( INDOORS )
       { vec2 off = abs( vDirectionalShadowCoord[ 0 ].xy / vDirectionalShadowCoord[ 0 ].w - .5 ); if ( max( off.x, off.y ) > .499 ) directLight.color = vec3( 0. ); }
     #endif
     }`)

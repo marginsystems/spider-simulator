@@ -109,3 +109,30 @@ test('struck on the very edge of the table, it comes to rest on top with its who
     assert.ok(up.y > .999, 'lies tilted, ' + up.toArray() + ' from ' + z); assert.ok(Math.abs(p.pos.y - .0052) < 1e-4); assert.ok(p.pos.z < .4945 && p.pos.z > .47, 'at ' + p.pos.z)
   }
 })
+test('under the table the stick goes where it points in the picture, whichever edge it came over and however the view turns', () => {
+  const p = createPlayer(world(top()), nothing), stick = new T.Vector2(), way = new T.Vector3(), look = new T.Vector3(), aside = new T.Vector3(), cam = new T.PerspectiveCamera(60, 1, .01, 9)
+  for (const [x, z, over] of [[.3, .45, 0], [.3, -.45, Math.PI], [.83, .1, Math.PI / 2], [-.83, .1, -Math.PI / 2]]) {
+    p.reset(); p.pos.set(x, .0052, z); stick.set(0, 1); const yaw = over + Math.PI; let under = 0
+    for (let i = 0; i < 400 && under < 40; i++) { p.update(1 / 60, stick, yaw); if (p.up.y < -.98) under++ }
+    assert.ok(under === 40 && p.pos.y < -.03, 'never got under the table from ' + [x, z]); const depth = Math.max(Math.abs(p.pos.x) / EDGE[0], Math.abs(p.pos.z) / EDGE[1]); assert.ok(depth < .97, 'it stays at the edge, ' + depth)
+    for (let k = 0; k < 8; k++) for (const [sx, sy] of [[0, 1], [1, 0], [0, -1], [-.7, .7]]) {
+      const turn = k * Math.PI / 4 + .2; stick.set(0, 0); p.pos.set(x * .5, -.0402, z * .5); for (let i = 0; i < 12; i++) p.update(1 / 60, stick, turn)
+      stick.set(sx, sy); const from = p.pos.clone(); for (let i = 0; i < 30; i++) p.update(1 / 60, stick, turn)
+      // The lens is below, behind and looks up, as view.js has it.
+      cam.position.set(p.pos.x + Math.sin(turn) * .05, p.pos.y - .07, p.pos.z + Math.cos(turn) * .05); cam.lookAt(p.pos); cam.updateMatrixWorld(); way.subVectors(p.pos, from); assert.ok(way.length() > .01, 'it does not move')
+      aside.setFromMatrixColumn(cam.matrixWorld, 0); look.setFromMatrixColumn(cam.matrixWorld, 1); const off = Math.abs(Math.atan2(way.dot(aside), way.dot(look) / Math.hypot(look.x, look.z)) - Math.atan2(sx, sy))
+      assert.ok(Math.min(off, Math.PI * 2 - off) < .12, `came over ${[x, z]}, view at ${turn.toFixed(1)}, stick ${[sx, sy]}: goes ${off.toFixed(2)} rad off`)
+    }
+  }
+})
+test('over an edge and back up with the stick held it goes straight on and does not get stuck there, from any side of the view', () => {
+  for (const [sx, sy] of [[0, 1], [1, 0], [-1, 0], [0, -1], [.7, .7]]) {
+    const p = createPlayer(world(top()), nothing), stick = new T.Vector2(sx, sy), yaw = Math.PI + Math.atan2(sx, sy); p.reset(); p.pos.set(.2, .0052, .4)
+    let i = 0; for (; i < 600 && !(p.up.y < -.95 && p.pos.z < .3); i++) p.update(1 / 60, stick, yaw)
+    assert.ok(i < 600, `stick ${[sx, sy]}: it stays at the edge, at ${p.pos.toArray()}`); assert.ok(Math.abs(p.pos.x - .2) < .06, 'it goes off to the side')
+    // Let go, then towards the same edge as it looks from below: up in the picture is towards the lens there.
+    stick.set(0, 0); for (let k = 0; k < 20; k++) p.update(1 / 60, stick, yaw); stick.set(sx, -sy); if (!sy) stick.x = sx
+    for (i = 0; i < 600 && !(p.up.y > .95 && p.pos.z < .42); i++) p.update(1 / 60, stick, yaw)
+    assert.ok(i < 600, `stick ${[sx, sy]}: it does not come back up, at ${p.pos.toArray()}`)
+  }
+})

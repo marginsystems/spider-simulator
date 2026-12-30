@@ -26,6 +26,17 @@ async function fetched(options) { let bytes = 0; const waits = []; const all = a
 
 test('a cut download goes on from where it stopped', async () => { const asked = serve([{cut: 300}, {cut: 200}]); await fetched(); assert.deepEqual(asked, [0, 300, 500]) })
 test('one that goes silent is asked for again, and the player is told', async () => { const asked = serve([{cut: 400, silent: true}]); assert.deepEqual((await fetched()).slice(-2), [true, false]); assert.deepEqual(asked, [0, 400]) })
+test('while others still bring something a silent one stands in line, after that it is asked for again soon', async () => {
+  const real = [], t0 = performance.now(); let over = 0
+  globalThis.fetch = async (url, {signal}) => {
+    real.push([url, performance.now() - t0])
+    if (url === 'silent' && real.filter(([u]) => u === url).length === 1) return new Promise((_, fail) => signal.addEventListener('abort', () => fail(signal.reason)))
+    let at = 0; return new Response(new ReadableStream({async pull(c) { if (at >= FILE.length) { over ||= performance.now() - t0; c.close(); return } if (url === 'busy') await new Promise(r => setTimeout(r, 20)); c.enqueue(FILE.slice(at, at + 100)); at += 100 }}))
+  }
+  const how = {whole: 1000, quiet: 60, stall: 5000, rest: 1}
+  await Promise.all([get('busy', how), get('silent', how)])
+  const again = real.filter(([u]) => u === 'silent')[1][1]; assert.ok(again > over && again < over + 1500, `asked again after ${again} ms, the other was there after ${over} ms`)
+})
 test('a timer that wakes before a queued response gives the download a chance to finish', async t => {
   const asked = serve([]), timers = new Set()
   t.mock.method(globalThis, 'setTimeout', fn => { timers.add(fn); return fn })
@@ -58,9 +69,9 @@ test('pieces that do not fit together are thrown away', async () => {
   globalThis.fetch = async (...a) => { const r = await real(...a); return ++n === 2 ? new Response(FILE.slice(0, 50), {status: 206}) : r }
   await fetched(); assert.equal(asked.at(-1), 0)
 })
-test('a missing file fails at once, a dead connection after five tries', async () => {
+test('a missing file fails at once, a dead connection after eight tries', async () => {
   let asked = serve([{status: 404}]); await assert.rejects(fetched()); assert.equal(asked.length, 1)
-  asked = serve(Array(9).fill({dead: true})); await assert.rejects(fetched()); assert.equal(asked.length, 5)
+  asked = serve(Array(9).fill({dead: true})); await assert.rejects(fetched()); assert.equal(asked.length, 8)
 })
 test('one that ends early without saying so is asked for again', async () => { const asked = serve([{short: 600}]); await fetched(); assert.deepEqual(asked, [0, 0]) })
 test('a file that is another size every time is taken as it is', async () => { const asked = serve([]); await get('x', {whole: 1234, rest: 1}); assert.deepEqual(asked, [0, 0]) })

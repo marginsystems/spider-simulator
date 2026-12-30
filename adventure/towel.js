@@ -89,31 +89,39 @@ export function lift(x, y, z) {
   return more>.0005&&more<.012?more:0
 }
 
-// The weave of a scanned cloth. The textures are there at once, their pictures follow.
-function threads(){
-  const coming=[], load=name=>{
-    const into=new T.Texture()
-    into.wrapS=into.wrapT=T.RepeatWrapping
-    into.anisotropy=16
-    coming.push(picture(new URL('street/towel/'+name+'.avif',document.baseURI).href,{flip:true,whole:true,into}))
-    return into
+// The weave of a scanned cloth is 4 MB. Until it is there each picture is a single dot of its average.
+const threads=()=>Object.fromEntries(Object.entries({map:[147,170,206],normalMap:[128,128,255],roughnessMap:[168,168,168]}).map(([key,dot])=>{
+  const t=new T.DataTexture(new Uint8Array([...dot,255]),1,1)
+  if(key==='map')t.colorSpace=T.SRGBColorSpace
+  t.needsUpdate=true
+  return [key,t]
+}))
+async function fetchThreads(){
+  const load=async(key,name)=>{
+    const t=await picture(new URL('street/towel/'+name+'.avif',document.baseURI).href,{flip:true,whole:true})
+    t.wrapS=t.wrapT=T.RepeatWrapping
+    t.anisotropy=16
+    if(key==='map')t.colorSpace=T.SRGBColorSpace
+    return [key,t]
   }
-  const map=load('Diffuse'), normalMap=load('nor_gl'), roughnessMap=load('arm')
-  map.colorSpace=T.SRGBColorSpace
-  return {maps:{map,normalMap,roughnessMap},coming}
+  return Promise.all([load('map','Diffuse'),load('normalMap','nor_gl'),load('roughnessMap','arm')])
 }
 
-function weave(maps){
+const NAP=.8, SMOOTH=168/255
+function weave(maps,woven){
   const material = new T.MeshStandardMaterial({
-    ...maps,side:T.DoubleSide,roughness:.96,normalScale:new T.Vector2(.8,.8)
+    ...maps,side:T.DoubleSide,roughness:.96,normalScale:new T.Vector2(0,0)
   })
   // Remove the blue dye of the scan, retaining luminance and individual
   // yarns. A very slight meander keeps the jacquard edge off a perfect line.
   material.onBeforeCompile = shader=>{
-    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.uniforms.woven=woven
+    shader.fragmentShader='uniform float woven;\n'+shader.fragmentShader.replace('#include <roughnessmap_fragment>',
+      `float roughnessFactor=roughness*mix(${SMOOTH.toFixed(4)},texture2D(roughnessMap,vRoughnessMapUv).g,woven);`).replace('#include <map_fragment>',`
       vec3 linen=texture2D(map,vMapUv).rgb;
       vec3 avgDye=textureLod(map,vMapUv,12.).rgb;
       float fibre=clamp(dot(linen,vec3(.2126,.7152,.0722))/max(.006,dot(avgDye,vec3(.2126,.7152,.0722))),.055,2.25);
+      fibre=mix(1.,fibre,woven);
       float yarn=(vMapUv.x-.5)*.271 + .00018*sin(vMapUv.y*118.)+.00024*(fibre-1.);
       float band=abs(abs(yarn)-.012);
       float soft=max(.00016,fwidth(yarn)*.65);
@@ -124,7 +132,7 @@ function weave(maps){
     `)
   }
   lit(material)
-  material.customProgramCacheKey=()=> 'woven-cotton-1'
+  material.customProgramCacheKey=()=> 'woven-cotton-2'
   return material
 }
 
@@ -256,16 +264,26 @@ function fringe(){
 export function createTowel(){
   const group=new T.Group()
   group.name='The striped tea towel'
-  const {maps,coming}=threads()
-  const body=new T.Mesh(linen(),weave(maps))
+  const woven={value:0},material=weave(threads(),woven)
+  const body=new T.Mesh(linen(),material)
   const yarn=new T.Mesh(fringe(),lit(new T.MeshStandardMaterial({vertexColors:true,roughness:.97,side:T.DoubleSide})))
   for(const part of [body,yarn]){
     part.receiveShadow=part.castShadow=true
     group.add(part)
   }
-  // Hands over how to send the pictures to the graphics card, one per frame.
-  group.ready=Promise.all(coming).then(all=>async(renderer,pause)=>{
-    for(const t of all){await pause();renderer.initTexture(t);t.userData.sent?.()}
-  })
+  // Resolves with how to put the pictures on, one per frame. `softly` lets the weave show little by little.
+  group.fetch=async()=>{
+    const all=await fetchThreads()
+    return async(renderer,pause,softly)=>{
+      for(const [,t] of all){await pause();renderer.initTexture(t);t.userData.sent?.()}
+      for(const [key,t] of all){material[key].dispose();material[key]=t}
+      const from=performance.now()
+      for(let k=softly?0:1;;k=Math.min(1,(performance.now()-from)/900)){
+        woven.value=T.MathUtils.smoothstep(k,0,1);material.normalScale.setScalar(NAP*woven.value)
+        if(k===1)return
+        await pause()
+      }
+    }
+  }
   return group
 }

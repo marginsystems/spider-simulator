@@ -82,7 +82,7 @@ export function createPlayer(bvh, events) {
     crossing.clear()
     s.tower = s.towerBase = s.towerTop = s.departed = null; s.slot = 0
     s.riding?.line.free(); weaving = s.riding = s.tetherLine = null; s.shared.length = 0; s.weave = shy = false; perch.set(0, 0); s.grab = twisting = 0
-    s.bionic = false
+    s.bionic = course.on = course.over = false
     pos.copy(START.at); vel.set(0, 0, 0); up.copy(UP); smoothUp.copy(UP); forward.copy(START.facing); s.mode = 'ground'; s.rope = null; s.haul = s.squash = s.landing = s.charge = s.ready = s.near = s.pitch = 0; s.charging = s.held = s.fire = s.leaping = false; s.safe.copy(pos); s.launch.copy(pos); s.root = null; s.airTime = 0; s.climb = null; s.loose = 9; s.thrown = s.down = false; s.roll = s.spin = s.touch = 0; settle(1)
   }
   // Which way is "away from the camera" on a surface with this normal?
@@ -93,6 +93,24 @@ export function createPlayer(bvh, events) {
     if (b.lengthSq() < 1e-6) b.copy(right)
     q.setFromAxisAngle(b.normalize(), Math.acos(clamp(normal.y, -1, 1)))
     return out.applyQuaternion(q)
+  }
+  // The same for the feet, who also walk upside down. Under something it is seen from below, and there `up` on the stick is up in
+  // the picture, whichever edge it came over. Where the one rule gives way to the other the direction would jump: whoever goes on
+  // holding the stick goes straight on, until the stick is let go or turned.
+  const course = {way: new V(), normal: new V(), yaw: 0, stick: 0, on: false, held: false, from: 0, over: false}, kept = new V(), carry = new T.Quaternion()
+  function pointed(input, yaw, normal, out) {
+    steer(input, yaw, normal, out)
+    if (normal.y < -.5) { b.copy(right).addScaledVector(normal, -right.dot(normal)).normalize(); out.copy(b).multiplyScalar(input.x).addScaledVector(b.cross(normal), -input.y) }
+    out.addScaledVector(normal, -out.dot(normal)); const size = input.length(); if (size < .05) { course.on = false; return out }
+    const stick = Math.atan2(input.x, input.y), turned = x => Math.atan2(Math.sin(x), Math.cos(x))
+    if (course.on) {
+      if (course.over) { course.over = false; course.yaw = yaw; course.stick = stick } // it has just climbed over an edge, and `way` is where that led
+      kept.copy(course.way).applyAxisAngle(UP, turned(yaw - course.yaw)).applyQuaternion(carry.setFromUnitVectors(course.normal, normal)).applyAxisAngle(normal, -turned(stick - course.stick)); kept.addScaledVector(normal, -kept.dot(normal)).normalize()
+      const apart = kept.lengthSq() > .5 && out.lengthSq() > 1e-6 ? kept.angleTo(out) : 0
+      if (apart < .6) course.held = false
+      else { if (!course.held) { course.held = true; course.from = stick } if (Math.abs(turned(stick - course.from)) > .6) course.held = false; else out.copy(kept).multiplyScalar(size) }
+    } else course.held = false
+    course.on = true; course.way.copy(out).normalize(); course.normal.copy(normal); course.yaw = yaw; course.stick = stick; return out
   }
   // Nothing may pass through a surface, however thin.
   function guard(from) {
@@ -204,7 +222,7 @@ export function createPlayer(bvh, events) {
     vel.subVectors(pos, before).divideScalar(Math.max(dt, 1e-4)).clampLength(0, WALK)
     const p = t * (k.poses.length - 1), i = Math.min(k.poses.length - 2, Math.floor(p)), f = p - i; q.slerpQuaternions(k.poses[i], k.poses[i + 1], k.poses.length > 2 ? f : f * f * (3 - 2 * f))
     smoothUp.set(0, 1, 0).applyQuaternion(q); forward.set(0, 0, 1).applyQuaternion(q); face(); up.copy(smoothUp)
-    if (k.t >= 1) { up.copy(k.normal); vel.copy(k.along).multiplyScalar(WALK * .8); s.climb = null; s.loose = 3 }
+    if (k.t >= 1) { up.copy(k.normal); vel.copy(k.along).multiplyScalar(WALK * .8); course.way.copy(k.along); course.normal.copy(k.normal); course.over = true; s.climb = null; s.loose = 3 }
   }
   // Where can a foot stand near `want`? Only where the leg can get to from the body: never on the far side of a plate.
   // Returns false if there is nothing to stand on, and leaves the foot hanging there.
@@ -503,11 +521,12 @@ export function createPlayer(bvh, events) {
     // The key that brought it up onto a narrow perch does not carry it off again on the other side.
     if (perch.lengthSq()) { if (s.mode !== 'ground' || input.dot(perch) < .5 * perch.length()) perch.set(0, 0); else input = NOWHERE }
     if (s.mode !== 'air') s.pitch *= Math.exp(-dt * 26)
+    if (s.mode !== 'ground') course.on = course.over = false
     if (s.mode === 'ground') {
       if (s.climb) { climbing(dt); if (!s.climb && s.held) press(); return }
       if (s.charging) { s.ready += dt; s.charge = Math.min(1, s.ready / REMIX.spider.crouchSeconds); if (s.fire && s.ready > .1) return spring() }
       crossing.lower(fraction)
-      steer(s.charging ? AHEAD : input, yaw, smoothUp, wish); if (s.charging) wish.copy(s.leap); wish.addScaledVector(up, -wish.dot(up))
+      pointed(s.charging ? AHEAD : input, yaw, smoothUp, wish); if (s.charging) { wish.copy(s.leap); course.on = false } wish.addScaledVector(up, -wish.dot(up))
       const k = wish.length()
       if (k > .05) {
         c.copy(wish).divideScalar(k)

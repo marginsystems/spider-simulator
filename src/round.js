@@ -6,7 +6,7 @@ const {clamp, lerp, damp} = MathUtils, {round: rule, swatter} = REMIX
 export const ROUND = rule.seconds, DODGE = rule.dodgePoints, LESSON = rule.lessonSeconds // seconds; points for a swat that just missed; seconds a first round teaches at most
 
 // How every round starts.
-export const blank = () => ({time: ROUND, score: 0, combo: 0, comboTime: 0, caught: 0, topCombo: 0, idle: 0, onTable: 0, attack: 0, over: 0, slow: 1, grey: 0, shake: 0, elapsed: 0, spooked: 0, tick: 0, film: 1, calm: 0, told: 0, falls: 0, look: 0, seen: 0, walked: 0, longest: 0, fresh: 0, sent: false, reason: ''})
+export const blank = () => ({next: 0, under: 0, time: ROUND, score: 0, combo: 0, comboTime: 0, caught: 0, topCombo: 0, idle: 0, onTable: 0, attack: 0, over: 0, slow: 1, grey: 0, shake: 0, elapsed: 0, spooked: 0, tick: 0, film: 1, calm: 0, told: 0, falls: 0, look: 0, seen: 0, walked: 0, longest: 0, fresh: 0, sent: false, reason: ''})
 
 // A fly is caught, `far` metres from where the leap began. One caught in the air counts more.
 export function take(g, air, far) {

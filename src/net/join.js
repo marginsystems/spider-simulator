@@ -41,11 +41,11 @@ const REACH = .3, THREAT = .075, CALM = 15_000, FORWARD = new V(0, 0, 1) // m: h
 const LEVEL = .06, FAR = .6 // m: from how much higher or lower, and from how far off, a name also says where
 const LIE = 2600, SHRINK = .4, GROW = .45, BETWEEN = .15, ROWS = 6 // ms a flat spider stays; seconds to go, to come, and between two who come; names in the list
 // Bodies are kept once they are made, since making one takes a moment and people come and go.
-const pool = [], rack = new T.Group(); let made = 0 // on the rack are a shell and a set of legs that nobody wears
+const pool = [], rack = new T.Group(); let made = 0, seed = null // on the rack are a shell and a set of legs that nobody wears
 const make = (scene, bvh, coarse) => createRival({scene, bvh, id: 40 + made++, thrift: coarse})
 // The first one is made while the game loads. So what the others are drawn with is built and tried along with everything
 // else, and the picture does not stand still for it when somebody comes in.
-export function first(scene, bvh, coarse) { if (!made) { const b = make(scene, bvh, coarse); b.rest(); pool.push(b); createShell(rack, LAYER); createLegs(rack, LAYER); rack.traverse(o => { o.name = '' }); scene.add(rack) } }
+export function first(scene, bvh, coarse) { if (!made) { const b = seed = make(scene, bvh, coarse); b.rest(); pool.push(b); createShell(rack, LAYER); createLegs(rack, LAYER); rack.traverse(o => { o.name = '' }); scene.add(rack) } }
 
 function pick(worn, fits = () => true) {
   const free = SPECIES.map((_, i) => i + 1).filter(n => !worn.includes(n) && fits(n))
@@ -186,12 +186,15 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     if ((due -= real) > 0) return; const r = others().find(r => !r.body && !r.street); if (!r) return
     due = BETWEEN; dressBody(r); r.body.track.push(r.state, here())
   }
+  // main.js takes the first body out of the scene again and puts it back behind the menu, once its shaders are there. All bodies share
+  // them, so nobody grows before that, and nobody is suddenly there.
+  const more = (r, real) => !seed || seed.drawn.parent ? real / GROW : r.grown ? 0 : 1e-6
   // Flat ones lie there for a while. In the menu nobody stands where the player's own spider is.
   function grow(real, t) {
     for (const r of live()) if (r.body) {
       const p = r.state; if (p.flat || p.beaten) r.fell ||= t; else if (r.fell) r.fell = r.grown = 0
       const out = !p.here || r.fell && t - r.fell > LIE || !run.entered && v.fromArray(p.at).distanceTo(player.pos) < .05
-      r.grown = Math.min(1, Math.max(0, r.grown + (out ? -real / SHRINK : real / GROW))); r.body.size = smoothstep(r.grown, 0, 1)
+      r.grown = Math.min(1, Math.max(0, r.grown + (out ? -real / SHRINK : more(r, real)))); r.body.size = smoothstep(r.grown, 0, 1)
     }
     for (const r of leaving) { r.grown -= real / SHRINK; if (r.grown <= 0) drop(r); else r.body.size = smoothstep(r.grown, 0, 1) }
   }
@@ -261,7 +264,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     for (const g of [...guests]) {
       if (!g.out && (company || (g.fell ? t - g.fell > LIE : g.brawl ? t - g.calm > CALM : t - table.round.start > g.end + 500))) { g.out = true; table.dismiss(g.id) }
       if (g.brawl) scrap(g, real, t)
-      g.grown = Math.min(1, g.grown + (g.out ? -real / SHRINK : real / GROW)); if (g.grown <= 0) { guests.splice(guests.indexOf(g), 1); part(g.id, true); continue }
+      g.grown = Math.min(1, g.grown + (g.out ? -real / SHRINK : more(g, real))); if (g.grown <= 0) { guests.splice(guests.indexOf(g), 1); part(g.id, true); continue }
       g.nerve.heal(t)
       g.body.size = smoothstep(g.grown, 0, 1); const p = g.flat || g.body.track.at(t); Object.assign(g.state, table.earned(g.id), {at: p.at, q: p.q, mode: p.mode, speed: p.speed, flat: !!g.flat, beaten: !!p.beaten, over: !!g.fell || g.out, nerve: g.nerve.left, safe: g.nerve.safe(t)})
     }
@@ -286,26 +289,31 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   const routeAt = () => [player.pos.x - ORIGIN.x, player.pos.y - ORIGIN.y, player.pos.z - ORIGIN.z]
   // Keep the first lesson intact, then let even a player who missed the fly join in.
   const beginner = () => learning() && game.lesson < 10
+  // Fights are for later: until level 3 the others leave a spider alone, unless it goes for one of them itself.
+  let bold = false
+  const sheltered = () => beginner() || skills.novice && !bold
   const ready = () => !street && playing() && run.entered && !document.hidden && !skills.peace && !beginner()
   // Returning to a paused tab is still away until the player resumes.
   function share(t) {
     const p = player
     if (clock.set && playing() && run.entered && p.mode === 'ground' && !p.backStep) history.save(t, p.pos.toArray(), run.life)
-    wire.state(pack({t: clock.set ? t : 0, at: p.pos.toArray(), q: p.orientation.toArray(), ...posture(p, t),
-      here: clock.set && run.entered, chosen, flat: !!p.squash && !!game.over, away: run.away, over: !playing(), learning: learning(), nerve: run.entered && !skills.peace ? fight.nerve.left : 0, safe: fight.nerve.safe(t) || beginner() || skills.peace,
+    wire.state(pack({t: clock.set ? t : 0, at: p.pos.toArray(), q: p.orientation.toArray(), look: playing() && !street && !learning() && skills.novice ? gaze() : null, ...posture(p, t),
+      here: clock.set && run.entered, chosen, flat: !!p.squash && !!game.over, away: run.away, over: !playing(), learning: learning(), nerve: run.entered && !skills.peace ? fight.nerve.left : 0, safe: fight.nerve.safe(t) || sheltered() || skills.peace,
       title: game.title, shield: session.shield, bionic: player.bionic, stars: skills.stars, level: skills.level, spring: skills.ranks.spring, signal: playing() ? game.signal : 0, hurt: game.hurt > 0, beaten: !!game.over && game.reason === 'fight', wave: !!game.waves, threat: game.threat > 0, score: game.score, run: run.life, caught: game.caught, colour,
       ...street && streetPose(routeAt(), leap, !!p.leaping)}))
     sent = t
   }
+  const gaze = () => { camera.getWorldDirection(v); return Math.atan2(v.x, v.z) }
+  const front = ([x, y, z, w]) => [2 * (x * z + w * y), 0, 1 - 2 * (x * x + y * y)] // the way it faces. Left alone it turns to the camera, so this is only for older versions
   // Whoever is only in the menu is not here, and whoever has not been heard from yet is not either.
   function crowd() {
     const at = street ? routeAt() : player.pos.toArray()
-    people.length = 0; if (run.entered) people.push({id: me, life: run.life, away: run.away, hunting: !street && playing(), learning: !street && learning(), at: street ? streetPose(at, leap, false).at : at, way: player.vel.length() > .06 ? player.vel.toArray() : null, speed: player.vel.length(), air: player.mode !== 'ground', level: player.up.y,
+    people.length = 0; if (run.entered) people.push({id: me, life: run.life, away: run.away, hunting: !street && playing(), learning: !street && learning(), novice: !street && playing() && skills.novice, caught: game.caught, at: street ? streetPose(at, leap, false).at : at, way: !learning() ? camera.getWorldDirection(v).toArray() : player.vel.length() > .06 ? player.vel.toArray() : null, speed: player.vel.length(), air: player.mode !== 'ground', level: player.up.y,
       mode: player.mode, down: player.down, shield: session.shield, bionic: player.bionic})
     for (const g of guests) people.push({id: g.id, recorded: true, hunting: !g.state.over, at: g.state.at, speed: g.state.speed || 0, air: g.state.mode !== 'ground', level: 1})
     for (const r of others()) {
       const p = r.state, a = r.earlier, speed = a ? Math.hypot(p.at[0] - a.at[0], p.at[1] - a.at[1], p.at[2] - a.at[2]) / Math.max(.02, (p.t - a.t) / 1000) : 0
-      people.push({id: r.id, life: p.run, away: p.away, hunting: !r.street && !p.over, learning: p.learning, at: p.at, way: a && speed > .06 ? p.at.map((v, n) => v - a.at[n]) : null, speed, air: p.mode !== 'ground', level: 1 - 2 * (p.q[0] ** 2 + p.q[2] ** 2),
+      people.push({id: r.id, life: p.run, away: p.away, hunting: !r.street && !p.over, learning: p.learning, novice: p.level > 0 && p.level < 3, caught: p.caught, at: p.at, way: p.look !== null ? [Math.sin(p.look), 0, Math.cos(p.look)] : a && speed > .06 ? p.at.map((v, n) => v - a.at[n]) : p.learning ? null : front(p.q), speed, air: p.mode !== 'ground', level: 1 - 2 * (p.q[0] ** 2 + p.q[2] ** 2),
         t: p.t, earlier: a, mode: p.mode, down: p.flat || p.beaten, shield: p.shield, bionic: p.bionic})
     }
     return people
@@ -321,7 +329,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     }
     seat.copy(player.pos)
   }
-  function enter() { session.start(); run.entered = true; run.life++; fight.reset(); sit(); sent = 0; fight.nerve.come(here(), lost ? AFTER : SAFE); lost = false; if (SAY[status]) toast(...SAY[status], 2600) } // the menu has no room for it
+  function enter() { bold = false; session.start(); run.entered = true; run.life++; fight.reset(); sit(); sent = 0; fight.nerve.come(here(), lost ? AFTER : SAFE); lost = false; if (SAY[status]) toast(...SAY[status], 2600) } // the menu has no room for it
   // The kitchen goes on for everybody, so nothing slows it down, the clock of the timed hunt stands still, and the swatter is called by the host.
   function follow() { if (run.entered) { game.time = ROUND; game.slow = 1; game.onTable = 0 } }
   // While hunting the list has another place on a phone, so it fades out, moves and comes back.
@@ -461,7 +469,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   }
   const fight = createFight({
     open,
-    mine: () => ({id: me, at: player.pos.toArray(), up: ready() && player.mode !== 'reel', leaping: player.leaping && player.mode === 'air', saved: under()}),
+    mine: () => { const saved = under(); return {id: me, at: player.pos.toArray(), up: ready() && player.mode !== 'reel' && (saved || !sheltered()), leaping: player.leaping && player.mode === 'air', saved} }, // a push out from under the swatter helps anybody
     rival: id => { const r = rivals.get(id); return r?.here && r.state && !r.state.away ? {at: r.state.at, t: r.state.t, fights: r.state.mode !== 'reel' && r.state.nerve > 0 && !r.state.over && (r.state.level || !r.state.learning)} : null },
     send: e => wire.event(e),
     // This player was hit, from this direction.
@@ -513,7 +521,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     // Compute both kinds of display before sharing the pose with other players.
     game.threat = hunting && game.signal === 3 ? 1 : 0
     game.hurt = Math.max(0, (game.hurt || 0) - real)
-    if (hunting && beginner()) taught = true; else if (hunting && taught) { taught = false; fight.nerve.come(t) } // the first catch is made: from now on it is one of them, after a moment
+    if (hunting && sheltered()) taught = true; else if (hunting && taught) { taught = false; if (!bold) fight.nerve.come(t) } // level 3 is reached: from now on it is one of them, after a moment
     if (hunting) for (const r of rivals.values()) {
       const b = r.body; if (!b?.shown || r.grown < .9 || r.state.flat || r.state.beaten || r.fell) continue
       const d = b.pos.distanceTo(player.pos); if (d > REACH) continue
@@ -545,9 +553,10 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   }
   let bumped = 0, told = false; try { told = localStorage.getItem('spider-fought') === '1' } catch {}
   // Said once: the others are not only there to look at.
-  function nearby() { if (told || game.tips === false || player.mode !== 'ground') return; told = true; try { localStorage.setItem('spider-fought', '1') } catch {} hint(coarse ? 'Aim at a spider. Hold Pounce, then release.' : 'Aim at a spider. Hold Space, then release.', 6000) }
+  function nearby() { if (told || sheltered() || game.tips === false || player.mode !== 'ground') return; told = true; try { localStorage.setItem('spider-fought', '1') } catch {} hint(coarse ? 'Aim at a spider. Hold Pounce, then release.' : 'Aim at a spider. Hold Space, then release.', 6000) }
   // The pounce found somebody.
   function land(r, t) {
+    bold = true
     dir.copy(player.vel).setY(0); if (dir.lengthSq() < 1e-4) dir.subVectors(r.body.pos, player.pos).setY(0); dir.normalize(); const way = dir.toArray()
     tufts.burst(r.body.pos, dir, shade(r.colour), 28); audio.play('strike'); game.film = Math.min(game.film, .3); game.shake = Math.max(game.shake, .22)
     player.bounce(side.copy(dir).negate())
@@ -569,7 +578,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   const REST = new T.Vector2()
   function scrap(g, real, t) {
     const slow = Math.min(.05, real) * (g.brawl.player.thrown ? .45 : 1); if (g.fell) { g.brawl.player.update(slow, REST, 0); return } if (g.out) return // whoever flies off does it slowly enough to be seen
-    const mine = {id: me, pos: player.pos, vel: player.vel, safe: g.won || !ready() || fight.nerve.safe(t) || player.mode === 'reel', leaping: player.leaping}
+    const mine = {id: me, pos: player.pos, vel: player.vel, safe: g.won || !ready() || sheltered() || fight.nerve.safe(t) || player.mode === 'reel', leaping: player.leaping}
     g.near = g.brawl.pos.distanceTo(player.pos) < THREAT * 1.2 && !mine.safe
     g.brawl.player.crowd = playing() && !player.down ? [player] : []; if (!g.brawl.step(slow, [mine])) return
     dir.subVectors(player.pos, g.brawl.pos).setY(0).normalize(); const what = fight.suffer(g.id, player.pos.toArray(), dir.toArray(), t); if (what) g.calm = t; if (what === BEATEN) g.won = true // that settles it, unless the player starts again
@@ -843,7 +852,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     // The kind of spider that is right next to this one and in the picture, 1 to 12, or 0.
     beside(at) { let best = MEET, kind = 0; for (const r of rivals.values()) if (r.body?.shown && r.body.colour <= SPECIES.length && r.body.size > .9 && !r.state?.flat && !r.state?.beaten) { const d = r.body.pos.distanceTo(at); if (d < best && (v.copy(r.body.pos).project(camera), v.z < 1 && Math.abs(v.x) < .85 && Math.abs(v.y) < .85)) { best = d; kind = r.body.colour } } return kind },
     // Whoever could be pounced on, where they will be by then: the same handles as a fly. And how many hits this player still takes.
-    get foes() { return foes }, get nerve() { return {...session.read(skills.peace ? 0 : MOST, fight.nerve.safe(now) || beginner()), bionic: player.bionic} },
+    get foes() { return foes }, get nerve() { return {...session.read(skills.peace ? 0 : MOST, fight.nerve.safe(now) || sheltered()), bionic: player.bionic} },
     // The fly that sits there for somebody new.
     get guide() { return own.flies[table.guiding(me)] },
     // This player goes back to where it only looks.

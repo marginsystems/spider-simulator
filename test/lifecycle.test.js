@@ -595,6 +595,7 @@ test('createLens dispose removes resize listener and frees all targets, depthTex
   const mockRenderer = {
     shadowMap: {enabled: false, type: 0},
     toneMapping: 0,
+    debug: {checkShaderErrors: true},
     info: {autoReset: true, programs: [], reset() {}},
     setSize() { setSizeCalls++ },
     getRenderTarget: () => null,
@@ -621,6 +622,7 @@ test('createLens dispose removes resize listener and frees all targets, depthTex
     const camera = new T.PerspectiveCamera(58, 1, 0.0035, 14)
     const sun = new T.DirectionalLight()
     const lens = createLens(null, scene, camera, sun, {renderer: mockRenderer, win})
+    assert.equal(mockRenderer.debug.checkShaderErrors, false, 'a player never waits for a shader report')
     assert.equal(resizeListeners, 1)
     // Reset counters after initial resize() inside createLens (setSize calls dispose internally).
     rtDisposes = depthDisposes = matDisposes = geoDisposes = 0
@@ -653,7 +655,7 @@ test('createLens dispose removes resize listener and frees all targets, depthTex
 test('a photo is drawn at its own size, and the next frame has the window\'s size again', t => {
   const sheets = [], canvas = {}, sizes = []
   const win = Object.assign(new EventTarget(), {innerWidth: 640, innerHeight: 360, devicePixelRatio: 1, location: {search: ''}, document: {createElement: () => { const s = {getContext: () => ({drawImage: (from, x, y) => { s.drawn = [from, x, y] }})}; sheets.push(s); return s }}})
-  const renderer = {domElement: canvas, shadowMap: {}, info: {programs: [], reset() {}}, setSize(w, h, style) { sizes.push([w, h, style]) }, getRenderTarget: () => null, setRenderTarget() {}, render() {}, compile() {}}
+  const renderer = {domElement: canvas, shadowMap: {}, debug: {}, info: {programs: [], reset() {}}, setSize(w, h, style) { sizes.push([w, h, style]) }, getRenderTarget: () => null, setRenderTarget() {}, render() {}, compile() {}}
   const camera = new T.PerspectiveCamera(58, 1, .0035, 14), lens = createLens(null, new T.Scene(), camera, new T.DirectionalLight(), {renderer, win}); t.after(lens.dispose)
   let seen
   const sheet = lens.still(1200, 1500, (w, h) => { seen = [w, h, camera.aspect, ...lens.size()] })

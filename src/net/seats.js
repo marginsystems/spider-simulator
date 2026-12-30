@@ -10,5 +10,5 @@ export const seats = own => ({
     return {home: f.home.toArray(), up: f.up.toArray(), from: f.from.toArray(), time: f.time, arch: f.arch}
   },
   // In plain sight of somebody at `at`, the way they are walking. Whoever has not moved yet looks at the window.
-  ahead: (at, way) => { const spot = own.ahead({from: a.fromArray(at), look: way ? look.fromArray(way) : START.look}); return spot && {home: spot.toArray(), up: [0, 1, 0]} }
+  ahead: (at, way) => { const spot = own.ahead({from: a.fromArray(at), look: way ? look.fromArray(way) : START.look}, true); return spot && {home: spot.toArray(), up: [0, 1, 0]} }
 })

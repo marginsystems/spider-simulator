@@ -91,6 +91,8 @@ void main() {
   vec3 col = albedo * ambient * deep;
   // Sky reflected along the strand.
   col += ambient * .028 * gloss * pow(max(1. - abs(dot(T, V)), 0.), 2.) * deep;
+  // The window grazes the coat from behind. In the shade this edge is what parts a dark animal from dark wood.
+  col += dot(ambient, vec3(.2126, .7152, .0722)) * vec3(.94, 1., 1.08) * pow(1. - clamp(dot(N, V), 0., 1.), 3.) * (N.y * .4 + .6) * smoothstep(.1, .8, vT);
   #if NUM_DIR_LIGHTS > 0
     vec3 L = normalize((vec4(directionalLights[0].direction, 0.) * viewMatrix).xyz);
     float shadow = 1.;

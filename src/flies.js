@@ -37,10 +37,11 @@ export function createFlies(scene, bvh, count = own.count) {
   // A round begins with one in plain sight: a short walk ahead, down on the table, with room for a leap all the way,
   // which is beside the apple. The round begins looking at it, so it is there on a narrow screen too. It stays a while.
   let shy = own.shy // how easily they startle: less so until the first catch of someone's first round
-  function ahead({from, look}) {
+  // `wide` is for somebody in the middle of things, who may stand in a corner: then it may also be further off, or to the side.
+  function ahead({from, look}, wide = false) {
     const straight = Math.atan2(look.x, look.z)
-    for (let n = 0; n < 60; n++) {
-      const way = straight + (Math.random() - .5) * 1.7, far = .14 + Math.random() * .05
+    for (let n = 0; n < (wide ? 100 : 60); n++) {
+      const more = n >= 60, way = straight + (Math.random() - .5) * (more ? 3.2 : 1.7), far = .14 + Math.random() * (more ? .16 : .05)
       a.set(from.x + Math.sin(way) * far, .3, from.z + Math.cos(way) * far); ray.origin.copy(a); ray.direction.copy(DOWN); const h = bvh.raycastFirst(ray, T.DoubleSide); if (!h || Math.abs(h.point.y) > .002) continue
       a.copy(h.point).y += SEAT; let free = true
       for (const y of [.004, .03]) { ray.origin.copy(from); ray.origin.y += y; const d = ray.direction.subVectors(a, ray.origin).length(); ray.direction.divideScalar(d); const s = bvh.raycastFirst(ray, T.DoubleSide); if (s && s.distance < d - .004) free = false } // for the spider, and for the lens above it

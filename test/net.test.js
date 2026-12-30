@@ -1,7 +1,7 @@
 // The open kitchen, played by several players over a make-believe relay that is late and loses messages.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createTable, settle, pack, unpack, spot, COUNT, STALE, CALM, VACANT, BYTES, SILENT, CAUGHT, FLY, PUT} from '../src/net/table.js'
+import {DRY, createTable, settle, pack, unpack, spot, COUNT, STALE, CALM, VACANT, BYTES, SILENT, CAUGHT, FLY, PUT} from '../src/net/table.js'
 import {createTrack, present, between, pack as packState, unpack as unpackState, STATE, LAG} from '../src/net/track.js'
 import {createClock, createWire, read, ticket, worldOf, roomOf, OPEN, EVENTS} from '../src/net/wire.js'
 
@@ -164,6 +164,15 @@ test('the swatter waits for whoever is still learning, whoever hosts', () => {
   const s = {t: 5, at: [0, 0, 0], q: [0, 0, 0, 1], mode: 'ground', flight: 0, crouch: 0, ready: 0, here: true, flat: false, away: false, over: false, score: 0, run: 1, caught: 0, colour: 1}
   for (const learning of [true, false]) assert.equal(unpackState(packState({...s, learning}), 5).learning, learning); assert.equal(unpackState(packState(s), 5).learning, false)
 })
+test('where a beginner looks travels along, and the relay and older versions notice nothing', () => {
+  const s = {t: 5, at: [0, 0, 0], q: [.5, -.5, .5, .5], mode: 'ground', flight: 0, crouch: 0, ready: 0, here: true, flat: false, away: false, over: false, score: 0, run: 1, caught: 0, colour: 1}, plain = unpackState(packState(s), 5)
+  assert.equal(plain.look, null)
+  for (let look = -3.2; look < 3.2; look += .05) for (const q of [s.q, [0, .6, 0, .8], [.1, -.7, .7, .1]]) {
+    const row = packState({...s, q, look}), got = unpackState(row, 5), size = Math.hypot(...row.slice(4, 8)), whole = unpackState(packState({...s, q}), 5)
+    assert.ok(Math.abs(Math.atan2(Math.sin(got.look - look), Math.cos(got.look - look))) < .09, look + ' came as ' + got.look); assert.ok(size >= 900 && size <= 1100 && row.every(Number.isInteger), 'the relay refuses it')
+    got.q.forEach((v, i) => assert.ok(Math.abs(v - whole.q[i]) < .002))
+  }
+})
 test('a kitchen full of new players: whoever has a fly of its own knows it, and the messages stay short enough', () => {
   const k = kitchen(), all = Array.from({length: 12}, (_, i) => k.join({at: [i * .15 - .8, .005, i % 2 * .3], learning: true})); k.run(12_000) // kitchen() checks the length of every message
   const of = all.map(p => k.hosts[0].table.guiding(p.id)), own = of.filter(i => i >= 0); assert.ok(own.length > 4, own.length + ' have one'); assert.equal(new Set(own).size, own.length, 'nobody shares'); assert.deepEqual(all.map(p => p.table.guiding(p.id)), of)
@@ -182,6 +191,20 @@ test('somebody new always has a fly in plain sight, which puts up with more', ()
   // Running at it: somebody who knows how to hunt would have scared it by now.
   Object.assign(me, {at: [.2, .005, .16], speed: .2}); run(420); assert.equal(there(spots[0]), 1); me.learning = false; run(300); assert.equal(there(spots[0]), 0)
   Object.assign(me, {life: 2, learning: true, at: [.1, .005, .2], speed: 0}); run(4000); assert.equal(there(spots[1]), 1, 'the next life has one as well'); me.learning = false; run(60_000); assert.equal(asked, 2, 'nobody else gets one')
+})
+test('a novice keeps getting flies in plain sight after the first catch, and so does anybody who goes without for long', () => {
+  const near = [.2, .004, .1], build = () => { let asked = 0; const k = createTable({random: dice(3), send() {}, ahead: (at, way) => { asked++; k.way = way; return {home: near, up: [0, 1, 0]} }, seat: (i, how, away, was, goal) => ({home: goal?.home || [i * .05 - .8, .004, -.4], up: [0, 1, 0]})}); return {k, get asked() { return asked }} }
+  const me = more => ({id: 1, life: 1, away: false, hunting: true, learning: false, at: [.1, .005, .2], speed: 0, air: false, level: 1, way: [0, 0, -1], ...more})
+  const at = 1e6, there = k => k.flies.filter(r => r.kind !== CAUGHT && String(r.home) === String(near)).length
+  { const n = build(), p = me({novice: true, caught: 1}); let t = at; const run = ms => { for (const end = t + ms; t < end;) n.k.step(t += 16, [p]) }
+    n.k.arrive(1, [], t); run(4000); assert.equal(there(n.k), 1); assert.deepEqual(n.k.way, [0, 0, -1], 'the way it looks'); assert.ok(n.k.guiding(1) >= 0)
+    Object.assign(p, {at: [.2, .005, .16], speed: .2}); run(420); assert.equal(there(n.k), 1, 'it puts up with more'); Object.assign(p, {novice: false, caught: 3}); run(300); assert.equal(there(n.k), 0); assert.equal(n.k.guiding(1), -1) }
+  { const n = build(), p = me({caught: 5}); let t = at; const run = ms => { for (const end = t + ms; t < end;) n.k.step(t += 16, [p]) }
+    n.k.arrive(1, [], t); run(DRY - 1000); assert.equal(n.asked, 0, 'not yet'); p.caught = 6; run(DRY - 1000); assert.equal(n.asked, 0, 'a catch starts it anew'); run(4000); assert.ok(n.asked > 0); assert.ok(n.k.guiding(1) >= 0)
+    p.caught = 7; run(32); assert.equal(n.k.guiding(1), -1, 'and after a catch it is on its own again') }
+  { const n = build(), p = me({novice: true, caught: 1}); let t = at; const run = ms => { for (const end = t + ms; t < end;) n.k.step(t += 16, [p]) }
+    n.k.arrive(1, [], t); run(4000); Object.assign(p, {at: [.2, -.03, .1], speed: .2, level: -1}); run(20_000); assert.equal(there(n.k), 1, 'nobody is heard through the table') }
+  { const n = build(), p = me({}); let t = at; n.k.arrive(1, [], t); for (const end = t + 3 * DRY; t < end;) n.k.step(t += 16, [p]); assert.equal(n.asked, 0, 'whoever does not say what it caught, an older version, gets none') }
 })
 test('recorded rivals come while one is alone, one after the other, and not while somebody else is here', () => {
   const asked = [], k = createTable({send() {}, seat: () => ({home: [.4, .004, .3], up: [0, 1, 0]}), cast: at => { asked.push(Math.round(at)); return {catches: [], blows: []} }}); let t = 1e6
