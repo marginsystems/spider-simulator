@@ -17,10 +17,11 @@ export function createJourney(context) {
   const book=record(memory)
   let path=null,coming=null,part=0,again=0,gone=false,said=''
   let told=book.far>0
+  const near=()=>Math.hypot(player.pos.x-EXIT.x,player.pos.z-EXIT.z)<NEAR
   function prepare(){
     if(path||gone)return Promise.resolve(path)
     return coming??=import('./outside.js').then(({loadPath})=>loadPath(context,book,{
-      hurried:()=>trail.descending,closed:()=>gone,onPart:p=>{part=p}
+      hurried:()=>trail.descending,closed:()=>gone,calm:()=>context.calm?.(()=>trail.descending||near()),onPart:p=>{part=p}
     })).then(made=>{
       if(gone)made.dispose()
       else {path=made;performance.mark?.('way down')}
@@ -47,7 +48,7 @@ export function createJourney(context) {
     const playing=game.screen==='play'&&!game.over&&net.status==='online'
     const was=trail.descending
     again=Math.max(0,again-real)
-    if(!path&&!coming&&!again&&playing&&Math.hypot(player.pos.x-EXIT.x,player.pos.z-EXIT.z)<NEAR)prepare()
+    if(!path&&!coming&&!again&&playing&&near())prepare()
     const edge=trail.update(real,playing,!!path)
     path?.idle(real)
     if(!was&&trail.descending)context.clear()

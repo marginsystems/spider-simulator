@@ -741,7 +741,7 @@ async function start() {
   strand = createReturnLine({player, skills, button: $('#weave'), toast, sound: (name, ...a) => audio.play(name, ...a), hint: (text, ms) => hint(text, ms), touch: coarse})
   ground?.geometry?.dispose?.(); ground = null
   await together.open(); if (lifecycle.disposed) return
-  if(able) journey=createJourney({pause,nerve,struckFrom,towel,lamps,twin,say:showHint,kitchen:world.scene,daylight,scene,camera,player,bvh,net,cam,lens,spider,swatter:parts.swatter,shoes:()=>cook?.shoes,game,toast,hint,coarse,input,wardrobe,audio,learn,earn,shadeGround,eyesight,
+  if(able) journey=createJourney({pause,calm:hurried=>breaks?.before(15_000,hurried),nerve,struckFrom,towel,lamps,twin,say:showHint,kitchen:world.scene,daylight,scene,camera,player,bvh,net,cam,lens,spider,swatter:parts.swatter,shoes:()=>cook?.shoes,game,toast,hint,coarse,input,wardrobe,audio,learn,earn,shadeGround,eyesight,
     clear(){
       if(tape.enough)shelve(false)
       strand.clear();silk.clear();shut();clearTimeout(cardTimer);cardTimer=cards.length=0;game.prey=null;game.film=1;game.combo=0

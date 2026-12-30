@@ -88,13 +88,13 @@ export async function loadPath(ctx,book,options={}){
   catch(e){clear();throw e}
 }
 // It comes while somebody plays, in small steps. `hurried` says whether they already hang there waiting
-// for it, `closed` whether the game is gone, `onPart` hears how much of it is there, 0 to 1.
-async function build(ctx,book,{hurried=()=>false,closed=()=>false,onPart=()=>{}},undo,clear){
+// for it, `closed` whether the game is gone, `calm` waits for a better moment, `onPart` hears how much of it is there, 0 to 1.
+async function build(ctx,book,{hurried=()=>false,closed=()=>false,calm=()=>{},onPart=()=>{}},undo,clear){
   const {net,cam,player,spider:hero,lens,game,input,toast,learn,earn,audio,camera,daylight,scene:world}=ctx
   const wait=slices(ctx.pause,()=>hurried()?14:5)
   const rest=()=>{
     if(closed())throw new Error('The game is closed')
-    return wait()
+    return wait()?.then(calm)
   }
   // The files are most of the way there. What is left is building it.
   const got=new Map(),whole=typeof __WAY_DOWN__==='undefined'?1:__WAY_DOWN__

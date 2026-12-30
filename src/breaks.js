@@ -9,7 +9,7 @@ export function createBreaks({rest, playing, gone = () => false}) {
     // Every frame of the hunt. A single hitch says little, so none counts for more than a quarter of a second.
     frame(ms) { if (!playing()) return; seen++; usual += (Math.min(250, ms) - usual) * (seen < WARM ? 1 / seen : .04) },
     get strained() { return strained() },
-    // Nothing has been measured in the first second of a hunt, so whatever wants to begin then waits for it.
-    async before(most) { let waited = 0; while (!gone() && playing() && waited < most && (seen < WARM || strained())) { await rest(200); waited += 200 } }
+    // Nothing has been measured in the first second of a hunt, so whatever wants to begin then waits for it. `hurried`: somebody needs it now.
+    async before(most, hurried = () => false) { let waited = 0; while (!gone() && !hurried() && playing() && waited < most && (seen < WARM || strained())) { await rest(200); waited += 200 } }
   }
 }

@@ -29,3 +29,10 @@ test('a computer whose processor is the slow part keeps its picture', () => {
   // It does the same work for every size, and some seconds are worse than others while the rest of the kitchen loads.
   for (const base of [55, 90, 140]) { const p = createPace(); let q = 1, sharp = 0, t = 0, whole = 0; while (t < 90_000) { const ms = base * (1 + .15 * Math.sin(t / 2300)) + (Math.floor(t / 1000) % 7 === 0 ? base * .6 : 0) + 3 * q * q; q = p(ms); t += ms; whole += ms; sharp += ms * q } assert.ok(sharp / whole > .85, `${base} ms: ${(sharp / whole).toFixed(2)} of the picture on average`) }
 })
+test('a picture made smaller while the kitchen still loaded comes back when that was not the reason', () => {
+  // Slow at first because of the loading, a little faster afterwards, and never because of the graphics card.
+  const p = createPace(); let q = 1, t = 0, least = 1, back = 0; while (t < 60_000) { const ms = (t < 4000 ? 130 : 60) + 4 * q * q; q = p(ms); t += ms; least = Math.min(least, q); if (q < 1) back = t } assert.equal(q, 1); assert.ok(least < 1); assert.ok(back < 25_000, 'after ' + back)
+})
+test('a slow graphics card is asked about it less and less often', () => {
+  const p = createPace(), cost = q => 10 + 90 * q * q; let q = 1, t = 0, more = 0, asked = 0, was = 1; while (t < 300_000) { const ms = cost(q); q = p(ms); t += ms; if (t > 10_000 && q > .5) more += ms; if (t > 10_000 && q > was) asked++; was = q } assert.ok(asked <= 4, asked + ' times'); assert.ok(more < 15_000, 'for ' + more + ' ms')
+})
