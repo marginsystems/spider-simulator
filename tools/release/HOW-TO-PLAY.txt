@@ -8,7 +8,7 @@ Press Play. Your spider wakes up on the breakfast table.
 
 WASD to move, mouse to look, Shift to stalk. On a phone use the left stick
 and drag to look. Hold Space or Pounce, then release. Get close to a fly
-and wait for the lock. After two catches, watch for Pip.
+and wait for the lock. To leave the table, walk over the edge on the towel.
 
 You can explore the kitchen at your own pace. Release the keys or stick
 to stop, even on the cloth. Reverse to climb back up. Press F or tap

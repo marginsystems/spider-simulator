@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {createTrail,EXIT} from './trail.js'
-import {cloth,end} from './towel.js'
+import {cloth,end,rise} from './towel.js'
 import {readFileSync} from 'node:fs'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {ORIGIN} from './world.js'
@@ -34,11 +34,11 @@ test('The real window-side table rim offers a clear walk and descent', () => {
 function fixture(x,z) {
   const camera=new T.PerspectiveCamera(47,16/9,.001,8)
   const player={
-    pos:EXIT.clone().setX(x).setZ(z), vel:new T.Vector3(), up:new T.Vector3(0,1,0),
+    pos:EXIT.clone().setX(x).setZ(z).setY(EXIT.y+rise(x,z)), vel:new T.Vector3(), up:new T.Vector3(0,1,0),
     forward:new T.Vector3(0,0,-1), orientation:new T.Quaternion(0,1,0,0),mode:'ground'
   }
   camera.position.copy(player.pos).add(new T.Vector3(x-EXIT.x,.041,.083))
-  camera.lookAt(player.pos)
+  camera.lookAt(player.pos);camera.updateMatrixWorld()
   const input=new T.Vector2(),cam={yaw:0,pitch:.24}
   const trail=createTrail({camera,player,bvh,input,cam})
   return {trail,player,camera,input}
@@ -46,25 +46,24 @@ function fixture(x,z) {
 
 test('Proximity, speed and elapsed time never take the player down the thread',()=>{
   const {trail,player,input}=fixture(EXIT.x,EXIT.z)
-  player.vel.set(0,0,-.2)
-  for(let n=0;n<180;n++)trail.update(1/30,true)
+  player.vel.set(0,0,-.2);const stood=player.pos.clone()
+  for(let n=0;n<180;n++)trail.update(1/30)
   assert.equal(trail.descending,false)
   input.y=1
   trail.update(.016,false)
-  trail.update(.016,true,false)
-  player.mode='air';trail.update(.016,true)
+  player.mode='air';trail.update(.016)
   assert.equal(trail.descending,false)
-  assert.deepEqual(player.pos,EXIT)
+  assert.deepEqual(player.pos,stood)
 })
 
 for(const fps of [20,60,120])test('Hold, stop, climb, descend and retrace both hems at '+fps+' Hz',()=>{
-  const {trail,player,camera,input}=fixture(.453,-.391)
+  const {trail,player,camera,input}=fixture(.453,-.43)
   input.y=1
   const at=new T.Vector3(),prev=new T.Vector3(),eye=new T.Vector3()
   function walk(stop){
     for(let i=0;i<fps*7;i++){
       prev.copy(player.pos);eye.copy(camera.position)
-      const result=trail.update(1/fps,true)
+      const result=trail.update(1/fps)
       assert.ok(prev.distanceTo(player.pos)<.34/fps,'body jumped')
       assert.ok(eye.distanceTo(camera.position)<1.8/fps,'camera jumped')
       assert.ok(camera.position.distanceTo(player.pos)>.04)
@@ -76,11 +75,15 @@ for(const fps of [20,60,120])test('Hold, stop, climb, descend and retrace both h
   }
   walk(()=>player.pos.y<-.27)
   assert.ok(player.up.z<-.93)
-  const paused=player.pos.clone(),view=camera.position.clone()
+  // It stops as softly as on the table, and then it and the view hold still.
   input.y=0
-  for(let i=0;i<100;i++)trail.update(1/fps,true)
+  const let_go=player.pos.clone()
+  for(let i=0;i<fps*2;i++)trail.update(1/fps)
+  assert.ok(player.pos.distanceTo(let_go)<.018)
+  const paused=player.pos.clone(),view=camera.position.clone()
+  for(let i=0;i<100;i++)trail.update(1/fps)
   assert.deepEqual(player.pos,paused)
-  assert.deepEqual(camera.position,view)
+  assert.ok(camera.position.distanceTo(view)<1e-5)
   input.y=-1
   walk(()=>player.pos.y>-.15)
   input.y=1
@@ -88,7 +91,7 @@ for(const fps of [20,60,120])test('Hold, stop, climb, descend and retrace both h
   assert.ok(player.pos.distanceTo(cloth(.013,end).add(new T.Vector3(0,.0052,0)))<.002)
   trail.reset();trail.climb();input.y=-1
   walk(edge=>edge==='table')
-  assert.ok(player.pos.z>-.38)
+  assert.ok(player.pos.z>-.42&&Math.abs(player.pos.y-rise(player.pos.x,player.pos.z)-EXIT.y)<.002,'back on the cotton: '+player.pos.toArray())
   assert.ok(Math.abs(player.pos.x-.453)<.002)
   trail.dispose()
 })
@@ -108,10 +111,10 @@ test('The installed chair clears the spider and camera along the whole hanging t
   assert.ok(furniture.length)
   const ray=new T.Ray(),capsule=new T.Sphere(new T.Vector3(),.018)
   for(const offset of [-.09,-.045,0,.045,.09]){
-    const {trail,player,camera,input}=fixture(EXIT.x+offset,-.391)
+    const {trail,player,camera,input}=fixture(EXIT.x+offset,-.43)
     input.y=1
     for(let frame=0;frame<400;frame++){
-      const done=trail.update(1/60,true)
+      const done=trail.update(1/60)
       ray.origin.copy(camera.position)
       ray.direction.subVectors(player.pos,camera.position)
       const far=ray.direction.length()

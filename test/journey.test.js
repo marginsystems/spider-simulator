@@ -8,16 +8,17 @@ import {createPlayer} from '../src/player.js'
 import {constrain,letter,record} from '../adventure/travel.js'
 import {walkway} from '../adventure/passage.js'
 
-test('Pip appears after two catches across lives and remembers the reunion',()=>{
+test('The way down is open from the start, and the reunion is remembered',()=>{
   let v
   const saved={setItem:(k,s)=>v=s,getItem:()=>v}
   let b=record(saved)
-  assert.equal(b.caught,0)
-  b.feed();b=record(saved);assert.equal(b.caught,1)
-  b.feed();assert.equal(b.feed(),false)
+  assert.equal(b.far,0)
+  assert.ok(!('caught' in b)&&!('feed' in b),'no number of flies opens it')
   b.reach(7);b.reach(1)
   assert.equal(record(saved).far,7)
-  assert.equal(record(saved).caught,2)
+  // A save from when two flies were needed still counts.
+  v=JSON.stringify({caught:1,far:3,gems:5})
+  assert.deepEqual([record(saved).far,record(saved).gems],[3,5])
 })
 test('The wall stops an off-centre spider but leaves a low opening',()=>{
   const p=new Vector3(.141,.0052,1.71)

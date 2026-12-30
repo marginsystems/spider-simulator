@@ -4,8 +4,9 @@ import {lit} from '../src/light.js'
 // One continuous material coordinate, in metres, from the top fringe to the
 // floor. The same surface guides the climbing gait through both rounded hems.
 const V = T.Vector3
-const {sin,cos,abs,PI} = Math, smooth = T.MathUtils.smoothstep
+const {sin,cos,abs,min,max,PI} = Math, smooth = T.MathUtils.smoothstep
 const X = .44, W = .102, top = .169, fold = top + .0175*PI/2
+export const HALF = W, BRINK = top // half its width, and how far down it the table ends, m
 const lower = fold + .6975, curve = lower + .048*PI/2
 export const end = curve + .052
 export function cloth(u, s, out = new V()) {
@@ -39,6 +40,52 @@ export function cloth(u, s, out = new V()) {
   y+=ends*(.00022+a*.0037)*wrinkle + .00048*hem
   x+=a*(.0012*sin(47*s+u)+.00042*sin(130*s))
   return out.set(x,y,z+edge*smooth(abs(u),0,.033))
+}
+
+// Where on the cloth is this point? Fills in how far across and along it lies,
+// how high above the outer face, and which way that face looks there.
+const base=new V(), su=new V(), sv=new V(), tmp=new V()
+export function locate(p, out={}) {
+  const y=p.y, z=p.z
+  let s
+  if(z>=-.469)s=-.30-z
+  else if(y>-.0135)s=top+.0175*Math.atan2(-.469-z,y+.0135)
+  else if(y>-.711)s=fold-.0135-y
+  else if(z>-.538)s=lower+.048*Math.atan2(-.711-y,z+.538)
+  else s=curve-.538-z
+  let u=p.x-X
+  const normal=out.normal||=new V()
+  for(let i=0;i<4;i++){
+    s=min(end,max(0,s))
+    cloth(u+.0004,s,su).sub(cloth(u-.0004,s,tmp))
+    cloth(u,min(end,s+.0004),sv).sub(cloth(u,max(0,s-.0004),tmp))
+    tmp.subVectors(p,cloth(u,s,base))
+    u+=.0008*tmp.dot(su)/su.lengthSq()
+    s+=(min(end,s+.0004)-max(0,s-.0004))*tmp.dot(sv)/sv.lengthSq()
+  }
+  normal.crossVectors(su,sv).normalize()
+  out.u=u;out.s=min(end,max(0,s))
+  out.high=tmp.subVectors(p,cloth(u,out.s,base)).dot(normal)
+  // What is left lies beside the cloth, past its fringe or a selvage.
+  out.off=max(abs(u)-W, tmp.addScaledVector(normal,-out.high).length())
+  return out
+}
+
+// How high the cloth lies above the bare table at this spot. A few millimetres
+// outside its hem it comes down to the wood, so nothing hops on to it.
+export function rise(x, z) {
+  const u=x-X, s=-.30-z, out=max(0,abs(u)-W,-s)
+  if(out>=.004||s>top)return 0
+  return cloth(min(W,max(-W,u)),max(0,s),base).y*(1-smooth(out,0,.004))
+}
+// Older versions of the game, and rounds recorded before the towel lay here,
+// know only the bare table. By how much does a foot they put here have to come
+// up to stand on the cotton? What is on it already stays where it is.
+export function lift(x, y, z) {
+  // Whatever stands on the wood right beside the hem stays there.
+  if(y<-.002||y>.012||abs(x-X)>W-.001||z>-.301)return 0
+  const more=rise(x,z)-y
+  return more>.0005&&more<.012?more:0
 }
 
 let maps
@@ -81,13 +128,18 @@ function weave(){
   return material
 }
 
+function ladder(counts){
+  const rows=[0]
+  for(const [i,until] of [top,fold,lower,curve,end].entries()){
+    const from=rows.at(-1)
+    for(let j=1;j<=counts[i];j++)rows.push(T.MathUtils.lerp(from,until,j/counts[i]))
+  }
+  return rows
+}
+
 function linen(){
   const p=new V(), n=92, positions=[],uv=[],indices=[]
-  const rows=[0]
-  for(const [until,count] of [[top,45],[fold,15],[lower,107],[curve,21],[end,17]]){
-    const from=rows.at(-1)
-    for(let j=1;j<=count;j++)rows.push(T.MathUtils.lerp(from,until,j/count))
-  }
+  const rows=ladder([45,15,107,21,17])
   for(const [j,s] of rows.entries())for(let i=0;i<=n;i++){
     const u=W*(2*i/n-1)
     cloth(u,s,p)
@@ -102,6 +154,61 @@ function linen(){
   mesh.setIndex(indices)
   mesh.computeVertexNormals()
   return mesh
+}
+
+// The red thread that has come undone and lies out on the table.
+const YARN=.00054
+function loose(t,out){
+  cloth(-.012,0,out)
+  return out.set(out.x-.078*t+.017*sin(t*9),.00073+.0014*sin(t*PI*2)**8,out.z+t*.029+.007*sin(t*13))
+}
+
+// What the feet of everybody in the kitchen touch: three corners for each
+// triangle. A closed sheet, as thick as the cotton, because the view tells a
+// thin wall from a loaf by where it goes in and comes out again.
+export function clothShape(){
+  const rows=ladder([45,15,54,14,10]), n=46, thick=.0005, out=[]
+  const sheet=[[],[]], p=new V(), a=new V(), b=new V(), c=new V()
+  for(const s of rows)for(let i=0;i<=n;i++){
+    const u=W*(2*i/n-1)
+    cloth(u+.0004,s,a).sub(cloth(u-.0004,s,c))
+    cloth(u,min(end,s+.0004),b).sub(cloth(u,max(0,s-.0004),c))
+    a.cross(b).normalize()
+    cloth(u,s,p)
+    sheet[0].push(p.toArray())
+    sheet[1].push(p.addScaledVector(a,-thick).toArray())
+  }
+  const w=n+1, last=(rows.length-1)*w, [face,back]=sheet
+  const quad=(a,b,c,d)=>out.push(...a,...b,...c,...a,...c,...d)
+  for(let k=0;k<last;k+=w)for(let i=0;i<n;i++){
+    const j=k+i
+    quad(face[j],face[j+1],face[j+w+1],face[j+w])
+    quad(back[j],back[j+w],back[j+w+1],back[j+1])
+  }
+  // The front hem slopes down to the wood, so it is walked over and not climbed.
+  const low=face.slice(0,w).map(([x,y,z])=>[x,-.0002,z+max(.003,y*2)])
+  for(let i=0;i<n;i++){
+    quad(low[i],low[i+1],face[i+1],face[i])
+    quad(face[last+i],face[last+i+1],back[last+i+1],back[last+i])
+  }
+  for(let k=0;k<last;k+=w){
+    quad(back[k],face[k],face[k+w],back[k+w])
+    quad(face[k+n],back[k+n],back[k+n+w],face[k+n+w])
+  }
+  // A foot steps over a thread, it does not climb a wall of half a millimetre.
+  // So the wood comes up to it on either side.
+  const ridge=t=>{
+    loose(t,p)
+    b.subVectors(loose(min(1,t+.01),a),loose(max(0,t-.01),c)).setY(0).normalize()
+    const x=.0062*b.z, z=-.0062*b.x, high=p.y+YARN*(1-.76*t**4)
+    return [[p.x-x,-.0002,p.z-z],[p.x,high,p.z],[p.x+x,-.0002,p.z+z]]
+  }
+  for(let i=0,was=ridge(0);i<80;i++){
+    const now=ridge((i+1)/80)
+    for(let j=0;j<3;j++)quad(was[j],now[j],now[(j+1)%3],was[(j+1)%3])
+    was=now
+  }
+  return new Float32Array(out)
 }
 
 // The fringe is made of loose twisted yarns, including a long unravelled
@@ -137,10 +244,7 @@ function fringe(){
       out.z+=sign*t*length
     })
   }
-  cloth(-.012,0,p)
-  fibre(80,.00054,red,(t,out)=>{
-    out.set(p.x-.078*t+.017*sin(t*9),.00073+.0031*sin(t*PI*2)**8,p.z+t*.029+.007*sin(t*13))
-  })
+  fibre(80,YARN,red,loose)
   const geometry=new T.BufferGeometry()
   geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   geometry.setAttribute('color',new T.Float32BufferAttribute(rgb,3))

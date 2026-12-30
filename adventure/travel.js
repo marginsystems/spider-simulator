@@ -29,7 +29,7 @@ function roundBox(p,x,z,w,d,r,c=1,s=0) {
 }
 
 export function hemCrossed(p,last) {
-  return abs(p.x)<.092 && last<=2.2715 && p.z>=2.269 && p.z>last && p.y<.014
+  return abs(p.x)<.098 && last<=2.2715 && p.z>=2.269 && p.z>last && p.y<.014
 }
 export function inDrain(p){
   return p.z<.13 && abs(p.x)>1.551
@@ -114,17 +114,15 @@ export function letter({z,x},met,reunited,thread){
   return [met||reunited?'reunion':'home']
 }
 export function record(storage){
-  let caught=0,far=0,gems=0
+  let far=0,gems=0
   try {
     const old=JSON.parse(storage.getItem('spider-pip')||'{}')
-    caught=clamp(Number(old.caught)||0,0,2)
     gems=Number(old.gems)&7
     far=clamp(Number(old.far)||0,0,7)
   } catch {}
-  const save=()=>{try{storage.setItem('spider-pip',JSON.stringify({caught,far,gems}))}catch{}}
-  return {get caught(){return caught},get far(){return far},
+  const save=()=>{try{storage.setItem('spider-pip',JSON.stringify({far,gems}))}catch{}}
+  return {get far(){return far},
     get gems(){return gems},collect(i){gems|=1<<i;save()},
-    feed(){if(caught<2){caught++;save();return true}return false},
     reach(stage){if(far<stage){far=stage;save()}}
   }
 }

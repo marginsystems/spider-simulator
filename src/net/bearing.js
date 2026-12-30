@@ -13,6 +13,8 @@ export function bearing(eye, from, to) {
   return {angle, label: words[(8 + Math.round(angle * 4 / Math.PI)) % 8], cm: Math.max(1, cm), vertical: false}
 }
 
+export const distance = cm => cm < 100 ? cm + ' cm' : (cm / 100).toFixed(1) + ' m'
+
 // These updates never rebuild or re-sort the list, even when a rival moves.
 export function point(row, direction) {
   const arrow = row.firstChild, range = row.querySelector('.range')
@@ -32,6 +34,6 @@ export function point(row, direction) {
   const turn = 'rotate(' + angle.toFixed(3) + 'rad)'
   if (arrow.style.transform !== turn) arrow.style.transform = turn
   if (arrow.getAttribute('aria-label') !== label) arrow.setAttribute('aria-label', label)
-  const text = cm + ' cm'
+  const text = distance(cm)
   if (range.textContent !== text) range.textContent = text
 }

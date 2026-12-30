@@ -39,8 +39,8 @@ export function createWorldDisposer({atlas, ktx, meshopt = MeshoptDecoder, getSk
 
 // The kitchen comes in parts, each as a promise. `shape` is everything but the pictures, so it can be made ready while
 // those are still on their way. It is not in the scene yet: the caller decides when. `looks` is the pictures and the light.
-// `sky` comes by itself, a little earlier.
-export function loadWorld(level, renderer, onProgress, onWait) {
+// `sky` comes by itself, a little earlier. `laid` gives the corners of what else lies in the kitchen and can be walked on.
+export function loadWorld(level, renderer, onProgress, onWait, laid = null) {
   let bytes = 0, built = null, skyRef = null, dressed = null
   const late = new Set(), atlas = new T.Texture()
   Object.assign(atlas, {flipY: false, colorSpace: T.SRGBColorSpace, channel: 1, anisotropy: 4})
@@ -67,7 +67,7 @@ export function loadWorld(level, renderer, onProgress, onWait) {
   const rest = others.map(n => lighting.get(n) ?? load(n))
   const shape = glb.then(async file => {
     if (own.disposed) return null
-    const out = await build(level, renderer, atlas, file)
+    const out = await build(level, renderer, atlas, file, laid)
     built = out
     if (own.disposed) {
       out.bvh?.geometry?.dispose?.()
@@ -95,7 +95,7 @@ export function loadWorld(level, renderer, onProgress, onWait) {
   return {shape, sky, looks, dispose: own.dispose}
 }
 
-async function build(level, renderer, atlas, glb) {
+async function build(level, renderer, atlas, glb, laid) {
   MeshoptDecoder.useWorkers?.(2)
   const loader = new GLTFLoader().setKTX2Loader(later).setMeshoptDecoder(MeshoptDecoder), gltf = await loader.parseAsync(glb, '')
   await breathe()
@@ -128,12 +128,14 @@ async function build(level, renderer, atlas, glb) {
   // One collision mesh for everything the spider can touch.
   let total = 0
   for (const o of solids) total += o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count
-  const flat = new Float32Array(total * 3), v = new T.Vector3(); let w = 0, start = performance.now()
+  const more = laid?.() || []; await breathe()
+  const flat = new Float32Array(total * 3 + more.length), v = new T.Vector3(); let w = 0, start = performance.now()
   for (const o of solids) {
     if (performance.now() - start > 8) { await breathe(); start = performance.now() }
     const {index, attributes: {position}} = o.geometry, n = index ? index.count : position.count
     for (let i = 0; i < n; i++) { v.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(o.matrixWorld); flat[w++] = v.x; flat[w++] = v.y; flat[w++] = v.z }
   }
+  flat.set(more, w)
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(flat, 3))
   await breathe()
   const bvh = new MeshBVH(g, {maxLeafTris: 8})

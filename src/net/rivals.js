@@ -1,6 +1,6 @@
 // The other spiders: the real body and gait, with a thinner coat of thicker hairs, each dressed as another kind of jumping spider.
 import * as T from 'three'
-import {createSpider} from '../spider.js'
+import {createSpider, RIDE} from '../spider.js'
 import {createPlayer, CATCH} from '../player.js'
 import {wind, puff, alike} from '../hair.js'
 import {createTrack} from './track.js'
@@ -9,10 +9,12 @@ import {riderLine} from './lines.js'
 import {createSeat} from './seat.js'
 import {fuse} from './fused.js'
 import {COATS, coat, dye} from '../coats.js'
+import {lift} from '../../adventure/towel.js'
 
 const V = T.Vector3, {smoothstep, clamp} = T.MathUtils, still = new Proxy({}, {get: () => () => {}})
 export const COLOURS = COATS.map(c => c.ring), shade = n => coat(n).ring // 12 species followed by earned special coats; 0 has not picked one yet
 export const LAYER = 4 // the camera sees it, the small camera that films what the eyes reflect does not
+const UP = new V(0, 1, 0), R = RIDE * .001
 const NEAR = .16, WIDE = .62 // m: closer than this a rival wears its whole coat and is worked out every frame; further than this a fifth of it, every third
 
 function coats(root) { const all = new Set(); root.traverse(o => { if (o.geometry?.isInstancedBufferGeometry) all.add(o.geometry) }); return [...all] }
@@ -65,13 +67,17 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
   // The displayed center is updated even on a skipped animation frame.
   // Keep me.pos in relay coordinates for combat and silk.
   const adjusted = me.display = new V()
-  let footing = null, height = 0
+  const lean = new T.Quaternion(); let footing = null, height = 0, laid = 0
   // `frustum` and `eye` say what can be seen; what cannot is not worked out. For `dots` and `space` see detail().
   function update(dt, now, frustum, eye, dots = 1100, space = 1, lines = [], carrying = false, local = null, sample = me.track.at(now), member = null) {
     const p = me.pose = sample, {root} = spider
     if (!p?.here) return hide()
     ghost.pos.fromArray(p.at)
     adjusted.copy(ghost.pos)
+    // Its own kitchen may have no towel on the table. Here it walks on it all the same.
+    offset.copy(UP).applyQuaternion(lean.fromArray(p.q))
+    const more = p.mode === 'ground' ? lift(p.at[0] - offset.x * R, p.at[1] - offset.y * R, p.at[2] - offset.z * R) : 0
+    laid = fresh ? more : laid + (more - laid) * (1 - Math.exp(-dt * 18)); adjusted.y += laid
     if (member?.slot && member.tower) {
       const base = member.tower[0]
       // Follow turns at once, but let the upper spiders settle down into a

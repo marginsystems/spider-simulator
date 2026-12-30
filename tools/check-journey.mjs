@@ -45,11 +45,7 @@ async function enter(page) {
 }
 
 async function descend(page, identity) {
-  await page.evaluate(() => {
-    window.caught(player.pos.clone(), false, 0)
-    window.caught(player.pos.clone(), false, 0)
-  })
-  console.log('    Spider', identity.id, 'is ready to follow the thread. Loading the path…')
+  console.log('    Spider', identity.id, 'has not caught anything. Loading the path…')
   await page.waitForFunction(() => journey.ready, null, {timeout: 120000})
   await page.evaluate(() => {
     player.pos.set(.44, .0052, -.357)
@@ -79,9 +75,9 @@ async function descend(page, identity) {
   }))
   assert.equal(result.id, identity.id)
   assert.equal(result.life, identity.life)
-  assert.ok(result.caught >= 2)
+  assert.equal(result.caught, 0, 'nobody has to catch a fly first')
   assert.equal(result.status, 'online')
-  assert.ok(result.hidden)
+  assert.ok(!result.hidden, 'the list of players stays on the way down')
   assert.ok(result.sameScene, 'the original spider stays in the same scene')
   assert.ok(result.largestStep < .04, 'jump in towel path of ' + result.largestStep + ' m')
   assert.ok(result.climbing > 3, 'spider should traverse the towel over several frames')
@@ -134,7 +130,7 @@ export async function checkJourney() {
       const r = net.rivals.get(id)
       const floor = net.streetView().players.get(id)
       return !net.street && r?.street && floor && Math.abs(floor.pos.z - 2.22) < .08 &&
-        !r.body && !r.tag && !r.silk && !net.foes.some(f => f.foe === id)
+        !r.body && r.tag?.isConnected && r.tag.classList.contains('apart') && r.tag.far.textContent.startsWith('↓') && !r.silk && !net.foes.some(f => f.foe === id)
     }, ia.id)
     assert.equal(await a.evaluate(() => net.streetView().players.size), 0)
     await a.waitForFunction(id => net.rivals.get(id)?.body?.shown && !net.foes.length, ib.id)
@@ -165,11 +161,11 @@ export async function checkJourney() {
       Math.abs(player.pos.x - .44) < .1 && player.pos.z > -.39, null, {timeout: 45000}) }
     finally { await next.keyboard.up('s') }
     assert.deepEqual(await next.evaluate(() => ({id: net.me, life: net.run.life})), next === a ? ia : ib)
-    assert.ok(await next.evaluate(() => scene === originScene && game.caught >= 2 && !document.querySelector('#rivals').hidden &&
+    assert.ok(await next.evaluate(() => scene === originScene && game.caught === 0 && !document.querySelector('#rivals').hidden &&
       game.screen === 'play' && net.status === 'online'))
     assert.deepEqual(worlds, ['kitchen-s', 'kitchen-s'])
     assert.deepEqual(bad, [])
-    console.log('ok  Walking back to the towel returns to the kitchen with the same life and catches')
+    console.log('ok  Walking back to the towel returns to the kitchen with the same life')
   } catch (error) {
     for (const p of clients) if (!p.isClosed()) console.error(await p.evaluate(() => ({
       screen: document.body.dataset.screen, company: document.querySelector('#company')?.textContent,

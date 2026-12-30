@@ -5,10 +5,11 @@ import {createMoves, doing, dice, start, WALK, STAND} from './fly-moves.js'
 import {heard} from './audio.js'
 import {REMIX} from './remix.config.js'
 const V = T.Vector3, own = REMIX.flies
+export const SEAT = UNIT * 2 // from where a fly stands to its middle, m
 export function createFlies(scene, bvh, count = own.count) {
   const model = bottleFly(), skin = bottleSkin(), wing = bottleWing()
   const shape = model.jointed ? model : rigid(model), shade = bottleShadow(), hide = jointed(skin), around = new T.Sphere(new V(0, 0, -.6), 6), still = new T.Matrix4()
-  let held = 0, met = 0; const flies = [], a = new V(), b = new V(), back = new V(), here = new V(), ray = new T.Ray(), DOWN = new V(0, -1, 0), SEAT = UNIT * 2, pose3 = new T.Euler(0, 0, 0, 'YXZ')
+  let held = 0, met = 0; const flies = [], a = new V(), b = new V(), back = new V(), here = new V(), ray = new T.Ray(), DOWN = new V(0, -1, 0), pose3 = new T.Euler(0, 0, 0, 'YXZ')
   for (let i = 0; i < count; i++) {
     // A fly is one shape with 32 parts. Where they are stands in a small picture of its own, which is filled in just before it is drawn.
     const g = new T.Group(), bones = new T.Skeleton(Array.from({length: PARTS}, () => new T.Bone()), Array(PARTS).fill(still)).computeBoneTexture(); bones.update = () => {}

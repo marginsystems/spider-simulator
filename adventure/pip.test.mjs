@@ -48,16 +48,16 @@ for (const fps of [20, 60, 120]) test('Pip runs the whole route from cloth to ne
 test('A visitor starts the chase on the towel. The same spider waits and waves if nobody follows', () => {
   const world = new Scene(), pip = createPip(world, floor)
   const root = world.getObjectByName('Pip'), start = root.position.clone()
-  const ctx = {net:{status:'online', run:{entered:true}, rivals:new Map()}, game:{screen:'play'}, player:{pos:start}}
+  const ctx = {net:{status:'online', run:{entered:true}, rivals:new Map()}, game:{screen:'play'}, player:{pos:new Vector3(-.2,.0052,.3)}}
   const frame = {players:new Map()}
-  const step = () => pip.update(1/60, ctx, frame, false)
+  const step = () => pip.update(1/60, ctx, frame)
   frame.players.set(9, {pos:new Vector3(-1.4,.0052,1.98)})
   frame.players.set(10, {pos:new Vector3(0,.0052,2.9)})
   frame.players.set(11, {pos:new Vector3(.145,.0052,-1.835)})
   ctx.net.rivals.set(11,{state:{over:true}})
   for (let i = 0; i < 20; i++) step()
   assert.ok(root.position.equals(start))
-  ctx.net.rivals.set(2, {here:true, body:{shown:true, pos:start}, state:{caught:2}})
+  ctx.net.rivals.set(2, {here:true, body:{shown:true, pos:start}, state:{caught:0}})
   for (let i = 0; i < 50; i++) step()
   assert.ok(root.position.distanceTo(start) > .04)
   const stopped = root.position.clone()

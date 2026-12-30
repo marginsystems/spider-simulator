@@ -478,8 +478,11 @@ export function createPlayer(bvh, events) {
     const home = s.safe.clone(); home.x = clamp(home.x, .03 - x, x - .03); home.z = clamp(home.z, .03 - z, z - .03); home.y = Math.max(home.y, R)
     const edge = new V(); if (over(pos)) edge.copy(lip); else { edge.set(clamp(pos.x, -x, x), 0, clamp(pos.z, -z, z)); if (x - Math.abs(pos.x) < z - Math.abs(pos.z)) edge.x = x * (Math.sign(pos.x) || 1); else edge.z = z * (Math.sign(pos.z) || 1) }
     let least = Infinity; for (const o of ways) { const d = Math.abs(o.x ? edge.x * o.x - x : edge.z * o.z - z); if (d < least) { least = d; w.copy(o) } }
-    const off = (d, y) => edge.clone().addScaledVector(w, d).setY(y), top = off(-.012, R + .003); if (home.distanceTo(top) > .2 || !clear(top, home)) home.copy(off(-.03, R)); b.subVectors(home, edge).setY(0); if (b.lengthSq() < 1e-5) b.copy(w).negate(); b.normalize()
-    return [[off(.013, -.12), off(.011, -.004), off(.004, R + .004), off(-.012, R + .003), home], [[1, -.003], [3, .004]], [frame(w, DOWN), frame(w, UP), frame(UP, w.clone().negate()), frame(UP, b.clone())], .008]
+    // A cloth may hang down over the edge and lie on the table there. The way goes round the outside of it and on top.
+    let hem = 0; for (const y of [-.004, -.04, -.08, -.12]) { a.copy(edge).addScaledVector(w, .06).setY(y); brink.copy(w).negate(); hem = Math.max(hem, .06 - sight(a, brink, .06)) } if (hem < .002) hem = 0
+    const laid = p => { probe.copy(p).setY(.05); const high = .05 - sight(probe, DOWN, .06); if (high > .0005 && high < .012) p.y = Math.max(p.y, R + high + (p === home ? 0 : .003)); return p }
+    const off = (d, y) => edge.clone().addScaledVector(w, d).setY(y), top = laid(off(-.012, R + .003)); if (home.distanceTo(top) > .2 || !clear(top, home)) home.copy(off(-.03, R)); laid(home); b.subVectors(home, edge).setY(0); if (b.lengthSq() < 1e-5) b.copy(w).negate(); b.normalize()
+    return [[off(.013 + hem, -.12), off(.011 + hem, -.004), laid(off(.004 + hem * .5, R + .004)), top, home], [[1, -.003], [3, .004]], [frame(w, DOWN), frame(w, UP), frame(UP, w.clone().negate()), frame(UP, b.clone())], .008]
   }
   function reeling(dt) {
     s.departed = null

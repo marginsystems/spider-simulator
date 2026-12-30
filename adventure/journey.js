@@ -10,23 +10,35 @@ export async function createJourney(context) {
   try {memory=localStorage} catch {}
   const book=record(memory)
   const path=await loadPath(context,book)
-  function feed(){book.feed()}
+  let told=book.far>0
+  // Back on the table the kitchen's own view takes over from where the lens is.
+  function release(){
+    trail.reset()
+    player.useGround(context.bvh)
+    context.resume(trail.target)
+  }
   function step(real){
     const playing=game.screen==='play'&&!game.over&&net.status==='online'
-    const unlocked=book.caught>=2, was=trail.descending
-    const edge=trail.update(real,unlocked,playing)
+    const was=trail.descending
+    const edge=trail.update(real,playing)
     path.idle(real)
     if(!was&&trail.descending)context.clear()
     if(edge==='floor'){
       trail.reset()
       path.enter()
-    }else if(edge==='table'){
-      trail.reset()
-      player.useGround(context.bvh)
+    }else if(edge==='table')release()
+    // Once, for somebody who has never been down there.
+    if(!told&&playing&&!game.lesson&&!trail.descending&&player.mode==='ground'&&trail.on()){
+      told=true
+      context.toast('This towel hangs to the floor. Walk on over the edge.',false,3200)
     }
   }
-  return {step,feed,exit:EXIT,ready:true,get active(){return net.street},
+  return {step,exit:EXIT,ready:true,get active(){return net.street},
     get descending(){return trail.descending},get surface(){return trail.surface},
+    // A leap from the cloth on the table is a leap like any other.
+    leap(){if(trail.level)release();return !trail.descending},
+    // Still over the table, where the swatter can reach it.
+    get level(){return trail.level},
     move(dt){if(path.update(dt))trail.climb()},
     cast:path.cast,path,reflect:path.reflect,
     dispose(){trail.dispose();path.dispose()}}

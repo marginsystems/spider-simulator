@@ -15,6 +15,7 @@ import {createSignals} from './signals.js'
 import * as T from 'three'
 import {createLens} from './lens.js'
 import {loadLevel, loadWorld} from './world.js'
+import {clothShape} from '../adventure/towel.js'
 import {createStage, createDawn, levelGround} from './stage.js'
 import {createSpider, RIDE} from './spider.js'
 import {createPlayer, START} from './player.js'
@@ -173,7 +174,6 @@ function earn(points, p) {
 function caught(p, air, bite, healed = false) {
   const far = Math.hypot(p.x - player.launch.x, p.z - player.launch.z), {points, record: longest} = take(game, air, far); tape.caught(bite, points); treasure()
   trials.catch(game, air)
-  journey?.feed()
   record(air ? 'air' : 'fly')
   $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); $('#combo').textContent = '×' + game.combo; $('#combo').style.setProperty('--left', 1); $('#combo').classList.add('on'); bump($('#combo'))
   floater(p, '+' + points, camera, healed); audio.play('snap', game.combo); if (healed) audio.play('heal'); if (air) learn('ruler')
@@ -269,7 +269,7 @@ if (!PORTAL && window.OWA?.open) $('#maker').onclick = e => { e.preventDefault()
 // ---------------------------------------------------------------- input
 function leap(down) {
   $('#leap').classList.toggle('down', down)
-  if (game.screen !== 'play' || game.over || journey?.descending || (able && net?.status!=='online')) return
+  if (game.screen !== 'play' || game.over || (able && net?.status!=='online') || journey?.descending && !(down && journey.leap())) return
   if (down) { player.press(); if (!game.lesson) hint('') } else player.release()
 }
 const onResize = () => { game.still = 0 }
@@ -318,11 +318,13 @@ const swat = {
       toast('Shell broke · Swat blocked', true, 1900); audio.play('shield')
       return
     }
-    if (hit && !game.over) { finish('swat'); learn(found().has('curl') ? 'blue' : 'curl'); player.squash = 1; player.pin(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.root.updateMatrixWorld(true); remains.leave(spider.root.matrixWorld, player.closest, -RIDE); audio.play('squash') }
+    if (hit && !game.over) { if (journey?.level) journey.leap(); finish('swat'); learn(found().has('curl') ? 'blue' : 'curl'); player.squash = 1; player.pin(); spider.root.position.copy(player.pos); spider.root.quaternion.copy(player.orientation); spider.root.updateMatrixWorld(true); remains.leave(spider.root.matrixWorld, player.closest, -RIDE); audio.play('squash') }
     else if (saved && !game.over) { toast('Under cover'); learn('nest') }
     else if (close && !game.over) { game.score += DODGE; treasure(); trials.dodge(game.score); $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); toast('Close one +' + DODGE); learn('hear') }
   }
 }
+// It cannot reach a spider that hangs over the edge, and hanging there is no dodge either. One that is still on the tabletop it can.
+const swatOnCloth = {...swat, hit: (blow, ...at) => swat.hit(journey.level ? blow : {}, ...at)}
 function control(dt) {
   hands.way(input)
   if (game.over || game.screen !== 'play') input.set(0, 0)
@@ -410,8 +412,11 @@ function tick(real) {
       journey.step(real)
       spider.root.position.copy(player.pos);spider.root.quaternion.copy(player.orientation)
       spider.update(real,{grounded:true,velocity:player.vel,surface:journey.surface,flight:0,wave:0})
-    }else journey.move(real)
-    spider.root.updateMatrixWorld(true)
+      spider.root.updateMatrixWorld(true)
+      // The kitchen above goes on without it.
+      flies.update(real,clock,game.screen==='play'?player.pos:spinner.set(0,-9,0),{airborne:false,speed:player.vel.length(),mouth:tmp.set(0,-3.3,9.9).applyMatrix4(spider.head.matrixWorld),quat:spider.head.getWorldQuaternion(quat)},()=>{},()=>{})
+      swatter.update(real,player.pos,player.vel,true,swatOnCloth)
+    }else{journey.move(real);spider.root.updateMatrixWorld(true)}
     if(world.scene.visible)cook?.update(real) // breakfast goes on while the spider is on the floor
     const focus=-tmp.copy(player.pos).applyMatrix4(camera.matrixWorldInverse).z
     cam.near=focus-.013;cam.far=focus+.021
@@ -619,7 +624,7 @@ async function start() {
   ground = levelGround()
   world = {bvh: ground, sunDir: new V(...level.sun).normalize()}
   daylight.rise(world.sunDir, level.sunEnergy, LOOK); const stage = createStage(scene, START.at); scene.add(...lights)
-  coming = loadWorld(level, renderer, n => { wait.bytes = Math.min(1, n / total) }, late => { wait.late = late })
+  coming = loadWorld(level, renderer, n => { wait.bytes = Math.min(1, n / total) }, late => { wait.late = late }, able ? clothShape : null)
   const extension=able ? buildExtension({scene,camera,lens,coarse}) : null
   extension?.catch(()=>{}) // awaited with the other boot work before Play
   const others = able ? import('./net/join.js').catch(() => null) : null // if it does not come, enter() asks again and says so
@@ -670,8 +675,9 @@ async function start() {
     clear(){
       if(tape.enough)shelve(false)
       strand.clear();silk.clear();shut();clearTimeout(cardTimer);cardTimer=cards.length=0;game.prey=null;game.film=1;game.combo=0
-      marks(null,player,false,false);nerve(null);lab(0,player,false)
-    }})
+      marks(null,player,false,false);nerve(null);lab(0,player,false);hint('')
+    },
+    resume(look){cam.blend=0;cam.fov=camera.fov;cam.aim.subVectors(look,player.pos);view.reset()}})
   if(lifecycle.disposed){journey?.dispose();return}
   dawn.open(); setScreen('menu'); wait.done(); together.draw(); profile.refresh(); $('#dailyHint').disabled = $('#mySpider').disabled = $('#skills').disabled = $('#collection').disabled = tips.disabled = false
   // Sharper pictures slide in one by one, slower while somebody plays.

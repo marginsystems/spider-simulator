@@ -18,7 +18,7 @@
 
 Be a real jumping spider on a very large breakfast table.
 
-Spider Simulator is an open-source, third-person browser game built with **Three.js** and WebGL 2. Its jumps, steps, silk and eyes follow published research. Catch two flies and watch for Pip. Follow her down the towel, through the pipework and across the street. Search the stone maze beside her silk retreat for three lost earrings. There are 36 spider facts to discover along the way.
+Spider Simulator is an open-source, third-person browser game built with **Three.js** and WebGL 2. Its jumps, steps, silk and eyes follow published research. Watch for Pip, the little gold spider. Follow her down the towel, through the pipework and across the street. Search the stone maze beside her silk retreat for three lost earrings. There are 36 spider facts to discover along the way.
 
 [Play it free on Open Web Arcade](https://openwebarcade.com/games/spider-simulator). It runs in your browser, there is nothing to install, and touch controls are included. The site also lists other [open-source Three.js games](https://openwebarcade.com/engine/three-js).
 
@@ -37,7 +37,7 @@ The downloaded build needs Node.js 18 or newer and WebGL 2. The included server 
 
 On [Open Web Arcade](https://openwebarcade.com/games/spider-simulator), press **Play** to hunt the same flies as everyone else, with no clock. **Invite a friend** copies the link. Everyone wakes up on the breakfast table, including people who follow older invitation links.
 
-**Find Pip.** After two catches, you can follow Pip off the table. Stop, turn or reverse on the hanging cloth. On the floor, look for small signs of life. Pip takes short runs and waits for you. If you turn back she comes looking for you. You can also explore the rest of the kitchen. Press F or tap Cast silk when close to the spool.
+**Find Pip.** The towel hangs from the table to the floor. Walk over the edge on it whenever you like, or follow Pip. Stop, turn or reverse on the hanging cloth. On the floor, look for small signs of life. Pip takes short runs and waits for you. If you turn back she comes looking for you. You can also explore the rest of the kitchen. Press F or tap Cast silk when close to the spool.
 
 **At the curb.** Other spiders can help you chase off the two thread thieves. Aim for the roach itself, wait for the charge to pass and pounce. Both hits count, whoever lands them. Walk past on the left to reach the crossing. The yellow dashes make a safe rest stop. If a foot catches you, you keep your progress. Look for a familiar wave beside a curled leaf.
 

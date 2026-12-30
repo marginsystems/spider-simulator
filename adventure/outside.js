@@ -185,7 +185,7 @@ export async function loadPath(ctx,book){
     garden.visible=p.z<1.72
     ctx.kitchen.visible=p.z>.44
     visitors(dt,frame.players)
-    pip.update(dt,ctx,frame,book.caught>=2)
+    pip.update(dt,ctx,frame)
     if(p.z<1.62)roaches.update(dt,frame.actors)
     if(p.y<.6||indoorPower!==null||lit!=='kitchen')light()
     if(p.y<.24){

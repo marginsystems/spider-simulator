@@ -144,15 +144,14 @@ export function createPip(world, ground) {
   root.quaternion.copy(motion.orientation)
   const local=new V().subVectors(motion.pos,ORIGIN)
   spider.plant(motion.surface)
-  function update(dt, {player, game, net}, frame, unlocked) {
+  function update(dt, {player, game, net}, frame) {
     // Read the shared positions without draining the event queue a second
     // time or moving anybody's collider. A companion can start the chase.
     let nearest = 0
-    if (net.run.entered && game.screen==='play' && !game.over && unlocked)
+    if (net.run.entered && game.screen==='play' && !game.over)
       nearest = net.street ? progress(player.pos.x - ORIGIN.x, player.pos.z - ORIGIN.z) : approach(player.pos)
     for (const r of net.rivals.values())
-      if (r.here && !r.recorded && !r.street && r.body?.shown && !r.state.over &&
-          (r.state.caught >= 2 || r.body.pos.y < -.012))
+      if (r.here && !r.recorded && !r.street && r.body?.shown && !r.state.over)
         nearest = max(nearest, approach(r.body.pos))
     for (const [id,{pos}] of frame.players) {
       if (!net.rivals.get(id)?.state?.over) nearest = max(nearest, progress(pos.x, pos.z))

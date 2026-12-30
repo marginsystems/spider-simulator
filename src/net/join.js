@@ -8,6 +8,8 @@ import {createTable, spot, swatTimes, CAUGHT, FLY} from './table.js'
 import {createWire, createClock, ticket, worldOf} from './wire.js'
 import {createCrossing, streetPose, readStreet} from './crossing.js'
 import {ORIGIN} from '../../adventure/world.js'
+import {lift} from '../../adventure/towel.js'
+import {SEAT} from '../flies.js'
 import {createRival, createSpace, shade, COLOURS, LAYER, HAIRS} from './rivals.js'
 import {screen as hairScreen} from '../hair.js'
 import {coat, SPECIES} from '../coats.js'
@@ -21,7 +23,8 @@ import {seats} from './seats.js'
 import {createFight, createNerve, passed, AFTER, SAFE, MOST, MERCY, NEAR, HIT, BEAT, RESCUE, STRUCK, BEATEN, CLASH, SAVED} from './fight.js'
 import {impact} from '../skills.js'
 import {showSignal} from '../signals.js'
-import {bearing, point} from './bearing.js'
+import {bearing, distance, point} from './bearing.js'
+import {beyond, edge, stack} from './pins.js'
 import {createSession} from './session.js'
 import {createSupply} from './supply.js'
 import {createShell} from './shell.js'
@@ -35,6 +38,7 @@ const GUEST = 900_000_001, APART = .035, MEET = .07 // the first id of a recorde
 const PLACES = [[0, 0], [-.04, .01], [.04, .01], [-.08, 0], [.08, 0], [-.02, .045], [.03, .05], [-.06, .05], [.07, .045], [-.12, .01], [.12, .01], [-.1, .05], [.11, .05]] // around where everyone comes in, m
 const AHEAD = [-.024, -.032] // where a recorded rival begins on a phone: next to the player it would be outside the narrow picture
 const REACH = .3, THREAT = .075, CALM = 15_000, FORWARD = new V(0, 0, 1) // m: how far off another spider can be aimed at, and how near one raises its legs; ms without a hit until a recorded rival has had enough
+const LEVEL = .06, FAR = .6 // m: from how much higher or lower, and from how far off, a name also says where
 const LIE = 2600, SHRINK = .4, GROW = .45, BETWEEN = .15, ROWS = 6 // ms a flat spider stays; seconds to go, to come, and between two who come; names in the list
 // Bodies are kept once they are made, since making one takes a moment and people come and go.
 const pool = [], rack = new T.Group(); let made = 0 // on the rack are a shell and a set of legs that nobody wears
@@ -120,7 +124,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   }
   function label(name, colour, note = '') {
     const tag = document.createElement('div'); tag.className = 'tag'; tag.append(document.createElement('i'), name); if (note) { const small = document.createElement('small'); small.textContent = note; tag.append(small); tag.classList.add('recorded') }
-    tag.style.setProperty('--c', css(colour)); document.querySelector('#shade').after(tag); return tag // behind the buttons and the menu
+    tag.style.setProperty('--c', css(colour)); tag.far = document.createElement('span'); tag.far.className = 'far'; tag.append(tag.far); document.querySelector('#shade').after(tag); return tag // behind the buttons and the menu
   }
   // Keep the socket and truce while a tab sleeps, but release its body and seat.
   // A returning spider starts with a fresh track instead of crossing the table.
@@ -147,13 +151,17 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     const route = readStreet(p)
     if (route) {
       if (!r.street || p.run !== was?.run) {
-        drop(r)
+        if (!r.street && was?.here && run.entered && !known) toast(`${r.name} climbed down the towel`)
+        // The name stays over it all the way down.
+        const {tag} = r; r.tag = null; drop(r); r.tag = tag
         r.grown = r.fell = 0
-        r.street = createTrack()
+        r.street = createTrack(); r.place = null
+        if (!tag) nametag(r)
       }
       r.street.push(route, t)
     } else if (r.street) {
       r.street = null
+      if (r.here && run.entered && !known) toast(`${r.name} is back on the table`)
       // A visitor climbing back onto the towel is already in sight. Restore
       // the full-size table mesh this frame instead of playing a join fade.
       if (r.here && p.run === was?.run) { dressBody(r); r.grown = 1 }
@@ -165,10 +173,13 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   function part(id, instantly) { const r = rivals.get(id); if (!r) return; rivals.delete(id); fight.forget(id, r.recorded); if (r.body && !instantly) leaving.add(r); else drop(r) }
   function drop(r) { r.shell?.dispose(); r.legs?.dispose(); r.legs = r.shell = null; r.tag?.remove(); if (r.body) { r.body.rest(); pool.push(r.body) } r.tag = r.body = null; leaving.delete(r) }
   const live = () => [...rivals.values()].filter(r => !r.recorded), others = () => live().filter(r => r.here), clear = () => { for (const r of live()) part(r.id, true) }
-  function dressBody(r) {
-    r.body = lend(r.colour)
+  function nametag(r) {
     r.tag = label(r.name, r.colour)
     if (r.supporter) showSupporter(r, true)
+  }
+  function dressBody(r) {
+    r.body = lend(r.colour)
+    if (!r.tag) nametag(r)
   }
   // Whoever has just come in gets a body. One after the other, so the picture never waits for a whole crowd.
   function embody(real) {
@@ -325,27 +336,91 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   const peaceful = r => r.state.level && !r.state.nerve && !r.state.beaten && !r.state.over
   const eye = new V()
   function afterFrame(real) {
-    if (street) return
-    // They fold away when the round is over. Only under the swatter there is no time for that.
-    const wears = run.entered && !game.over
-    shell.update(real, spider.tail, wears && session.shield, !player.squash)
-    legs.update(real, spider, wears && player.bionic, !player.squash)
+    if (!street) {
+      // They fold away when the round is over. Only under the swatter there is no time for that.
+      const wears = run.entered && !game.over
+      shell.update(real, spider.tail, wears && session.shield, !player.squash)
+      legs.update(real, spider, wears && player.bionic, !player.squash)
+    }
     camera.getWorldDirection(eye)
     const show = playing() && run.entered && !run.away
     for (const [id, row] of rows) {
       const r = rivals.get(id)
       if (!id || r?.recorded) continue
       const p = r?.state
-      const track = show && r?.here && !p.over && !p.flat && !p.beaten && r.body?.shown
-      point(row, track ? bearing(eye, player.pos, r.body.pos) : null)
+      const track = show && r?.here && !p.over && !p.flat && !p.beaten && (r.street ? r.place : r.body?.shown && r.body.pos)
+      point(row, track ? bearing(eye, player.pos, track) : null)
     }
+  }
+  // What part of the way down somebody is on.
+  function below(r) {
+    if (r.recorded) return ''
+    if (!r.street) return r.state.at[1] < -.03 && r.state.at[2] < -.48 && Math.abs(r.state.at[0] - ORIGIN.x) < .12 ? 'on the towel' : ''
+    const z = r.place ? r.place.z - ORIGIN.z : 3
+    return z > 1.66 ? 'on the floor' : z > .46 ? 'in the pipes' : z > -1.72 ? 'on the street' : 'at Pip’s nest'
+  }
+  // From another level, or from far off, a name also says how far and whether up or down.
+  function apart(r, at) {
+    const up = at.y - player.pos.y, far = at.distanceTo(player.pos), away = Math.abs(up) > LEVEL || far > FAR
+    r.tag.classList.toggle('apart', away)
+    if (!away) return
+    const text = (up > LEVEL ? '↑ ' : up < -LEVEL ? '↓ ' : '') + distance(Math.round(far * 100))
+    if (r.tag.far.textContent !== text) r.tag.far.textContent = text
+  }
+  function hold(tag, x, y, shown) {
+    tag.style.opacity = shown ? 1 : 0
+    if (shown) tag.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`
+  }
+  // `v` is the point over its head in the picture. On another level the name stays in sight when that point does not.
+  const held = [], over = new V()
+  function hang(r, at, here, shown) {
+    apart(r, at)
+    const far = at.distanceTo(player.pos), other = here && !r.recorded && beyond(player.pos.y, at.y, far), x = (v.x * .5 + .5) * innerWidth, y = (.5 - v.y * .5) * innerHeight
+    r.tag.classList.toggle('level', other)
+    if (!other && !(r.pin && shown)) { r.pin = null; hold(r.tag, x, y, shown); return }
+    // A name that is already up slides over to its new place, one that was not appears there.
+    r.pin ||= {up: 0, to: 0, fresh: true, k: shown && r.tag.style.opacity === '1' ? 0 : 1}
+    edge(camera, over.copy(at).addScaledVector(UP, .013), innerWidth, innerHeight, coarse, r.pin).far = far
+    Object.assign(r.pin, {other, plain: shown, px: x, py: y}); if (!other) r.pin.held = false
+    held.push(r)
+  }
+  function pinned(real) {
+    stack(held, real)
+    for (const r of held) {
+      const {pin} = r; pin.k = pin.plain ? pin.k + ((pin.other ? 1 : 0) - pin.k) * (1 - Math.exp(-real * 10)) : 1
+      hold(r.tag, pin.px + (pin.x - pin.px) * pin.k, pin.py + (pin.y - pin.up - pin.py) * pin.k, pin.shown)
+      if (!pin.other && pin.k < .01) r.pin = null
+    }
+    held.length = 0
+  }
+  // Those who are down there have their bodies from the way itself, see outside.js. Their names are here, for everybody on every level.
+  function poseVisitors(real, t) {
+    const watched = ['play', 'pause', 'over'].includes(game.screen)
+    for (const r of rivals.values()) {
+      if (!r.street || !r.tag) continue
+      const p = r.here && !r.state.flat && !r.state.beaten && r.street.at(t)
+      if (p) (r.place ||= new V()).fromArray(p.at).add(ORIGIN)
+      if (!p || !watched) { r.pin = null; r.tag.style.opacity = 0; continue }
+      v.copy(r.place).addScaledVector(UP, .013).project(camera)
+      const badge = paused(r) ? 'Paused' : r.state.level ? 'Lv ' + r.state.level : ''
+      if (r.tag.dataset.badge !== badge) r.tag.dataset.badge = badge
+      if (r.tag.dataset.title) r.tag.dataset.title = ''
+      r.tag.classList.remove('target')
+      const sig = !r.state.over && t - r.state.t < 750 ? (r.state.signal || 0) : 0
+      if (sig && sig !== r.lastSig && playing()) audio.at('emote', r.place, sig)
+      r.lastSig = sig
+      showSignal(r.tag, sig)
+      dressTag(r.tag, {left: 0, most: 0, safe: false, leader: r === first})
+      hang(r, r.place, true, v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05)
+    }
+    pinned(real)
   }
   function standings() {
     settle()
     const all = run.entered ? [{id: 0, me: true, name: 'You', level: skills.level, colour, score: game.score}] : []
     for (const r of rivals.values()) if (listed(r)) all.push({
       id: r.id, name: r.name, recorded: !!r.recorded, level: r.recorded ? 0 : r.state.level,
-      note: r.recorded ? note(r) : paused(r) ? 'paused' : r.street ? 'exploring' : peaceful(r) ? 'peaceful' : '',
+      note: r.recorded ? note(r) : paused(r) ? 'paused' : below(r) || (peaceful(r) ? 'peaceful' : ''),
       colour: r.colour, score: r.state.score
     })
     all.sort((a, b) => b.score - a.score)
@@ -520,7 +595,6 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     player.companion = null
     player.crowd = foes = []
     game.threat = game.hurt = 0
-    list.hidden = on
     sent = 0
     tool.reset()
     shown = table.strike?.n || 0
@@ -575,7 +649,8 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
         silk.step(t, run.life)
         road(t)
       }
-      return poseRivals(real, t)
+      poseRivals(real, t); poseVisitors(real, t)
+      return standings()
     }
     meetings(real, t)
     const active = table.running(t) && playing() && run.entered && !run.away
@@ -593,7 +668,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     if (t - sent >= (run.entered && game.screen === 'play' ? SEND : IDLE)) share(t)
     if (active && clock.set && status === 'online') silk.step(t, run.life)
     if (suppliesReady()) road(t)
-    poseRivals(real, t)
+    poseRivals(real, t); poseVisitors(real, t)
     standings()
   }
   function poseRivals(real, t) {
@@ -655,13 +730,8 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
       const seen = r.body.drawn.visible, up = !r.state.beaten, whole = !r.state.flat
       r.shell?.update(real, r.body.spider.tail, up && r.state.shield, whole, seen)
       r.legs?.update(real, r.body.spider, up && r.state.bionic, whole, seen)
-      if (street) {
-        if (r.tag) r.tag.style.opacity = 0
-        r.mode = r.body.pose?.mode
-        continue
-      }
       v.copy(r.body.display).addScaledVector(UP, .013 + (player.onBack === r.solid ? .012 * player.backStep : 0)).project(camera); const near = r.body.shown && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && ['play', 'pause', 'over'].includes(game.screen) && r.grown > .9
-      if (r.grown > .9 && r.body.shown) listen(r, real)
+      if (street) r.mode = r.body.pose?.mode; else if (r.grown > .9 && r.body.shown) listen(r, real)
       if (!r.tag) continue
       const target = near && playing() && game.prey?.foe === r.id && fights(r) && ready()
       r.tag.classList.toggle('target', !!target)
@@ -677,7 +747,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
       showSignal(r.tag, sig)
       dressTag(r.tag, {left: r.fell || r.state.beaten ? 0 : r.state.nerve, most: !r.state.nerve && !r.state.beaten && !r.fell ? 0 : MOST, safe: !!r.state.safe || !r.state.level && !!r.state.learning || fight.spared(r.id, t), leader: r === first})
       const label = near && (!s.tower || s.tower.length <= 2 || s === s.tower.at(-1) || target)
-      r.tag.style.opacity = label ? 1 : 0; if (label) r.tag.style.transform = `translate(${(v.x * 50 + 50) * innerWidth / 100}px,${(50 - v.y * 50) * innerHeight / 100}px) translate(-50%,-100%)`
+      hang(r, r.body.display, r.body.shown && r.grown > .9 && ['play', 'pause', 'over'].includes(game.screen) && !(s.tower?.length > 2 && s !== s.tower.at(-1)), label)
     }
     // Keep sampled anchors immutable until every rider has rendered. The
     // walker then contacts the visible body, independent of roster order.
@@ -698,6 +768,8 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
 
   // ---------- flies and swatter, as the game knows them ----------
   const seen = [], frames = {t: 0}
+  // A host with an older version, or a round from before the towel lay there, seats them on the bare table under it.
+  const lay = (at, up) => { at.y += lift(at.x - up.x * SEAT, at.y - up.y * SEAT, at.z - up.z * SEAT) }
   function mirror(dt, t) {
     const time = t - table.round.start, on = table.running(t)
     own.flies.forEach((f, i) => {
@@ -705,8 +777,8 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
       if (table.biting(i)) { f.alive = false; return }
       if (!r || r.kind === CAUGHT) { f.alive = false; if (r?.by !== me) f.held = Math.min(f.held, 0); seen[i] = r; return }
       if (seen[i] !== r) {
-        const back = !f.alive || r.kind !== FLY; seen[i] = r; f.from.fromArray(r.from); f.home.fromArray(r.home); f.up.fromArray(r.up); f.time = Math.max(.001, r.dur / 1000); f.arch = r.arch || 0; f.fled = !!r.fled; f.alive = true; f.held = 0
-        if (back) { f.pos.fromArray(spot(r, time)); f.prev.copy(f.pos); f.pop = r.kind === FLY || time > 1500 ? 0 : 1; f.yaw = f.turn = Math.random() * 6.28; f.pitch = 0; f.tilt.setFromUnitVectors(UP, f.up) }
+        const back = !f.alive || r.kind !== FLY; seen[i] = r; f.from.fromArray(r.from); f.home.fromArray(r.home); f.up.fromArray(r.up); lay(f.from, UP); lay(f.home, f.up); f.time = Math.max(.001, r.dur / 1000); f.arch = r.arch || 0; f.fled = !!r.fled; f.alive = true; f.held = 0
+        if (back) { f.pos.fromArray(spot({...r, from: f.from.toArray(), home: f.home.toArray()}, time)); f.prev.copy(f.pos); f.pop = r.kind === FLY || time > 1500 ? 0 : 1; f.yaw = f.turn = Math.random() * 6.28; f.pitch = 0; f.tilt.setFromUnitVectors(UP, f.up) }
         if (r.kind === FLY && r.by === me) scared = true;
       }
       f.g.visible = true; f.alarm = Math.min(f.alarm, .7); f.trip = r.kind === FLY ? Math.min(1, Math.max(0, (time - r.t) / r.dur - dt * 1000 / r.dur)) : 1
