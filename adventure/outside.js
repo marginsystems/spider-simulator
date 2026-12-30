@@ -3,7 +3,7 @@ import {createWardrobe} from '../src/coats.js'
 import {resolveRoaches} from './raiders.mjs'
 import {pipeView} from './pipes.js'
 import {scavenger,gardenView} from './gutter.js'
-import {createSling,CAST,ARRIVE} from './sling.js'
+import {createSling} from './sling.js'
 import {ORIGIN} from './world.js'
 import {createPip, NEST} from './pip.js'
 import {LOOK} from '../src/phone.js'
@@ -233,25 +233,18 @@ async function build(ctx,book,{hurried=()=>false,closed=()=>false,onPart=()=>{}}
       path.update(frame.time,p,camera)
     }
   }
-  const launch=new V(),land=new V(.013,.0052,.87)
-  const silk=createSling(scene,hero,land)
-  let firing=0
+  const silk=createSling(scene,hero)
+  let clawTime=0
   function cast(){
-    if(weave.hidden||firing||player.mode!=='ground'||net.status!=='online')return
-    player.calm();launch.copy(local());firing=.001
-    silk.start();audio.play('thwip')
+    if(weave.hidden||silk.active||player.mode!=='ground'||net.status!=='online')return
+    silk.begin(player)
+    target=null
   }
-  function sling(dt){
-    firing+=dt
-    const t=smoothstep(firing,CAST,ARRIVE)
-    p.lerpVectors(launch,land,t)
-    const arch=Math.sin(Math.PI*t)
-    // The held thread pulls taut, then bends at the spider over the stream.
-    p.x+=.119*arch;p.y+=.022*arch
-    player.pos.copy(p).add(ORIGIN)
-    player.vel.set(0,0,-.23)
-    if(firing>ARRIVE){
-      firing=0;player.vel.set(0,0,0)
+  function cross(dt){
+    silk.step(player,dt,name=>audio.play(name))
+    local()
+    if(!silk.active){
+      player.useGround(path.ground)
       toast('Your first long cast!');learn('line')
     }
   }
@@ -269,7 +262,7 @@ async function build(ctx,book,{hurried=()=>false,closed=()=>false,onPart=()=>{}}
     hero.shadow=shadow
     cameraHeight=player.pos.y
     net.setStreet(true)
-    weave.title='Use the silk sling to cross the stream'
+    weave.title='Cast a silk bridge and climb over the boards'
     checkpoint=0;stage='';returning=false;hp=3;immunity=0;street.resetContacts()
     book.reach(1)
   }
@@ -334,7 +327,8 @@ async function build(ctx,book,{hurried=()=>false,closed=()=>false,onPart=()=>{}}
         dress(s,p.colour);friends.set(id,s)
       }
       const friend=friends.get(id)
-      pose(friend,dt,p.pos,p.q,p.vel,p.flight,p.charge,0,{surface:floorAt,grounded:!p.flight})
+      const riding=silk.visitor(p.riding)
+      pose(friend,dt,p.pos,p.q,p.vel,p.flight,p.charge,0,{surface:floorAt,riding,grounded:!p.flight&&!riding})
     }
   }
 
@@ -360,7 +354,7 @@ async function build(ctx,book,{hurried=()=>false,closed=()=>false,onPart=()=>{}}
     if(checkpoint)book.reach(6)
     const [next]=letter(p,found,reunited,hasThread)
     if(stage!==next){stage=next;game.trail=next}
-    weave.hidden=!(Math.hypot(x-.036,z-1.214)<.062&&!firing)
+    weave.hidden=!(Math.hypot(x-.036,z-1.214)<.062&&!silk.active)
     if(!weave.hidden){
       weave.disabled=false;label.textContent='Cast silk';weave.querySelector('small').hidden=true
     }
@@ -410,7 +404,7 @@ async function build(ctx,book,{hurried=()=>false,closed=()=>false,onPart=()=>{}}
       accumulator+=dt
       while(accumulator>=1/120){
         const last=p.z
-        if(firing)sling(1/120)
+        if(silk.active)cross(1/120)
         else{
           target=player.charging?aim(frame.actors):null
           if(player.mode==='ground')player.plan(input,cam.yaw,target)
@@ -457,7 +451,7 @@ async function build(ctx,book,{hurried=()=>false,closed=()=>false,onPart=()=>{}}
     camera.lookAt(look);camera.updateMatrixWorld()
     surroundings(dt,frame)
     const steppedOn=street.stage.visible&&street.update(t,dt,p)
-    if(playing&&steppedOn&&t>skipUntil){
+    if(playing&&steppedOn&&!silk.active&&t>skipUntil){
       damage(2,new V(steppedOn.sign,0,0))
     }
     if(playing)story(dt,t)
@@ -465,9 +459,17 @@ async function build(ctx,book,{hurried=()=>false,closed=()=>false,onPart=()=>{}}
     audio.route(p,cam.yaw,playing,t,player.vel.length())
     if(returning){leave();return true}
     hurt=Math.max(0,hurt-dt)
-    pose(hero,dt,player.pos,player.orientation,player.vel,firing?clamp((firing-CAST)/(ARRIVE-CAST),0,1):player.mode==='air'?player.airTime/Math.max(.02,player.flight):0,player.charge,
-      game.wave>0?1:0,{grounded:!firing&&(player.mode==='ground'||player.mode==='push'),push:player.mode==='push',near:player.near,hurt,open:player.open,surface:player.foothold})
-    silk.update(firing)
+    const riding=player.streamRide
+    pose(hero,playing?dt:0,player.pos,player.orientation,player.vel,player.mode==='air'?player.airTime/Math.max(.02,player.flight):0,
+      silk.active?0:player.charge,!silk.active&&game.wave>0?1:0,{
+        grounded:!riding&&(player.mode==='ground'||player.mode==='push'),push:player.mode==='push',
+        near:player.near,hurt,open:player.open,surface:player.foothold,riding,
+        crouch:silk.active?silk.brace*.72:player.charge})
+    silk.draw(playing?dt:0)
+    if(playing&&riding){
+      clawTime+=dt
+      if(hero.gait.taken()&&clawTime>.055){clawTime=0;audio.play('claw',.5)}
+    }
     ring.hidden=!player.charging
     if(player.charging){ring.classList.toggle('lock',!!target);pin(ring,target||player.aim,camera,target?.011:.001)}
   }
@@ -520,7 +522,7 @@ async function build(ctx,book,{hurried=()=>false,closed=()=>false,onPart=()=>{}}
   undo.push(()=>path.installed(false))
   // Pip climbs up over the edge of the table, or waits further down for whoever is on the way.
   pip.arrive(hurried()?WAIT+.24:.3)
-  return {enter,update,cast,camera,scene:world,root:scene,street,reflection:water.reflection,ground:path.ground,get stage(){return stage},
+  return {enter,update,cast,get crossing(){return silk.active},camera,scene:world,root:scene,street,reflection:water.reflection,ground:path.ground,get stage(){return stage},
     idle(dt){surroundings(dt,net.streetView())},
     reflect(){if(p.y<.24)water.reflect(mirrorHidden,path.surfaces,street.stage.visible&&street.road.plane.visible)},
     exposure(){return T.MathUtils.lerp(1.48,1.04,smoothstep(-p.z,-.76,-.22))},

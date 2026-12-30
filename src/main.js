@@ -287,6 +287,7 @@ if (!PORTAL && window.OWA?.open) $('#maker').onclick = e => { e.preventDefault()
 
 // ---------------------------------------------------------------- input
 function leap(down) {
+  if (down && journey?.path?.crossing) return
   $('#leap').classList.toggle('down', down)
   if (game.screen !== 'play' || game.over || (able && net?.status!=='online') || journey?.descending && !(down && journey.leap())) return
   if (down) { player.press(); if (!game.lesson) hint('') } else player.release()

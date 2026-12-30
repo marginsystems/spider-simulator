@@ -76,9 +76,17 @@ try{
   console.log('At spool',await page.evaluate(()=>{walk(1.21,630);return [[...trail],player.pos.toArray(),document.querySelector('#weave').hidden]}))
   await page.keyboard.up('w')
   console.log('Caught',await count())
+  // A held pounce is cancelled by the cast. Releasing or tapping it while
+  // crossing must clear the button and never bank a jump on the way out.
+  await page.keyboard.down('Space')
   await page.keyboard.press('f')
-  const result=await page.evaluate(()=>{for(let i=0;i<51;i++)tick(.033);return [player.pos.toArray(),game.trail]})
-  console.log('Cast',result);assert(Math.abs(result[0][2]+2.86-.87)<.03)
+  assert(await page.evaluate(()=>journey.path.crossing&&!player.charging))
+  await page.keyboard.up('Space')
+  assert(await page.evaluate(()=>!document.querySelector('#leap').classList.contains('down')))
+  await page.keyboard.press('Space')
+  assert(await page.evaluate(()=>!player.charging&&!player.fire&&!player.held))
+  const result=await page.evaluate(()=>{for(let i=0;i<140&&journey.path.crossing;i++)tick(.033);return [player.pos.toArray(),game.trail,journey.path.crossing]})
+  console.log('Cast',result);assert.equal(result[2],false);assert(Math.abs(result[0][2]+2.86-.87)<.03)
   await page.keyboard.down('w')
   console.log('At the curb', await page.evaluate(()=>{walk(-.37);return [...trail]}))
   const street=await page.evaluate(async()=>{

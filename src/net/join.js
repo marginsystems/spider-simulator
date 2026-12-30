@@ -299,6 +299,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
     const p = player
     if (clock.set && playing() && run.entered && p.mode === 'ground' && !p.backStep) history.save(t, p.pos.toArray(), run.life)
     wire.state(pack({t: clock.set ? t : 0, at: p.pos.toArray(), q: p.orientation.toArray(), look: playing() && !street && !learning() && skills.novice ? gaze() : null, ...posture(p, t),
+      ...street && p.streamRide && {mode: 'silk', riding: p.streamRide},
       here: clock.set && run.entered, chosen, flat: !!p.squash && !!game.over, away: run.away, over: !playing(), learning: learning(), nerve: run.entered && !skills.peace ? fight.nerve.left : 0, safe: fight.nerve.safe(t) || sheltered() || skills.peace,
       title: game.title, shield: session.shield, bionic: player.bionic, stars: skills.stars, level: skills.level, spring: skills.ranks.spring, signal: playing() ? game.signal : 0, hurt: game.hurt > 0, beaten: !!game.over && game.reason === 'fight', wave: !!game.waves, threat: game.threat > 0, score: game.score, run: run.life, caught: game.caught, colour,
       ...street && streetPose(routeAt(), leap, !!p.leaping)}))
@@ -638,7 +639,7 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
       if (!p) continue
       players.set(r.id, {name: r.name, colour: r.colour, pos: new V().fromArray(p.at),
         q: new T.Quaternion().fromArray(p.q), vel: new V().fromArray(p.vel).clampLength(0, 1.5),
-        flight: p.mode === 'air' ? p.flight : 0, charge: p.ready})
+        flight: p.mode === 'air' ? p.flight : 0, charge: p.ready, riding: p.riding})
     }
     return {...view, players}
   }

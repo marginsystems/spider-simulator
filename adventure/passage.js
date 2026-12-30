@@ -3,6 +3,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshBVH} from 'three-mesh-bvh'
 import {baked, field, cutaway, passageOpening} from '../src/light.js'
 import {ORIGIN} from './world.js'
+import {crossThread} from './sling.js'
 import {aside} from './aside.js'
 import {jobs} from './heavy.js'
 import {picture} from './picture.js'
@@ -154,10 +155,7 @@ export async function createPassage(scene,renderer,reflection,{rest=()=>{},tally
   }
   scene.add(drops)
 
-  for(let i=0;i<6;i++){
-    const z=1.518-i*.156
-    silk(scene,[[-.15,.112,z],[.028,.067+.003*i,z-.035],[.223,.163,z-.12]],.000105)
-  }
+  for(let i=0;i<6;i++)silk(scene,crossThread(i),.000105)
 
   const beam=new T.Points(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(Array.from({length:2100},(_,i)=>i%3===0?.22*Math.sin(i*79):i%3===1?.091*(1+Math.cos(i*3)):.52+1.8*((i%211)/211)),3)),new T.PointsMaterial({color:0xffdea0,size:.0007,opacity:.52,transparent:true,depthWrite:false}))
   beam.material.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`diffuseColor.a*=1.-smoothstep(.18,.5,length(gl_PointCoord-.5));\n#include <opaque_fragment>`)}
