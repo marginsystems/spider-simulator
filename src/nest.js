@@ -74,18 +74,19 @@ export function createNest({name, portrait, onEvent, visit, edit, chime}) {
     if (placing || !panel.open) return
     placing = true
     const old = places[index]
-    let moved
-    try { moved = await book.place(index, next, {from, expected:old}) }
+    let change
+    try { change = await book.place(index, next, {from, expected:old}) }
     finally { placing = false }
     if (!panel.isConnected) return
-    if (moved && next) onEvent('decorated')
+    if (change === 'hung') onEvent('decorated')
     links()
     if (!panel.open) return
-    if (moved) chosen = 0
+    if (change) chosen = 0
     arrange()
-    if (!moved) help.textContent = 'The web changed. Try again.'
+    if (!change) help.textContent = 'The web changed. Try again.'
     else if (next) {
-      help.textContent = treasures[next] + (from !== undefined && old ? ' swapped with ' + treasures[old] + '.' : ' hung. Tap to put away.')
+      help.textContent = change === 'swapped' ? treasures[next] + ' swapped with ' + treasures[old] + '.' :
+        treasures[next] + ' ' + change + '. Tap to put away.'
       react(buttons[index])
     } else help.textContent = treasures[old] + ' put away.'
     nextTime()

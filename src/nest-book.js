@@ -137,23 +137,29 @@ export function createNestBook({now = Date.now, storage = () => localStorage, jo
     },
     // Picking from the tray hangs a spare copy or moves one. Dragging a
     // hanging piece swaps those exact knots, even with duplicate pieces.
+    // Classify the change under the lock using the latest copy counts.
     place: (index, id, {from, expected} = {}) => exclusive(locks, () => {
       refresh()
       if (!Number.isInteger(index) || index < 0 || index >= places.length || places[index] === id) return false
       // The web may have changed in a different tab during the gesture.
       if (expected !== undefined && places[index] !== expected) return false
+      let change = 'removed'
       if (from !== undefined) {
         if (!id || !Number.isInteger(from) || places[from] !== id) return false
+        change = places[index] ? 'swapped' : 'moved'
         places[from] = places[index]
       } else if (id !== 0) {
         const owned = copies(id)
         if (!owned) return false
-        if (places.filter(piece => piece === id).length >= owned) places[places.indexOf(id)] = 0
+        if (places.filter(piece => piece === id).length >= owned) {
+          change = 'moved'
+          places[places.indexOf(id)] = 0
+        } else change = 'hung'
         fresh = fresh.filter(item => item !== id)
       }
       places[index] = id
       save()
-      return true
+      return change
     })
   }
 }

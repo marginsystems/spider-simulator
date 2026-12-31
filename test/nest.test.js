@@ -23,7 +23,7 @@ test('overlapping tabs serialize mission and decoration writes with the same loc
   assert.equal(s.data.size, 0)
   assert.equal(pending.length, 4)
   for (const run of pending) run()
-  assert.deepEqual(await results, [[2], [], true, [6]])
+  assert.deepEqual(await results, [[2], [], 'hung', [6]])
   assert.equal(b.places[0], 1)
   assert.equal(b.total, 2)
   const sandbox = createNestBook({...options, locks: () => { throw Error('opaque origin') }})
@@ -113,6 +113,19 @@ test('a welcome dewdrop can move. Trading pieces and putting them away never los
   assert.ok(await a.place(2, 6))
   assert.ok(await a.place(0, 1))
   assert.deepEqual(s.open().places, [1,0,6,0,0,0])
+})
+
+test('only hanging a spare from the tray counts as decorating, even when a second tab moves one', async () => {
+  const s = kitchen()
+  s.data.set(NEST_KEY, JSON.stringify({wins:[5,0,0], places:[1,2]}))
+  const a = s.open(), b = s.open()
+  assert.equal(await a.place(2, 2), 'hung') // second copy
+  assert.equal(await b.place(3, 2), 'moved') // both copies are already hanging
+  assert.equal(await b.place(1, 1, {from:0, expected:0}), 'moved')
+  assert.equal(await b.place(2, 1, {from:1, expected:2}), 'swapped')
+  assert.equal(await b.place(3, 0), 'removed')
+  assert.equal(await b.place(1, 2), false)
+  assert.equal(await a.place(1, 3), 'hung') // replaced a different kind
 })
 
 test('new finds survive a missed day and only lose their marker when actually hung', async () => {
