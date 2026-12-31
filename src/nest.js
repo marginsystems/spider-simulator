@@ -38,14 +38,14 @@ export function createNest({name = () => '', coat = () => 0, portrait = () => sw
     const button = document.createElement('button')
     button.style.left = x + '%'
     button.style.top = y + '%'
-    button.onclick = () => {
+    button.onclick = async () => {
       const old = book.places[i], next = chosen === old ? 0 : chosen
       if (!next && !old) {
         help.textContent = 'Choose a treasure below, then tap a knot.'
         tray.querySelector('button:not([hidden])')?.focus()
         return
       }
-      if (book.place(i, next)) {
+      if (await book.place(i, next) && panel.isConnected) {
         chosen = 0
         arrange()
         help.textContent = next ? treasures[next] + ' hung. Tap it to put it away.' : treasures[old] + ' returned to your collection.'
@@ -136,8 +136,9 @@ export function createNest({name = () => '', coat = () => 0, portrait = () => sw
       timer = setInterval(() => Math.floor(Date.now() / 86400000) !== book.day ? refresh() : nextTime(), 15000)
       onEvent('nest')
     },
-    record(kind) {
-      const prizes = book.record(kind)
+    async record(kind) {
+      const prizes = await book.record(kind)
+      if (!panel.isConnected) return
       for (const id of prizes) onEvent('mission', treasures[id])
       if (panel.open) refresh()
     },

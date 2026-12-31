@@ -42,7 +42,21 @@ function plan(day, journey) {
 const valid = (n, limit) => Number.isSafeInteger(n) && n > 0 && n <= limit ? n : 0
 const slots = () => Array(6).fill(0)
 
-export function createNestBook({now = Date.now, storage = () => localStorage, journey = REMIX.openKitchen} = {}) {
+// All shared-storage writers take the same origin lock before re-reading the
+// save. Opaque arcade frames use a private storage shim and can deny Web Locks.
+async function exclusive(locks, change) {
+  let entered = false
+  try {
+    const manager = locks()
+    if (manager) return await manager.request(NEST_KEY, () => { entered = true; return change() })
+  } catch (error) {
+    if (entered) throw error // never repeat a write that already started
+  }
+  return change()
+}
+
+export function createNestBook({now = Date.now, storage = () => localStorage, journey = REMIX.openKitchen,
+  locks = () => globalThis.navigator?.locks} = {}) {
   let day, tasks, last, saved = true, places = slots(), wins = [0, 0, 0], progress
   function copies(id) {
     if (id === 1) return 1 // A welcome gift, so a spider can decorate before the first hunt.
@@ -101,7 +115,8 @@ export function createNestBook({now = Date.now, storage = () => localStorage, jo
   }
   refresh()
   return {
-    refresh, record, copies,
+    refresh, copies,
+    record: kind => exclusive(locks, () => record(kind)),
     get day() { return day },
     get saved() { return saved },
     get places() { return places.slice() },
@@ -114,7 +129,7 @@ export function createNestBook({now = Date.now, storage = () => localStorage, jo
       })
     },
     // Hang a spare copy, or move an existing one. Replaced pieces go back in the tray.
-    place(index, id) {
+    place: (index, id) => exclusive(locks, () => {
       refresh()
       if (!Number.isInteger(index) || index < 0 || index >= places.length || places[index] === id) return false
       if (id !== 0) {
@@ -125,6 +140,6 @@ export function createNestBook({now = Date.now, storage = () => localStorage, jo
       places[index] = id
       save()
       return true
-    }
+    })
   }
 }
