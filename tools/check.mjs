@@ -275,7 +275,13 @@ async function screens() {
       const look = (card, hint) => {
         $('#cardText').rolled?.cancel() // the game folds a card after a while: measured is the whole one
         $('#card').classList.toggle('on', card); $('#hint').classList.toggle('on', hint)
-        const seen = ['#card', '#hint', '#lab', '#toast', '#eyes', '#leap', '#stick', '#clock', '#score', '#level', '#level span', '#nerve', '#signals', '#corner', '#nestFind', '#rivals', '#weave', '#tracker'].filter(k => (k !== '#nestFind' || getComputedStyle($(k)).position === 'fixed' && getComputedStyle($(k)).visibility === 'visible') && getComputedStyle($(k)).display !== 'none' && getComputedStyle($(k)).opacity !== '0').map(k => [k, $(k).getBoundingClientRect()])
+        const seen = ['#card', '#hint', '#lab', '#toast', '#eyes', '#leap', '#stick', '#clock', '#score', '#level', '#level span', '#nerve', '#signals', '#corner', '#nestFind', '#rivals', '#weave', '#tracker'].filter(k => {
+          const css = getComputedStyle($(k))
+          // When the invitation is inline, #corner already includes it.
+          if (k === '#nestFind' && (css.position !== 'fixed' || css.visibility === 'hidden')) return false
+          if (k === '#signals' && css.visibility === 'hidden') return false // hidden during the first hunt
+          return css.display !== 'none' && css.opacity !== '0'
+        }).map(k => [k, $(k).getBoundingClientRect()])
         if (!card && !seen.some(([k]) => k === '#rivals')) hits.add('#rivals is missing')
         if (document.body.classList.contains('world')) {
           for (const part of ['#nerve', '#hpValue', '#hpBar b', '#guard', '#kd', '#winStreak', '#signals']) {
@@ -292,6 +298,9 @@ async function screens() {
         document.body.classList.toggle('world', world)
         $('#nerve').hidden = !world
         document.body.classList.toggle('arcade', arcade)
+        $('#lab').classList.remove('on')
+        look(false, false)
+        $('#lab').classList.add('on')
         for (const n of notes) { put({'#cardFigure': n.figure, '#cardTitle': n.title, '#cardText': n.text, '#hint': 'Left thumb crawls, right thumb looks'}); look(true, true) }
         for (const text of ['Close enough. Hold Pounce to crouch', 'Got it! Drag Pounce to aim again', 'Got it! Now mind the swatter', 'WASD to crawl, mouse to look', 'It heard you run. Hold Shift to creep', 'Pounce on another spider to fight it']) { put({'#hint': text, '#toast': 'You saved Maximilia…'}); look(false, true) }
         // A message of two lines.

@@ -18,6 +18,8 @@ export function nestDrag(panel, buttons, pieces, book, place) {
     hand = null
   }
   function hit(x, y) {
+    // In a short embed the sticky header can cover a scrolled-off knot.
+    if (!document.elementFromPoint(x, y)?.closest('.nestWeb')) return
     return buttons.find(button => {
       const r = button.getBoundingClientRect()
       return Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) <= Math.max(25, r.width / 2 + 3)

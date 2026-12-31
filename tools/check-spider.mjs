@@ -218,6 +218,20 @@ export async function fitSpider(page) {
   await page.tap('#nameSave')
   await page.tap('#petNest')
   assert.equal(await page.textContent('#nestTitle span'), suggested + '’s')
+  // A call or an interrupted gesture must leave both the tray and the
+  // hanging pieces alone. The next ordinary tap still selects the drop.
+  const hand = await page.context().newCDPSession(page)
+  const [drop, knot] = await page.evaluate(() => ['.nestTray button', '.nestKnot'].map(selector => {
+    const r = document.querySelector(selector).getBoundingClientRect()
+    return {x:r.x + r.width / 2, y:r.y + r.height / 2, id:1}
+  }))
+  await hand.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[drop]})
+  await hand.send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[knot]})
+  await page.waitForSelector('.nestKnot.target')
+  await hand.send('Input.dispatchTouchEvent', {type:'touchCancel', touchPoints:[]})
+  await hand.detach()
+  await page.waitForSelector('.nestCarry', {state:'hidden'})
+  assert.equal(await page.locator('.nestKnot.filled,.nestKnot.target,.nestTray [aria-pressed=true]').count(), 0)
   await page.tap('.nestTray button[aria-label=Dewdrop]')
   await page.tap('.nestWeb button:first-of-type')
   await page.waitForFunction(() => document.querySelector('.nestHelp').textContent.includes('Dewdrop hung'))

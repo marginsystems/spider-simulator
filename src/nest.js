@@ -120,6 +120,10 @@ export function createNest({name, portrait, onEvent, visit, edit, chime}) {
     button.onclick = () => {
       chosen = chosen === id ? 0 : id
       arrange()
+      // In the shortest embeds the tray and web don't fit together.
+      if (chosen && web.getBoundingClientRect().top < find('header').getBoundingClientRect().bottom - 1) {
+        panel.scrollTop = 0
+      }
     }
     tray.append(button)
     return button
@@ -188,7 +192,10 @@ export function createNest({name, portrait, onEvent, visit, edit, chime}) {
     if (!panel.open) return
     if (select) chosen = book.fresh[0] || 0
     const called = name()
-    find('#nestTitle span').textContent = called ? called + '’s' : 'My'
+    const label = document.createElement('bdi')
+    label.textContent = called || 'My'
+    find('#nestTitle span').replaceChildren(label, called ? '’s' : '')
+    panel.classList.toggle('longName', called.length > 7)
     find('.nestEdit span').textContent = called ? 'Edit' : 'Name'
     host.innerHTML = portrait()
     host.setAttribute('aria-label', 'Wave to ' + (called || 'your spider'))

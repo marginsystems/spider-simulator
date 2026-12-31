@@ -13,7 +13,8 @@ body:is([data-screen=pause],[data-screen=over]) #nestShortcut {display:flex}
   #nestShortcut {position:relative;height:32px}
   #nestShortcut::after {content:'';position:absolute;inset:-6px -2px}
 }
-@media(max-width:500px) {
+#open .shortNotes {display:none}
+@media(max-width:540px) {
   #go:has(#again:not([hidden])) :is(#have,#mySpider svg,#nestShortcut span) {display:none}
   #go:has(#again:not([hidden])) button {font-size:13px;padding:0 5px}
 }
@@ -23,6 +24,8 @@ body:is([data-screen=pause],[data-screen=over]) #nestShortcut {display:flex}
 @media(max-width:380px) {
   #go:has(#again:not([hidden])) {gap:4px}
   #go:has(#again:not([hidden])) button {font-size:12px;padding:0 3px}
+  #go:has(#again:not([hidden])) #open span:first-child {display:none}
+  #go:has(#again:not([hidden])) #open .shortNotes {display:inline}
 }
 @media(max-width:350px) {
   #nestShortcut span {display:none}
@@ -39,10 +42,11 @@ body[data-screen=play]:not(:has(#tracker.won:not([hidden]),#leap.down,#lab.on,#t
 #corner #nestFind kbd {color:var(--butter);font:700 12px/1 Barlow,sans-serif}
 #corner #nestFind:hover {background:#246557}
 @media(pointer:coarse),(max-width:430px) {#nestFind kbd {display:none}}
-/* On phones the emotes occupy the top row. The space between the level
-   and the field note stays clear, including when a fact is on screen. */
+/* After the first hunt, emotes take the top row on phones. Use the space
+   under the level, yielding to any instruction that needs that line. */
 @media(max-aspect-ratio:1/1) and (max-width:540px) {
-  .world #corner #nestFind {position:fixed;top:115px;right:max(16px,env(safe-area-inset-right))}
+  .world:not(.firstHunt) #corner #nestFind {position:fixed;top:115px;right:max(16px,env(safe-area-inset-right))}
+  .world:not(.firstHunt):has(#hint.on) #corner #nestFind {visibility:hidden}
 }
 @media(max-width:364px) {body:not(.world) #nestFind span {display:none}}
 /* In a tiny landscape embed use the Nest button in Pause. */
@@ -67,7 +71,8 @@ body[data-screen=play]:not(:has(#tracker.won:not([hidden]),#leap.down,#lab.on,#t
   background:linear-gradient(#2a170f 86%,transparent);z-index:1
 }
 #silkNest h2 {display:flex;gap:.23em;min-width:0;font:800 clamp(24px,5.5vw,34px)/1.26 Fraunces,serif;letter-spacing:-.04em}
-#silkNest h2 span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#silkNest h2 span {display:flex;min-width:0;white-space:nowrap}
+#silkNest h2 bdi {overflow:hidden;text-overflow:ellipsis}
 #silkNest h2 em {font-weight:600;color:var(--butter)}
 #silkNest button {
   border:0;color:inherit;cursor:pointer;padding:0;background:#ffebd216;
@@ -146,6 +151,11 @@ body[data-screen=play]:not(:has(#tracker.won:not([hidden]),#leap.down,#lab.on,#t
   #silkNest {width:min(400px,95vw)}
   #silkNest .nestBody {grid-template-columns:1fr}
   #silkNest .nestList>div {padding:7px 0}
+}
+@media(max-width:420px) {
+  #silkNest.longName h2 {font-size:21px}
+  #silkNest.longName .nestEdit {justify-content:center}
+  #silkNest.longName .nestEdit span {display:none}
 }
 @media(max-width:350px) {
   #silkNest header {gap:6px}
