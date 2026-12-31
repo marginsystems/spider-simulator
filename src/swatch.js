@@ -49,12 +49,14 @@ const patterns = [
     spots(ivory, [[0, 45, 3.5]])]
 ]
 
-export function swatch(n) {
+export function swatch(n, wave = false) {
   const [legs, head, tail, marks] = patterns[n]
-  const limbs = 'M10 22L18 14L15 4M11 25L25 20L28 12M11 28L26 33L28 42M8 31L19 44L17 56'
-  const foot = `<path d="${limbs}" fill="none" stroke="#190f0d" stroke-width="8"/>
+  const front = 'M10 22L18 14L15 4'
+  const rest = 'M11 25L25 20L28 12M11 28L26 33L28 42M8 31L19 44L17 56'
+  const draw = limbs => `<path d="${limbs}" fill="none" stroke="#190f0d" stroke-width="8"/>
     <path d="${limbs}" fill="none" stroke="#${legs}" stroke-width="5"/>
     <path d="${limbs}" fill="none" stroke="#221717" stroke-width="5" stroke-dasharray="2 9" opacity="${n === 3 ? 1 : .45}"/>`
+  const foot = wave ? '<g class="foreleg">' + draw(front) + '</g>' + draw(rest) : draw(front + rest)
   const flag = n === 11 ? '<path d="M11 28L26 33L28 42" stroke="#ff6927" stroke-width="6" fill="none"/><path d="M28 42v1" stroke="#fff" stroke-width="5"/>' : ''
   const eyes = '<circle cx="5.3" cy="15" r="5.2" fill="#100e15" stroke="#ffe7bc" stroke-width="1.3"/><circle cx="4" cy="13.5" r="1.9" fill="white"/><circle cx="12" cy="18" r="2.4" fill="#160f13"/>'
   return `<svg aria-hidden="true" viewBox="0 0 64 64" fill="none" stroke="none" stroke-linecap="round" stroke-linejoin="round">

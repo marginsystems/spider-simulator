@@ -81,7 +81,9 @@ After a guest spider dies, **Save my spider** opens free account signup to keep 
 
 **Name your spider.** Choose a private nickname and a marking in **My spider**. Your journal records little firsts and describes your spider as you play. Your nickname stays in your save. Other players see your player name and coat. When your first catch earns stripes, tap **Wear** and then **Name**, or press **V** for each prompt.
 
-**Silk nest.** Press **N** or choose **Silk nest** in **My spider**. Pick your free dewdrop and tap a knot to hang it. Tap it again to take it down. Three missions refresh at midnight UTC. Each earns a treasure to keep, even if you skip a day. Follow Pip down the towel for exploration missions.
+**Silk nest.** Choose **Nest** while paused, press **N**, or visit **Silk nest** in **My spider**. You start with a dewdrop. Drag it onto the web or select it and tap a knot. Drag a hanging treasure onto another to swap them. Tap a hanging treasure with nothing selected to put it away. Tap your spider to say hello, or use the pencil to change its name and markings.
+
+**Daily missions.** Follow Pip down the towel to explore. Three missions refresh at midnight UTC and each earns a keepsake. Choose **Nest** when the prize appears to decorate and resume the hunt, or leave it for later. The newest find will be ready to hang next time. Missing a day costs you nothing.
 
 **Hunt on silk.** At level 3, weave at least 3.5 cm in the kitchen with open space around the middle. A spare fly can land on the strand. Climb or pounce within 12 seconds for a 75-point bonus. Catch one on another spider’s line and the weaver gets a bonus too.
 
@@ -131,7 +133,7 @@ Under cover they lose sight of you. After a few seconds they strike blind: once 
 | Emotes | 1–4, or Q to wave | Tap an emote above the table |
 | Skills and peaceful mode | K | Pause, then Skills |
 | My spider and daily hunt | J | Pause, then My spider |
-| Silk nest and missions | N | My spider → Silk nest |
+| Silk nest and missions | N | Pause, then Nest |
 | Browse coats | C, then arrow keys | Pause, then Coats |
 | Close a fact | X | Tap the cross |
 | Turn the spider around in the menu | Drag, scroll to come closer | Drag, pinch to come closer |

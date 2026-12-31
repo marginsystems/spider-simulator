@@ -7,7 +7,7 @@ const patterns = ['', '<path d="m32 37 6 8-6 8-6-8Z" fill="#ffc24c"/>',
   '<g fill="#49eadf"><circle cx="27" cy="42" r="3.2"/><circle cx="37" cy="42" r="3.2"/><circle cx="32" cy="50" r="3.2"/></g>',
   '<path d="M32 52C14 40 27 34 32 41C37 34 50 40 32 52" fill="#ff6486"/>']
 
-export const petSwatch = (coat, mark) => swatch(coat).replace('</svg>', patterns[mark] + '</svg>')
+export const petSwatch = (coat, mark, wave) => swatch(coat, wave).replace('</svg>', patterns[mark] + '</svg>')
 export function createKeepsakes({game, onEvent, openNest}) {
   const pet = companion(), get = id => document.getElementById(id)
   const dialog = get('naming'), field = get('petName'), options = get('markings'), edit = get('petEdit')
@@ -39,7 +39,8 @@ export function createKeepsakes({game, onEvent, openNest}) {
     }))
   }
   function open() {
-    if (document.querySelector('dialog[open]')) return
+    // Editing from the nest keeps the web and the selected find underneath.
+    if (document.querySelector('dialog[open]:not(#silkNest)')) return
     field.value = pet.name
     for (const [i,button] of buttons.entries()) {
       button.replaceChildren(marks[i])

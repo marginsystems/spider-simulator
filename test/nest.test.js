@@ -115,6 +115,48 @@ test('a welcome dewdrop can move. Trading pieces and putting them away never los
   assert.deepEqual(s.open().places, [1,0,6,0,0,0])
 })
 
+test('new finds survive a missed day and only lose their marker when actually hung', async () => {
+  const s = kitchen(), book = s.open()
+  assert.deepEqual(book.fresh, [])
+  await book.record('air')
+  assert.deepEqual(await book.record('air'), [2, 10])
+  assert.deepEqual(book.fresh, [2, 10])
+  s.advance(3 * day)
+  const after = s.open()
+  assert.deepEqual(after.fresh, [2, 10])
+  assert.ok(await after.place(2, 2))
+  assert.deepEqual(s.open().fresh, [10])
+  await after.place(2, 0)
+  assert.deepEqual(s.open().fresh, [10])
+  assert.equal(after.copies(2), 1)
+  assert.equal(after.missions, 0)
+})
+
+test('a drag swaps exactly the grabbed copy, rejecting stale destinations and sources', async () => {
+  const s = kitchen()
+  s.data.set(NEST_KEY, JSON.stringify({wins:[5,1,0], places:[2,2,1,0,3,6]}))
+  const a = s.open(), b = s.open()
+  assert.deepEqual(a.fresh, []) // a 1.46 save
+  assert.ok(await a.place(2, 2, {from:1, expected:1}))
+  assert.deepEqual(a.places, [2,1,2,0,3,6])
+  assert.equal(await b.place(3, 2, {from:1, expected:0}), false)
+  assert.equal(await b.place(2, 3, {from:4, expected:1}), false)
+  assert.equal(await b.place(2, 6, {expected:1}), false)
+  assert.equal(await b.place(4, 1, {from:20}), false)
+  assert.equal(await b.place(5, 0, {from:3}), false)
+  assert.ok(await b.place(3, 1, {from:1, expected:0}))
+  assert.ok(await b.place(1, 4))
+  assert.ok(await b.place(4, 5, {expected:3}))
+  assert.deepEqual(s.open().places, [2,4,2,1,5,6])
+  assert.equal(b.copies(3), 1)
+})
+
+test('new markers can only point at earned, spare treasures', () => {
+  const s = kitchen()
+  s.data.set(NEST_KEY, JSON.stringify({wins:[1,1,0], places:[2], fresh:[1,2,6,6,'6',10,900]}))
+  assert.deepEqual(s.open().fresh, [6])
+})
+
 test('broken storage never blocks play. Corrupt saves cannot hang unknown pieces or extra copies', async () => {
   const s = kitchen()
   s.data.set(NEST_KEY, '{')

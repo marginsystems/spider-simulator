@@ -81,20 +81,22 @@ let ordered = null // a photo, for the next frame
 const profile = createProfile({game, screen: shown, pause, coats: collection.toggle, skills, trials, onOwnership: owned => net?.wire.refreshSupporter(owned),
   take: () => new Promise((resolve, reject) => { ordered = {resolve, reject} }), sound: () => audio.play('shutter'), chime: () => audio.play('star'), turn: () => morning()})
 const keepsakes = createKeepsakes({game, onEvent: milestone, openNest}), {pet} = keepsakes
-const nest = createNest({name: () => pet.name, portrait: () => petSwatch(game.coat, pet.mark), coat: () => game.coat, onEvent: milestone})
+const nest = createNest({name: () => pet.name, portrait: () => petSwatch(game.coat, pet.mark, true), onEvent: milestone,
+  visit: openNest, edit: keepsakes.open, chime: () => audio.play('star')})
 function milestone(kind, treasure) {
   pet.remember(kind)
   visit.event(kind)
   if (kind === 'mission') {
-    profile.announce(treasure + ' · in your nest', () => audio.play('star'))
+    profile.announce(treasure + ' · for your nest', () => audio.play('star'))
     $('#mySpider').classList.add('new')
   }
   if (game.screen === 'spider') keepsakes.draw()
 }
 function openNest() {
-  if (game.screen === 'play') pause()
+  const playing = game.screen === 'play'
+  if (playing) pause()
   if (!['menu', 'over', 'spider', 'pause'].includes(game.screen) || document.querySelector('dialog[open]')) return
-  nest.open()
+  nest.open(playing ? () => { if (game.screen === 'pause') begin() } : null)
 }
 function record(kind, live) {
   profile.record(kind, live)
@@ -105,11 +107,8 @@ function record(kind, live) {
 function onWeb(kind) { milestone(kind); nest.record(kind) }
 function home() {
   nest.refresh()
-  $('#petNest small').textContent = nest.missions + '/3 missions'
-  $('#dailyHint').textContent = 'Silk nest · ' + nest.line + '  ›'
   game.nickname = pet.name
 }
-$('#dailyHint').onclick = openNest
 $('#mySpider').title = 'My spider (J) · Silk nest (N)'
 $('#naming').addEventListener('close', morning)
 const goals = createGoals({skills, trials, profile, name: n => coat(n).name, open: {level: training.toggle, coat: collection.toggle, daily: () => profile.toggle('today'), day: () => profile.toggle('week')}})
@@ -832,7 +831,7 @@ async function start() {
       marks(null,player,false,false);nerve(null);lab(0,player,false);hint('')
     },
     resume(look){cam.blend=0;cam.fov=camera.fov;cam.aim.subVectors(look,player.pos);view.reset()}})
-  dawn.open(); mark('menu'); setScreen('menu'); wait.done(); together.draw(); profile.refresh(); $('#dailyHint').disabled = $('#mySpider').disabled = $('#skills').disabled = $('#collection').disabled = tips.disabled = false
+  dawn.open(); mark('menu'); setScreen('menu'); wait.done(); together.draw(); profile.refresh(); $('#dailyHint').disabled = $('#nestShortcut').disabled = $('#mySpider').disabled = $('#skills').disabled = $('#collection').disabled = tips.disabled = false
   if (pet.name) game.cheer = 2.2
   morning()
   const behind = lens.warm(compileView(drawn(late)), () => {}, pause).catch(e => console.info('Some shaders come later:', e.message)).then(() => {
