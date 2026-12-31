@@ -17,7 +17,7 @@ test('it grows every day up to the seventh, and never shrinks after that', () =>
   assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8, 40].map(d => gift(d).xp), [0, 50, 75, 100, 125, 150, 175, 175, 175])
   assert.deepEqual([1, 2, 3, 7, 8].map(d => gift(d).coat && coat(gift(d).coat).name), [0, 'Moonveil', 0, 'Sun crown', 0])
   assert.deepEqual([0, 1, 2, 6, 7].map(nextCoat), [2, 2, 7, 7, 0]); assert.equal(times(99), WEEK)
-  const name = n => coat(n).name; assert.deepEqual([2, 3].map(d => brings(d, name)), ['the Moonveil coat and +50 XP', '+75 XP'])
+  const name = n => coat(n).name; assert.deepEqual([2, 3].map(d => brings(d, name)), ['the Moonveil coat and +50\u00a0XP', '+75\u00a0XP'])
 })
 test('the first catch, hit or rescue counts the day once, a jump does not', () => {
   for (const kind of ['fly', 'air', 'hit', 'win', 'rescue']) {

@@ -47,7 +47,7 @@ export async function checkSpider(page, url) {
   assert.match(await page.textContent('#prize'), /Regular title at 3 daily hunts\. Next hunt in (\d+ h( \d+ min)?|\d+ min)\./)
   // A save from before the days were counted. It was written today, so today counts already.
   assert.deepEqual(await page.evaluate(() => [...['#dayName', '#dayGift', '#week li.done'].map(k => document.querySelector(k).textContent), document.querySelectorAll('#week li.next').length]), ['Day 1', 'Today ✓', '1Start', 0])
-  assert.match(await page.textContent('#dayHint'), /^Tomorrow: the Moonveil coat and \+50 XP\. Every day/)
+  assert.match(await page.textContent('#dayHint'), /^Tomorrow: the Moonveil coat and \+50\u00a0XP\. Every day/)
   // Its name is over it, and nowhere else.
   await page.evaluate(() => { document.querySelector('#journalAccount').textContent = 'Playing as Pip' })
   await page.waitForSelector('#nameplate.on')

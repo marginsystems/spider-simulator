@@ -97,7 +97,7 @@ export async function checkCoats(page, url) {
   await page.addInitScript(arcade, [])
   await page.reload({waitUntil: 'commit'})
   await page.waitForSelector('#collection:enabled', {timeout: 120000})
-  assert.equal(await page.textContent('#story'), 'Day 2: catch a fly for the Moonveil coat and +50 XP.')
+  assert.equal(await page.textContent('#story'), 'Day 2: catch a fly for the Moonveil coat and +50\u00a0XP.')
   await page.click('#skills')
   assert.equal(await page.textContent('#traits button:last-child span'), '1/3')
   assert.equal(await page.getAttribute('#peace', 'aria-pressed'), 'true')

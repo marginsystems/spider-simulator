@@ -32,14 +32,14 @@ test('the first catch opens tomorrow, and a finished hunt makes room for it', ()
 })
 test('on another day the reward comes first, however many days were skipped', () => {
   const p = player(); p.fly(2); p.skills.spend('spring'); p.sleep(9); const g = p.goals, d = of(g, 'day')
-  assert.equal(g.line, 'Day 2: catch a fly for the Moonveil coat and +50 XP.'); assert.deepEqual([d.task, d.count, d.gives], ['Day 2: catch a fly', '+50 XP', 'Moonveil coat  ·  Sun crown coat on day 7'])
+  assert.equal(g.line, 'Day 2: catch a fly for the Moonveil coat and +50\u00a0XP.'); assert.deepEqual([d.task, d.count, d.gives], ['Day 2: catch a fly', '+50 XP', 'Moonveil coat  ·  Sun crown coat on day 7'])
   p.fly(); assert.deepEqual([of(p.goals, 'day').task, of(p.goals, 'day').count], ['Tomorrow: day 3', '+75 XP']); assert.ok(p.trials.earned(14))
   for (let day = 3; day <= 9; day++) { p.sleep(); assert.match(p.goals.line, new RegExp('^Day ' + day + ': catch a fly for ')); p.fly() }
   assert.ok(p.trials.earned(15)); assert.deepEqual([of(p.goals, 'day').task, of(p.goals, 'day').count, of(p.goals, 'day').gives, of(p.goals, 'day').value], ['Tomorrow: day 10', '+175 XP', 'Day 9  ·  Every day you play counts', 7])
 })
 test('the start screen greets only who comes back on another day', () => {
   assert.equal(greeting({played: 0, today: false, name}), ''); assert.equal(greeting({played: 3, today: true, name}), '')
-  assert.equal(greeting({played: 6, today: false, name}), 'Day 7: catch a fly for the Sun crown coat and +175 XP.'); assert.equal(greeting({played: 2, today: false, name}), 'Day 3: catch a fly for +75 XP.')
+  assert.equal(greeting({played: 6, today: false, name}), 'Day 7: catch a fly for the Sun crown coat and +175\u00a0XP.'); assert.equal(greeting({played: 2, today: false, name}), 'Day 3: catch a fly for +75\u00a0XP.')
 })
 test('there is always something to say, also for who has everything', () => {
   const p = player(); for (let n = 0; n < 400; n++) { const {list, line} = p.goals; assert.ok(line.length > 8 && line.length < 64 && !/undefined|NaN/.test(line), n + ': ' + line); for (const g of list) { assert.ok(g.value >= 0 && g.value <= g.goal && g.goal > 0, JSON.stringify(g)); assert.ok(!/undefined|NaN/.test(g.task + g.gives + (g.count ?? ''))) } p.fly(1, n % 3 === 0); if (n % 5 === 0) p.skills.spend(['spring', 'grip', 'mend'][n % 3]); if (n % 7 === 0) { p.trials.dodge(0); p.trials.land(.1); p.trials.progress({hits: n, played: n}); p.sleep(n % 2) } }
