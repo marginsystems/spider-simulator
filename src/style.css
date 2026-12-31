@@ -135,6 +135,26 @@ h1,.round h1{font-size:34px;display:flex;align-items:baseline;gap:.22em}#story{m
 #rivals .bearing.vertical:before,#rivals .bearing.vertical:after{clip-path:polygon(6% 35%,50% 0,94% 35%,94% 55%,50% 23%,6% 55%,6% 75%,50% 42%,94% 75%,94% 97%,50% 66%,6% 97%)}
 #rivals .range{color:#ffe4aa;font-size:.84em;font-weight:500;font-variant-numeric:tabular-nums}
 @media(max-width:940px),(max-height:420px){#rivals .range{display:none}#rivals .level{background:none;padding:0}#rivals b{padding-left:0}}
+/* With tips off the results sit higher, next to the longest recorded
+   name. Leave a gutter between the jump distance and the score list. */
+@media(min-aspect-ratio:1/1) and (min-height:331px) and (max-width:880px) {
+  #results.show {column-gap:12px}
+  #results dd {font-size:24px}
+  #results div:first-child dd {font-size:36px}
+}
+@media(min-aspect-ratio:1/1) and (max-width:790px) {
+  [data-screen=over] #rivals span {max-width:5.5em}
+}
+@media(min-aspect-ratio:1/1) and (min-height:331px) and (max-width:740px) {
+  #results.show {column-gap:10px}
+  #results dd {font-size:21px}
+  #results div:first-child dd {font-size:32px}
+  [data-screen=over] #rivals {padding:5px 8px;font-size:13px}
+  [data-screen=over] #rivals li {gap:4px}
+}
+@media(min-aspect-ratio:1/1) and (max-width:640px) {
+  [data-screen=over] #rivals :is(span,small) {display:none}
+}
 @media(max-height:330px){#rivals .bearing:before{inset:-2px}#rivals .bearing:after{inset:0}}
 @media(max-height:225px){#rivals .bearing:before{inset:-1px}#rivals .bearing:after{inset:1px}}
 .tag{position:fixed;left:0;top:0;display:flex;align-items:center;gap:5px;font:600 13px Barlow,sans-serif;text-shadow:0 1px 6px #000c;pointer-events:none;white-space:nowrap;transition:opacity .25s;opacity:0}

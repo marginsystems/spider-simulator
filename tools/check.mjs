@@ -352,9 +352,15 @@ async function screens() {
         const parts = ['#menu h1', '#story', '#results', '#goals', '#play', '#again', '#open', '#mySpider', '#nestShortcut', '#dailyHint', '#invite', '#company', '#keys', '#maker', '#corner', '#collection', '#skills', '#tips', '#rivals', '#card']
         look(screen, parts)
         if (screen === 'pause') {
+          // Restart only exists on the solo table. That edition has no
+          // multiplayer roster or invitation row (main.menu, createTogether).
           $('#again').hidden = false
+          $('#table').hidden = true
+          $('#rivals').classList.add('off')
           look('solo pause', parts)
           $('#again').hidden = true
+          $('#table').hidden = false
+          $('#rivals').classList.remove('off')
         }
         if (!$('#card').classList.contains('on')) {
           document.body.classList.add('quiet'); look(screen + ' without tips', parts); document.body.classList.remove('quiet')
