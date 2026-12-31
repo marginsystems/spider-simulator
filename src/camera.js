@@ -19,8 +19,12 @@ export function createCamera(camera, orbit) {
   // Round on an arc, so the lens never cuts through the animal at `centre`.
   function swing(to, k, centre) { tmp2.subVectors(cam.pos, centre); const far = tmp2.length(); cam.pos.lerp(to, k); const near = tmp2.subVectors(cam.pos, centre).length(), keep = lerp(far, to.distanceTo(centre), k); if (near < keep && near > 1e-5) cam.pos.copy(centre).addScaledVector(tmp2, keep / near) }
 
-  // The hand turns it by dx and dy.
-  cam.turn = (dx, dy, k) => { cam.yaw -= dx * k; cam.pitch = clamp(cam.pitch + dy * k, -.75, 1.25); cam.free = 1.6 }
+  // Pointer lock can fire stationary moves as the menu fades. Only a real
+  // turn takes over from the guide to the first fly or delays follow again.
+  cam.turn = (dx, dy, k) => {
+    if (!dx && !dy) return
+    cam.yaw -= dx * k; cam.pitch = clamp(cam.pitch + dy * k, -.75, 1.25); cam.free = 1.6
+  }
   // Which way is forward for whoever holds the keys.
   cam.heading = () => cam.yaw + cam.hold
   // `step` is the time that passes in the game, `real` the time that passes in the room. `view` comes from view.js.

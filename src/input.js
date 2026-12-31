@@ -44,8 +44,24 @@ export function createInput({screen, orbit, coarse, free, on}) {
   const away = () => { clear(); on.eyes(0); on.weave(false); on.pause('auto') }
   addEventListener('blur', away, {signal})
   document.addEventListener('visibilitychange', () => { if (document.hidden) away() }, {signal}) // a phone does not always say blur
-  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && screen() === 'play' && !coarse && !free) on.pause('auto') }, {signal})
-  addEventListener('pointermove', e => { on.point(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); if (screen() !== 'play') return; if (document.pointerLockElement) on.look(e.movementX, e.movementY, .0023); else if (dragging && dragging.id === e.pointerId) { on.look(e.clientX - dragging.x, e.clientY - dragging.y, coarse ? .006 : .004); dragging.x = e.clientX; dragging.y = e.clientY } }, {signal})
+  // While Chrome is capturing the mouse it can send a move from the Play
+  // button to (0, 0) with pointerLockElement already set. Wait for the
+  // change event before treating relative motion as a look around.
+  let captured = false
+  document.addEventListener('pointerlockchange', () => {
+    captured = document.pointerLockElement === $('#world')
+    if (!document.pointerLockElement && screen() === 'play' && !coarse && !free) on.pause('auto')
+  }, {signal})
+  addEventListener('pointermove', e => {
+    on.point(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1)
+    if (screen() !== 'play') return
+    if (document.pointerLockElement) {
+      if (captured) on.look(e.movementX, e.movementY, .0023)
+    } else if (dragging && dragging.id === e.pointerId) {
+      on.look(e.clientX - dragging.x, e.clientY - dragging.y, coarse ? .006 : .004)
+      dragging.x = e.clientX; dragging.y = e.clientY
+    }
+  }, {signal})
   // In the menu and the notebook a drag anywhere but on a button turns the animal.
   const lobby = () => ['menu', 'loading', 'notes', 'coats', 'spider', 'over'].includes(screen())
   addEventListener('pointerdown', e => { if (!lobby() || e.button || e.target.closest?.('button,a,#ledger')) return; orbit.grab(e); document.body.classList.add('turning') }, {signal})

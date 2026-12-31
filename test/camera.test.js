@@ -58,6 +58,16 @@ test('the way out of a close-up starts from the picture that was there', () => {
     assert.ok(hop < .12, `from ${from} to ${to} at ${aspect} the animal jumps by ${hop}`)
   }
 })
+test('stationary pointer-lock events keep the opening camera assist active', () => {
+  const {cam} = set()
+  for (let i = 0; i < 45; i++) cam.turn(0, 0, .0023)
+  assert.equal(cam.free, 0)
+  cam.turn(0, 1, .0023)
+  assert.ok(cam.free > 0)
+  cam.free = .1
+  cam.turn(0, 0, .0023)
+  assert.equal(cam.free, .1)
+})
 test('the hand turns the view one to one, but not over the top', () => {
   const {cam} = set(), was = cam.yaw; cam.turn(100, 0, .002); assert.ok(Math.abs(cam.yaw - was + .2) < 1e-9)
   cam.turn(0, 1e5, .002); assert.equal(cam.pitch, 1.25); cam.turn(0, -1e5, .002); assert.equal(cam.pitch, -.75); cam.hold = .3; assert.equal(cam.heading(), cam.yaw + .3)

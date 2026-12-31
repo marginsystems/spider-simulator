@@ -26,7 +26,7 @@ function controls(t, scale = 1) {
   const player = createPlayer(flat, {}), actions = []
   player.reset()
   const hands = createInput({screen: () => 'play', orbit, coarse: true, free: true, on: {
-    look: cam.turn, pause() {}, eyes() {}, weave() {},
+    look: cam.turn, point() {}, pause() {}, eyes() {}, weave() {},
     leap(down) { actions.push(down ? 'press' : 'release'); if (down) player.press(); else player.release() },
     cancelLeap() { actions.push('cancel'); player.calm() }
   }})
@@ -37,6 +37,29 @@ function controls(t, scale = 1) {
   const key = (type, code) => win.dispatchEvent(Object.assign(new Event(type), {code}))
   return {hands, cam, player, actions, win, key, nub, stick: finger('#stick'), pounce: finger('#leap'), way: () => hands.way(new T.Vector2())}
 }
+
+test('the cursor jump during mouse capture leaves the camera alone on Play and Resume', t => {
+  const {cam, win} = controls(t)
+  globalThis.innerWidth = 844; globalThis.innerHeight = 390
+  t.after(() => { delete globalThis.innerWidth; delete globalThis.innerHeight })
+  const move = (movementX, movementY) => win.dispatchEvent(Object.assign(new Event('pointermove'), {
+    pointerType: 'mouse', clientX: 69, clientY: 219, movementX, movementY
+  }))
+  for (let i = 1; i <= 2; i++) {
+    document.pointerLockElement = document.querySelector('#world')
+    move(-69, -219)
+    document.dispatchEvent(new Event('pointerlockchange'))
+    move(0, 0)
+    assert.equal(cam.free, 0)
+    assert.equal(cam.pitch, .24)
+    move(1, 0)
+    assert.equal(cam.yaw, -.0023 * i)
+    assert.ok(cam.free > 0)
+    document.pointerLockElement = null
+    document.dispatchEvent(new Event('pointerlockchange'))
+    cam.free = 0
+  }
+})
 
 for (const scale of [1, .8]) test('the stick has a quiet inner throw and still reaches full speed at scale ' + scale, t => {
   const {stick, way, nub} = controls(t, scale)
