@@ -1,6 +1,5 @@
 import {createNestBook, treasures, NEST_KEY} from './nest-book.js'
 import {canopy, knots, piece} from './nest-art.js'
-import {REMIX} from './remix.config.js'
 import {swatch} from './swatch.js'
 import {untilNext} from './journal.js'
 import './nest.css'
@@ -116,7 +115,7 @@ export function createNest({name = () => '', coat = () => 0, portrait = () => sw
       row.classList.toggle('earned', complete)
       row.firstChild.innerHTML = piece(prize)
       row.querySelector('small b').textContent = treasures[prize]
-      row.querySelector('strong').textContent = task + (i === 2 && REMIX.openKitchen ? ' or snare ' + REMIX.texts.prey[0] + ' on silk' : '')
+      row.querySelector('strong').textContent = task
       row.querySelector('i').style.transform = 'scaleX(' + value / goal + ')'
       row.lastChild.textContent = complete ? '✓' : value + ' / ' + goal
       row.lastChild.setAttribute('aria-label', complete ? 'Earned' : value + ' of ' + goal)

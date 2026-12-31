@@ -131,10 +131,12 @@ export function createCollection({game, screen, pause, notes, best, spare = () =
   }
   function update(dt) {
     if (game.nickname) naming = 0
-    const covered = touch && (busy() || $('#lab').classList.contains('on') ||
+    // Count only time the reward can be seen. Compact touch windows get
+    // a button instead of a card. A tiny desktop embed has neither.
+    if ((naming || rewards.length) && (busy() || $('#lab').classList.contains('on') ||
+      (!touch && innerHeight <= 330) ||
       (innerHeight <= 420 && ($('#hint').classList.contains('on') || $('#toast').classList.contains('on'))) ||
-      (innerWidth <= innerHeight && $('#card').classList.contains('on')))
-    if ((naming || rewards.length) && covered) { tracker.hidden = true; return }
+      (innerWidth <= innerHeight && $('#card').classList.contains('on')))) { tracker.hidden = true; return }
     if (naming && game.screen === 'play' && !game.over) {
       naming = Math.max(0, naming - dt)
       if (naming) {
@@ -158,11 +160,8 @@ export function createCollection({game, screen, pause, notes, best, spare = () =
     if (won) {
       latest = t.coat
       if (!remaining) { remaining = touch ? 8 : 5; several = rewards.length }
-      // On a small screen the instruction and aiming panels get the space first.
-      if (touch || innerHeight <= 330 || !$('#lab').classList.contains('on')) {
-        remaining = Math.max(0, remaining - dt)
-        if (!remaining) { rewards.splice(0, several); tracker.hidden = true; return }
-      }
+      remaining = Math.max(0, remaining - dt)
+      if (!remaining) { rewards.splice(0, several); tracker.hidden = true; return }
     }
     const route = book.route(t), value = book.value(route), id = t.coat + '-' + route.key + '-' + value + (won ? 'x' + several : '')
     if (showing === id) return

@@ -30,7 +30,14 @@ function plan(day, journey) {
     ['air', 3, 'Catch 3 in midair'],
     ['fly', 6, 'Catch 6 ' + many]
   ]
-  return [quick[day % quick.length], journey ? trail[day % trail.length] : ['long', 2, 'Jump 6 cm twice'], challenge[day % challenge.length]]
+  // A kitchen web catch is an alternative to the challenge. The spool on
+  // Pip's trail is a separate exploration milestone, even on the same day.
+  const hard = challenge[day % challenge.length]
+  if (journey) {
+    hard[2] += ' or snare ' + single + ' on silk'
+    hard.push('web')
+  }
+  return [quick[day % quick.length], journey ? trail[day % trail.length] : ['long', 2, 'Jump 6 cm twice'], hard]
 }
 const valid = (n, limit) => Number.isSafeInteger(n) && n > 0 && n <= limit ? n : 0
 const slots = () => Array(6).fill(0)
@@ -80,13 +87,13 @@ export function createNestBook({now = Date.now, storage = () => localStorage, jo
     refresh()
     const rewards = []
     let changed = false
-    tasks.forEach(([action, goal], i) => {
+    tasks.forEach(([action, goal, , alternative], i) => {
       if (progress[i] === goal) return
       const trail = stops.indexOf(action)
-      const silk = i === 2 && journey && kind === 'web'
-      if (!silk && kind !== action && !(kind === 'air' && action === 'fly') && !(trail >= 0 && stops.indexOf(kind) >= trail)) return
+      const bonus = alternative && kind === alternative
+      if (!bonus && kind !== action && !(kind === 'air' && action === 'fly') && !(trail >= 0 && stops.indexOf(kind) >= trail)) return
       changed = true
-      progress[i] = silk ? goal : progress[i] + 1
+      progress[i] = bonus ? goal : progress[i] + 1
       if (progress[i] === goal) rewards.push(2 + 4 * i + wins[i]++ % 4)
     })
     if (changed) save()

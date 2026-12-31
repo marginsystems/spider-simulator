@@ -47,6 +47,18 @@ test('midnight UTC replaces partial missions. Missed days keep decorations and t
   assert.deepEqual(again.record('web'), [])
 })
 
+test('the advertised web shortcut earns the challenge, never the exploration spool', () => {
+  const s = kitchen()
+  s.advance(2 * day)
+  const book = s.open()
+  assert.match(book.routes[1].task, /silk spool/)
+  assert.match(book.routes[2].task, /or snare a fly on silk/)
+  assert.deepEqual(book.record('web'), [10])
+  assert.equal(book.routes[1].complete, false)
+  assert.deepEqual(book.record('silk'), [6])
+  assert.doesNotMatch(s.open(false).routes[2].task, /snare/)
+})
+
 test('all routes can be finished solo every day. Extra copies fill separate knots', () => {
   for (const journey of [false,true]) {
     const s = kitchen()
