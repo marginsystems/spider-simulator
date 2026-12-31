@@ -15,6 +15,7 @@ export const CONTEST = 150, REACH = .1, FAR = .15 // how long a catch stays open
 export const BEAT = 500, FLUSH = 66, SILENT = 2000, RETRY = 400, GIVE_UP = 3000, BYTES = 480
 export const SUPPLY_MS = 30_000
 export const DRY = 20_000 // ms without a catch, after which anybody gets a fly in plain sight
+export const SNARED = 12_000 // ms to collect a fly once it touches silk
 const FRESH_POSE = 350
 export const PUT = 0, FLY = 1, CAUGHT = 2
 
@@ -199,6 +200,28 @@ export function createTable({seat, send, touches, ahead = () => null, cast = () 
     }
     for (const id of guides.keys()) if (!needy.has(id)) guides.delete(id)
   }
+  // Aim one spare fly at each new strand. It must find an open flight,
+  // and cannot displace a learner's guide fly or a recorded hunt.
+  const webs = new WeakMap()
+  function belongs(r, p) {
+    return r?.web && r.web[0] === p.id && r.web[1] === p.life && p.web && gap(r.home, p.web.home) < .001
+  }
+  function snare(t, hunters) {
+    for (const p of hunters) {
+      const web = p.web
+      if (!web || p.recorded || !whole(p.life, 1, TOP) || !whole(p.id, 1, 36 ** 8 - 1)) continue
+      if (!webs.has(web)) webs.set(web, t + 1000)
+      if (t < webs.get(web)) continue
+      if (s.flies.some(r => belongs(r, p))) { webs.set(web, Infinity); continue } // inherited when the host changed
+      webs.set(web, t + 1500)
+      for (const i of spare(web, t, hunters)) if (go(i, t, web)) {
+        s.flies[i].web = [p.id, p.life]
+        webs.set(web, Infinity)
+        break
+      }
+    }
+  }
+  const stuck = (r, t, hunters) => r.web && t < r.t + r.dur + SNARED && hunters.some(p => belongs(r, p))
   // Running at a fly scares it, creeping up does not, but sitting right next to it for half a second does. Those of a beginner put up with more,
   // and a recorded rival running past does not take the one that sits there for somebody new. Nobody is heard through the table.
   function tend(dt, t, hunters) {
@@ -207,6 +230,10 @@ export function createTable({seat, send, touches, ahead = () => null, cast = () 
       if (!r) { if ((c.wait -= dt * 1000) < 0) fly(i, t, 'arrive', null, 0); continue } // it took over before it had heard of this one
       if (r.kind === CAUGHT) { if (t > r.t + c.wait) fly(i, t, 'arrive', null, 0); continue }
       if (!landed(r, t)) continue
+      if (r.web) {
+        if (!stuck(r, t, hunters) && t >= (r.retry || 0) && !fly(i, t, 'leave', null, 0)) r.retry = t + 1000
+        continue
+      }
       if (!held && (c.stay -= dt * 1000) < 0) { fly(i, t, 'leave', null, 0); continue }
       let rate = -.8, who = null; const kept = held || guided(i)
       for (const p of hunters) if (!p.air && !(p.level < -.3) && !(kept && p.recorded)) { const d = gap(r.home, p.at), k = d < .12 && p.speed > .06 ? (1 - d / .15) * 5 * calm(p) : d < .035 ? 2 * calm(p) : -.8; if (k > rate) { rate = k; who = p } }
@@ -222,7 +249,7 @@ export function createTable({seat, send, touches, ahead = () => null, cast = () 
   // Flies nobody would miss, the nearest first, and one of them on its way.
   const near = (at, far, hunters) => hunters.some(p => !p.recorded && gap(p.at, at) < far), go = (i, t, goal) => fly(i, t, s.flies[i].kind === CAUGHT ? 'arrive' : 'leave', null, 0, goal)
   function spare(goal, t, hunters) {
-    const free = []; s.flies.forEach((r, i) => { if (!r || claims.has(i) || sent(i) || guided(i)) return; const gone = r.kind === CAUGHT; if (gone ? t > r.t + 1900 : landed(r, t) && care[i].alarm < .2 && !near(r.home, .25, hunters)) free.push({i, far: gone ? 0 : gap(r.home, goal.home)}) })
+    const free = []; s.flies.forEach((r, i) => { if (!r || claims.has(i) || sent(i) || guided(i)) return; const gone = r.kind === CAUGHT; if (gone ? t > r.t + 1900 : !r.web && landed(r, t) && care[i].alarm < .2 && !near(r.home, .25, hunters)) free.push({i, far: gone ? 0 : gap(r.home, goal.home)}) })
     return free.sort((a, b) => a.far - b.far).slice(0, 3).map(f => f.i)
   }
   function replay(t, now, hunters) {
@@ -254,7 +281,12 @@ export function createTable({seat, send, touches, ahead = () => null, cast = () 
       if (t - at < CONTEST && hunters.some(p => !p.recorded && !all.some(c => c.id === p.id) && gap(p.at, place) < REACH)) continue
       verdicts.set(i + '.' + r.v, by); if (r.kind === FLY) verdicts.set(i + '.' + (r.v - 1), by); if (verdicts.size > 128) verdicts.delete(verdicts.keys().next().value)
       const c = catches.find(c => c.by === by && c.i === i && c.v === r.v); if (c) c.got = true
-      claims.delete(i); put(i, {v: r.v + 1, kind: CAUGHT, t: round(t), dur: 0, by, from: place.map(tidy), home: place.map(tidy), up: r.up})
+      // A spider waiting at the midpoint can take it just before its
+      // feet touch down. Count the last bite radius, not the whole flight.
+      const silk = stuck(r, first.t, hunters) && gap(place, r.home) <= .014 && !recorded(by)
+      const home = silk ? r.home : place.map(tidy)
+      claims.delete(i); put(i, {v: r.v + 1, kind: CAUGHT, t: round(t), dur: 0, by, from: home, home, up: r.up})
+      if (silk) s.flies[i].web = r.web
     }
   }
   // The swatter goes for whoever has hung around in one spot the longest. The longer somebody has been alive, the sooner and
@@ -313,7 +345,18 @@ export function createTable({seat, send, touches, ahead = () => null, cast = () 
       }
     }
     const g = [...guides].filter(([, g]) => g.i >= 0).map(([id, g]) => [id, g.i]); if (g.length) e.g = g // so that those players know as well which one sits there for them
-    let size = JSON.stringify(e).length; const add = i => { const r = s.flies[i]; if (!r) return true; const a = pack(i, r), n = JSON.stringify(a).length + 1; if (size + n > BYTES) return false; size += n; e.f.push(a); return true }
+    // Keep the 15-field flight intact for older players. Send ownership
+    // alongside that same version, including the host's winning bite.
+    let size = JSON.stringify(e).length
+    const add = i => {
+      const r = s.flies[i]; if (!r) return true
+      const a = pack(i, r), y = r.web && [i, ...r.web]
+      const n = JSON.stringify(a).length + 1 + (y ? JSON.stringify(y).length + (e.y ? 1 : 7) : 0)
+      if (size + n > BYTES) return false
+      size += n; e.f.push(a)
+      if (y) (e.y ||= []).push(y)
+      return true
+    }
     const sent = new Set(); for (const i of [...changed].sort((a, b) => a - b)) { if (!add(i)) break; changed.delete(i); sent.add(i) }
     if (!changed.size) for (let n = 0; n < COUNT; n++) { const i = turn % COUNT; if (!sent.has(i) && !add(i)) break; turn++ }
     flushed = t; beaten = t; send(e)
@@ -327,7 +370,22 @@ export function createTable({seat, send, touches, ahead = () => null, cast = () 
       if (anew) { waiting.fill(null); shared = false }
       if (e.n !== s.round.n || e.s !== s.round.start) { if (e.n !== s.round.n || abs(e.s - s.round.start) > 1000) { s.flies.fill(null); s.strike = null; verdicts.clear(); drops.fill(null) } s.round = {n: e.n, start: e.s} }
       if (touches) { suppliesIn(e.d, t - e.s); if (e.p) suppliesIn(e.p, t - e.s) }
-      for (const a of e.f.slice(0, COUNT)) { const got = unpack(a); if (got && got.r.v <= TOP && got.r.dur <= EARLY && got.r.t <= t - e.s + EARLY && (old.delete(got.i) || !s.flies[got.i] || got.r.v > s.flies[got.i].v)) { s.flies[got.i] = got.r; care[got.i].wait = care[got.i].stay = 0 } }
+      const websIn = new Map()
+      if (Array.isArray(e.y)) for (const y of e.y.slice(0, COUNT))
+        if (Array.isArray(y) && y.length === 3 && whole(y[0], 0, COUNT - 1) && whole(y[1], 1, 36 ** 8 - 1) && whole(y[2], 1, TOP))
+          websIn.set(y[0], y.slice(1))
+      for (const a of e.f.slice(0, COUNT)) {
+        const got = unpack(a)
+        if (got && got.r.v <= TOP && got.r.dur <= EARLY && got.r.t <= t - e.s + EARLY && (old.delete(got.i) || !s.flies[got.i] || got.r.v > s.flies[got.i].v)) {
+          if (got.r.kind !== PUT && websIn.has(got.i)) {
+            got.r.web = websIn.get(got.i)
+            // If we take over after the fly has gone, its strand is still spent.
+            const owner = people.find(p => belongs(got.r, p))
+            if (owner) webs.set(owner.web, Infinity)
+          }
+          s.flies[got.i] = got.r; care[got.i].wait = care[got.i].stay = 0
+        }
+      }
       if (e.w) strikeIn(e.w, t - e.s)
       guides.clear(); if (Array.isArray(e.g)) for (const g of e.g.slice(0, COUNT)) if (Array.isArray(g) && whole(g[0], 1, 1e15) && whole(g[1], 0, COUNT - 1)) guides.set(g[0], {i: g[1]})
     } else if (e.k === 'c') { if (hosting() && e.n === s.round.n && whole(e.i, 0, COUNT - 1) && whole(e.v, 1, 1e6) && whole(e.t, -LONGEST, LONGEST)) claim(from, e.i, e.v, e.t, t, people)
@@ -370,7 +428,7 @@ export function createTable({seat, send, touches, ahead = () => null, cast = () 
           if (slot && at % SUPPLY_MS <= GIVE_UP) supplies(t, hunters, slot - 1)
           supplies(t, hunters, slot)
         }
-        judge(at, hunters); replay(at, t, hunters); guide(at, hunters); tend(dt, at, hunters); hunt(t, hunters)
+        judge(at, hunters); replay(at, t, hunters); guide(at, hunters); snare(at, hunters); tend(dt, at, hunters); hunt(t, hunters)
       }
     } else waiting.fill(null)
     chase(t); if (hosting()) flush(t)

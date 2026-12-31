@@ -1,0 +1,64 @@
+#petRow {display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:7px;margin:4px 0 10px}
+#journal #petRow button {display:grid;gap:4px;align-content:center;text-align:left;height:54px;padding:0 10px;min-width:0}
+#journal #petRow strong,#journal #petRow small {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+#journal #petRow small {font-size:13px;font-weight:500}
+#journal #petRow strong {color:var(--butter)}
+#journal #petNest {background:#246557c9}
+#journal #petNest:hover {background:#35776c}
+#petStatus:not(:empty) {color:var(--butter);margin-bottom:8px}
+#memories {margin-top:16px}
+#memories ol {padding:0;list-style:none;margin:6px 0}
+#memories li {display:flex;gap:6px;justify-content:space-between;padding:5px 0;font-size:14px;border-top:1px solid #fff2}
+#memories time {color:var(--butter);white-space:nowrap}
+#naming {color:var(--paper);background:#2a1a13;border:1px solid #ffe1ad55;border-radius:20px;width:min(410px,calc(100vw - 20px));max-width:none;max-height:94dvh;padding:0;margin:auto;overscroll-behavior:contain;touch-action:pan-y;font:500 16px/1.35 Barlow,sans-serif}
+#naming::backdrop {background:#140a06a8}
+#petForm {display:grid;gap:12px;padding:clamp(14px,4vw,24px);min-width:0}
+#petForm h2 {font:800 clamp(24px,7vw,32px)/1.1 Fraunces,serif;letter-spacing:-.04em}
+#petForm em,#petForm legend,#petForm label {color:var(--butter)}
+#petForm button,#petName {font:700 16px/1.1 Barlow,sans-serif;border:1px solid #fff2;background:#fff1;color:inherit;border-radius:9px;min-height:44px;padding:6px 12px}
+#petForm button {cursor:pointer}
+#petName {min-width:0;flex:1;background:#160e09;user-select:text;touch-action:auto}
+#petName::placeholder {color:#e2cfbaac}
+#petForm .names,#petForm footer {display:flex;gap:8px;margin-top:-6px}
+#petForm fieldset {min-width:0;border:0;padding:0}
+#petForm legend {margin-bottom:6px}
+#markings {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#petForm #markings button {font-size:14px;padding:5px 0 8px}
+#markings svg {display:block;width:min(100%,62px);margin:auto}
+#petForm [aria-pressed=true] {border-color:var(--butter);background:#efb04b2e;box-shadow:inset 0 0 0 1px var(--butter)}
+#petForm p {font-size:14px;color:#e2cfba}
+#petForm footer {margin-top:4px}
+#petForm #nameSave,#quickWear {color:#2a180c;background:var(--butter);font-weight:700}
+#petForm #nameSave {flex:1}
+#quickWear {border:none;border-radius:7px;font:700 15px/1 Barlow,sans-serif;min-height:44px;padding:0 12px;touch-action:manipulation;pointer-events:auto;cursor:pointer}
+#tracker:has(#quickWear:not([hidden])) {padding:4px;max-width:calc(100vw - 24px);gap:6px}
+#tracker:has(#quickWear:not([hidden])) strong {font-size:14px}
+#tracker:has(#quickWear:not([hidden])) small {margin-top:2px}
+@media (pointer:coarse) and (min-aspect-ratio:1/1) {
+  #tracker:has(#quickWear:not([hidden])) {max-width:calc(100vw - 230px);white-space:normal}
+}
+@media (max-width:365px) {
+  #tracker:has(#quickWear:not([hidden]))>span {display:none}
+  #journal #petRow button {padding:0 6px;font-size:14px}
+  #journal #petRow small {font-size:12px}
+}
+@media (pointer:coarse) and (max-height:330px) {
+  #tracker.won:not([hidden]):has(#quickWear:not([hidden])) {display:flex;bottom:12px}
+  #tracker.won>span,#tracker.won small {display:none}
+}
+@media (pointer:coarse) and (max-height:330px) and (max-width:470px) {
+  #tracker.won>div {display:none}
+}
+@media (max-aspect-ratio:1/1) {
+  body:has(#card.on) #tracker #quickWear {pointer-events:none}
+}
+body:has(#lab.on) #tracker #quickWear {pointer-events:none}
+@media (max-height:420px) {
+  body:has(#hint.on,#toast.on) #tracker #quickWear {pointer-events:none}
+}
+#leap.ready:not(.down) {box-shadow:0 0 0 3px #fff4c8,0 0 18px #ffd5808c}
+#leap.aimed {color:#112a22;background:#82edbe}
+@media (pointer:coarse) {
+  body.firstHunt #signals,body.firstHunt #rivals,body.firstHunt #outcomes {visibility:hidden}
+  body.firstHunt:has(#tracker.won:not([hidden])) #level span {visibility:hidden}
+}

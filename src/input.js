@@ -14,13 +14,15 @@ export function createInput({screen, orbit, coarse, free, on}) {
       if (e.code === 'KeyK' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) on.skills()
       return
     }
-    if (screen() === 'rooms' || screen() === 'photo' || document.activeElement?.matches('input,textarea')) return
+    if (screen() === 'rooms' || screen() === 'photo' || screen() === 'home' || document.activeElement?.matches('input,textarea')) return
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && (screen() === 'play' || !document.activeElement?.matches('button'))) e.preventDefault()
     if (e.repeat) return
     keys.add(e.code)
     if (e.code === 'KeyM') on.sound()
     else if (e.code === 'KeyX') on.shut()
     else if (e.code === 'KeyJ' && !e.ctrlKey && !e.metaKey && !e.altKey) on.journal()
+    else if (e.code === 'KeyN' && !e.ctrlKey && !e.metaKey && !e.altKey) on.nest?.()
+    else if (screen() === 'play' && e.code === 'KeyV' && !e.ctrlKey && !e.metaKey && !e.altKey) on.wear?.()
     else if (e.code === 'KeyK' && !e.ctrlKey && !e.metaKey && !e.altKey) on.skills()
     else if (e.code === 'KeyC' && !e.ctrlKey && !e.metaKey && !e.altKey) on.coats()
     else if (screen() === 'coats') {
@@ -39,10 +41,10 @@ export function createInput({screen, orbit, coarse, free, on}) {
   { const b = $('#eyes'), hold = down => { b.classList.toggle('down', down); on.eyes(down ? 1 : 0) }; b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); hold(true) }, {signal}); b.addEventListener('lostpointercapture', () => hold(false), {signal}) }
   // At once, not as a click: while the other thumb is on the stick a phone sends none.
   $('#shut').addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') { e.preventDefault(); on.shut() } }, {signal})
-  const away = () => { clear(); on.eyes(0); on.weave(false); on.pause() }
+  const away = () => { clear(); on.eyes(0); on.weave(false); on.pause('auto') }
   addEventListener('blur', away, {signal})
   document.addEventListener('visibilitychange', () => { if (document.hidden) away() }, {signal}) // a phone does not always say blur
-  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && screen() === 'play' && !coarse && !free) on.pause() }, {signal})
+  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && screen() === 'play' && !coarse && !free) on.pause('auto') }, {signal})
   addEventListener('pointermove', e => { on.point(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); if (screen() !== 'play') return; if (document.pointerLockElement) on.look(e.movementX, e.movementY, .0023); else if (dragging && dragging.id === e.pointerId) { on.look(e.clientX - dragging.x, e.clientY - dragging.y, coarse ? .006 : .004); dragging.x = e.clientX; dragging.y = e.clientY } }, {signal})
   // In the menu and the notebook a drag anywhere but on a button turns the animal.
   const lobby = () => ['menu', 'loading', 'notes', 'coats', 'spider', 'over'].includes(screen())

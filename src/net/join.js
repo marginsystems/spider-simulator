@@ -5,7 +5,8 @@ import {START} from '../player.js'
 import {blow} from '../swatter.js'
 import {ROUND, LESSON} from '../round.js'
 import {look, places, blank as untried, BLIND} from '../search.js'
-import {createTable, spot, swatTimes, CAUGHT, FLY} from './table.js'
+import {createTable, spot, swatTimes, CAUGHT, FLY, landed} from './table.js'
+import {createSnares, attached} from './snares.js'
 import {createWire, createClock, ticket, worldOf} from './wire.js'
 import {createCrossing, streetPose, readStreet} from './crossing.js'
 import {ORIGIN} from '../../adventure/world.js'
@@ -65,7 +66,7 @@ export function guestColour(colour, all, notes) {
   return pick([colour, ...worn], unseen) || pick(worn, unseen) || pick([colour, ...worn]) || 1
 }
 
-export function join({room, spider, dev, game, scene, camera, bvh, player, skills, flies: own, swatter: tool, caught, beaten, earn, onBeat, record, tufts, struckFrom, dressTag, toast, hint, audio, exposed, sight, lostYou, coarse, tape, shelf}) {
+export function join({room, spider, dev, game, scene, camera, bvh, player, skills, flies: own, swatter: tool, caught, beaten, earn, onBeat, onWeb, record, tufts, struckFrom, dressTag, toast, hint, audio, exposed, sight, lostYou, coarse, tape, shelf}) {
   const rivals = new Map(), leaving = new Set(), names = new Map(), people = [], frustum = new T.Frustum(), m4 = new T.Matrix4(), v = new V(), list = document.createElement('ul'), css = n => '#' + shade(n).toString(16).padStart(6, '0')
   list.id = 'rivals'; document.body.append(list); camera.layers.enable(LAYER)
   const run = {life: 0, entered: false, away: document.hidden} // how often this player has come in, and whether it is in or only in the menu
@@ -91,6 +92,9 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   let visibleLines = []
   let street = false, leap = 0
   const silk = createLines(rivals, e => wire.event(e))
+  const snares = createSnares(bvh, SEAT), wins = []
+  const myWeb = () => !street && !player.lineClosing && snares.get(player.line, true)
+  const theirWeb = r => r?.silk && r.silk.run === r.state.run && now < r.silk.until && now - r.silkStamp < PRESENT_MS && snares.get(r.silk)
   // During a reconnect the table temporarily hosts its own flies. Wait to
   // hear from the room before handing out gear that another player can take.
   const suppliesReady = () => status === 'online' && clock.set
@@ -103,12 +107,14 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
       const next = look(s.left ? s : Object.assign(s, untried()), dt, covered, ready, () => places(at, seen, {free}))
       return next && {...next, top: tool.lands(next.x, next.z, next.yaw), speed: BLIND}
     },
-    won(i, {extra: {at, air, bite, life}}) {
+    won(i, {n, v, extra: {at, air, bite, life}}) {
       if (street) return
       // Wait for the host to settle a contested fly. Never carry healing into a new life.
       const healed = run.entered && life === run.life && !game.over && !skills.peace && session.feed()
       if (healed) sent = 0
       caught(at, air, bite, healed)
+      // A verdict can precede its flight snapshot. Wait for both.
+      wins[i] = {n, v, life}
     },
     lost(i, by) { const f = own.flies[i]; f.held = 0; f.g.visible = false; if (by && !street) toast(`${names.get(by) || 'Someone'} was faster`, true) }
   })
@@ -323,12 +329,12 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   function crowd() {
     const at = street ? routeAt() : player.pos.toArray()
     people.length = 0; if (run.entered) people.push({id: me, life: run.life, away: run.away, hunting: !street && playing(), learning: !street && learning(), novice: !street && playing() && skills.novice, caught: game.caught, at: street ? streetPose(at, leap, false).at : at, way: !learning() ? camera.getWorldDirection(v).toArray() : player.vel.length() > .06 ? player.vel.toArray() : null, speed: player.vel.length(), air: player.mode !== 'ground', level: player.up.y,
-      mode: player.mode, down: player.down, shield: session.shield, bionic: player.bionic})
+      mode: player.mode, down: player.down, shield: session.shield, bionic: player.bionic, web: myWeb()})
     for (const g of guests) people.push({id: g.id, recorded: true, hunting: !g.state.over, at: g.state.at, speed: g.state.speed || 0, air: g.state.mode !== 'ground', level: 1})
     for (const r of others()) {
       const p = r.state, a = r.earlier, speed = a ? Math.hypot(p.at[0] - a.at[0], p.at[1] - a.at[1], p.at[2] - a.at[2]) / Math.max(.02, (p.t - a.t) / 1000) : 0
       people.push({id: r.id, life: p.run, away: p.away, hunting: !r.street && !p.over, learning: p.learning, novice: p.level > 0 && p.level < 3, caught: p.caught, at: p.at, way: p.look !== null ? [Math.sin(p.look), 0, Math.cos(p.look)] : a && speed > .06 ? p.at.map((v, n) => v - a.at[n]) : p.learning ? null : front(p.q), speed, air: p.mode !== 'ground', level: 1 - 2 * (p.q[0] ** 2 + p.q[2] ** 2),
-        t: p.t, earlier: a, mode: p.mode, down: p.flat || p.beaten, shield: p.shield, bionic: p.bionic})
+        t: p.t, earlier: a, mode: p.mode, down: p.flat || p.beaten, shield: p.shield, bionic: p.bionic, web: theirWeb(r)})
     }
     return people
   }
@@ -795,10 +801,30 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
   const seen = [], frames = {t: 0}
   // A host with an older version, or a round from before the towel lay there, seats them on the bare table under it.
   const lay = (at, up) => { at.y += lift(at.x - up.x * SEAT, at.y - up.y * SEAT, at.z - up.z * SEAT) }
+  function credit(i, r, time) {
+    if (!run.entered || !playing() || run.away || time < r.t || time - r.t > 2000) return
+    const mine = r.web[0] === me
+    if (r.by === me) {
+      const win = wins[i]
+      if (!win || win.n !== table.round.n || win.v + 1 !== r.v || win.life !== run.life) return
+      wins[i] = null
+    } else {
+      const web = mine && myWeb(), friend = rivals.get(r.by)
+      if (!friend?.here || friend.recorded || r.web[1] !== run.life || !attached(web, r.home) || web.paid) return
+      web.paid = true
+    }
+    const shared = r.by !== r.web[0]
+    earn(75, r.by === me ? null : player.pos)
+    audio.play('twang', .6)
+    toast(shared ? 'Team catch · +75 each' : 'Silk catch · +75')
+    onWeb?.('web')
+    if (shared) onWeb?.('helped')
+  }
   function mirror(dt, t) {
     const time = t - table.round.start, on = table.running(t)
     own.flies.forEach((f, i) => {
       const r = on ? table.flies[i] : null; f.stay = f.wait = 1e9
+      if (r?.web && r.kind === CAUGHT) credit(i, r, time)
       if (table.biting(i)) { f.alive = false; return }
       if (!r || r.kind === CAUGHT) { f.alive = false; if (r?.by !== me) f.held = Math.min(f.held, 0); seen[i] = r; return }
       if (seen[i] !== r) {
@@ -807,6 +833,16 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
         if (r.kind === FLY && r.by === me) scared = true;
       }
       f.g.visible = true; f.alarm = Math.min(f.alarm, .7); f.trip = r.kind === FLY ? Math.min(1, Math.max(0, (time - r.t) / r.dur - dt * 1000 / r.dur)) : 1
+      if (r.web && landed(r, time)) {
+        const mine = r.web[0] === me, web = mine ? myWeb() : theirWeb(rivals.get(r.web[0]))
+        if (!attached(web, r.home)) return
+        if (!web.alerted) {
+          web.alerted = true
+          web.sway.pluck(web.at, {x: 0, y: -.12, z: 0})
+          if (mine && playing()) { audio.play('twang', .6); hint('Fly on your silk · Climb or pounce', 3200) }
+        }
+        snares.follow(web, f)
+      }
     })
   }
   let scared = false
@@ -816,7 +852,8 @@ export function join({room, spider, dev, game, scene, camera, bvh, player, skill
       if (street) return {near: null, nearest: Infinity}
       if (!run.entered && !others().length) return own.update(dt, time, at, how, onCatch, onScare) // the menu, with nobody in the kitchen: they are only there to look at
       const t = now; scared = false; mirror(dt, t); if (scared) onScare()
-      const found = own.update(dt, (t - table.round.start) / 1000, playing() ? at : NOWHERE, how, (p, f) => table.bite(f.index, t, {life: run.life, at: p.clone(), air: player.mode === 'air' && player.leaping, bite: tape?.bite(f)}), () => {})
+      // A later replay has no such strand. Don't seat a ghost fly in midair.
+      const found = own.update(dt, (t - table.round.start) / 1000, playing() ? at : NOWHERE, how, (p, f) => table.bite(f.index, t, {life: run.life, at: p.clone(), air: player.mode === 'air' && player.leaping, bite: table.flies[f.index]?.web ? null : tape?.bite(f)}), () => {})
       // What the others have in their jaws.
       table.flies.forEach((r, i) => { const b = r?.kind === CAUGHT && r.by !== me && rivals.get(r.by)?.body, age = t - table.round.start - (r?.t || 0); if (!b?.shown || age > 1500 || table.biting(i)) return; const {g} = own.flies[i]; g.visible = true; g.position.copy(b.mouth); g.quaternion.copy(b.facing).multiply(CROSS); g.scale.setScalar(size * (1 - .5 * smoothstep(age, 900, 1500))) })
       return found

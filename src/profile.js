@@ -39,7 +39,7 @@ function bar(parent, label) {
 // screen(name) goes there. The spider itself is the real one in the kitchen: camera.js frames it, orbit.js turns it.
 export function createProfile({game, screen, pause, coats, skills, trials, onOwnership, take, sound, chime, turn}) {
   const book = createJournal({catches: trials.catches, air: trials.air, coats: COATS.length + 1})
-  const button = $('#mySpider'), hint = $('#dailyHint'), back = $('#journalBack')
+  const button = $('#mySpider'), back = $('#journalBack')
   const plate = createNameplate($('#journalAccount'))
   let supporter = false
   const badge = {
@@ -114,10 +114,6 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
     const d = book.daily, stats = book.stats, solo = alone()
     const max = skills.level === levels.length
     game.title = book.title
-    const spar = d.spar * d.goal > d.progress * d.hits && !solo
-    const task = spar ? 'Hit or rescue rivals' : d.task
-    const amount = spar ? d.spar + '/' + d.hits : d.progress + '/' + d.goal
-    hint.textContent = d.complete ? 'Daily hunt complete  ✓  ·  ' + stats.days + ' total' : 'Daily hunt  ·  ' + task + '  ' + amount + '  ›'
     if (!isOpen()) return
     const say = (el, text) => settled ? swap(el, text) : el.textContent = text
     const n = worn = game.coat, rank = book.training[n], wearing = titles[book.title - 1]
@@ -198,7 +194,7 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
       : unlocked.length ? 'New title · ' + unlocked[0].name : 'Coat mastered!'
     news.push(msg)
   }
-  button.onclick = hint.onclick = back.onclick = toggle
+  button.onclick = back.onclick = toggle
   // Coats comes back here, see collection.js.
   $('#journalCoats').onclick = coats
   addEventListener('storage', refresh)
@@ -208,10 +204,10 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
   document.addEventListener('visibilitychange', tick)
   trials.progress(book.stats)
   draw()
-  return {toggle, record, refresh, photo, get daily() { return book.daily }, get played() { return book.stats.played }, get today() { return book.today }, get solo() { return alone() },
+  return {toggle, record, refresh, photo, announce: news.push, get daily() { return book.daily }, get played() { return book.stats.played }, get today() { return book.today }, get solo() { return alone() },
     update(camera, player) {
       arcade?.update(game)
-      news.step(game.screen === 'play')
+      news.step(game.screen === 'play' && !(matchMedia('(pointer:coarse)').matches && (game.lesson || !$('#tracker').hidden && $('#tracker').classList.contains('won'))))
       if (isOpen() && worn !== game.coat) draw(false) // it changed in Coats
       const {level, stars} = skills
       plate.update({camera, player, on: isOpen(), title: titles[book.title - 1]?.name || '', badge: 'Lv ' + level + (stars ? ' ' + '★'.repeat(Math.min(3, stars)) : '')})

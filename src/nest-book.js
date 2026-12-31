@@ -1,0 +1,123 @@
+// The three daily missions share a clock with the XP hunt. Only their counters
+// expire. Each route gives all four of its treasures in turn, even after a break.
+import {REMIX} from './remix.config.js'
+
+export const NEST_KEY = 'spider-nest-v1'
+export const treasures = [
+  '', 'Dewdrop',
+  'Sugar crystal', 'Bottle cap', 'Coral button', 'Satin bow',
+  'Blue feather', 'Wood sorrel', 'Daisy', 'Acorn',
+  'Pearl earring', 'Amber star', 'Moonstone', 'Golden bell'
+]
+const stops = ['floor', 'spoon', 'crack', 'pipes', 'silk', 'beam', 'vent', 'garden', 'curb', 'lane', 'rest', 'lane2', 'home', 'reunion']
+const [single, many] = REMIX.texts.prey
+function plan(day, journey) {
+  const quick = [
+    ['fly', 2, 'Catch 2 ' + many],
+    ['long', 1, 'Jump 6 cm'],
+    ['fly', 1, 'Catch ' + single]
+  ]
+  const trail = [
+    ['floor', 1, 'Take the towel to the floor'],
+    ['pipes', 1, 'Follow Pip to the pipes'],
+    ['silk', 1, 'Find the silk spool past the pipes'],
+    ['vent', 1, 'Follow Pip to the vent']
+  ]
+  const challenge = [
+    ['air', 2, 'Catch 2 in midair'],
+    ['fly', 5, 'Catch 5 ' + many],
+    ['long', 4, 'Land 4 jumps of 6 cm'],
+    ['air', 3, 'Catch 3 in midair'],
+    ['fly', 6, 'Catch 6 ' + many]
+  ]
+  return [quick[day % quick.length], journey ? trail[day % trail.length] : ['long', 2, 'Jump 6 cm twice'], challenge[day % challenge.length]]
+}
+const valid = (n, limit) => Number.isSafeInteger(n) && n > 0 && n <= limit ? n : 0
+const slots = () => Array(6).fill(0)
+
+export function createNestBook({now = Date.now, storage = () => localStorage, journey = REMIX.openKitchen} = {}) {
+  let day, tasks, last, saved = true, places = slots(), wins = [0, 0, 0], progress
+  function copies(id) {
+    if (id === 1) return 1 // A welcome gift, so a spider can decorate before the first hunt.
+    if (!valid(id, treasures.length - 1)) return 0
+    const n = id - 2
+    return Math.max(0, Math.ceil((wins[Math.floor(n / 4)] - n % 4) / 4))
+  }
+  function refresh() {
+    const today = Math.max(0, Math.floor(now() / 86400000))
+    if (day !== today) {
+      day = today
+      tasks = plan(day, journey)
+      progress = [0, 0, 0]
+    }
+    try {
+      const raw = storage().getItem(NEST_KEY)
+      if (!raw || raw === last) return
+      const old = JSON.parse(raw)
+      if (!Array.isArray(old?.wins)) return
+      wins = wins.map((won, i) => Math.max(won, valid(old.wins[i], 1e6)))
+      if (old.day === today) progress = progress.map((n, i) => {
+        const goal = tasks[i][1], value = valid(old.progress?.[i], goal)
+        return value === goal && !wins[i] ? n : Math.max(n, value)
+      })
+      const left = treasures.map((_, i) => copies(i))
+      places = slots().map((_, i) => {
+        const id = valid(old.places?.[i], treasures.length - 1)
+        return id && left[id]-- > 0 ? id : 0
+      })
+      last = raw
+    } catch { saved = false }
+  }
+  function save() {
+    try {
+      const raw = JSON.stringify({day, progress, wins, places})
+      storage().setItem(NEST_KEY, raw)
+      last = raw
+      saved = true
+    } catch { saved = false }
+  }
+  function record(kind) {
+    refresh()
+    const rewards = []
+    let changed = false
+    tasks.forEach(([action, goal], i) => {
+      if (progress[i] === goal) return
+      const trail = stops.indexOf(action)
+      const silk = i === 2 && journey && kind === 'web'
+      if (!silk && kind !== action && !(kind === 'air' && action === 'fly') && !(trail >= 0 && stops.indexOf(kind) >= trail)) return
+      changed = true
+      progress[i] = silk ? goal : progress[i] + 1
+      if (progress[i] === goal) rewards.push(2 + 4 * i + wins[i]++ % 4)
+    })
+    if (changed) save()
+    return rewards
+  }
+  refresh()
+  return {
+    refresh, record, copies,
+    get day() { return day },
+    get saved() { return saved },
+    get places() { return places.slice() },
+    get total() { return wins.reduce((a, b) => a + b, 0) },
+    get missions() { return tasks.filter(([, goal], i) => progress[i] === goal).length },
+    get routes() {
+      return tasks.map(([, goal, task], i) => {
+        const value = progress[i], complete = value === goal
+        return {task, goal, value, complete, prize: 2 + 4 * i + (wins[i] + (complete ? 3 : 0)) % 4}
+      })
+    },
+    // Hang a spare copy, or move an existing one. Replaced pieces go back in the tray.
+    place(index, id) {
+      refresh()
+      if (!Number.isInteger(index) || index < 0 || index >= places.length || places[index] === id) return false
+      if (id !== 0) {
+        const owned = copies(id)
+        if (!owned) return false
+        if (places.filter(piece => piece === id).length >= owned) places[places.indexOf(id)] = 0
+      }
+      places[index] = id
+      save()
+      return true
+    }
+  }
+}

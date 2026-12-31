@@ -79,6 +79,12 @@ When enabled on Open Web Arcade, **My spider** offers a one-time $4.99 Supporter
 
 After a guest spider dies, **Save my spider** opens free account signup to keep your level and skins. Press **G** to save or **L** to dismiss when the game has your mouse. The prompt disappears when play resumes.
 
+**Name your spider.** Choose a private nickname and a marking in **My spider**. Your journal records little firsts and describes your spider as you play. Your nickname stays in your save. Other players see your player name and coat. When your first catch earns stripes, tap **Wear** and then **Name**, or press **V** for each prompt.
+
+**Silk nest.** Press **N** or choose **Silk nest** in **My spider**. Pick your free dewdrop and tap a knot to hang it. Tap it again to take it down. Three missions refresh at midnight UTC. Each earns a treasure to keep, even if you skip a day. Follow Pip down the towel for exploration missions.
+
+**Hunt on silk.** At level 3, weave at least 3.5 cm in the kitchen with open space around the middle. A spare fly can land on the strand. Climb or pounce within 12 seconds for a 75-point bonus. Catch one on another spider’s line and the weaver gets a bonus too.
+
 Open **My spider** or press **J**. The camera moves up to your own spider, in the coat, title and name the others see. Drag, scroll or use the arrow keys to look at it from every side. The journal beside it keeps catches, hits, wins, rescues and completed daily hunts across lives. It also counts the days you played. From the second day on, your first catch of the day brings XP: 50 on day two, 25 more each day up to 175 on day seven and every day after that. A day away costs nothing. A winning hit counts once. Choose an earned title to show above your name in the kitchen. Select it again to take it off. Bots and recordings count for practice and most titles. **Duelist** takes a win against a live player.
 
 **Photo.** The camera button in the corner of **My spider** takes a picture from the side you turned to you, with the name, title, coat and level under it. A computer downloads it. A phone can also send it on. The game draws it at 1200 by 1500 between two frames. On Open Web Arcade the page around the game saves it, because the game's own frame may not.
@@ -125,6 +131,7 @@ Under cover they lose sight of you. After a few seconds they strike blind: once 
 | Emotes | 1–4, or Q to wave | Tap an emote above the table |
 | Skills and peaceful mode | K | Pause, then Skills |
 | My spider and daily hunt | J | Pause, then My spider |
+| Silk nest and missions | N | My spider → Silk nest |
 | Browse coats | C, then arrow keys | Pause, then Coats |
 | Close a fact | X | Tap the cross |
 | Turn the spider around in the menu | Drag, scroll to come closer | Drag, pinch to come closer |
