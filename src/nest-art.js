@@ -29,26 +29,52 @@ const silk = [1, .81, .64, .49, .36].map(scale =>
 export const canopy = `<svg class="canopy" aria-hidden="true" viewBox="0 0 360 200" preserveAspectRatio="none">
   <defs>
     <linearGradient id="leafHue" x1=".08" x2=".75" y2="1">
-      <stop stop-color="#d1d778"/><stop offset=".45" stop-color="#6e995f"/><stop offset="1" stop-color="#26584b"/>
+      <stop stop-color="#e7e884"/><stop offset=".45" stop-color="#77ad58"/><stop offset="1" stop-color="#196051"/>
     </linearGradient>
+    <radialGradient id="sunSpot">
+      <stop stop-color="#ffeca7" stop-opacity=".72"/><stop offset="1" stop-color="#fff3c6" stop-opacity="0"/>
+    </radialGradient>
+    <g id="nestPearl">
+      <circle r="3.2" cy=".6" fill="#173e3d" opacity=".6"/>
+      <circle r="3" fill="#89d6c4" fill-opacity=".8" stroke="#fdf2b0" stroke-width=".5"/>
+      <circle r="1.25" cx="-1" cy="-1" fill="#fffce8"/>
+    </g>
     <g id="nestLeaf">
       <path d="M0 0Q18-36 86-27Q58 13 0 0Z" fill="url(#leafHue)"/>
-      <path stroke="#d9dd88" opacity=".65" fill="none" d="M-9 3Q42-7 86-27M21-5l9-14m10 8 16 2m-5-6 6-8"/>
+      <path d="M0 0Q44-8 86-27Q58 13 0 0Z" fill="#155341" opacity=".32"/>
+      <path stroke="#f7ec9f" opacity=".64" fill="none" d="M-9 3Q42-7 86-27M21-5l9-14m10 8 16 2m-5-6 6-8"/>
     </g>
   </defs>
+  <g fill="url(#sunSpot)">
+    <circle cx="119" cy="2" r="93"/><circle cx="299" cy="78" r="34" opacity=".38"/>
+    <circle cx="104" cy="144" r="27" opacity=".35"/><circle cx="218" cy="48" r="19" opacity=".5"/>
+  </g>
+  <g opacity=".65">
+    <use href="#nestLeaf" transform="translate(-55 182) scale(1.35) rotate(-33)"/>
+    <use href="#nestLeaf" transform="translate(388 230) scale(-1.7 1.7) rotate(-36)"/>
+    <use href="#nestLeaf" transform="translate(367 55) scale(-1.15 1.15) rotate(-17)"/>
+    <use href="#nestLeaf" transform="translate(-16 190) scale(1.2) rotate(17)"/>
+    <use href="#nestLeaf" transform="translate(312 -14) scale(-1 1) rotate(32)"/>
+  </g>
   <use href="#nestLeaf" transform="translate(-20 44) scale(1.7) rotate(-12)"/>
   <use href="#nestLeaf" transform="translate(368 15) scale(-1.5 1.5) rotate(17)"/>
   <use href="#nestLeaf" transform="translate(326 201) scale(-1.4 1.4) rotate(-30)"/>
   <use href="#nestLeaf" transform="translate(-20 176) scale(1.35) rotate(26)"/>
-  <g transform="translate(180 100)" fill="none" stroke="#ffeed1" stroke-width=".85" opacity=".61">
+  <g transform="translate(180 100)" fill="none" stroke="#fff7ce" stroke-width=".86" opacity=".65">
     <path d="M-180-79Q-60-20 0 0T180 79M180-79Q60-20 0 0T-180 79M0-102Q-3 3 0 102M-180-7Q-73 9 0 0T180-7"/>
     ${silk}
   </g>
+  <use href="#nestPearl" x="86" y="58"/>
+  <use href="#nestPearl" x="99" y="133"/>
+  <use href="#nestPearl" x="276" y="103"/>
+  <use href="#nestPearl" x="212" y="153"/>
+  <use href="#nestPearl" transform="translate(241 21) scale(.72)"/>
+  <use href="#nestPearl" transform="translate(36 164) scale(.7)"/>
   <path fill="#386348" stroke="#c6cf8c" stroke-width="1.5" d="M110 90Q179 34 245 95Q175 177 110 90"/>
   <path fill="url(#leafHue)" d="M107 87Q170 124 251 87Q180 191 107 87"/>
   <path fill="none" stroke="#fff1bacc" d="M106 86Q174 125 253 85M127 109Q181 144 238 104M136 121Q184 149 225 117"/>
   <g fill="#fff2be"><circle cx="279" cy="65" r="2"/><circle cx="271" cy="68" r="1"/>
-    <circle cx="99" cy="133" r="2.5"/><circle cx="33" cy="97" r="1.8"/><circle cx="222" cy="46" r="2"/>
+    <circle cx="33" cy="97" r="1.8"/><circle cx="222" cy="46" r="2"/>
     <path d="M125 12l1.5 6 4.5 2-4.5 1-1.5 7-1.5-7-4.5-1 4.5-2zM280 157l2 8 6 2-6 1-2 8-2-8-6-1 6-2z"/>
   </g>
 </svg>`

@@ -269,10 +269,19 @@ async function screens() {
       $('#toast').classList.add('low')
       $('#level span')?.remove(); const news = document.createElement('span'); news.innerHTML = '<b>Level 12 · </b>+1 skill point'; $('#level').append(news)
       const words = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect() }, meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+      const offer = $('#nestFind'), hidden = offer.hidden
+      offer.hidden = false
+      offer.querySelector('span').innerHTML = '<svg viewBox="0 0 48 48"></svg>'
       const look = (card, hint) => {
         $('#cardText').rolled?.cancel() // the game folds a card after a while: measured is the whole one
         $('#card').classList.toggle('on', card); $('#hint').classList.toggle('on', hint)
-        const seen = ['#card', '#hint', '#lab', '#toast', '#eyes', '#leap', '#stick', '#clock', '#score', '#level', '#level span', '#nerve', '#signals', '#corner', '#rivals', '#weave', '#tracker'].filter(k => getComputedStyle($(k)).display !== 'none' && getComputedStyle($(k)).opacity !== '0').map(k => [k, $(k).getBoundingClientRect()])
+        const seen = ['#card', '#hint', '#lab', '#toast', '#eyes', '#leap', '#stick', '#clock', '#score', '#level', '#level span', '#nerve', '#signals', '#corner', '#nestFind', '#rivals', '#weave', '#tracker'].filter(k => {
+          const css = getComputedStyle($(k))
+          // When the invitation is inline, #corner already includes it.
+          if (k === '#nestFind' && (css.position !== 'fixed' || css.visibility === 'hidden')) return false
+          if (k === '#signals' && css.visibility === 'hidden') return false // hidden during the first hunt
+          return css.display !== 'none' && css.opacity !== '0'
+        }).map(k => [k, $(k).getBoundingClientRect()])
         if (!card && !seen.some(([k]) => k === '#rivals')) hits.add('#rivals is missing')
         if (document.body.classList.contains('world')) {
           for (const part of ['#nerve', '#hpValue', '#hpBar b', '#guard', '#kd', '#winStreak', '#signals']) {
@@ -289,6 +298,9 @@ async function screens() {
         document.body.classList.toggle('world', world)
         $('#nerve').hidden = !world
         document.body.classList.toggle('arcade', arcade)
+        $('#lab').classList.remove('on')
+        look(false, false)
+        $('#lab').classList.add('on')
         for (const n of notes) { put({'#cardFigure': n.figure, '#cardTitle': n.title, '#cardText': n.text, '#hint': 'Left thumb crawls, right thumb looks'}); look(true, true) }
         for (const text of ['Close enough. Hold Pounce to crouch', 'Got it! Drag Pounce to aim again', 'Got it! Now mind the swatter', 'WASD to crawl, mouse to look', 'It heard you run. Hold Shift to creep', 'Pounce on another spider to fight it']) { put({'#hint': text, '#toast': 'You saved Maximilia…'}); look(false, true) }
         // A message of two lines.
@@ -315,6 +327,7 @@ async function screens() {
       news.textContent = 'New title · Shapeshifter'; look(false, true)
       document.body.classList.remove('world')
       $('#nerve').hidden = true; news.remove()
+      offer.hidden = hidden
       return [...hits]
     }, [NOTES.map(({figure, title, text}) => ({figure, title, text})), JUMPS.reduce((a, b) => b.length > a.length ? b : a), vitality, [...Object.values(SAY).map(t => t[+(who === pocket)]), who === pocket ? 'Aim at a spider. Hold Pounce, then release.' : 'Aim at a spider. Hold Space, then release.']]), [], width + ' by ' + height + (who === desk ? ' with a mouse' : ''))
   }
@@ -333,8 +346,22 @@ async function screens() {
         $('#goals').classList.toggle('show', screen === 'pause'); if (screen === 'pause') $('#goals').querySelectorAll('button').forEach((e, i) => { e.hidden = false; e.querySelector('span').textContent = ['Reach level 10', 'Score 1,500 in one life', 'Today: land 5 jumps of 6 cm', 'Tomorrow: Sun crown coat'][i]; e.querySelector('b').textContent = ['239 / 240 XP', '1499 / 1500', '4 / 5', '+175 XP'][i]; e.querySelector('small').textContent = ['+1 skill point', 'Ant-walking jumper coat', '+25 XP', 'Day 2 of 7  ·  Sun crown coat on day 7'][i] })
         put({'#titleA': a, '#titleB': b, '#story': story, '#label': label, '#have': '36/36', '#inviteLabel': 'Invite a friend', '#company': company}); $('#results').classList.toggle('show', results.length > 0)
         $('#results').innerHTML = results.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
-        const parts = ['#menu h1', '#story', '#results', '#goals', '#play', '#again', '#open', '#mySpider', '#dailyHint', '#invite', '#company', '#keys', '#maker', '#corner', '#collection', '#skills', '#tips', '#rivals', '#card']
+        const shortcut = $('#nestShortcut')
+        shortcut.classList.add('new')
+        shortcut.querySelector('span').innerHTML = '<svg viewBox="0 0 48 48"></svg>'
+        const parts = ['#menu h1', '#story', '#results', '#goals', '#play', '#again', '#open', '#mySpider', '#nestShortcut', '#dailyHint', '#invite', '#company', '#keys', '#maker', '#corner', '#collection', '#skills', '#tips', '#rivals', '#card']
         look(screen, parts)
+        if (screen === 'pause') {
+          // Restart only exists on the solo table. That edition has no
+          // multiplayer roster or invitation row (main.menu, createTogether).
+          $('#again').hidden = false
+          $('#table').hidden = true
+          $('#rivals').classList.add('off')
+          look('solo pause', parts)
+          $('#again').hidden = true
+          $('#table').hidden = false
+          $('#rivals').classList.remove('off')
+        }
         if (!$('#card').classList.contains('on')) {
           document.body.classList.add('quiet'); look(screen + ' without tips', parts); document.body.classList.remove('quiet')
         }

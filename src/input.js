@@ -35,7 +35,7 @@ export function createInput({screen, orbit, coarse, free, on}) {
     else if (screen() === 'play') { if (e.code === 'Space' && !aiming) on.leap(true); else if (e.code === 'KeyE') on.eyes(1); else if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey && !e.altKey) on.weave(true); else if (e.code === 'KeyQ') on.signal(1); else if (/^Digit[1-4]$/.test(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) on.signal(Number(e.code.at(-1))); else if (e.code === 'Escape' || e.code === 'KeyP') on.pause() }
     else if (screen() === 'pause' && e.code === 'KeyR') on.restart()
     else if ((screen() === 'menu' || screen() === 'loading') && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) orbit.push(e.code === 'ArrowLeft' ? -2.4 : 2.4)
-    else if ((e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyR' && screen() === 'over') && !$('#play').disabled && document.activeElement !== $('#play') && !document.activeElement?.matches('#sound,#open,#again,#together,#invite,#privateRoom,#shut,#collection,#skills,#tips,#mySpider,#dailyHint')) on.begin()
+    else if ((e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyR' && screen() === 'over') && !$('#play').disabled && document.activeElement !== $('#play') && !document.activeElement?.matches('#sound,#open,#again,#together,#invite,#privateRoom,#shut,#collection,#skills,#tips,#mySpider,#dailyHint,#nestShortcut')) on.begin()
   }, {signal})
   addEventListener('keyup', e => { const held = keys.delete(e.code); if (e.code === 'Space' && held && !aiming) on.leap(false); if (e.code === 'KeyE') on.eyes(0); if (e.code === 'KeyF') on.weave(false) }, {signal})
   { const b = $('#eyes'), hold = down => { b.classList.toggle('down', down); on.eyes(down ? 1 : 0) }; b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); hold(true) }, {signal}); b.addEventListener('lostpointercapture', () => hold(false), {signal}) }
@@ -44,8 +44,24 @@ export function createInput({screen, orbit, coarse, free, on}) {
   const away = () => { clear(); on.eyes(0); on.weave(false); on.pause('auto') }
   addEventListener('blur', away, {signal})
   document.addEventListener('visibilitychange', () => { if (document.hidden) away() }, {signal}) // a phone does not always say blur
-  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && screen() === 'play' && !coarse && !free) on.pause('auto') }, {signal})
-  addEventListener('pointermove', e => { on.point(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); if (screen() !== 'play') return; if (document.pointerLockElement) on.look(e.movementX, e.movementY, .0023); else if (dragging && dragging.id === e.pointerId) { on.look(e.clientX - dragging.x, e.clientY - dragging.y, coarse ? .006 : .004); dragging.x = e.clientX; dragging.y = e.clientY } }, {signal})
+  // While Chrome is capturing the mouse it can send a move from the Play
+  // button to (0, 0) with pointerLockElement already set. Wait for the
+  // change event before treating relative motion as a look around.
+  let captured = false
+  document.addEventListener('pointerlockchange', () => {
+    captured = document.pointerLockElement === $('#world')
+    if (!document.pointerLockElement && screen() === 'play' && !coarse && !free) on.pause('auto')
+  }, {signal})
+  addEventListener('pointermove', e => {
+    on.point(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1)
+    if (screen() !== 'play') return
+    if (document.pointerLockElement) {
+      if (captured) on.look(e.movementX, e.movementY, .0023)
+    } else if (dragging && dragging.id === e.pointerId) {
+      on.look(e.clientX - dragging.x, e.clientY - dragging.y, coarse ? .006 : .004)
+      dragging.x = e.clientX; dragging.y = e.clientY
+    }
+  }, {signal})
   // In the menu and the notebook a drag anywhere but on a button turns the animal.
   const lobby = () => ['menu', 'loading', 'notes', 'coats', 'spider', 'over'].includes(screen())
   addEventListener('pointerdown', e => { if (!lobby() || e.button || e.target.closest?.('button,a,#ledger')) return; orbit.grab(e); document.body.classList.add('turning') }, {signal})

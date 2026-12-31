@@ -58,6 +58,8 @@ async function exclusive(locks, change) {
 export function createNestBook({now = Date.now, storage = () => localStorage, journey = REMIX.openKitchen,
   locks = () => globalThis.navigator?.locks} = {}) {
   let day, tasks, last, saved = true, places = slots(), wins = [0, 0, 0], progress
+  // A hint, never an inventory. One marker per kind, newest find first.
+  let fresh = []
   function copies(id) {
     if (id === 1) return 1 // A welcome gift, so a spider can decorate before the first hunt.
     if (!valid(id, treasures.length - 1)) return 0
@@ -86,12 +88,15 @@ export function createNestBook({now = Date.now, storage = () => localStorage, jo
         const id = valid(old.places?.[i], treasures.length - 1)
         return id && left[id]-- > 0 ? id : 0
       })
+      fresh = Array.isArray(old.fresh)
+        ? [...new Set(old.fresh.filter(id => valid(id, treasures.length - 1) > 1 && left[id] > 0))]
+        : []
       last = raw
     } catch { saved = false }
   }
   function save() {
     try {
-      const raw = JSON.stringify({day, progress, wins, places})
+      const raw = JSON.stringify({day, progress, wins, places, fresh})
       storage().setItem(NEST_KEY, raw)
       last = raw
       saved = true
@@ -110,6 +115,7 @@ export function createNestBook({now = Date.now, storage = () => localStorage, jo
       progress[i] = bonus ? goal : progress[i] + 1
       if (progress[i] === goal) rewards.push(2 + 4 * i + wins[i]++ % 4)
     })
+    if (rewards.length) fresh = [...new Set([...rewards, ...fresh])]
     if (changed) save()
     return rewards
   }
@@ -120,6 +126,7 @@ export function createNestBook({now = Date.now, storage = () => localStorage, jo
     get day() { return day },
     get saved() { return saved },
     get places() { return places.slice() },
+    get fresh() { return fresh.slice() },
     get total() { return wins.reduce((a, b) => a + b, 0) },
     get missions() { return tasks.filter(([, goal], i) => progress[i] === goal).length },
     get routes() {
@@ -128,18 +135,31 @@ export function createNestBook({now = Date.now, storage = () => localStorage, jo
         return {task, goal, value, complete, prize: 2 + 4 * i + (wins[i] + (complete ? 3 : 0)) % 4}
       })
     },
-    // Hang a spare copy, or move an existing one. Replaced pieces go back in the tray.
-    place: (index, id) => exclusive(locks, () => {
+    // Picking from the tray hangs a spare copy or moves one. Dragging a
+    // hanging piece swaps those exact knots, even with duplicate pieces.
+    // Classify the change under the lock using the latest copy counts.
+    place: (index, id, {from, expected} = {}) => exclusive(locks, () => {
       refresh()
       if (!Number.isInteger(index) || index < 0 || index >= places.length || places[index] === id) return false
-      if (id !== 0) {
+      // The web may have changed in a different tab during the gesture.
+      if (expected !== undefined && places[index] !== expected) return false
+      let change = 'removed'
+      if (from !== undefined) {
+        if (!id || !Number.isInteger(from) || places[from] !== id) return false
+        change = places[index] ? 'swapped' : 'moved'
+        places[from] = places[index]
+      } else if (id !== 0) {
         const owned = copies(id)
         if (!owned) return false
-        if (places.filter(piece => piece === id).length >= owned) places[places.indexOf(id)] = 0
+        if (places.filter(piece => piece === id).length >= owned) {
+          change = 'moved'
+          places[places.indexOf(id)] = 0
+        } else change = 'hung'
+        fresh = fresh.filter(item => item !== id)
       }
       places[index] = id
       save()
-      return true
+      return change
     })
   }
 }

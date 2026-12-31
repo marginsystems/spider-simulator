@@ -23,7 +23,7 @@ test('overlapping tabs serialize mission and decoration writes with the same loc
   assert.equal(s.data.size, 0)
   assert.equal(pending.length, 4)
   for (const run of pending) run()
-  assert.deepEqual(await results, [[2], [], true, [6]])
+  assert.deepEqual(await results, [[2], [], 'hung', [6]])
   assert.equal(b.places[0], 1)
   assert.equal(b.total, 2)
   const sandbox = createNestBook({...options, locks: () => { throw Error('opaque origin') }})
@@ -113,6 +113,61 @@ test('a welcome dewdrop can move. Trading pieces and putting them away never los
   assert.ok(await a.place(2, 6))
   assert.ok(await a.place(0, 1))
   assert.deepEqual(s.open().places, [1,0,6,0,0,0])
+})
+
+test('only hanging a spare from the tray counts as decorating, even when a second tab moves one', async () => {
+  const s = kitchen()
+  s.data.set(NEST_KEY, JSON.stringify({wins:[5,0,0], places:[1,2]}))
+  const a = s.open(), b = s.open()
+  assert.equal(await a.place(2, 2), 'hung') // second copy
+  assert.equal(await b.place(3, 2), 'moved') // both copies are already hanging
+  assert.equal(await b.place(1, 1, {from:0, expected:0}), 'moved')
+  assert.equal(await b.place(2, 1, {from:1, expected:2}), 'swapped')
+  assert.equal(await b.place(3, 0), 'removed')
+  assert.equal(await b.place(1, 2), false)
+  assert.equal(await a.place(1, 3), 'hung') // replaced a different kind
+})
+
+test('new finds survive a missed day and only lose their marker when actually hung', async () => {
+  const s = kitchen(), book = s.open()
+  assert.deepEqual(book.fresh, [])
+  await book.record('air')
+  assert.deepEqual(await book.record('air'), [2, 10])
+  assert.deepEqual(book.fresh, [2, 10])
+  s.advance(3 * day)
+  const after = s.open()
+  assert.deepEqual(after.fresh, [2, 10])
+  assert.ok(await after.place(2, 2))
+  assert.deepEqual(s.open().fresh, [10])
+  await after.place(2, 0)
+  assert.deepEqual(s.open().fresh, [10])
+  assert.equal(after.copies(2), 1)
+  assert.equal(after.missions, 0)
+})
+
+test('a drag swaps exactly the grabbed copy, rejecting stale destinations and sources', async () => {
+  const s = kitchen()
+  s.data.set(NEST_KEY, JSON.stringify({wins:[5,1,0], places:[2,2,1,0,3,6]}))
+  const a = s.open(), b = s.open()
+  assert.deepEqual(a.fresh, []) // a 1.46 save
+  assert.ok(await a.place(2, 2, {from:1, expected:1}))
+  assert.deepEqual(a.places, [2,1,2,0,3,6])
+  assert.equal(await b.place(3, 2, {from:1, expected:0}), false)
+  assert.equal(await b.place(2, 3, {from:4, expected:1}), false)
+  assert.equal(await b.place(2, 6, {expected:1}), false)
+  assert.equal(await b.place(4, 1, {from:20}), false)
+  assert.equal(await b.place(5, 0, {from:3}), false)
+  assert.ok(await b.place(3, 1, {from:1, expected:0}))
+  assert.ok(await b.place(1, 4))
+  assert.ok(await b.place(4, 5, {expected:3}))
+  assert.deepEqual(s.open().places, [2,4,2,1,5,6])
+  assert.equal(b.copies(3), 1)
+})
+
+test('new markers can only point at earned, spare treasures', () => {
+  const s = kitchen()
+  s.data.set(NEST_KEY, JSON.stringify({wins:[1,1,0], places:[2], fresh:[1,2,6,6,'6',10,900]}))
+  assert.deepEqual(s.open().fresh, [6])
 })
 
 test('broken storage never blocks play. Corrupt saves cannot hang unknown pieces or extra copies', async () => {

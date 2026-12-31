@@ -10,6 +10,11 @@ WASD to move, mouse to look, Shift to stalk. On a phone use the left stick
 and drag to look. Hold Space or Pounce, then release. Get close to a fly
 and wait for the lock. To leave the table, walk over the edge on the towel.
 
+Press N or pause and choose Nest to name your spider and see today's
+missions. Each mission earns a treasure. Drag it onto your web or select
+it and tap a knot. Drag one treasure onto another to swap them. Your
+spider and treasures stay in this browser when the missions change.
+
 You can explore the kitchen at your own pace. Release the keys or stick
 to stop, even on the cloth. Reverse to climb back up. Press F or tap
 Cast silk near the spool. If you lose sight of Pip, watch for two waves.
