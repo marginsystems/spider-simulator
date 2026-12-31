@@ -10,8 +10,8 @@ export const times = day => day < 2 ? 0 : Math.min(day, WEEK)
 export const gift = day => ({xp: XP.day * times(day), coat: coats.get(day) || 0})
 // The next day that brings a coat, after this one. 0 when they are all earned.
 export const nextCoat = day => [...coats.keys()].sort((a, b) => a - b).find(d => d > day) || 0
-// In words. `name` turns the number of a coat into its name.
+// In words. `name` turns the number of a coat into its name. The space before XP never breaks, so a narrow phone keeps "+50 XP" on one line.
 export function brings(day, name) {
   const {xp, coat} = gift(day)
-  return coat ? `the ${name(coat)} coat and +${xp} XP` : `+${xp} XP`
+  return coat ? `the ${name(coat)} coat and +${xp}\u00a0XP` : `+${xp}\u00a0XP`
 }
