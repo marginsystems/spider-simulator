@@ -21,6 +21,14 @@ export const trials = [
   {coat: 14, key: 'played', goal: 2, task: 'Play on 2 days', tip: 'Come back tomorrow and catch ' + one + '.'},
   {coat: 15, key: 'played', goal: 7, task: 'Play on 7 days', tip: 'Every day you play counts, even if you skip one.'}
 ]
+// Climbing can earn a coat during the first hunt, while the lesson hides
+// the tracker. Lead with the first catch so Wear can introduce naming.
+export function queueRewards(queue, unlocked) {
+  for (const item of unlocked) {
+    if (item.key === 'catches' && item.goal === 1) queue.unshift(item)
+    else queue.push(item)
+  }
+}
 const KEY = 'spider-coats-v1'
 const limit = {}
 for (const {key, goal, alt} of trials) {

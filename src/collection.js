@@ -1,19 +1,21 @@
 import {$, swap, SPRING} from './hud.js'
 import {coat} from './coats.js'
-import {createTrials, trialFor, trials} from './trials.js'
+import {createTrials, queueRewards, trialFor, trials} from './trials.js'
 import {swatch} from './swatch.js'
 import {REMIX} from './remix.config.js'
 import {mastery} from './journal.js'
 
 const name = n => n ? coat(n).name : 'Original coat'
 const progress = (t, v) => (['combo', 'score', 'haul', 'jump', 'height'].includes(t.key) ? 'Best ' : '') + v + ' / ' + t.goal
-const shortcut = matchMedia('(pointer:coarse)').matches ? 'Pause to wear it' : 'Press C to try it on'
+const touch = matchMedia('(pointer:coarse)').matches
 
-export function createCollection({game, screen, pause, notes, best, spare = () => false}) {
+export function createCollection({game, screen, pause, notes, best, spare = () => false, equipped, offerName, busy = () => false}) {
   const button = $('#collection'), rack = $('#swatches'), action = $('#choose'), tracker = $('#tracker')
   const book = createTrials({notes, best, changed})
   const rewards = []
-  let from, preview, latest, remaining = 0, several = 1 // `several`: how many coats one message is about. A good hunt brings a handful at once.
+  const quick = $('#quickWear')
+  let naming = 0
+  let from, preview, latest, remaining = 0
   const buttons = trials.map(({coat: n}) => {
     const b = document.createElement('button')
     b.innerHTML = swatch(n)
@@ -69,6 +71,7 @@ export function createCollection({game, screen, pause, notes, best, spare = () =
     if (!['pause', 'menu', 'over', 'spider'].includes(game.screen)) return
     from = game.screen
     screen('coats')
+    naming = 0
     select(rewards[0]?.coat ?? latest ?? book.focus()?.coat ?? book.worn)
     rewards.length = remaining = 0
     latest = undefined
@@ -77,7 +80,7 @@ export function createCollection({game, screen, pause, notes, best, spare = () =
   button.onclick = $('#return').onclick = toggle
   $('#original').onclick = () => select(0)
   action.onclick = () => {
-    if (book.earned(preview)) { book.wear(preview); count() }
+    if (book.earned(preview)) { book.wear(preview); count(); equipped?.() }
     else book.track(preview)
     select(preview)
     $('#return').focus({preventScroll: true})
@@ -98,35 +101,77 @@ export function createCollection({game, screen, pause, notes, best, spare = () =
 
   // The first catch earns a coat, but the lesson and swatter warnings keep their own space.
   let showing
+  function useReward() {
+    if (game.screen !== 'play' || game.over || tracker.hidden) return
+    if (naming) { naming = 0; offerName?.(); return }
+    const item = rewards[0]
+    if (!item || !book.earned(item.coat) || latest !== item.coat) return
+    book.wear(item.coat)
+    count()
+    equipped?.()
+    rewards.shift()
+    remaining = 0
+    showing = undefined
+    game.wave = 1.5
+    if (item.key === 'catches' && item.goal === 1 && !game.nickname) naming = 6
+    tracker.hidden = true
+  }
+  // A second thumb may not synthesize a click while the stick is held.
+  quick.onpointerdown = e => {
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') { e.preventDefault(); useReward() }
+  }
+  quick.onclick = e => { if (!e.detail || e.pointerType === 'mouse' || !e.pointerType && !touch) useReward() }
   function changed(unlocked) {
     if (!unlocked.length) return
-    rewards.push(...unlocked)
+    const first = rewards[0]
+    queueRewards(rewards, unlocked)
+    if (first !== rewards[0]) remaining = 0
     count()
     button.classList.add('new')
     showing = undefined
     if (game.screen === 'coats') select(preview)
   }
   function update(dt) {
+    if (game.nickname) naming = 0
+    // Count only time the reward can be seen. Compact touch windows get
+    // a button instead of a card. A tiny desktop embed has neither.
+    if ((naming || rewards.length) && (busy() || $('#lab').classList.contains('on') ||
+      (!touch && innerHeight <= 330) ||
+      (innerHeight <= 420 && ($('#hint').classList.contains('on') || $('#toast').classList.contains('on'))) ||
+      (innerWidth <= innerHeight && $('#card').classList.contains('on')))) { tracker.hidden = true; return }
+    if (naming && game.screen === 'play' && !game.over) {
+      naming = Math.max(0, naming - dt)
+      if (naming) {
+        if (showing === 'name' && !tracker.hidden) return
+        showing = 'name'
+        tracker.hidden = false
+        quick.hidden = !touch
+        quick.textContent = 'Name'
+        tracker.querySelector('strong').textContent = 'Your spider'
+        tracker.querySelector('small').textContent = touch ? 'Stripes on!' : 'Press V to name it'
+        return
+      }
+      showing = undefined
+    }
     const won = rewards.length > 0, t = rewards[0] || book.focus()
     const visible = !!t && game.screen === 'play' && !game.over && !game.lesson && (won || !spare()) // `spare`: the screen is needed for the hunt
     if (tracker.hidden !== !visible) tracker.hidden = !visible
     if (!visible) return
+    quick.hidden = !touch || !won
+    if (quick.textContent !== 'Wear') quick.textContent = 'Wear'
     if (won) {
       latest = t.coat
-      if (!remaining) { remaining = 4.5; several = rewards.length }
-      // On a small screen the instruction and aiming panels get the space first.
-      if (innerHeight > 330 && !(innerHeight <= 420 && ($('#hint').classList.contains('on') || $('#toast').classList.contains('on'))) && !$('#lab').classList.contains('on')) {
-        remaining = Math.max(0, remaining - dt)
-        if (!remaining) rewards.splice(0, several)
-      }
+      if (!remaining) remaining = touch ? 8 : 5
+      remaining = Math.max(0, remaining - dt)
+      if (!remaining) { rewards.shift(); tracker.hidden = true; return }
     }
-    const route = book.route(t), value = book.value(route), id = t.coat + '-' + route.key + '-' + value + (won ? 'x' + several : '')
+    const route = book.route(t), value = book.value(route), id = t.coat + '-' + route.key + '-' + value + (won ? 'x' : '')
     if (showing === id) return
     showing = id
     tracker.classList.toggle('won', won)
     const icon = tracker.querySelector('span'); if (icon.dataset.coat !== '' + t.coat) { icon.dataset.coat = t.coat; icon.innerHTML = swatch(t.coat); icon.animate?.([{opacity: 0, scale: .6}, {}], {duration: 520, easing: SPRING}) }
-    swap(tracker.querySelector('strong'), won ? several > 1 ? several + ' new coats' : 'New coat · ' + name(t.coat) : route.task)
-    swap(tracker.querySelector('small'), won ? several > 1 ? shortcut.replace(/ it$/, ' them') : shortcut : name(t.coat) + '  ·  ' + progress(route, value))
+    swap(tracker.querySelector('strong'), won ? (touch ? '' : 'New coat · ') + name(t.coat) : route.task)
+    swap(tracker.querySelector('small'), won ? touch ? 'New coat' : 'V to wear · C to browse' : name(t.coat) + '  ·  ' + progress(route, value))
   }
-  return {book, update, toggle, browse, get preview() { return preview || REMIX.spider.coat }}
+  return {book, update, toggle, browse, useReward, get preview() { return preview || REMIX.spider.coat }}
 }

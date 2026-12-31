@@ -11,6 +11,8 @@ import './return-line.css'
 import {createReturnLine} from './return-line.js'
 import {createProfile} from './profile.js'
 import {createGoals} from './goals.js'
+import {createKeepsakes, petSwatch} from './keepsakes.js'
+import {createNest} from './nest.js'
 import {createTraining} from './training.js'
 import {createSignals} from './signals.js'
 import * as T from 'three'
@@ -70,19 +72,66 @@ const best = key => ({get() { try { return Number(localStorage.getItem(key)) || 
 
 // ---------------------------------------------------------------- state
 const game = {screen: 'loading', note: 0, nest: new V(), ...blank()}
-const collection = createCollection({game, screen: shown, pause, notes: found(), best: Math.max(store.get(), life.get()), spare: () => coarse && skills.novice})
+const collection = createCollection({game, screen: shown, pause, notes: found(), best: Math.max(store.get(), life.get()), spare: () => coarse && skills.novice,
+  busy: () => coarse && (player?.charging || !!game.over || !!$('#toast.bad.on')),
+  equipped: () => milestone('equipped'), offerName: () => { profile.toggle(); if (game.screen === 'spider') keepsakes.open() }})
 const trials = collection.book
 const training = createTraining({game, pause, catches: trials.catches, audio}), {skills} = training
 let ordered = null // a photo, for the next frame
 const profile = createProfile({game, screen: shown, pause, coats: collection.toggle, skills, trials, onOwnership: owned => net?.wire.refreshSupporter(owned),
   take: () => new Promise((resolve, reject) => { ordered = {resolve, reject} }), sound: () => audio.play('shutter'), chime: () => audio.play('star'), turn: () => morning()})
-const record = profile.record
+const keepsakes = createKeepsakes({game, onEvent: milestone, openNest}), {pet} = keepsakes
+const nest = createNest({name: () => pet.name, portrait: () => petSwatch(game.coat, pet.mark), coat: () => game.coat, onEvent: milestone})
+function milestone(kind, treasure) {
+  pet.remember(kind)
+  visit.event(kind)
+  if (kind === 'mission') {
+    profile.announce(treasure + ' · in your nest', () => audio.play('star'))
+    $('#mySpider').classList.add('new')
+  }
+  if (game.screen === 'spider') keepsakes.draw()
+}
+function openNest() {
+  if (game.screen === 'play') pause()
+  if (!['menu', 'over', 'spider', 'pause'].includes(game.screen) || document.querySelector('dialog[open]')) return
+  nest.open()
+}
+function record(kind, live) {
+  profile.record(kind, live)
+  if (kind === 'air') pet.remember('fly')
+  pet.remember(kind)
+  nest.record(kind)
+}
+function onWeb(kind) { milestone(kind); nest.record(kind) }
+function home() {
+  nest.refresh()
+  $('#petNest small').textContent = nest.missions + '/3 missions'
+  $('#dailyHint').textContent = 'Silk nest · ' + nest.line + '  ›'
+  game.nickname = pet.name
+}
+$('#dailyHint').onclick = openNest
+$('#mySpider').title = 'My spider (J) · Silk nest (N)'
+$('#naming').addEventListener('close', morning)
 const goals = createGoals({skills, trials, profile, name: n => coat(n).name, open: {level: training.toggle, coat: collection.toggle, daily: () => profile.toggle('today'), day: () => profile.toggle('week')}})
 // Back at the pause from one of the pages: a skill point may be spent by now, or another coat tracked.
 const aims = () => { if (game.screen === 'pause') swap($('#story'), goals.draw()) }
 // Who comes back on another day reads at the start what it brings. A day can also begin while the pause is open.
-function morning() { if (game.screen === 'pause') flow($('#menu'), aims); else if (['loading', 'menu'].includes(game.screen) && goals.greeting && !soft) flow($('#menu'), () => swap($('#story'), goals.greeting)) }
-function shown(name) { setScreen(name); aims() }
+let originalStory
+function morning() {
+  home()
+  if (game.screen === 'pause') flow($('#menu'), aims)
+  else if (['loading', 'menu'].includes(game.screen) && !soft) {
+    originalStory ??= $('#story').textContent
+    const message = pet.name ? 'Welcome back, ' + pet.name + '! ' + (goals.greeting || nest.line) : goals.greeting || originalStory
+    if (message) flow($('#menu'), () => swap($('#story'), message))
+  }
+}
+function shown(name) {
+  setScreen(name); aims()
+  if (name === 'spider') keepsakes.draw()
+  if (name === 'menu') morning()
+  else if (name !== 'play') home()
+}
 $('#training').addEventListener('close', aims)
 const signals = createSignals(game, () => !!net, audio)
 const watch = new T.Vector2(), watchTo = new T.Vector2(), gaze = new T.Vector2(), gazeTo = new T.Vector2(), movers = Array.from({length: 8}, () => new T.Vector3())
@@ -132,7 +181,7 @@ const lessons = {done() { try { return this.v || localStorage.getItem('spider-ta
 function coach(real, nearest) {
   if (!game.lesson || game.over) return
   game.lesson += real
-  if (game.caught) { game.lesson = 0; lessons.pass(); hint(coarse ? 'Got it! Drag Pounce to aim again' : net ? 'Got it! Now mind the swatter' : 'Got it! More, before the alarm rings', 4200); return }
+  if (game.caught) { game.lesson = 0; lessons.pass(); hint(coarse ? 'One down! Follow the arrow' : net ? 'Got it! Now mind the swatter' : 'Got it! More, before the alarm rings', 4200); return }
   if (player.charging) game.stage = 3
   else if (player.mode === 'ground') {
     // Leave room to react to the tip. At 11 cm even a full jump on level ground can fall short.
@@ -160,7 +209,12 @@ function lead(real, {near, nearest}) {
   const off = net && game.lesson && !game.led && near?.trip >= 1 && nearest < .25 ? wrap(Math.atan2(player.pos.x - near.pos.x, player.pos.z - near.pos.z) - cam.yaw) : 0
   cam.swing = damp(cam.swing || 0, clamp(off * 1.6, -.9, .9), 3, real); cam.yaw += cam.swing * real
 }
-function pause() { if (game.screen !== 'play' || game.over) return; menu('pause', 'Holding', 'still', goals.line, 'Keep going') }
+function pause(cause) {
+  if (game.screen !== 'play' || game.over) return
+  menu('pause', 'Holding', 'still', goals.line, 'Keep going')
+  home()
+  visit.event(cause === 'auto' ? 'auto' : 'manual')
+}
 function menu(kind, a, b, text, label, results) {
   setScreen(kind); hands.clear(); game.look = 0; count(); player?.calm(); document.exitPointerLock?.()
   $('#menu').classList.add('round')
@@ -193,12 +247,13 @@ function results() {
 const treasure = () => { if (net && game.score > life.get()) life.set(game.score) }
 // Points that are not for a fly: for a fight, or for a favour.
 function earn(points, p) {
-  if (game.over) return; game.score += points; treasure(); trials.score(game.score); $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); floater(p, '+' + points, camera)
+  if (game.over) return; game.score += points; treasure(); trials.score(game.score); $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); if (p) floater(p, '+' + points, camera)
 }
 function caught(p, air, bite, healed = false) {
   const far = Math.hypot(p.x - player.launch.x, p.z - player.launch.z), {points, record: longest} = take(game, air, far); tape.caught(bite, points); treasure()
   trials.catch(game, air)
   record(air ? 'air' : 'fly')
+  if (net && trials.catches === 3) profile.announce('Find Pip · Crawl down the towel')
   $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); $('#combo').textContent = '×' + game.combo; $('#combo').style.setProperty('--left', 1); $('#combo').classList.add('on'); bump($('#combo'))
   floater(p, '+' + points, camera, healed); audio.play('snap', game.combo); if (healed) audio.play('heal'); if (air) learn('ruler')
   if (longest) toast(`Longest yet: ${(far * 100).toFixed(1)} cm`); else if (game.combo === 5) toast('Feast')
@@ -291,7 +346,7 @@ async function enter(room) {
   if (net) return
   const {join} = await import('./net/join.js')
   if (net || lifecycle.disposed) return
-  net = join({room, skills, spider, dev: import.meta.env.DEV, game, scene, camera, bvh: world.bvh, player, flies, swatter, caught, beaten: name => finish('fight', name), earn, record, onBeat: trials.win, tufts, struckFrom, dressTag, toast, hint, audio, exposed: at => exposed(at), sight, lostYou, coarse, tape, shelf: window.OWA?.ghosts})
+  net = join({room, skills, spider, dev: import.meta.env.DEV, game, scene, camera, bvh: world.bvh, player, flies, swatter, caught, beaten: name => finish('fight', name), earn, record, onWeb, onBeat: trials.win, tufts, struckFrom, dressTag, toast, hint, audio, exposed: at => exposed(at), sight, lostYou, coarse, tape, shelf: window.OWA?.ghosts})
   ;({flies, swatter} = net)
 }
 const together = createTogether({able, screen: () => game.screen, net: () => net, change: enter})
@@ -310,7 +365,8 @@ const onResize = () => { game.still = 0 }
 addEventListener('resize', onResize)
 function sound() { audio.toggle(); soundButton() }
 function soundButton() { const {on} = audio, b = $('#sound'); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on') }
-const hands = createInput({screen: () => training.open ? 'skills' : together.openDialog ? 'rooms' : profile.photo.open ? 'photo' : game.screen, orbit, coarse, free: TEST, on: {
+const hands = createInput({screen: () => nest.isOpen || keepsakes.editing ? 'home' : training.open ? 'skills' : together.openDialog ? 'rooms' : profile.photo.open ? 'photo' : game.screen, orbit, coarse, free: TEST, on: {
+  nest: openNest, wear: collection.useReward,
   coats: collection.toggle, browse: collection.browse, skills: training.toggle, journal: profile.toggle, signal: signals.send,
   weave(down) { if (journey?.active) {if(down&&game.screen==='play')journey.cast();return} if (!down) strand?.release(); else if (net && !game.over && game.screen === 'play') strand.press() },
   begin, restart, pause, sound, leap, shut, look: cam.turn, close: closeNotes, leaf: by => page(game.note + by), eyes: v => { game.look = v },
@@ -362,7 +418,7 @@ const swat = {
       treasure(); trials.score(game.score); $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); toast('Kept your nerve +' + points, false, 1900)
     }
     else if ((saved || sight.covered && d < .2) && !game.over) { toast('Under cover'); learn('nest') }
-    else if (close && !game.over) { game.score += DODGE; treasure(); trials.dodge(game.score); $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); toast('Close one +' + DODGE); learn('hear') }
+    else if (close && !game.over) { game.score += DODGE; treasure(); trials.dodge(game.score); nest.record('dodge'); pet.remember('dodge'); $('#points').textContent = game.score.toLocaleString('en'); bump($('#points')); toast('Close one +' + DODGE); learn('hear') }
   }
 }
 // It cannot reach a spider that hangs over the edge, and hanging there is no dodge either. One that is still on the tabletop it can.
@@ -379,7 +435,10 @@ function rules(dt, real) {
   watched(dt)
   if (game.over) {
     const done = fade(game, real, dt), again = net && game.walked; player.squash = game.reason === 'swat' ? 1 : 0; if (again) cam.dusk = smoothstep(game.over, 2.6, 3.15)
-    if (done && again) { fresh(); cam.dusk = cam.dawn = 0; cam.set = false } // in the open kitchen the next life begins at once, but not for somebody who has walked away
+    if (done && again) {
+      fresh(); cam.dusk = cam.dawn = 0; cam.set = false
+      if (pet.name || trials.catches) hint((pet.name || 'Your spider') + ' kept level ' + skills.level + ' and your nest', 3200)
+    }
     else if (done && game.screen === 'play') results()
     return
   }
@@ -450,7 +509,14 @@ function interfaceMarks(near) {
   const locked = playing && player.charging && player.prey && game.prey?.alive
   // The nearest fly may be behind the spider while a different one is in its sights.
   const duel = game.prey?.foe && (player.charging || player.leaping)
-  if (coarse) reticle.classList.toggle('locked', !!locked)
+  if (coarse) {
+    reticle.classList.toggle('locked', !!locked)
+    const leap = $('#leap')
+    leap.classList.toggle('ready', ready)
+    leap.classList.toggle('aimed', !!locked)
+    const label = locked ? 'Release' : playing && player.charging ? 'Aim' : ready && skills.novice ? 'Hold' : 'Pounce'
+    if (leap.textContent !== label) leap.textContent = label
+  }
   const under = playing && near && hanging(player); wayUp.side = under ? edge(player.pos, wayUp.side, wayUp.pos) : null
   marks(ready || locked || duel ? game.prey : under ? wayUp : near, player, playing, ready)
 }
@@ -462,11 +528,16 @@ function tick(real) {
   measure()
   signals.update(); net?.step(real); together.step(real)
   if (net && game.screen==='play' && net.status!=='online') {
-    pause();together.draw()
+    pause('auto');together.draw()
   }
+  if (coarse) document.body.classList.toggle('firstHunt', game.screen === 'play' && skills.novice && !game.over && game.caught < 2 && !journey?.active && !journey?.descending)
   if (journey?.active || journey?.descending) {
+    if (coarse && $('#leap').textContent !== 'Pounce') {
+      $('#leap').textContent = 'Pounce'
+      $('#leap').classList.remove('ready', 'aimed')
+    }
     clock+=real
-    wardrobe.wear(game.screen==='coats'?collection.preview:game.coat);wardrobe.update(real)
+    wardrobe.wear(game.screen==='coats'?collection.preview:game.coat, pet.mark);wardrobe.update(real)
     collection.update(real)
     hands.way(input)
     if(game.screen!=='play')input.set(0,0)
@@ -479,7 +550,15 @@ function tick(real) {
       flies.update(real,clock,game.screen==='play'?player.pos:spinner.set(0,-9,0),{airborne:false,speed:player.vel.length(),mouth:tmp.set(0,-3.3,9.9).applyMatrix4(spider.head.matrixWorld),quat:spider.head.getWorldQuaternion(quat)},()=>{},()=>{})
       watched(real)
       swatter.update(real,player.pos,player.vel,true,swatOnCloth)
-    }else{journey.move(real);spider.root.updateMatrixWorld(true)}
+    }else{
+      const before = game.trail
+      journey.move(real);spider.root.updateMatrixWorld(true)
+      if (game.trail && before !== game.trail && game.screen === 'play') {
+        nest.record(game.trail)
+        pet.remember(game.trail)
+        if (['floor','pipes','garden','reunion'].includes(game.trail)) visit.event(game.trail)
+      }
+    }
     if(world.scene.visible)cook?.update(real) // breakfast goes on while the spider is on the floor
     const focus=-tmp.copy(player.pos).applyMatrix4(camera.matrixWorldInverse).z
     cam.near=focus-.013;cam.far=focus+.021
@@ -504,7 +583,7 @@ function tick(real) {
   strand?.sync(net)
   if (game.screen === 'pause' && !net) {
     // Time stands still. The lens only finishes its move, then rests.
-    wardrobe.wear(game.coat); wardrobe.update(real)
+    wardrobe.wear(game.coat, pet.mark); wardrobe.update(real)
     audio.update({}); if ((game.still += real) < 2.5) { cam.frame(0, real, seen()); arc?.(real, player, game.screen === 'play'); interfaceMarks(null); expose(real, false) }
     profile.update(camera, player)
     return
@@ -527,7 +606,7 @@ function tick(real) {
   if (playing && game.look && !game.over && player.mode === 'ground') { tmp.set(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)); tmp.addScaledVector(player.up, -tmp.dot(player.up)); if (tmp.lengthSq() > .02) { const off = player.forward.angleTo(tmp.normalize()); game.facing = off < .7; if (off > .02) { if (off > 3) tmp.addScaledVector(tmp2.crossVectors(player.up, player.forward), .3); player.forward.lerp(tmp, 1 - Math.exp(-dt * 11)).normalize(); player.update(0, input, cam.yaw) } } else game.facing = true }
   // Close to another kind of spider for a moment: its page comes. On that page the player's own spider wears the coat.
   const kin = playing && !game.lesson && !game.over && net ? net.beside(player.pos) : 0; game.met = kin && kin === game.kin ? game.met + real : 0; game.kin = kin; if (game.met > .4) learn(coat(kin).id)
-  wardrobe.wear(game.screen === 'coats' ? collection.preview : book && NOTES[game.note].coat || game.coat); wardrobe.update(real)
+  wardrobe.wear(game.screen === 'coats' ? collection.preview : book && NOTES[game.note].coat || game.coat, book ? 0 : pet.mark); wardrobe.update(real)
   collection.update(real)
   if (curious && game.idle > 4) learn('eight'); if (curious && wave && game.idle > 6.6) learn('wave')
   // In the menu it looks at the pointer, and around the room when nothing moves.
@@ -597,7 +676,7 @@ function expose(real, playing) {
   const speed = player.leaping ? 0 : clamp((player.vel.length() - .7) * .9, 0, 1)
   close.shadow.radius = turn.value = (turn.value + 1) % 32
   const below=smoothstep(-player.pos.y,.08,.57)
-  double?.own(game.screen === 'play' && !player.squash && wardrobe.still, wardrobe.worn)
+  double?.own(game.screen === 'play' && !player.squash && wardrobe.still, wardrobe.appearance)
   lens.render({time: clock, near: cam.near, far: cam.far, aperture: cam.open, fade: Math.max(cam.dusk || 0, 1 - smoothstep(cam.dawn = Math.min(1, (cam.dawn || 0) + real / 1.1), 0, 1)), speed: playing ? speed : 0, exposure: T.MathUtils.lerp(adapt(real),journey?.exposure()??1,below), grey: cam.grey, eyes: smoothstep(cam.first || 0, .35, .95), gaze, movers, animal: spider, mist: field.settled.value*(1-.96*below)})
 }
 const EXPOSURE = Number(query.get('ev')) || REMIX.light.exposure
@@ -641,6 +720,8 @@ function disposeAll() {
   try { hands.dispose() } catch {}
   try { together.dispose() } catch {}
   visit.dispose()
+  nest.dispose()
+  keepsakes.dispose()
   try { profile.dispose() } catch {}
   try { training.dispose() } catch {}
   try { wait.dispose() } catch {}
@@ -752,6 +833,8 @@ async function start() {
     },
     resume(look){cam.blend=0;cam.fov=camera.fov;cam.aim.subVectors(look,player.pos);view.reset()}})
   dawn.open(); mark('menu'); setScreen('menu'); wait.done(); together.draw(); profile.refresh(); $('#dailyHint').disabled = $('#mySpider').disabled = $('#skills').disabled = $('#collection').disabled = tips.disabled = false
+  if (pet.name) game.cheer = 2.2
+  morning()
   const behind = lens.warm(compileView(drawn(late)), () => {}, pause).catch(e => console.info('Some shaders come later:', e.message)).then(() => {
     if (lifecycle.disposed) return
     scene.add(...late); return lens.rehearse(drawn(late), lights, sky.texture, pause, {shadows: true})

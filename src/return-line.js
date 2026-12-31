@@ -88,7 +88,7 @@ export function createReturnLine({player, skills, button, toast, sound, hint = (
     }
     if (t < replace) { toast('Your line is still fresh'); return }
     set(true)
-    toast(path ? 'Pounce to replace your line' : 'Pounce to spin a silk line')
+    toast(path ? 'Pounce to replace your line' : 'Pounce to spin a fly trap')
   }
   function release() { held = false; player.reach(false) }
   function woven(route) {

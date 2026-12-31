@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {createTrials, trials, trialFor} from '../src/trials.js'
+import {createTrials, queueRewards, trials, trialFor} from '../src/trials.js'
 import {COATS} from '../src/coats.js'
 import {swatch} from '../src/swatch.js'
 import {blank, take} from '../src/round.js'
@@ -30,6 +30,16 @@ test('a first catch unlocks one coat even while tracking a different one, withou
   assert.equal(next.value(trialFor(2)), 1)
   next.wear(0)
   assert.equal(createTrials({storage}).worn, 0)
+})
+
+test('first catch goes before a climbing reward still waiting under the lesson', () => {
+  const pending = [], b = createTrials({storage: memory(), changed: list => queueRewards(pending, list)})
+  b.climb(.11, false)
+  assert.deepEqual(pending.map(t => t.coat), [10])
+  b.catch({caught: 1, combo: 1, score: 100}, false)
+  b.land(.1)
+  assert.deepEqual(pending.map(t => t.coat), [3, 10, 9])
+  for (const t of pending) assert.ok(b.earned(t.coat))
 })
 
 test('every coat can be earned solo across days of play, with personal bests distinct from totals', () => {

@@ -74,7 +74,7 @@ export function createArcade(win, {onOwnership, onPreview, say = (el, text) => {
   skip.addEventListener('click', close, {signal})
   prompt.addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter') e.stopPropagation() }, {signal})
   win.addEventListener('keydown', e => {
-    if (prompt.hidden || covered() || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return
+    if (prompt.hidden || covered() || doc.querySelector('dialog[open]') || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return
     if (e.code === 'KeyG') signup()
     if (e.code === 'KeyL') close()
   }, {signal})

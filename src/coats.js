@@ -171,14 +171,36 @@ function mottle(p, r) { return ramp(sin(p.x * 3.1 + 1.3 * sin(p.z * 1.7)) + sin(
 // Coats are one-based. Before a rival has picked a colour, keep the original fallback species.
 export const coat = n => n ? COATS[(n + COATS.length - 1) % COATS.length] : SPECIES.at(-1)
 // Lets the player's own spider wear one of them for a while, for the notebook. The hairs change over one after the other.
+// Accent individual tufts on the player's abdomen, in the same local millimetres as the coat.
+const accents = [null, C(0xffc24c), C(0x49eadf), C(0xff6486)]
+export function accent(mark, g, into) {
+  if (!accents[mark] || g.userData.part.is !== 'tail') return
+  const root = g.attributes.root.array, normal = g.attributes.normalDir.array, ink = accents[mark]
+  for (let i = 0; i < into.length; i += 3) {
+    const x = abs(root[i]), z = -root[i + 2] - 7
+    const d = mark === 1 ? x / 1.8 + abs(z) / 2.4
+      : mark === 2 ? Math.min(hypot(x - 1.24, z + .8), hypot(x, z - 1.35)) / .86
+      : Math.min(hypot(x - .88, z + .7) / 1.25, (x + abs(z - .35) * .92) / 1.8)
+    const coverage = (1 - ramp(d, .84, 1.14)) * ramp(normal[i + 1], .05, .55)
+    if (coverage) tone.fromArray(into, i).lerp(ink, coverage * .94).toArray(into, i)
+  }
+}
 export function createWardrobe(spider) {
+  let marking = 0
   let list = null, on = 0, k = 1; const skins = [spider.hide, spider.pale, spider.jaw], own = skins.map(m => m.color.clone()), old = own.map(c => c.clone()), next = own.map(c => c.clone()), feel = [spider.hide.roughness, spider.hide.metalness], was = [...feel], will = [...feel]
   return {
     get still() { return k >= 1 }, get worn() { return on },
-    wear(n) {
-      if (n === on) return; on = n; k = 0
+    get appearance() { return on + marking * 32 },
+    wear(n, mark = 0) {
+      if (n === on && mark === marking) return
+      on = n; marking = mark; k = 0
       if (!list) { const all = new Set(); spider.root.traverse(o => { if (o.geometry?.isInstancedBufferGeometry && o.geometry.userData.part) all.add(o.geometry) }); list = [...all].map(g => { const now = g.attributes.tint.array; return {g, own: now.slice(), from: now.slice(), to: now.slice()} }) }
-      const kind = n && coat(n); for (const p of list) { p.from.set(p.g.attributes.tint.array); if (!kind || !dye(kind, p.g, p.to)) p.to.set(p.own) }
+      const kind = n && coat(n)
+      for (const p of list) {
+        p.from.set(p.g.attributes.tint.array)
+        if (!kind || !dye(kind, p.g, p.to)) p.to.set(p.own)
+        if (mark) accent(mark, p.g, p.to)
+      }
       skins.forEach((m, i) => { old[i].copy(m.color); if (!kind) next[i].copy(own[i]); else if (i < 2) next[i].set(kind.skin[0]).multiplyScalar(i ? 1.6 : 1); else next[i].set(kind.jaws) }); was[0] = spider.hide.roughness; was[1] = spider.hide.metalness; will[0] = kind ? kind.skin[1] : feel[0]; will[1] = kind ? kind.skin[2] : feel[1]
     },
     update(dt) {
