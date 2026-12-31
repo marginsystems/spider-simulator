@@ -1,6 +1,6 @@
 import {$, swap, SPRING} from './hud.js'
 import {coat} from './coats.js'
-import {createTrials, trialFor, trials} from './trials.js'
+import {createTrials, queueRewards, trialFor, trials} from './trials.js'
 import {swatch} from './swatch.js'
 import {REMIX} from './remix.config.js'
 import {mastery} from './journal.js'
@@ -15,7 +15,7 @@ export function createCollection({game, screen, pause, notes, best, spare = () =
   const rewards = []
   const quick = $('#quickWear')
   let naming = 0
-  let from, preview, latest, remaining = 0, several = 1 // `several`: how many coats one message is about. A good hunt brings a handful at once.
+  let from, preview, latest, remaining = 0
   const buttons = trials.map(({coat: n}) => {
     const b = document.createElement('button')
     b.innerHTML = swatch(n)
@@ -123,7 +123,9 @@ export function createCollection({game, screen, pause, notes, best, spare = () =
   quick.onclick = e => { if (!e.detail || e.pointerType === 'mouse' || !e.pointerType && !touch) useReward() }
   function changed(unlocked) {
     if (!unlocked.length) return
-    rewards.push(...unlocked)
+    const first = rewards[0]
+    queueRewards(rewards, unlocked)
+    if (first !== rewards[0]) remaining = 0
     count()
     button.classList.add('new')
     showing = undefined
@@ -159,11 +161,11 @@ export function createCollection({game, screen, pause, notes, best, spare = () =
     if (quick.textContent !== 'Wear') quick.textContent = 'Wear'
     if (won) {
       latest = t.coat
-      if (!remaining) { remaining = touch ? 8 : 5; several = rewards.length }
+      if (!remaining) remaining = touch ? 8 : 5
       remaining = Math.max(0, remaining - dt)
-      if (!remaining) { rewards.splice(0, several); tracker.hidden = true; return }
+      if (!remaining) { rewards.shift(); tracker.hidden = true; return }
     }
-    const route = book.route(t), value = book.value(route), id = t.coat + '-' + route.key + '-' + value + (won ? 'x' + several : '')
+    const route = book.route(t), value = book.value(route), id = t.coat + '-' + route.key + '-' + value + (won ? 'x' : '')
     if (showing === id) return
     showing = id
     tracker.classList.toggle('won', won)
