@@ -8,7 +8,7 @@ import {COUNT} from '../src/net/table.ts'
 const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8'),
   guide = read('REMIX.md'),
   there = f => existsSync(new URL('../' + f, import.meta.url))
-const MADE = ['src/cat.js']
+const MADE = ['src/cat.ts']
 const values = Object.entries(REMIX).flatMap(([k, v]) =>
   typeof v === 'object' ? Object.keys(v).map(n => k + '.' + n) : k,
 )
@@ -24,7 +24,7 @@ test('every file the guide names exists', () => {
   )
 })
 test('every value the guide names is in the config, and none is left out', () => {
-  const named = [...guide.matchAll(/`((?:texts|round|spider|flies|swatter|light|sound)\.(?!js)\w+|openKitchen)/g)].map(
+  const named = [...guide.matchAll(/`((?:texts|round|spider|flies|swatter|light|sound)\.(?!ts)\w+|openKitchen)/g)].map(
     m => m[1],
   )
   assert.deepEqual([...new Set(named)].sort(), [...values].sort())
@@ -32,7 +32,7 @@ test('every value the guide names is in the config, and none is left out', () =>
 })
 test('the lines the guide changes are still in the code, or the ones it puts there', () => {
   const steps = [...guide.matchAll(/```diff\n([^]*?)\n```/g)].map(m => m[1].split('\n')),
-    code = ['flies', 'swatter', 'world'].map(n => read(`src/${n}.js`).split('\n'))
+    code = ['flies', 'swatter', 'world'].map(n => read(`src/${n}.ts`).split('\n'))
   assert.equal(steps.length, code.length)
   steps.forEach((lines, i) => {
     const all = sign => lines.filter(l => sign.includes(l[0])).every(l => code[i].includes(l.slice(1)))

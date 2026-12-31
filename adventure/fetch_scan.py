@@ -38,7 +38,6 @@ def metadata(endpoint, asset):
 
 
 def local_name(name):
-    # Only accept relative, literal asset paths. Keep glTF URI layout intact.
     if not all(
         re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", part) for part in name.split("/")
     ):

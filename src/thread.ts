@@ -1,4 +1,3 @@
-// @ts-nocheck
 import * as T from 'three'
 import {screen} from './hair.ts'
 

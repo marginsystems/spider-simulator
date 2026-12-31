@@ -24,6 +24,7 @@ import {LOOKS, PARTS, files as needs, more} from './src/phone.ts'
 import {cutUp} from './tools/pieces.ts'
 import {REMIX} from './src/remix.config.ts'
 import {portalPage, portalOf} from './tools/portal.ts'
+import {stripTypes} from './tools/typescript/strip.ts'
 const files = [...new Set(Object.values(LOOKS).flatMap(l => [...needs(l), ...more(l)]))]
 const {title, story, start} = REMIX.texts,
   words = {name: title.join(' '), titleA: title[0], titleB: title[1], story, start, seconds: REMIX.round.seconds}
@@ -47,7 +48,8 @@ const wayDown = String(
     .reduce((sum, f) => sum + statSync(f.parentPath + '/' + f.name).size, 0),
 )
 export default defineConfig({
-  plugins: [extra, fill, portalPage(portal), cutUp(files.filter(f => PARTS.test(f)))],
+  worker: {plugins: () => [stripTypes()]},
+  plugins: [stripTypes(), extra, fill, portalPage(portal), cutUp(files.filter(f => PARTS.test(f)))],
   define: {
     __WAY_DOWN__: wayDown,
     __PORTAL__: JSON.stringify(portal),

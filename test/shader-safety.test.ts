@@ -17,8 +17,8 @@ test('the check tells an unclamped fresnel base from a clamped one', () => {
 })
 
 test('no shader raises an unclamped 1.0 - dot() to a power', () => {
-  const files = readdirSync(SRC, {recursive: true, encoding: 'utf8'}).filter(f => f.endsWith('.js'))
-  assert.ok(files.includes('hair.js'))
+  const files = readdirSync(SRC, {recursive: true, encoding: 'utf8'}).filter(f => f.endsWith('.ts'))
+  assert.ok(files.includes('hair.ts'))
   assert.deepEqual(
     files.flatMap(f => unclamped(readFileSync(new URL(f, SRC), 'utf8')).map(line => `${f}:${line}`)),
     [],
@@ -39,7 +39,7 @@ test('the lamp for the shade shines on what lives, not on what is part of the ro
   assert.ok(!alive.includes('#define STILL') && /\n#define STILL\n/.test(still))
   assert.ok(alive.includes('#ifndef STILL'))
   assert.notEqual(a, b)
-  assert.match(readFileSync(new URL('world.js', SRC), 'utf8'), /lit\(m, \{still: true\}\)/)
+  assert.match(readFileSync(new URL('world.ts', SRC), 'utf8'), /lit\(m, \{still: true\}\)/)
 })
 
 test("indoors nothing beside or behind the sun's shadow picture is in full sun", async () => {

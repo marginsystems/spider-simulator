@@ -564,6 +564,6 @@ test('the table is still the one that recordings were made on', async () => {
   assert.equal(
     look.digest('hex').slice(0, 12),
     'eff7da73d026',
-    'the table has changed: raise REV in src/net/tape.js, so older recordings are left alone, and put the new value here',
+    'the table has changed: raise REV in src/net/tape.ts, so older recordings are left alone, and put the new value here',
   )
 })

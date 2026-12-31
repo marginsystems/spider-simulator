@@ -11,7 +11,7 @@ function lost() {
   asked.clear()
 }
 async function hire() {
-  const {default: Builder} = await import('./builder.js?worker&inline')
+  const {default: Builder} = await import('./builder.ts?worker&inline')
   if (worker) return
   worker = new Builder()
   worker.onerror = worker.onmessageerror = lost

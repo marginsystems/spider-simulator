@@ -8,7 +8,7 @@ export type Rename = (file: string) => string | undefined
 const SCRIPT = /\.(?:m|c)?jsx?$/
 const VENDORED = /^public\/|^adventure\/static\//
 const NOTICE = /@license|@preserve|copyright|^\W*adapted from/i
-const PATHLIKE = /^[@\w./-]+\.(?:m|c)?jsx?$/
+const PATHLIKE = /^([@\w./-]+\.(?:m|c)?jsx?)(\?[\w&=]+)?$/
 
 export const isScript = (file: string): boolean => SCRIPT.test(file) && !VENDORED.test(file)
 export const newName = (file: string): string => (isScript(file) ? file.replace(SCRIPT, '.ts') : file)
@@ -59,12 +59,10 @@ function comments(source: ts.SourceFile): Edit[] {
 }
 
 function target(file: string, value: string, rename: Rename): string | undefined {
-  if (!PATHLIKE.test(value)) return undefined
-  const relative = value.startsWith('.')
-  const places = relative
-    ? [path.join(path.dirname(file), value), path.join('tools', value)]
-    : [value.replace(/^\//, ''), path.join(path.dirname(file), value)]
-  return places.some(place => rename(place)) ? value.replace(SCRIPT, '.ts') : undefined
+  const [, name = '', query = ''] = PATHLIKE.exec(value) ?? []
+  const places = [path.join(path.dirname(file), name)]
+  if (!name.startsWith('.')) places.push(name.replace(/^\//, ''))
+  return places.some(rename) ? name.replace(SCRIPT, '.ts') + query : undefined
 }
 
 function paths(source: ts.SourceFile, file: string, rename: Rename): Edit[] {
@@ -76,7 +74,13 @@ function paths(source: ts.SourceFile, file: string, rename: Rename): Edit[] {
 }
 
 function parse(file: string, text: string): ts.SourceFile {
-  return ts.createSourceFile(file, text, ts.ScriptTarget.ES2022, true, isScript(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS)
+  return ts.createSourceFile(
+    file,
+    text,
+    ts.ScriptTarget.ES2022,
+    true,
+    isScript(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS,
+  )
 }
 
 export async function convert(file: string, text: string, rename: Rename): Promise<string> {

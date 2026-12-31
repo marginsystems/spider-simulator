@@ -8,3 +8,6 @@ assets-src
 index.html
 *.zip
 *.css
+adventure/maze.json
+adventure/street/*.json
+tools/cook/grip.json

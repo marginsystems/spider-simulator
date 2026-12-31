@@ -1,4 +1,3 @@
-// @ts-nocheck
 export const CELL = 0.02,
   WIDE = 87,
   DEEP = 49

@@ -1,5 +1,4 @@
 #!/bin/bash
-# Remote machines only: all pictures as .ktx2, full size into <out>, half size into <out>/phone.
 set -e
 O=${1:?}; P=/tmp/pictures; mkdir -p $O/phone $P /tmp/cloth; bash tools/cook/fetch.sh /tmp/src & 
 command -v toktx > /dev/null || { curl -sfL --retry 3 -o /tmp/ktx.deb https://github.com/KhronosGroup/KTX-Software/releases/download/v4.4.2/KTX-Software-4.4.2-Linux-x86_64.deb; sudo dpkg -i /tmp/ktx.deb > /dev/null; } &

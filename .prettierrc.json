@@ -4,5 +4,6 @@
   "singleQuote": true,
   "bracketSpacing": false,
   "arrowParens": "avoid",
-  "embeddedLanguageFormatting": "off"
+  "embeddedLanguageFormatting": "off",
+  "overrides": [{"files": "*.md", "options": {"proseWrap": "never"}}]
 }

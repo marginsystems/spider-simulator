@@ -43,7 +43,6 @@ lights=[lamp('Window','AREA',(-.63,.34,1.81),12,(1.,.74,.43),(.1,.0,2.06),.40),
         lamp('Vent','AREA',(0,.17,.41),1.45,(1,.87,.52),(0,0,.83),.18)]
 for h in [.74,1.09,1.42]: lights.append(lamp('Sun slit','AREA',(-.035,.152,h),.24,(1,.59,.31),(0,0,h+.055),.047))
 pal={
-# physical material, approximate average albedo for diffuse transport, UV repeat metres
 'floor':((.36,.17,.069),.64),'leg':((.12,.045,.02),.65),'sill':((.63,.54,.4),.43),
 'sage':((.168,.247,.16),.84),'beam':((.205,.12,.062),.39),'wall':((.21,.17,.14),.55),
 'copper':((.4,.138,.05),.215),'band':((.21,.158,.108),.127),'steel':((.65,.6,.51),.29),
@@ -54,7 +53,6 @@ for name,(color,repeat) in pal.items():
     bs=m.node_tree.nodes.get('Principled BSDF')
     bs.inputs['Base Color'].default_value=(*color,1)
     if name in ('copper','band','brass','steel'): bs.inputs['Metallic'].default_value=.73
-# Each object has metre-scale texture coordinates and an independent lightmap unwrap.
 def mesh(name,v,f,bev=0,smooth=False):
     me=bpy.data.meshes.new(name);me.from_pydata([pos(*q) for q in v],[],f)
     bm=bmesh.new();bm.from_mesh(me);bmesh.ops.recalc_face_normals(bm,faces=bm.faces[:])
@@ -89,7 +87,6 @@ def lathe(m,x,y,z,profile,vertical=False,n=28):
         for j in range(n):
             a=i*n+j;b=i*n+(j+1)%n;f.append((a,b,b+n,a+n))
     obj=mesh(m,v,f+[tuple(range(n)),tuple(range(len(v)-n,len(v)))],0,True)
-    # Continuous grain around the turned chair legs, with one wrap seam.
     me=obj.data;uv=me.uv_layers['UVMap']
     for face in me.polygons:
         if len(face.vertices)>4:
@@ -101,15 +98,10 @@ def lathe(m,x,y,z,profile,vertical=False,n=28):
             u=1 if seam and j==0 else j/n
             if vertical: uv.data[i].uv=(profile[k][0]/.24+z*.36,u)
             else:
-                # Match texel density through every radial seam. Align the
-                # jacket and couplers to the axial distance along the run.
                 period=2*pi*max(r for _,r in profile)
                 uv.data[i].uv=((z+profile[k][0])/period + .31*y, u)
     obj['lathe']=n
     obj['tag']='turned' if vertical else 'pipe'
-# Breakfast chair, seams, cabinet doors and chipped arch. There is no invisible wall at the opening.
-# Cover the entire original kitchen from the window wall to the rear wall.
-# The joints in each staggered course expose a dark subfloor.
 for i in range(30):
     z=1.731+.119*i
     ends=[-2.19,-1.85+((i*7)%11)*.075,-.81+((i*5)%8)*.11,.62+((i*3)%7)*.069,1.31]
@@ -119,7 +111,6 @@ for i in range(30):
         if z>2.5 or a>.45 or b<-.56:board['tag']='room'
 box('floor',-.44,-.034,3.43,3.5,.016,3.55)['tag']='room'
 for side in (-1,1):
-    # A continuous return at the recessed cupboard connects to the skirting.
     box('sill',side*.806,.072,1.762,.027,.148,.166,.0017)
     box('sage',side*.731,.381,1.733,.145,.50,.221,.002)
     x=-2.182 if side==-1 else 1.302
@@ -127,8 +118,6 @@ for side in (-1,1):
     a,b=(-2.19,-.815) if side==-1 else (.815,1.31)
     box('sill',(a+b)/2,.048,1.848,b-a,.096,.016,.0016)['tag']='room'
 box('sill',-.44,.048,5.152,3.5,.096,.016,.0017)['tag']='room'
-# Tuck the chair left of the cloth. Leave the entire .204 m hanging towel
-# and the follow camera's orbit clear of the seat, even at the selvage.
 chair_x=-.50
 for x,z in [(-.27,2.011),(-.27,2.42),(.24,2.35),(.296,1.944)]:
     x+=chair_x
@@ -153,7 +142,6 @@ for side in [-1,1]:
         box('sage',x,.37+a*.21,1.723,.56,.05,.016,.002)
     lathe('brass',side*.04,.46,1.73,[(0,.009),(.016,.006),(.022,.015),(.031,.014),(.037,.001)])
 box('sill',0,.123,1.696,1.62,.018,.02,.001)
-# Stamped spoon. Rolled, dished cross-sections, underside and burnished rim.
 v=[];f=[];N=115;M=28
 for j in range(N):
     t=j/(N-1);a=max(0,(t-.657)/.343);b=max(0,1-t/.18)
@@ -167,7 +155,6 @@ for j in range(N-1):
     for i in range(M):
         a=j*M+i;b=j*M+(i+1)%M;f.append((a,b,b+M,a+M))
 mesh('steel',v,f,0,True)
-# Foundation, poured sill, overhead slats, twin supply pipes and couplings.
 for i in range(2):box('beam',-.049+.098*i,-.024,1.085,.09766,.048,1.19,.00095)
 box('beam',-.158,-.027,1.09,.12,.05,1.19,.0013)
 box('wall',0,-.074,1.09,.65,.036,1.19)
@@ -192,27 +179,21 @@ for s in [-1,1]:
     box('soil',s*.355,-.024,.302,.406,.038,.328,.004)
 for j in range(5): box('wall',0,-.015,.155+j*.075,.31,.03,.0746,.00048)
 box('wall',0,.33,.49,1.54,.25,.10,.005)
-# Course of stones at the base of the house and the raised far curb.
-# Leave a clear garden route all the way back through the grille.
 for side in (-1,1):
     box('wall',side*1.217,.127,.475,.80,.56,.073,.002)['tag']='room'
     box('soil',side*1.072,-.024,.296,1.053,.038,.359,.002)['tag']='room'
     box('wall',side*1.601,.052,.28,.045,.137,.355,.002)
 for i in range(13):
     box('wall',(i-6)*.253,.032,-2.192,.252,.082,.153,.0025)['tag']='room'
-# Weathered dividers in the far gutter. Physics reads the same layout.
 maze=json.load(open(Path(__file__).with_name('maze.json')))
 pitch=maze['step']; thickness=maze['thickness']
 for i,(x,z,u,v) in enumerate(maze['walls']):
     a=maze['x']+(x+u)*.5*pitch; b=maze['z']-(z+v)*.5*pitch
     h=maze['height']+.002*sin(9*i)
     box('wall',a,h*.5-.003,b,abs(u-x)*pitch+thickness,h+.006,abs(v-z)*pitch+thickness,.0024)['tag']='maze'
-# Stable canopy occluders. Detailed scanned leaves are instanced at runtime.
 for x,z in [(-.52,.24),(.66,.16)]:
     lathe('leg',x,-.007,z,[(0,.059),(.12,.046),(.81,.043)],True)
     box('sage',x,.96,z,.86,.23,.97,.092)
-# The original kitchen GLB supplies these surfaces at runtime. Include their
-# occlusion and bounced light in the floor bake without drawing a second copy.
 def proxy(m,x,y,z,w,h,d):
     box(m,x,y,z,w,h,d,0)['tag']='proxy'
 proxy("wall",0,-.018,-1.35,3.3,.036,2.93)
@@ -242,7 +223,6 @@ for o in objs:
     else: me.uv_layers.new(name='UVMap')
     me.uv_layers.new(name='lm'); me.uv_layers.active = me.uv_layers['lm']
     if 'lathe' in o:
-        # Keep one continuous lighting island around each turned profile.
         n=o['lathe']; uv=me.uv_layers['lm'];length=0; arc=[0]
         for k in range(n,len(me.vertices),n):
             length+=(me.vertices[k].co-me.vertices[k-n].co).length
@@ -274,8 +254,6 @@ copies = []
 for o in objs:
     c = o.copy(); c.data = o.data.copy(); sc.collection.objects.link(c); copies.append(c)
 select(copies); bpy.ops.object.join(); bakery = bpy.context.view_layer.objects.active; bakery.name = 'bakery'
-# Only the UV receivers were duplicated. The kitchen proxies stay visible
-# in Cycles as shadow casters for both passes, outside the atlas and export.
 for o in objs: o.hide_render = True
 occluders = [o for o in sc.objects if o.type == 'MESH' and o.get('tag') == 'proxy']
 assert occluders and all(not o.hide_render and o.visible_shadow for o in occluders)
@@ -298,7 +276,6 @@ out = bpy.data.images.new('out', SIZE, SIZE, alpha=False); out.colorspace_settin
 out.pixels.foreach_set(np.dstack([srgb, np.ones(srgb.shape[:2])]).astype('f').ravel()); out.filepath_raw = str(OUT / 'light.png'); out.file_format = 'PNG'; out.save()
 for m, n in nodes: m.node_tree.nodes.remove(n)
 
-# ---- six hemispheres at every probe
 origin, spacing, counts = (-2.18, .006, -2.14), (.067,.039,.058), (53,5,127)
 axes = [(1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, -1, 0), (0, 1, 0)]
 nx, ny, nz = counts; cols = 256; rows = (nx * ny * nz * 6 + cols - 1) // cols; verts, faces, uvs = [], [], []
@@ -316,7 +293,6 @@ ob = bpy.data.objects.new('probes', me); sc.collection.objects.link(ob); white =
 for ch in ('diffuse', 'glossy', 'transmission', 'shadow', 'volume_scatter'): setattr(ob, 'visible_' + ch, False)
 faces_img = bpy.data.images.new('faces', cols * 2, rows * 2, float_buffer=True, alpha=False); aim([white], faces_img); sc.cycles.samples = 128
 rgb = passes(ob, faces_img, 0).reshape(rows, 2, cols, 2, 3).mean(axis=(1, 3)).reshape(-1, 3)[:len(faces)].reshape(nz, ny, nx, 6, 3)
-# Probes buried inside a cake see nothing. Fill them from their neighbours.
 dead = rgb.max(axis=(3, 4)) < np.percentile(rgb.max(axis=(3, 4)), 50) * .08; say('buried probes', int(dead.sum()), 'of', dead.size)
 for _ in range(8):
     if not dead.any(): break
@@ -332,7 +308,6 @@ rng = float(max(amp.max() / 2, color.max() / 2, ambient.max()))
 packed = np.concatenate([np.c_[unit * .5 + .5, amp / 2 / rng], np.c_[color / 2 / rng, ambient / rng]]); np.rint(np.clip(packed, 0, 1) * 255).astype('uint8').tofile(OUT / 'probes.bin')
 json.dump({'grid':{'origin':origin,'spacing':spacing,'counts':counts,'range':rng},'span':span,'samples':SAMPLES},open(OUT/'route.json','w'))
 bpy.data.objects.remove(bakery); bpy.data.objects.remove(ob)
-# Occlusion proxies for the trees are excluded from the final scene.
 trees=objs[-4:]
 for o in objs: o.hide_render=False; o.data.uv_layers.active_index=0; o.data.uv_layers['UVMap'].active_render=True
 select([o for o in objs if o not in trees])

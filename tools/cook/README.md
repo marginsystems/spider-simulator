@@ -1,9 +1,9 @@
 # The cook
 
-The person who holds the swatter. Everything of theirs lives in `src/cook/`, `public/data/cook/`, `assets-src/cook/`, `tools/cook/` and `test/cook.test.js`.
+The person who holds the swatter. Everything of theirs lives in `src/cook/`, `public/data/cook/`, `assets-src/cook/`, `tools/cook/` and `test/cook.test.ts`.
 
-```js
-import {createCook} from './cook/index.js'
+```ts
+import {createCook} from './cook/index.ts'
 const cook = createCook({scene, renderer, swatter, room}) // the tool from createSwatter; `room` is the group they stand in and vanish with
 cook.update(dt)                                            // every frame, right after swatter.update
 cook.shoes                                                 // what slippers and legs take up on the floor right now
@@ -11,7 +11,7 @@ await cook.ready                                           // true once they are
 cook.dispose()                                             // any time
 ```
 
-`main.js` makes them 2.5 s after the menu is up (with the light menu: once a round runs), so nothing on the way into the game waits. They go on with breakfast while the spider is on the towel or the floor, and are gone with the kitchen on the street. `adventure/outside.js` walks spider and camera round `cook.shoes`.
+`main.ts` makes them 2.5 s after the menu is up (with the light menu: once a round runs), so nothing on the way into the game waits. They go on with breakfast while the spider is on the towel or the floor, and are gone with the kitchen on the street. `adventure/outside.ts` walks spider and camera round `cook.shoes`.
 
 ## What it may and may not do
 
@@ -27,4 +27,4 @@ The smallest change to the picture that fixes it: the net, its middle, height an
 
 ## Rebuilding
 
-Linux machines only: `bash tools/cook/build.sh make`, `node tools/cook/pack.mjs .cook-out/build/cook.glb public/data/cook/cook.glb` (and `cook-phone.glb` to `phone/cook.glb`), `bash tools/cook/textures.sh public/data/cook`, `bash tools/cook/light.sh`, `node tools/cook/manifest.mjs`. `build.py` also looks how closed in every corner of the figure is and keeps it as `_SHADE`, which `looks.js` takes off the light that comes from all around. `reach.mjs` sweeps every target, `film.mjs` takes silent pictures, `rooms.mjs` plays with two people.
+Linux machines only: `bash tools/cook/build.sh make`, `node tools/cook/pack.ts .cook-out/build/cook.glb public/data/cook/cook.glb` (and `cook-phone.glb` to `phone/cook.glb`), `bash tools/cook/textures.sh public/data/cook`, `bash tools/cook/light.sh`, `node tools/cook/manifest.ts`. `build.py` also looks how closed in every corner of the figure is and keeps it as `_SHADE`, which `looks.ts` takes off the light that comes from all around. `reach.ts` sweeps every target, `film.ts` takes silent pictures, `rooms.ts` plays with two people.

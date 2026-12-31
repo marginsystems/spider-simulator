@@ -8,13 +8,13 @@ const quick = {
   transform(code, id) {
     if (!id.split('?')[0].endsWith('/src/main.ts')) return
     for (const [a, b] of [
-      ['await dawn.close();', ''],
+      ['  await dawn.close()\n', ''],
       [
-        '  if (TEST) Object.assign(window, {journey,caught,net,',
-        '  if (TEST) for (let i = 0; i < 80; i++) dawn.step(.05, 1)\n  if (TEST) Object.assign(window, {journey,caught,net,',
+        '  if (TEST)\n    Object.assign(window, {\n      journey,\n      caught,\n      net,\n',
+        '  if (TEST) for (let i = 0; i < 80; i++) dawn.step(.05, 1)\n  if (TEST)\n    Object.assign(window, {\n      journey,\n      caught,\n      net,\n',
       ],
     ]) {
-      if (code.split(a).length !== 2) throw new Error('src/main.js changed near: ' + a)
+      if (code.split(a).length !== 2) throw new Error('src/main.ts changed near: ' + a)
       code = code.replace(a, () => b)
     }
     return code

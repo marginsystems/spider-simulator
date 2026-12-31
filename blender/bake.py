@@ -60,7 +60,6 @@ out = bpy.data.images.new('out', SIZE, SIZE, alpha=False); out.colorspace_settin
 out.pixels.foreach_set(np.dstack([srgb, np.ones(srgb.shape[:2])]).astype('f').ravel()); out.filepath_raw = str(world.SRC / 'light.png'); out.file_format = 'PNG'; out.save()
 for m, n in nodes: m.node_tree.nodes.remove(n)
 
-# ---- six hemispheres at every probe
 origin, spacing, counts = (-1.04, .012, -.6), (.08, .08, .08), (27, 12, 16)
 axes = [(1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, -1, 0), (0, 1, 0)]
 nx, ny, nz = counts; cols = 256; rows = (nx * ny * nz * 6 + cols - 1) // cols; verts, faces, uvs = [], [], []
@@ -78,7 +77,6 @@ ob = bpy.data.objects.new('probes', me); sc.collection.objects.link(ob); white =
 for ch in ('diffuse', 'glossy', 'transmission', 'shadow', 'volume_scatter'): setattr(ob, 'visible_' + ch, False)
 faces_img = bpy.data.images.new('faces', cols * 2, rows * 2, float_buffer=True, alpha=False); aim([white], faces_img); sc.cycles.samples = 256
 rgb = passes(ob, faces_img, 0).reshape(rows, 2, cols, 2, 3).mean(axis=(1, 3)).reshape(-1, 3)[:len(faces)].reshape(nz, ny, nx, 6, 3)
-# Probes buried inside a cake see nothing. Fill them from their neighbours.
 dead = rgb.max(axis=(3, 4)) < np.percentile(rgb.max(axis=(3, 4)), 50) * .08; say('buried probes', int(dead.sum()), 'of', dead.size)
 for _ in range(8):
     if not dead.any(): break
@@ -94,7 +92,6 @@ rng = float(max(amp.max() / 2, color.max() / 2, ambient.max()))
 packed = np.concatenate([np.c_[unit * .5 + .5, amp / 2 / rng], np.c_[color / 2 / rng, ambient / rng]]); np.rint(np.clip(packed, 0, 1) * 255).astype('uint8').tofile(OUT / 'probes.bin')
 json.dump({'probes': {'origin': origin, 'spacing': spacing, 'counts': counts, 'range': rng}, 'lightRange': span, 'sun': [world.to_sun.x, world.to_sun.z, -world.to_sun.y], 'sunEnergy': world.SUN_ENERGY, 'skyYaw': world.SKY_YAW, 'skyStrength': world.SKY_STRENGTH, 'bulbs': anchors}, open(OUT / 'level.json', 'w'))
 
-# ---- export
 bpy.data.objects.remove(bakery); bpy.data.objects.remove(ob)
 for o in objs: o.hide_render = False; o.data.uv_layers.active_index = 0; o.data.uv_layers['UVMap'].active_render = True
 for key, name in (('cable', 'cables'), ('drop', 'cables2'), ('cap', 'caps'), ('bulb', 'bulbs')):

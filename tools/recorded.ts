@@ -217,7 +217,7 @@ if (process.argv.includes('--bots')) {
     )
   writeFileSync(
     new URL('../src/net/bots.ts', import.meta.url),
-    `// Made by \`node tools/recorded.mjs --bots\`: rounds of a pretend player, see tape.js for what is in them.\nexport const BOTS = [\n${all.map(({name, text}) => `  ['${name}', '${text}']`).join(',\n')}\n]\n`,
+    `export const BOTS = [\n${all.map(({name, text}) => `  [\n    '${name}',\n    '${text}',\n  ],\n`).join('')}]\n`,
   )
 } else if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const bvh = await kitchen(),

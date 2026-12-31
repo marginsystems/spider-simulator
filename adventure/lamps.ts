@@ -1,4 +1,3 @@
-// @ts-nocheck
 import {HemisphereLight, PointLight} from 'three'
 import {ORIGIN} from './world.ts'
 

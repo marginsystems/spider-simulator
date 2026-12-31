@@ -31,8 +31,9 @@ for (let i = 0; i < p.length; i += 9) {
 const text = Array.from(high, h => Math.min(35, Math.ceil(Math.max(0, h - 0.004) * 100)).toString(36)).join('')
 writeFileSync(
   'src/cook/table.ts',
-  `// How high things stand on the table, in whole centimetres, one letter for every ${CELL * 100} cm. Made by tools/cook/heights.mjs.
-export const CELL = ${CELL}, WIDE = ${WIDE}, DEEP = ${DEEP}
+  `export const CELL = ${CELL},
+  WIDE = ${WIDE},
+  DEEP = ${DEEP}
 const rows = \`
 ${Array.from({length: DEEP}, (_, j) => text.slice(j * WIDE, (j + 1) * WIDE)).join('\n')}\`
 export const heights = Float32Array.from(rows.replace(/\\s/g, ''), c => parseInt(c, 36) / 100)

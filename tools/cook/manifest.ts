@@ -68,7 +68,7 @@ writeFileSync(
         ...cloth,
       ],
       made_here: [
-        'slippers, socks, cup and coffee, swatter wire and handle: tools/cook/build.py, src/cook/prop.js',
+        'slippers, socks, cup and coffee, swatter wire and handle: tools/cook/build.py, src/cook/prop.ts',
         'skin_weave (pores): tools/cook/textures.py',
         'the grip of the right hand: tools/cook/grasp.py, kept in tools/cook/grip.json',
         'probes.bin, the light where the cook stands: tools/cook/light.sh, tools/cook/light.py',

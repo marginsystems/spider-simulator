@@ -1,4 +1,3 @@
-// @ts-nocheck
 export const crowd = {
   slowest: 0.78,
   laneSpread: 0.048,
