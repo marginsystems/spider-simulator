@@ -5,8 +5,6 @@ body.below #weave strong{white-space:nowrap}
 body.below #weave:not([hidden])~#eyes{display:none}
 body.below:not([data-screen=play]) #threadAim{display:none}
 
-/* The base HUD anchors hints from the top. Keep only one vertical anchor,
-   even while fading, so the backdrop always hugs the words. */
 body.below #hint{
   top:auto;
   bottom:calc(54px + max(24px,env(safe-area-inset-bottom)));
@@ -25,7 +23,6 @@ body.below #hint{
   transform:translateX(-50%);
   transition:opacity .22s;
 }
-/* Keep the bottom-right field note and the cast button free. */
 @media (min-height:621px) and (max-width:1280px) and (min-aspect-ratio:1/1) and (pointer:fine){
   body.below #hint{top:max(76px,calc(54px + env(safe-area-inset-top)));bottom:auto}
 }

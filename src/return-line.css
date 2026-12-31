@@ -33,7 +33,6 @@
   #weave:not([hidden]) {left:auto;right:calc(max(26px,env(safe-area-inset-right)) + 108px);transform:none;bottom:max(86px,calc(50px + env(safe-area-inset-bottom)));width:96px;gap:4px;flex-wrap:wrap;white-space:normal;padding:4px}
   #weave small {width:100%}
 }
-/* The next coat's task has the same place at the bottom: it stands on the button, and steps aside for a hint there or a fact above. */
 #tracker {transition:translate .6s var(--spring),opacity .3s}
 @supports (transition-behavior:allow-discrete) {#tracker {transition:translate .6s var(--spring),opacity .3s,display .3s allow-discrete}}
 @media(min-aspect-ratio:1/1) and (min-height:481px),(min-aspect-ratio:1/1) and (pointer:fine) {
@@ -48,7 +47,6 @@
 @media(max-aspect-ratio:1/1) and (max-height:620px),(pointer:fine) and (max-height:420px) {
   body:has(#card.on,#hint.on) #tracker {opacity:0;transition:opacity .1s}
 }
-/* On its side a phone has room for the task where the hint goes, between the stick and the buttons. Any higher it stands on the spider. */
 @media(pointer:coarse) and (min-aspect-ratio:1/1) and (min-height:331px) and (max-height:480px) {
   #tracker {bottom:max(18px,env(safe-area-inset-bottom))}
 }
@@ -61,7 +59,6 @@
 @media(max-aspect-ratio:1/1) and (max-width:350px) {
   #tracker {top:174px}
 }
-/* On a low screen the button sits right on Eyes, clear of a fact. Hints and messages keep to the strip between it and the stick. */
 @media(pointer:coarse) and (max-height:330px) and (min-aspect-ratio:1/1) {
   #weave:not([hidden]) {bottom:54px}
   #hint,#toast {left:calc(50% - 56px)}
@@ -77,7 +74,6 @@
   #hint {bottom:max(14px,env(safe-area-inset-bottom))}
   #toast,#toast.low {top:max(210px,56%);left:calc(50% - 20px);font-size:20px}
 }
-/* A narrow screen on its side: the strip between the stick and the button is all there is. */
 @media(pointer:coarse) and (min-height:331px) and (max-height:480px) and (max-width:640px) and (min-aspect-ratio:1/1) {
   #hint {left:calc(50% - 47px);bottom:max(14px,env(safe-area-inset-bottom));max-width:calc(100vw - 378px);font-size:14px}
   #toast,#toast.low {top:max(228px,56%);left:calc(50% - 47px);font-size:17px}
@@ -86,7 +82,6 @@
   #clock {top:10px;width:44px;height:44px;margin-left:-22px}
   #score {font-size:28px}
 }
-/* A small, nearly square frame has no strip left: the hint stands above the controls, a fact is its headline only, and one thing shows at a time. */
 @media(pointer:coarse) and (min-height:331px) and (max-height:480px) and (max-width:560px) and (min-aspect-ratio:1/1) {
   #hint {left:50%;bottom:150px;max-width:calc(100vw - 48px)}
   #toast,#toast.low {left:50%;top:calc(100% - 160px)}
@@ -95,8 +90,6 @@
   #rivals.playing {padding:4px 8px;font-size:12px;line-height:14px}
   body:has(#hint.on,#card.on) #lab,body:has(#toast.on) #hint.on {opacity:0}
 }
-/* The game page's own small box: the button is one line at the bottom, the hint stands on it and lets a message go first.
-   On the way below, the hint has the bottom and the button its place above it. */
 @media(pointer:coarse) and (max-width:480px) and (max-height:330px) and (min-aspect-ratio:1/1) {
   body.below #weave:not([hidden]) {bottom:86px}
   body:not(.below) #weave:not([hidden]) {right:98px;bottom:14px;width:auto;min-height:34px;padding:4px 8px;flex-wrap:nowrap;white-space:nowrap;font-size:13px}
@@ -109,7 +102,6 @@
   body:not(.below):has(#weave:not([hidden])) #hint.on {transform:translate(-50%,-40px)}
   body:has(#toast.on) #hint.on {opacity:0}
 }
-/* The same box on the narrowest phones: 340 by 213. The words get the column between the stick and the eyes, a fact ends above the eyes. */
 @media(pointer:coarse) and (max-width:350px) and (max-height:330px) and (min-aspect-ratio:1/1) {
   body:not(.below) #hint {left:calc(50% + 6px);max-width:calc(100vw - 204px);padding:3px 5px;font-size:12px;line-height:1.2}
   #toast,#toast.low {left:calc(50% + 4px);font-size:min(13px,3.8vw)}
@@ -123,6 +115,4 @@
   body:not(.arcade) #signals {margin-left:17px}
 }
 @media(prefers-reduced-motion:reduce) {#tracker:not([hidden]),#rivals {transition:opacity .3s}}
-/* The smallest desktop window: the health bar reaches the middle, so the emotes move over. The arcade's own buttons already push the bar lower.
-   Names in the list are shorter, so it ends before the clock and the task. */
 @media(pointer:fine) and (min-aspect-ratio:1/1) and (max-height:480px) and (max-width:700px) {body:not(.arcade) #signals {margin-left:26px} #rivals span {max-width:5em}}

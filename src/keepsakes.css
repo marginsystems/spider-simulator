@@ -43,7 +43,6 @@
   #journal #petRow small {font-size:12px}
 }
 @media (max-height:330px) and (max-width:480px) {
-  /* The menu already says how many play here. Leave room for the greeting. */
   [data-screen=menu] #rivals {display:none}
 }
 @media (pointer:coarse) and (max-height:330px) {
