@@ -1,4 +1,3 @@
-// @ts-nocheck
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
@@ -11,10 +10,41 @@ import {createLooks, loadLooks} from './looks.ts'
 import {loadProbes} from './probes.ts'
 import {createProp} from './prop.ts'
 import {createCast, createShade, createSoles} from './shade.ts'
-export const TO_SUN = [-0.362405, 0.45399, -0.813975]
-const breathe = () => new Promise(r => setTimeout(r)),
-  CASTS = new Set(['arms', 'shirt']),
-  REACH = {
+import type {Shoe} from '../../adventure/travel.ts'
+import type {Triple} from '../light.ts'
+import type {Actor, Tool} from './actor.ts'
+import type {Drawn, Part, Plain} from './bones.ts'
+import type {Garment, Looks} from './looks.ts'
+import type {Prop} from './prop.ts'
+import type {Cast, Shade, Soles} from './shade.ts'
+
+export interface CookOptions {
+  scene: T.Scene
+  renderer: T.WebGLRenderer
+  swatter: Tool
+  room?: T.Object3D
+  phone?: boolean
+  toSun?: Triple
+  random?: () => number
+  lean?: () => boolean
+}
+export interface CookView {
+  actor: Actor
+  prop: Prop
+  soles: Soles
+  cast: Cast
+  group: T.Group
+  looks: Looks
+  shade: Shade
+  skins: [skin: Drawn, joint: string][]
+  shown: number
+  on?: boolean
+}
+
+export const TO_SUN: Triple = [-0.362405, 0.45399, -0.813975]
+const breathe = () => new Promise<void>(r => setTimeout(r)),
+  CASTS = new Set<Garment>(['arms', 'shirt']),
+  REACH: Record<Garment, [joint: string, radius: number]> = {
     arms: ['Spine2', 0.95],
     shirt: ['Spine1', 0.8],
     tee: ['Spine2', 0.4],
@@ -38,20 +68,20 @@ export function createCook({
   toSun = TO_SUN,
   random,
   lean = () => phone,
-}) {
+}: CookOptions) {
   let gone = false,
-    cook = null
-  const undo = []
+    cook: CookView | null = null
+  const undo: (() => void)[] = []
   let swept = false,
     building = false
   const alive = () => !gone,
     from = 'data/cook/' + (phone ? 'phone/' : ''),
-    at = p => new URL(p, document.baseURI).href
+    at = (p: string) => new URL(p, document.baseURI).href
   const sweep = () => {
     swept = true
     while (undo.length)
       try {
-        undo.pop()()
+        undo.pop()!()
       } catch (e) {
         console.warn(e)
       }
@@ -86,15 +116,15 @@ export function createCook({
     group.name = 'cook'
     undo.push(cast.dispose, soles.dispose, prop.dispose)
     group.add(actor.body.root, prop.group, soles.group, cast.group)
-    const skins = []
+    const skins: CookView['skins'] = []
     const depth = fourBones(new T.MeshDepthMaterial({depthPacking: T.RGBADepthPacking}), 'cook depth')
     undo.push(() => depth.dispose())
-    let bones = null
-    const same = (a, b) =>
+    let bones: T.Skeleton | null = null
+    const same = (a: T.Skeleton, b: T.Skeleton) =>
       a.bones.length === b.bones.length &&
       a.bones.every((x, i) => x === b.bones[i]) &&
       a.boneInverses.every((x, i) => x.equals(b.boneInverses[i]))
-    actor.body.root.traverse(o => {
+    actor.body.root.traverse((o: Part) => {
       if (!o.isMesh) return
       if (o.isSkinnedMesh) {
         bones ??= o.skeleton
@@ -117,7 +147,7 @@ export function createCook({
         o.skeleton?.dispose()
       })
     })
-    for (const o of prop.group.children) shade.add(o)
+    for (const o of prop.group.children as Plain[]) shade.add(o)
     cook = {actor, prop, soles, cast, group, looks, shade, skins, shown: 0}
     actor.update(0)
     place()
@@ -125,7 +155,7 @@ export function createCook({
       like = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType}),
       was = renderer.getRenderTarget()
     renderer.setRenderTarget(like)
-    let built
+    let built: Promise<T.Object3D>
     building = true
     try {
       built = renderer.compileAsync(group, eye, scene)
@@ -143,19 +173,20 @@ export function createCook({
     cook.on = true
     return true
   }
-  const LOOK = name => Object.keys(REACH).find(k => name === k || name.startsWith(k + '_')) ?? 'shirt',
+  const LOOK = (name: string) =>
+      (Object.keys(REACH) as Garment[]).find(k => name === k || name.startsWith(k + '_')) ?? 'shirt',
     middle = new T.Vector3(),
     v = new T.Vector3()
   function place() {
-    const {actor, prop, soles, cast, looks, skins} = cook
-    cast.follow(cook.shown)
+    const {actor, prop, soles, cast, looks, skins} = cook!
+    cast.follow(cook!.shown)
     prop.follow(actor.prop, actor.rise)
-    soles.follow(actor.ground.feet, cook.shown)
-    looks.shown.value = cook.shown
-    for (const [o, joint] of skins) o.worldToLocal(actor.body.at(joint, o.boundingSphere.center))
+    soles.follow(actor.ground.feet, cook!.shown)
+    looks.shown.value = cook!.shown
+    for (const [o, joint] of skins) o.worldToLocal(actor.body.at(joint, o.boundingSphere!.center))
   }
   let turn = false
-  const shoes = []
+  const shoes: Shoe[] = []
   const ready = load().then(
     ok => {
       if (!ok) sweep()
@@ -171,7 +202,7 @@ export function createCook({
   ready.catch(() => {})
   return {
     ready,
-    update(dt) {
+    update(dt: number) {
       if (gone || !cook?.on) return
       cook.actor.update(dt)
       cook.shown = Math.min(1, cook.shown + Math.min(dt, 0.1) * 1.6)
@@ -194,3 +225,5 @@ export function createCook({
     },
   }
 }
+
+export type Cook = ReturnType<typeof createCook>

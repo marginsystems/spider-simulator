@@ -1,4 +1,3 @@
-// @ts-nocheck
 import * as T from 'three'
 import {clone} from 'three/addons/utils/SkeletonUtils.js'
 import {prepare, groundedWalk} from './walk.ts'
@@ -10,15 +9,49 @@ import {wet} from './road.ts'
 import {itinerary, travel, pathZ, streetLength} from './traffic.ts'
 import {footfalls, sampleWalker} from './footfalls.ts'
 import {crowd as people, colors} from './remix.config.ts'
+import type {Rest} from '../picture.ts'
+import type {Place} from '../raiders.ts'
+import type {ShadowMaker} from './dressing.ts'
+import type {Footprint, WalkerSample, WalkerShape} from './footfalls.ts'
+import type {Part, Skinned} from './skin.ts'
 
 const {wardrobe} = people
 
-export function shadows(scene) {
+export interface FootEffects {
+  step?(dx: number, dz: number): void
+  splash(x: number, z: number, big: boolean, sign: number, width: number, roll?: boolean): void
+}
+
+interface WalkerCopy {
+  model: T.Object3D
+  mixer: T.AnimationMixer
+  surfaces: (() => void)[]
+  contacts: ReturnType<typeof soleShadow>[]
+  head: T.Object3D
+  pose?: T.Quaternion
+}
+
+interface WarnedFoot extends Footprint {
+  warning: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>
+  glow: number
+  wasDown?: boolean
+  rolled?: boolean
+}
+
+interface Walker extends WalkerShape, WalkerSample {
+  source: T.Object3D
+  copies: WalkerCopy[]
+  walk: T.AnimationClip
+  glance: number
+  feet: WarnedFoot[]
+}
+
+export function shadows(scene: T.Object3D): ShadowMaker {
   const c = document.createElement('canvas')
   c.width = c.height = 128
-  const g = c.getContext('2d'),
+  const g = c.getContext('2d')!,
     grad = g.createRadialGradient(64, 64, 0, 64, 64, 64)
-  for (let [p, a] of [
+  for (const [p, a] of [
     [0, 1],
     [0.38, 0.82],
     [0.78, 0.19],
@@ -38,13 +71,21 @@ export function shadows(scene) {
   }
 }
 
-export async function crowd(scene, cast, bytes, shadow, fx, scans, rest = () => {}) {
-  const templates = ['man', 'woman'].map(k => prepare(cast.getObjectByName(k)))
+export async function crowd(
+  scene: T.Object3D,
+  cast: T.Object3D,
+  bytes: ArrayBuffer,
+  shadow: ShadowMaker | null,
+  fx: FootEffects,
+  scans: T.Object3D,
+  rest: Rest = () => {},
+) {
+  const templates = ['man', 'woman'].map(k => prepare(cast.getObjectByName(k)!))
   const walks = templates.map(model => groundedWalk(model, bytes))
-  function instance(source, walk) {
+  function instance(source: T.Object3D, walk: T.AnimationClip): WalkerCopy {
     const model = clone(source)
-    const parts = []
-    model.traverseVisible(o => {
+    const parts: Skinned[] = []
+    model.traverseVisible((o: Part) => {
       if (o.isSkinnedMesh) parts.push(o)
     })
     const surfaces = parts.map(o => (o.name === 'Footwear' ? poseShoes(o) : walkerSkin(o)))
@@ -56,10 +97,10 @@ export async function crowd(scene, cast, bytes, shadow, fx, scans, rest = () => 
     const mixer = new T.AnimationMixer(model)
     mixer.clipAction(walk).play()
     scene.add(model)
-    return {model, mixer, surfaces, contacts, head: model.getObjectByName('DEF-head')}
+    return {model, mixer, surfaces, contacts, head: model.getObjectByName('DEF-head')!}
   }
   const {shirts, trousers, skin: complexions, hair} = colors
-  const actors = []
+  const actors: Walker[] = []
   const ring = new T.RingGeometry(0.88, 1, 56).rotateX(-Math.PI / 2)
   for (let lane = 0; lane < people.lanes.length; lane++) {
     for (const j of [0, 2, 4]) {
@@ -72,8 +113,8 @@ export async function crowd(scene, cast, bytes, shadow, fx, scans, rest = () => 
       const {sign} = route
       const style = wardrobe[lane][j / 2]
       const skin = complexions[(i * 5 + lane) % complexions.length]
-      let skeleton
-      model.traverse(o => {
+      let skeleton: T.Skeleton | undefined
+      model.traverse((o: Part) => {
         if (!o.isMesh) return
         if (o.name.startsWith('Hair_'))
           o.visible =
@@ -97,8 +138,8 @@ export async function crowd(scene, cast, bytes, shadow, fx, scans, rest = () => 
         o.material = o.material.clone()
         if (o.name === 'Shirt') o.material.color.setHex(shirts[(i + lane) % shirts.length])
         if (o.name === 'Trousers') o.material.color.setHex(trousers[(i + lane) % trousers.length])
-        if (o.name === 'Footwear') fit(o, female, style, scans)
-        if (o.name === 'Trousers') tuck(o, female, style)
+        if (o.name === 'Footwear') fit(o as Skinned, female, style, scans)
+        if (o.name === 'Trousers') tuck(o as Skinned, female, style)
         if (o.name === 'Head' || o.name === 'Hands') o.material.color.setHex(skin)
         if (o.name.startsWith('Hair_')) o.material.color.setHex(hair[(i * 7 + lane) % hair.length])
         o.castShadow = true
@@ -114,7 +155,7 @@ export async function crowd(scene, cast, bytes, shadow, fx, scans, rest = () => 
         )
         warning.scale.set(0.146, 1, 0.065)
         scene.add(warning)
-        return {warning, glow: 0}
+        return {warning, glow: 0} as WarnedFoot
       })
       actors.push({
         walker: i,
@@ -126,13 +167,13 @@ export async function crowd(scene, cast, bytes, shadow, fx, scans, rest = () => 
         route,
         size,
         poses: soles[female ? 'woman' : 'man'][style],
-      })
+      } as Walker)
     }
   }
   const frustum = new T.Frustum(),
     matrix = new T.Matrix4(),
     bounds = new T.Box3()
-  function present(camera) {
+  function present(camera: T.PerspectiveCamera) {
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(scene.matrixWorld)
@@ -175,7 +216,7 @@ export async function crowd(scene, cast, bytes, shadow, fx, scans, rest = () => 
   let before = 0
   const impacts = footfalls(actors)
   const warning = {sign: 1, strength: 0}
-  function advance(t, p) {
+  function advance(t: number, p: Place) {
     const dt = T.MathUtils.clamp(t - before, 0, 0.02),
       ease = 1 - Math.exp(-dt * 16)
     before = t
@@ -215,7 +256,7 @@ export async function crowd(scene, cast, bytes, shadow, fx, scans, rest = () => 
         const target = distance + remaining * route.stride,
           impact = poses[k * 50][k]
         const tx = x + sign * (impact[2] * size + remaining * route.stride)
-        const inReach = (x, z) => playing && Math.abs(x - p.x) < 0.48 && Math.abs(z - p.z) < 0.65
+        const inReach = (x: number, z: number) => playing && Math.abs(x - p.x) < 0.48 && Math.abs(z - p.z) < 0.65
         let coming = false
         if (
           playing &&

@@ -1,9 +1,10 @@
-// @ts-nocheck
 import assert from 'node:assert/strict'
 import {arcade} from './arcade.ts'
+import type {Page} from 'playwright-core'
+import type {Screen} from '../src/round.ts'
 
-export async function checkCoats(page, url) {
-  const at = screen => page.waitForSelector('body[data-screen=' + screen + ']')
+export async function checkCoats(page: Page, url: string) {
+  const at = (screen: Screen) => page.waitForSelector('body[data-screen=' + screen + ']')
   await page.goto(url, {waitUntil: 'commit'})
   await page.waitForSelector('#collection:enabled', {timeout: 120000})
   await page.click('#collection')
@@ -12,12 +13,12 @@ export async function checkCoats(page, url) {
   assert.equal(await page.locator('#swatches .locked').count(), 15)
   await page.keyboard.press('ArrowUp')
   assert.equal(await page.textContent('#species'), 'Wildfire')
-  assert.match(await page.textContent('#tip'), /3 hits/)
+  assert.match((await page.textContent('#tip'))!, /3 hits/)
   await page.keyboard.press('ArrowRight')
   assert.equal(await page.textContent('#species'), 'Moonveil')
   await page.keyboard.press('ArrowRight')
   assert.equal(await page.textContent('#species'), 'Sun crown')
-  assert.match(await page.textContent('#task'), /Play on 7 days/)
+  assert.match((await page.textContent('#task'))!, /Play on 7 days/)
   for (const [key, edge] of [
     ['ArrowLeft', 'last'],
     ['ArrowUp', 'last'],
@@ -46,10 +47,10 @@ export async function checkCoats(page, url) {
   )
   await page.click('#play')
   await at('play')
-  await page.waitForFunction(() => document.querySelector('#prey').style.getPropertyValue('--o') === '1')
+  await page.waitForFunction(() => document.querySelector<HTMLElement>('#prey')!.style.getPropertyValue('--o') === '1')
   await page.evaluate(
     () =>
-      new Promise(done => {
+      new Promise<void>(done => {
         let frames = 0
         const settle = () => (++frames >= 45 ? done() : requestAnimationFrame(settle))
         requestAnimationFrame(settle)
@@ -70,7 +71,7 @@ export async function checkCoats(page, url) {
   await page.keyboard.up('KeyW')
   await page.keyboard.up('Shift')
   await page
-    .waitForFunction(() => document.querySelector('#labTitle').textContent === 'Locked on', null, {timeout: 5000})
+    .waitForFunction(() => document.querySelector('#labTitle')!.textContent === 'Locked on', null, {timeout: 5000})
     .catch(async e => {
       console.error('Aim:', await page.textContent('#hint'), await page.textContent('#lab'))
       throw e
@@ -78,7 +79,7 @@ export async function checkCoats(page, url) {
   assert.equal(await page.locator('#prey').evaluate(el => el.style.getPropertyValue('--o')), '1')
   await page.keyboard.up('Space')
   await page.waitForSelector('#tracker.won')
-  assert.match(await page.textContent('#tracker'), /Zebra spider/)
+  assert.match((await page.textContent('#tracker'))!, /Zebra spider/)
   await page.keyboard.press('KeyC')
   await at('coats')
   assert.equal(await page.textContent('#choose'), 'Wear coat')
@@ -102,13 +103,13 @@ export async function checkCoats(page, url) {
   await page.click('#play')
   await at('play')
   await page.waitForSelector('#tracker:not(.won)')
-  assert.match(await page.textContent('#tracker'), /Land 5 jumps/)
-  await page.evaluate(() => document.querySelector('#pause').click())
+  assert.match((await page.textContent('#tracker'))!, /Land 5 jumps/)
+  await page.evaluate(() => document.querySelector<HTMLElement>('#pause')!.click())
   await at('pause')
   assert.equal(await page.textContent('#goals [data-goal=day] span'), 'Tomorrow: Moonveil coat')
   await page.evaluate(() => {
     const key = 'spider-journal-v1',
-      save = JSON.parse(localStorage.getItem(key))
+      save = JSON.parse(localStorage.getItem(key)!) as {on: number}
     save.on--
     localStorage.setItem(key, JSON.stringify(save))
   })
@@ -121,17 +122,17 @@ export async function checkCoats(page, url) {
   assert.equal(await page.getAttribute('#peace', 'aria-pressed'), 'true')
   await page.click('#skillsBack')
   await page.click('#collection')
-  assert.match(await page.getAttribute('#swatches .equipped', 'aria-label'), /Zebra/)
+  assert.match((await page.getAttribute('#swatches .equipped', 'aria-label'))!, /Zebra/)
   assert.equal(await page.textContent('#species'), 'Green jumper')
-  await page.waitForFunction(() => window.shared?.[8] & 8 && window.shared[15] === 3)
+  await page.waitForFunction(() => (window.shared?.[8] as number) & 8 && window.shared![15] === 3)
   await page.click('#original')
   await page.click('#choose')
-  await page.waitForFunction(() => !(window.shared[8] & 8))
+  await page.waitForFunction(() => !(window.shared![8] & 8))
   assert.equal(await page.locator('#swatches .equipped').count(), 0)
   await page.close()
 }
 
-export async function fitCoats(page) {
+export async function fitCoats(page: Page) {
   await page.tap('#collection')
   await page.waitForSelector('#closet:not([inert])')
   await page.addStyleTag({content: '#closet{transition:none!important}'})
@@ -148,14 +149,14 @@ export async function fitCoats(page) {
   ]) {
     await page.setViewportSize({width, height})
     const bad = await page.evaluate(() => {
-      const hits = new Set(),
-        start = document.querySelector('#swatches').getBoundingClientRect()
-      for (const b of document.querySelectorAll('#swatches button')) {
+      const hits = new Set<string>(),
+        start = document.querySelector('#swatches')!.getBoundingClientRect()
+      for (const b of document.querySelectorAll<HTMLButtonElement>('#swatches button')) {
         b.click()
         if (b.scrollWidth > b.clientWidth + 1) hits.add('label on ' + b.title)
         if (
           innerHeight >= 541 &&
-          Math.abs(document.querySelector('#swatches').getBoundingClientRect().top - start.top) > 1
+          Math.abs(document.querySelector('#swatches')!.getBoundingClientRect().top - start.top) > 1
         )
           hits.add('moving grid')
         for (const e of document.querySelectorAll('#closet button,#species,#task,#tip')) {
@@ -177,13 +178,13 @@ export async function fitCoats(page) {
   ]) {
     await page.setViewportSize({width, height})
     const overlaps = await page.evaluate(() => {
-      const $ = s => document.querySelector(s)
+      const $ = (s: string) => document.querySelector<HTMLElement>(s)!
       const tracker = $('#tracker')
       document.body.dataset.screen = 'play'
       tracker.hidden = false
-      tracker.querySelector('span').innerHTML = $('#worn').innerHTML
-      tracker.querySelector('strong').textContent = 'New coat · Hairy-legged jumper'
-      tracker.querySelector('small').textContent = 'Pause to wear it'
+      tracker.querySelector('span')!.innerHTML = $('#worn').innerHTML
+      tracker.querySelector('strong')!.textContent = 'New coat · Hairy-legged jumper'
+      tracker.querySelector('small')!.textContent = 'Pause to wear it'
       const a = tracker.getBoundingClientRect()
       const hits = ['#stick', '#leap', '#eyes'].filter(k => {
         const b = $(k).getBoundingClientRect()

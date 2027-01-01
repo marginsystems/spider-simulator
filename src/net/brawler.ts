@@ -1,8 +1,27 @@
-// @ts-nocheck
 import * as T from 'three'
 import {createPlayer, EDGE} from '../player.ts'
 import {posture} from './track.ts'
 import {NEAR} from './fight.ts'
+import type {MeshBVH} from 'three-mesh-bvh'
+import type {PlayerEvents} from '../player.ts'
+import type {Look} from './rivals.ts'
+import type {Point, Turn} from './track.ts'
+
+export interface Foe {
+  id: number
+  pos: T.Vector3
+  vel: T.Vector3
+  safe?: boolean
+  leaping?: boolean
+}
+export interface BrawlerSetup {
+  bvh: MeshBVH
+  pose: {at: Point; q: Turn; vel?: Point}
+  skill?: number
+  random?: () => number
+}
+type Tactic = 'stalk' | 'crouch' | 'leap'
+
 const V = T.Vector3,
   {clamp, lerp} = T.MathUtils,
   {abs, hypot, atan2, sin, cos, max, min, PI} = Math,
@@ -15,10 +34,10 @@ const RIM = 0.05,
   DAZE = 0.5,
   STUCK = 2,
   FAR = 0.105
-const mute = new Proxy({}, {get: () => () => {}}),
-  sound = v => Number.isFinite(v.x + v.y + v.z)
+const mute: Partial<PlayerEvents> = new Proxy({}, {get: () => () => {}}),
+  sound = (v: T.Vector3) => Number.isFinite(v.x + v.y + v.z)
 
-export function createBrawler({bvh, pose, skill = 0.5, random = Math.random}) {
+export function createBrawler({bvh, pose, skill = 0.5, random = Math.random}: BrawlerSetup) {
   skill = clamp(skill, 0, 1)
   const p = createPlayer(bvh, mute),
     {pos} = p,
@@ -35,11 +54,11 @@ export function createBrawler({bvh, pose, skill = 0.5, random = Math.random}) {
     want = new T.Quaternion(),
     shown = new T.Quaternion(),
     speed = new V()
-  const some = (from, to) => from + (to - from) * random(),
-    sharp = (dull, keen) => lerp(dull, keen, skill),
-    aimed = (dull, keen) => lerp(dull, keen, skill ** 0.6)
-  let state = 'stalk',
-    foe = null,
+  const some = (from: number, to: number) => from + (to - from) * random(),
+    sharp = (dull: number, keen: number) => lerp(dull, keen, skill),
+    aimed = (dull: number, keen: number) => lerp(dull, keen, skill ** 0.6)
+  let state: Tactic = 'stalk',
+    foe: Foe | null = null,
     rest = some(0.3, 0.7),
     side = random() < 0.5 ? -1 : 1,
     burst = some(0.4, 0.9),
@@ -49,9 +68,9 @@ export function createBrawler({bvh, pose, skill = 0.5, random = Math.random}) {
     knocked = false,
     gone = false
   let crouch = 0,
-    lock = 0,
-    error = new V(),
-    lead = 1,
+    lock = 0
+  const error = new V()
+  let lead = 1,
     again = 0,
     blind = false,
     struck = false,
@@ -82,12 +101,12 @@ export function createBrawler({bvh, pose, skill = 0.5, random = Math.random}) {
     if (pose.vel) p.vel.fromArray(pose.vel).clampLength(0, 1)
   }
 
-  const inside = (v, rim) => {
+  const inside = (v: T.Vector3, rim: number) => {
     v.x = clamp(v.x, rim - EDGE[0], EDGE[0] - rim)
     v.z = clamp(v.z, rim - EDGE[1], EDGE[1] - rim)
     return v
   }
-  function walk(x, z, pace) {
+  function walk(x: number, z: number, pace: number) {
     const l = hypot(x, z) || 1
     x /= l
     z /= l
@@ -120,13 +139,13 @@ export function createBrawler({bvh, pose, skill = 0.5, random = Math.random}) {
     best = 9
     stale = 0
   }
-  function guess(left) {
-    if (foe.leaping) return
+  function guess(left: number) {
+    if (foe!.leaping) return
     spot
-      .copy(foe.vel)
+      .copy(foe!.vel)
       .clampLength(0, 0.3)
       .multiplyScalar(lead * (left + 0.05 + clamp(p.flight || 0.1, 0.06, 0.16) / SLOW))
-      .add(foe.pos)
+      .add(foe!.pos)
       .add(error)
     a.subVectors(spot, pos)
     const l = hypot(a.x, a.z),
@@ -135,10 +154,10 @@ export function createBrawler({bvh, pose, skill = 0.5, random = Math.random}) {
     spot.z = pos.z + a.z * k
     inside(spot, LIP)
   }
-  function begin(feel) {
+  function begin(feel: boolean) {
     p.press()
     if (!p.charging) return
-    if (!feel) spot.copy(foe.pos)
+    if (!feel) spot.copy(foe!.pos)
     state = 'crouch'
     crouch = some(sharp(0.5, 0.35), sharp(0.7, 0.5))
     lock = aimed(0.2, 0.06)
@@ -150,25 +169,25 @@ export function createBrawler({bvh, pose, skill = 0.5, random = Math.random}) {
     error.set(cos(turn) * off, 0, sin(turn) * off)
   }
   const kept = {leap: new V(), lift: new V(), aim: new V(), flight: 0}
-  function take(at) {
+  function take(at: T.Vector3) {
     p.plan(input, atan2(pos.x - at.x, pos.z - at.z), at)
     if (p.prey) {
-      for (const k of ['leap', 'lift', 'aim']) kept[k].copy(p[k])
+      for (const k of ['leap', 'lift', 'aim'] as const) kept[k].copy(p[k])
       kept.flight = p.flight
     } else if (state === 'crouch') {
-      for (const k of ['leap', 'lift', 'aim']) p[k].copy(kept[k])
+      for (const k of ['leap', 'lift', 'aim'] as const) p[k].copy(kept[k])
       p.flight = kept.flight
       p.prey = true
     }
     return p.prey
   }
-  const drop = wait => {
+  const drop = (wait: number) => {
     p.calm()
     state = 'stalk'
     rest = max(rest, wait)
   }
 
-  function decide(dt) {
+  function decide(dt: number): void {
     input.set(0, 0)
     glance = false
     rest -= dt
@@ -310,7 +329,7 @@ export function createBrawler({bvh, pose, skill = 0.5, random = Math.random}) {
     inside(to.copy(foe.pos), RIM)
     walk(to.x - pos.x, to.z - pos.z, apart < 0.12 ? 0.62 : 1)
   }
-  function look(dt) {
+  function look(dt: number) {
     if (p.thrown || p.roll) return shown.copy(p.orientation)
     want.copy(p.orientation)
     const calm = p.mode === 'ground' && !p.climb && p.up.y > 0.5
@@ -326,10 +345,10 @@ export function createBrawler({bvh, pose, skill = 0.5, random = Math.random}) {
     }
     shown.slerp(want, 1 - Math.exp(-dt * (p.mode !== 'ground' ? 40 : p.climb ? 25 : 11))).normalize()
   }
-  function touch(foes) {
+  function touch(foes: Iterable<Foe>) {
     a.subVectors(pos, was)
     const l = a.lengthSq()
-    let hit = null,
+    let hit: Foe | null = null,
       near = REACH
     for (const f of foes)
       if (!f.safe && sound(f.pos)) {
@@ -342,7 +361,7 @@ export function createBrawler({bvh, pose, skill = 0.5, random = Math.random}) {
       }
     return hit
   }
-  function step(dt, foes) {
+  function step(dt: number, foes: Iterable<Foe>): Foe | null {
     if (!(dt > 0)) return null
     dt = min(dt, 0.05)
     if (gone) {
@@ -416,7 +435,7 @@ export function createBrawler({bvh, pose, skill = 0.5, random = Math.random}) {
     }
     return hit
   }
-  function knock(v) {
+  function knock(v: T.Vector3) {
     if (gone || !sound(v)) return
     if (p.knock) {
       if (p.knock(v) === false) return
@@ -450,7 +469,7 @@ export function createBrawler({bvh, pose, skill = 0.5, random = Math.random}) {
       p.roll ||= 0.05
     }
   }
-  const at = () => ({
+  const at = (): Look => ({
     here: true,
     at: pos.toArray(),
     q: shown.toArray(),
@@ -472,3 +491,5 @@ export function createBrawler({bvh, pose, skill = 0.5, random = Math.random}) {
     },
   }
 }
+
+export type Brawler = ReturnType<typeof createBrawler>

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Vector3} from 'three'
@@ -7,12 +6,14 @@ import {streetPose, readStreet} from '../src/net/crossing.ts'
 import {pack, unpack} from '../src/net/track.ts'
 import {createFeet, home, solid} from '../src/cook/plan.ts'
 import {ORIGIN} from './world.ts'
+import type {Place} from '../src/cook/plan.ts'
+import type {Point, Report} from '../src/net/track.ts'
 
 const cook = createFeet()
-cook.put(home({x: 0}, {}))
+cook.put(home({x: 0}, {} as Place))
 const shoes = solid(cook.feet).map(f => ({...f, x: f.x - ORIGIN.x, z: f.z - ORIGIN.z}))
 
-function step(p, x, z) {
+function step(p: Vector3, x: number, z: number) {
   const last = p.z
   p.x += x
   p.z += z
@@ -83,7 +84,7 @@ test('Use the side beam, move into the stream and reach the garden off the centr
   assert(inDrain(new Vector3(1.59, 0, -0.5)))
 })
 test('The 16-value network packet preserves the entire floor and both street edges', () => {
-  const base = {
+  const base: Omit<Report, 'at' | 'caught'> = {
     t: 100,
     mode: 'ground',
     q: [0, 0, 0, 1],
@@ -100,10 +101,10 @@ test('The 16-value network packet preserves the entire floor and both street edg
     [1.28, 0.0052, 2.24],
     [-1.56, 0.0052, -0.58],
     [1.56, 0.0052, -2.1],
-  ]) {
+  ] as Point[]) {
     const encoded = pack({...base, ...streetPose(at, 9, false)})
     assert.equal(encoded.length, 16)
-    const p = readStreet(unpack(encoded, 100))
+    const p = readStreet(unpack(encoded, 100)!)!
     assert.equal(p.seq, 9)
     assert(p.at.every((x, i) => Math.abs(x - at[i]) < 0.000015))
   }

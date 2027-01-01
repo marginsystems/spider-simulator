@@ -1,14 +1,42 @@
-// @ts-nocheck
 import * as T from 'three'
 import {field, probeGLSL, turn} from './light.ts'
 import {LAMPS} from './fit.ts'
 export {turn}
 
+export interface FurPart {
+  is: 'head' | 'tail' | 'jaw' | 'palp' | 'leg'
+  row?: number
+  bone?: number
+  long?: number
+  t?: number
+}
+export type FurData = {
+  widest: number
+  lots: Float32Array
+  part?: FurPart
+  shared?: boolean
+}
+export interface FurGeometry extends T.InstancedBufferGeometry {
+  attributes: Record<string, T.BufferAttribute>
+  userData: FurData
+}
+export interface Strand {
+  root: T.Vector3
+  normal: T.Vector3
+  lean: T.Vector3
+  tint: T.Color
+  under: T.Vector3
+  length: number
+  width: number
+}
+export type Sampler = (i: number, out: Strand) => false | void
+export type Random = () => number
+
 const SEG = 3
 function strand() {
   const g = new T.InstancedBufferGeometry(),
-    p = [],
-    index = []
+    p: number[] = [],
+    index: number[] = []
   for (let i = 0; i < SEG; i++) p.push(-1, i / SEG, 0, 1, i / SEG, 0)
   p.push(0, 1, 0)
   for (let i = 0; i < SEG - 1; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
@@ -17,7 +45,7 @@ function strand() {
   g.setIndex(index)
   return g
 }
-const vertex = (shadow, fused = 0, on = fused ? 'part' : 'modelMatrix') => `
+const vertex = (shadow: boolean, fused = 0, on = fused ? 'part' : 'modelMatrix') => `
 attribute vec3 root, normalDir, lean, tint, under;
 attribute ${fused ? 'vec4' : 'vec3'} shape; // length, width, random${fused ? ', number of the part' : ''}
 uniform vec2 screen;${
@@ -142,8 +170,12 @@ export const castSize = {value: new T.Vector2(2048, 2048)}
 export const wind = {value: new T.Vector3()}
 export const puff = {value: 0}
 export const gear = {value: new T.Vector4()}
-let look, cast, crowd, crowdCast, plain
-const strands = (vertexShader, worn = gear) =>
+let look: T.ShaderMaterial | undefined,
+  cast: T.ShaderMaterial | undefined,
+  crowd: T.ShaderMaterial | undefined,
+  crowdCast: T.ShaderMaterial | undefined,
+  plain: T.ShaderMaterial | undefined
+const strands = (vertexShader: string, worn = gear) =>
   new T.ShaderMaterial({
     lights: true,
     side: T.DoubleSide,
@@ -161,8 +193,8 @@ const strands = (vertexShader, worn = gear) =>
       gloss: {value: 1},
     },
   })
-export const fusedLook = parts => (crowd ??= strands(vertex(false, parts)))
-export const fusedCast = parts =>
+export const fusedLook = (parts: number) => (crowd ??= strands(vertex(false, parts)))
+export const fusedCast = (parts: number) =>
   (crowdCast ??= new T.ShaderMaterial({
     side: T.DoubleSide,
     vertexShader: vertex(true, parts),
@@ -181,11 +213,11 @@ function materials() {
   return {look, cast}
 }
 
-const lot = x => {
+const lot = (x: number) => {
   x = Math.fround(x) * 57.31
   return x - Math.floor(x)
 }
-export const casting = (lots, kept) => {
+export const casting = (lots: ArrayLike<number>, kept: number) => {
   let a = 0,
     b = lots.length
   while (a < b) {
@@ -196,15 +228,19 @@ export const casting = (lots, kept) => {
   return a
 }
 const across = new T.Vector3()
-export const shaded = ({userData: {lots, widest}}, at, sun) =>
+export const shaded = (
+  {userData: {lots, widest}}: {userData: Pick<FurData, 'lots' | 'widest'>},
+  at: T.Matrix4,
+  sun: Pick<T.Camera, 'projectionMatrix'>,
+) =>
   casting(
     lots,
     (widest * across.setFromMatrixColumn(at, 0).length() * 1.1 * sun.projectionMatrix.elements[0] * castSize.value.x) /
       2.4,
   )
-let shelf = null,
+let shelf: T.BufferGeometry[] | null = null,
   next = 0
-export function alike(list, make) {
+export function alike<R>(list: T.BufferGeometry[], make: () => R): R {
   shelf = list
   next = 0
   try {
@@ -213,8 +249,8 @@ export function alike(list, make) {
     shelf = null
   }
 }
-function again(g) {
-  const {lots} = g.userData,
+function again(g: T.BufferGeometry) {
+  const {lots} = g.userData as Partial<FurData>,
     c = lots ? new T.InstancedBufferGeometry() : new T.BufferGeometry()
   c.setIndex(g.index)
   for (const k in g.attributes)
@@ -222,21 +258,21 @@ function again(g) {
       k,
       k === 'tint' ? new T.InstancedBufferAttribute(g.attributes.tint.array.slice(), 3) : g.attributes[k],
     )
-  if (lots) c.instanceCount = lots.length
+  if (lots) (c as T.InstancedBufferGeometry).instanceCount = lots.length
   c.userData = g.userData
   return c
 }
-export function once(make) {
+export function once<G extends T.BufferGeometry>(make: () => G): G {
   if (!shelf) return make()
   if (!shelf[next]) (shelf[next] = make()).userData.shared = true
-  return again(shelf[next++])
+  return again(shelf[next++]) as G
 }
-export const grow = (count, sample, random) => once(() => grown(count, sample, random))
-function grown(count, sample, random) {
-  const g = strand(),
-    data = {root: [], normalDir: [], lean: [], tint: [], shape: [], under: []}
+export const grow = (count: number, sample: Sampler, random: Random) => once(() => grown(count, sample, random))
+function grown(count: number, sample: Sampler, random: Random) {
+  const g = strand() as FurGeometry,
+    data: Record<string, number[]> = {root: [], normalDir: [], lean: [], tint: [], shape: [], under: []}
   let widest = 0
-  const out = {
+  const out: Strand = {
     root: new T.Vector3(),
     normal: new T.Vector3(),
     lean: new T.Vector3(),
@@ -277,7 +313,7 @@ function grown(count, sample, random) {
   g.userData = {widest, lots}
   return g
 }
-export function furMesh(geometry) {
+export function furMesh(geometry: FurGeometry) {
   const {look, cast} = materials(),
     mesh = new T.Mesh(geometry, look)
   mesh.customDepthMaterial = cast

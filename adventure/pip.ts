@@ -1,4 +1,3 @@
-// @ts-nocheck
 import {DoubleSide, Group, MathUtils, Matrix4, Quaternion, Ray, Vector3} from 'three'
 import {createSpider} from '../src/spider.ts'
 import {createWardrobe} from '../src/coats.ts'
@@ -7,6 +6,33 @@ import {createSpiderContact} from './contact.ts'
 import {cloth, end} from './towel.ts'
 import {ORIGIN} from './world.ts'
 import {DEN, NEST, resolveNest} from './nest.ts'
+import type {Object3D, Side, Vector3Like} from 'three'
+import type {Player} from '../src/player.ts'
+import type {Game} from '../src/round.ts'
+import type {Rival} from '../src/net/rivals.ts'
+import type {Flag, Track} from '../src/net/track.ts'
+import type {Point} from './pipes.ts'
+
+export interface Ground {
+  raycastFirst(ray: Ray, side: Side, near: number, far: number): {point: Vector3} | null
+}
+export interface Neighbour {
+  here?: Flag
+  recorded?: boolean
+  street?: Track | null
+  body?: Pick<Rival, 'shown' | 'pos'> | null
+  state: {over?: Flag; caught?: number} | null
+}
+export interface Company {
+  player: Pick<Player, 'pos'>
+  game: Pick<Game, 'screen'> & Partial<Pick<Game, 'over'>>
+  net: {
+    status: string
+    street?: boolean
+    run: {entered: boolean}
+    rivals: ReadonlyMap<number, Neighbour>
+  }
+}
 export {NEST}
 
 const {smoothstep} = MathUtils
@@ -16,18 +42,18 @@ const hem = cloth(0, end).z - ORIGIN.z
 const start = 0.114,
   finish = end + hem - NEST.z
 
-function approach(p) {
+function approach(p: Vector3Like) {
   if (abs(p.x - ORIGIN.x) > 0.112 || p.y > 0.032 || p.z > -0.31 || p.z < -0.61) return 0
   if (p.y > -0.012) return -0.3 - p.z
   if (p.y > -0.711) return 0.183 - p.y
   return end + hem - (p.z - ORIGIN.z)
 }
 
-function progress(x, z) {
+function progress(x: number, z: number) {
   return z > hem + 0.009 || abs(x) > (z > 0.46 ? 0.24 : 0.52) ? 0 : max(0, end + hem - z)
 }
 
-export function createScuttle(ground) {
+export function createScuttle(ground: Ground) {
   const ray = new Ray(new V(), new V(0, -1, 0))
   const at = new V(),
     along = new V(),
@@ -50,7 +76,7 @@ export function createScuttle(ground) {
     crouch = 0
   let alone = 0,
     reunion = -1
-  function point(d, offset, out) {
+  function point(d: number, offset: number, out: Vector3) {
     if (d <= end) return cloth(offset, d, out)
     const z = hem - (d - end)
     ray.origin.set(ORIGIN.x + offset, ORIGIN.y + 0.12, ORIGIN.z + z)
@@ -58,20 +84,20 @@ export function createScuttle(ground) {
     if (hit) return out.copy(hit.point)
     return out.set(ray.origin.x, ORIGIN.y, ray.origin.z)
   }
-  function surface(want, out) {
+  function surface(want: Vector3Like, out: Vector3) {
     const d = s + a.subVectors(want, at).dot(along)
     const x = want.x - (d <= end ? cloth(0, d, b).x : ORIGIN.x)
     point(d, x, out)
     return true
   }
-  function lateral(d) {
+  function lateral(d: number) {
     if (d <= end) return 0.018 + 0.007 * sin((end - d) * 21)
     if (d >= finish) return MathUtils.lerp(NEST.x, DEN.x, smoothstep(d - finish, 0, 0.023))
     const z = hem - (d - end)
     const bend = 0.018 * Math.cos(15 * (d - end)) * (0.24 + 0.76 * smoothstep(abs(z - 1.67), 0.05, 0.21))
     return MathUtils.lerp(bend, NEST.x, smoothstep(-z, 1.51, -NEST.z))
   }
-  function place(dt) {
+  function place(dt: number) {
     const x = lateral(s)
     point(s, x, at)
     along.subVectors(point(s + 0.005, x, a), point(s - 0.005, x, b)).normalize()
@@ -91,7 +117,7 @@ export function createScuttle(ground) {
     else orientation.copy(facing)
   }
   place(0)
-  function begin(d) {
+  function begin(d: number) {
     s = from = goal = d
     elapsed = travel = rest = alone = 0
     place(0)
@@ -99,7 +125,7 @@ export function createScuttle(ground) {
   function settle() {
     if (s >= finish && reunion < 0) reunion = 0
   }
-  function step(dt, nearest) {
+  function step(dt: number, nearest: number) {
     if (!(dt > 0)) return
     dt = min(0.05, dt)
     if (reunion >= 0) {
@@ -160,7 +186,7 @@ export function createScuttle(ground) {
   }
 }
 
-export function createPip(world, ground, make = () => createSpider({density: 1, seed: 71})) {
+export function createPip(world: Object3D, ground: Ground, make = () => createSpider({density: 1, seed: 71})) {
   const spider = make(),
     motion = createScuttle(ground)
   const coat = createWardrobe(spider)
@@ -179,12 +205,12 @@ export function createPip(world, ground, make = () => createSpider({density: 1, 
   root.quaternion.copy(motion.orientation)
   const local = new V().subVectors(motion.pos, ORIGIN)
   spider.plant(motion.surface)
-  function update(dt, {player, game, net}, frame) {
+  function update(dt: number, {player, game, net}: Company, frame: {players: ReadonlyMap<number, {pos: Vector3Like}>}) {
     let nearest = 0
     if (net.run.entered && game.screen === 'play' && !game.over)
       nearest = net.street ? progress(player.pos.x - ORIGIN.x, player.pos.z - ORIGIN.z) : approach(player.pos)
     for (const r of net.rivals.values())
-      if (r.here && !r.recorded && !r.street && r.body?.shown && !r.state.over)
+      if (r.here && !r.recorded && !r.street && r.body?.shown && !r.state!.over)
         nearest = max(nearest, approach(r.body.pos))
     for (const [id, {pos}] of frame.players) {
       if (!net.rivals.get(id)?.state?.over) nearest = max(nearest, progress(pos.x, pos.z))
@@ -216,14 +242,14 @@ export function createPip(world, ground, make = () => createSpider({density: 1, 
     update,
     settle: motion.settle,
     parts: [root, plane],
-    arrive(d) {
+    arrive(d: number) {
       motion.begin(d)
       root.position.copy(motion.pos)
       root.quaternion.copy(motion.orientation)
       root.visible = plane.visible = true
       spider.plant(motion.surface)
     },
-    resolve(p, camera = false) {
+    resolve(p: Point, camera = false) {
       resolveNest(p, local, camera)
     },
     get arrived() {
@@ -239,3 +265,6 @@ export function createPip(world, ground, make = () => createSpider({density: 1, 
     },
   }
 }
+
+export type Scuttle = ReturnType<typeof createScuttle>
+export type Pip = ReturnType<typeof createPip>

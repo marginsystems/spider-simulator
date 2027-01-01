@@ -1,10 +1,10 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {company, ended, isPrivate, link, parseRoom, privateRoom, roomMessage} from '../src/together.ts'
 import * as wire from '../src/net/wire.ts'
+import type {LineStatus} from '../src/net/wire.ts'
 
-const table = (status, here = 0, recorded = 0, bots = 0) => ({status, here, recorded, bots})
+const table = (status: LineStatus, here = 0, recorded = 0, bots = 0) => ({status, here, recorded, bots})
 test('the menu says how many are in there right now', () => {
   assert.equal(company(null), '')
   assert.equal(company({status: 'connecting'}), 'Opening the kitchen')
@@ -14,11 +14,11 @@ test('the menu says how many are in there right now', () => {
   )
 })
 test('a kitchen that is gone for good is left, one that comes back is not', () => {
-  for (const s of ['none', 'full', 'elsewhere', 'refused']) {
+  for (const s of ['none', 'full', 'elsewhere', 'refused'] as const) {
     assert.ok(ended(table(s)), s)
     assert.ok(company(table(s)).length > 10)
   }
-  for (const s of ['connecting', 'online', 'offline']) assert.ok(!ended(table(s)), s)
+  for (const s of ['connecting', 'online', 'offline'] as const) assert.ok(!ended(table(s)), s)
   assert.ok(!ended(null))
 })
 test('the link of an invitation leads to the same kitchen, whatever the room was called', () => {
@@ -55,7 +55,7 @@ test('recordings are called recordings, and only count while nobody else is here
   )
 })
 test('without a connection it says so, and who hunts along anyway', () => {
-  const alone = (...n) => company({...table('online', 0, ...n), alone: true})
+  const alone = (...n: [recorded?: number, bots?: number]) => company({...table('online', 0, ...n), alone: true})
   assert.deepEqual(
     [alone(), alone(1), alone(2, 2)],
     ['On your own for now', 'On your own · 1 recorded rival', 'On your own · 2 bots'],

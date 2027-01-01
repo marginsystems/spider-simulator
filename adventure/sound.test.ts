@@ -1,7 +1,9 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {acoustics, createStreetSound} from './sound.ts'
+import type {Outlet} from './sound.ts'
+
+type Address = ArrayBuffer & string
 
 test('crowd enters through the grille and recedes on the way back', () => {
   const street = acoustics(0, -0.5, 0),
@@ -17,14 +19,14 @@ test('crowd enters through the grille and recedes on the way back', () => {
 })
 
 test('A failed download does not advance the pedestrians’ dialogue', async t => {
-  const heard = [],
-    saved = []
+  const heard: string[] = [],
+    saved: [key: string, value: string][] = []
   const param = {setTargetAtTime() {}}
   const node = () => ({
-    connect: n => n,
+    connect: (n: Outlet) => n,
     disconnect() {},
     stop() {},
-    start() {
+    start(this: {buffer: {id: string}}) {
       heard.push(this.buffer.id)
     },
     gain: param,
@@ -39,21 +41,21 @@ test('A failed download does not advance the pedestrians’ dialogue', async t =
     createBiquadFilter: node,
     createStereoPanner: node,
     createBufferSource: node,
-    decodeAudioData: async id => ({duration: 2, id}),
+    decodeAudioData: async (id: Address) => ({duration: 2, id}),
   }
   const env = {
     localStorage: {
       getItem() {
         return null
       },
-      setItem(k, v) {
+      setItem(k: string, v: string) {
         saved.push([k, v])
       },
     },
     document: {baseURI: 'https://example.test/'},
   }
   let attempts = 0
-  t.mock.method(globalThis, 'fetch', async url => ({
+  t.mock.method(globalThis, 'fetch', async (url: URL) => ({
     ok: !url.pathname.endsWith('/queue.mp3') || ++attempts > 1,
     arrayBuffer: async () => url.href,
   }))
@@ -62,7 +64,7 @@ test('A failed download does not advance the pedestrians’ dialogue', async t =
     Object.defineProperty(globalThis, key, {configurable: true, value})
     t.after(() => {
       if (old) Object.defineProperty(globalThis, key, old)
-      else delete globalThis[key]
+      else delete (globalThis as Record<string, unknown>)[key]
     })
   }
   const sound = createStreetSound(
@@ -73,7 +75,7 @@ test('A failed download does not advance the pedestrians’ dialogue', async t =
     () => {},
     () => {},
   )
-  const step = async time => {
+  const step = async (time: number) => {
     ctx.currentTime = time
     sound.update({x: 0, y: 0.02, z: -0.5}, 0, true, time, 0)
     await new Promise(r => setImmediate(r))

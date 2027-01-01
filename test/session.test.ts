@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -6,6 +5,10 @@ import {createFight, createNerve, BEATEN, MOST, MERCY, HEAL, SETTLED} from '../s
 import {createSession} from '../src/net/session.ts'
 import {createShell} from '../src/net/shell.ts'
 import {pack, unpack} from '../src/net/track.ts'
+import type {Point, Report} from '../src/net/track.ts'
+import type {AnswerEvent} from '../src/net/wire.ts'
+
+type Plates = T.Mesh<T.BufferGeometry<{position: T.BufferAttribute}>>
 
 test('each fly restores one HP without changing mercy, passive healing, streak or shell', () => {
   const nerve = createNerve(),
@@ -56,7 +59,7 @@ test('a fly cannot heal before a life starts, after a swat or at zero HP', () =>
 })
 
 test('a confirmed KO refills HP, keeping mercy and the truce intact across a duplicate reply', () => {
-  const at = [0, 0.005, 0.1]
+  const at: Point = [0, 0.005, 0.1]
   const fight = createFight({
     mine: () => ({id: 1, up: true, at}),
     rival: () => ({at, fights: true}),
@@ -71,7 +74,7 @@ test('a confirmed KO refills HP, keeping mercy and the truce intact across a dup
   session.equip()
   fight.nerve.take(5000)
   fight.strike(2, at, [0, 0, 1], 5100)
-  const reply = {k: 'r', to: 1, n: 1, r: BEATEN, l: 0}
+  const reply: AnswerEvent = {k: 'r', to: 1, n: 1, r: BEATEN, l: 0}
   fight.hear(3, reply, 5150)
   fight.hear(2, {...reply, l: 1}, 5175)
   assert.equal(stats().left, 2)
@@ -99,7 +102,7 @@ test('a confirmed KO refills HP, keeping mercy and the truce intact across a dup
 })
 
 test('the last positive bit of a pose carries the shell independently of stars, title and HP', () => {
-  const pose = {
+  const pose: Report = {
     t: 0,
     mode: 'ground',
     at: [0, 0, 0],
@@ -120,21 +123,21 @@ test('the last positive bit of a pose carries the shell independently of stars, 
     guarded = pack({...pose, shield: true})
   assert.equal(guarded.length, 16)
   assert.equal(guarded[8] - old[8], 1 << 30)
-  const decoded = unpack(guarded, 0)
+  const decoded = unpack(guarded, 0)!
   assert.equal(decoded.shield, true)
   assert.deepEqual({...decoded, shield: false}, unpack(old, 0))
 })
 
 test('shell opens symmetrically at different frame rates and reverses without a jump', () => {
   const WIDE = 53
-  function inspect(hz) {
+  function inspect(hz: number) {
     const scene = new T.Scene(),
       joint = new T.Group(),
       shell = createShell(scene, 4),
       gear = (joint.userData.gear = new T.Vector4())
-    const rig = scene.children[0],
+    const rig = scene.children[0] as Plates,
       pose = () => Array.from(rig.geometry.attributes.position.array)
-    const tick = (n, armed) => {
+    const tick = (n: number, armed: boolean) => {
       for (let i = 0; i < n; i++) {
         joint.rotation.x += 0.015
         joint.rotation.y = 0.18 * Math.sin((i / hz) * 5)
@@ -163,7 +166,7 @@ test('shell opens symmetrically at different frame rates and reverses without a 
     assert.deepEqual(pose(), halfway)
     assert.equal(gear.x, half)
     tick(hz * 0.6, true)
-    const last = at => Math.max(...at.slice(-900).filter((_, i) => i % 3 === 0))
+    const last = (at: number[]) => Math.max(...at.slice(-900).filter((_, i) => i % 3 === 0))
     assert.equal(gear.x, 1)
     assert.ok(last(pose()) > last(halfway) * 1.2, 'the last plate comes later')
     tick(hz / 2, false)

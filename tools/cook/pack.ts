@@ -1,10 +1,17 @@
-// @ts-nocheck
 import {NodeIO} from '@gltf-transform/core'
 import {ALL_EXTENSIONS, EXTMeshoptCompression} from '@gltf-transform/extensions'
 import {dedup, prune, quantize, reorder, resample, weld} from '@gltf-transform/functions'
 import {MeshoptEncoder} from 'meshoptimizer'
 import {mkdirSync, readFileSync, statSync} from 'node:fs'
 import {dirname} from 'node:path'
+import type {GLTF, Node, vec3, vec4} from '@gltf-transform/core'
+
+interface Performance {
+  turns: Record<string, vec4[]>
+  hips: vec3[] | null
+}
+type Takes = Record<string, Performance>
+
 const [from, to] = process.argv.slice(2)
 await MeshoptEncoder.ready
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.encoder': MeshoptEncoder}),
@@ -12,9 +19,9 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
   root = doc.getRoot()
 const nodes = new Map(root.listNodes().map(n => [n.getName(), n])),
   buffer = root.listBuffers()[0],
-  takes = JSON.parse(readFileSync(dirname(from) + '/takes.json')),
+  takes = JSON.parse(readFileSync(dirname(from) + '/takes.json', 'utf8')) as Takes,
   RATE = 15
-const times = n => {
+const times = (n: number) => {
   const a = doc
     .createAccessor()
     .setType('SCALAR')
@@ -22,17 +29,17 @@ const times = n => {
     .setArray(Float32Array.from({length: n}, (_, i) => i / RATE))
   return a
 }
-const multiply = ([ax, ay, az, aw], [bx, by, bz, bw]) => [
+const multiply = ([ax, ay, az, aw]: vec4, [bx, by, bz, bw]: vec4): vec4 => [
   aw * bx + ax * bw + ay * bz - az * by,
   aw * by - ax * bz + ay * bw + az * bx,
   aw * bz + ax * by - ay * bx + az * bw,
   aw * bw - ax * bx - ay * by - az * bz,
 ]
-const spun = ([x, y, z, w], v) => multiply(multiply([x, y, z, w], [...v, 0]), [-x, -y, -z, w]).slice(0, 3)
+const spun = ([x, y, z, w]: vec4, v: vec3) => multiply(multiply([x, y, z, w], [...v, 0]), [-x, -y, -z, w]).slice(0, 3)
 for (const [name, {turns, hips}] of Object.entries(takes)) {
   const a = doc.createAnimation(name),
     clock = times(Object.values(turns)[0].length)
-  const track = (node, path, type, values) => {
+  const track = (node: Node, path: GLTF.AnimationChannelTargetPath, type: GLTF.AccessorType, values: number[][]) => {
     const s = doc
       .createAnimationSampler()
       .setInput(clock)
@@ -52,7 +59,7 @@ for (const [name, {turns, hips}] of Object.entries(takes)) {
     )
   }
   if (hips) {
-    const n = nodes.get('Pelvis'),
+    const n = nodes.get('Pelvis')!,
       rest = n.getRotation(),
       t = n.getTranslation()
     track(
@@ -82,13 +89,13 @@ console.log(
   to,
   (statSync(to).size / 1024).toFixed(0),
   'KB',
-  prims.reduce((n, p) => n + p.getIndices().getCount() / 3, 0),
+  prims.reduce((n, p) => n + p.getIndices()!.getCount() / 3, 0),
   'triangles',
-  prims.reduce((n, p) => n + p.getAttribute('POSITION').getCount(), 0),
+  prims.reduce((n, p) => n + p.getAttribute('POSITION')!.getCount(), 0),
   'corners',
   root
     .listAnimations()
-    .map(a => `${a.getName()} ${Math.max(...a.listSamplers().map(s => s.getInput().getMax([])[0])).toFixed(2)} s`)
+    .map(a => `${a.getName()} ${Math.max(...a.listSamplers().map(s => s.getInput()!.getMax([])[0])).toFixed(2)} s`)
     .join(', '),
 )
 console.log(

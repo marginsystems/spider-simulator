@@ -1,11 +1,34 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {createAudio, heard} from '../src/audio.ts'
+import type {Buzzing, SoundName} from '../src/audio.ts'
 
-const made = [],
-  param = () => ({
+type Kind =
+  'Gain' | 'DynamicsCompressor' | 'Convolver' | 'Oscillator' | 'BiquadFilter' | 'StereoPanner' | 'BufferSource'
+type Knob = 'gain' | 'frequency' | 'Q' | 'pan' | 'threshold' | 'ratio'
+interface Dial {
+  value: number
+  setValueAtTime(v: number): void
+  linearRampToValueAtTime(): void
+  exponentialRampToValueAtTime(): void
+  setTargetAtTime(v: number): void
+}
+interface Plug {
+  kind: Kind
+  to: Plug[]
+  connect(m: Plug): Plug
+  start(): void
+  stop(): void
+}
+type Piece = Plug & Record<Knob, Dial>
+type Cardboard = Record<`create${Kind}`, () => Piece>
+type Clock = {setInterval(...a: Parameters<typeof setInterval>): NodeJS.Timeout}
+type Page = EventTarget & {hidden: boolean}
+type Browser = {document?: Page; window?: {AudioContext: new () => Pick<Card, 'state' | 'resume' | 'suspend'>}}
+
+const made: Piece[] = [],
+  param = (): Dial => ({
     value: 0,
     setValueAtTime(v) {
       this.value = v
@@ -27,7 +50,7 @@ class Card {
   suspend() {
     this.state = 'suspended'
   }
-  createBuffer(c, n) {
+  createBuffer(c: number, n: number) {
     return {getChannelData: () => new Float32Array(n)}
   }
 }
@@ -39,51 +62,54 @@ for (const kind of [
   'BiquadFilter',
   'StereoPanner',
   'BufferSource',
-])
-  Card.prototype['create' + kind] = function () {
+] as const)
+  (Card.prototype as Card & Cardboard)[('create' + kind) as keyof Cardboard] = function () {
     const n = {
       kind,
-      to: [],
-      connect(m) {
+      to: [] as Plug[],
+      connect(m: Plug) {
         this.to.push(m)
         return m
       },
       start() {},
       stop() {},
-    }
-    for (const k of ['gain', 'frequency', 'Q', 'pan', 'threshold', 'ratio']) n[k] = param()
+    } as Piece
+    for (const k of ['gain', 'frequency', 'Q', 'pan', 'threshold', 'ratio'] as const) n[k] = param()
     made.push(n)
     return n
   }
-const page = (globalThis.document = Object.assign(new EventTarget(), {hidden: false})),
-  leave = hidden => {
+const page = ((globalThis as Browser).document = Object.assign(new EventTarget(), {hidden: false})),
+  leave = (hidden: boolean) => {
     page.hidden = hidden
     page.dispatchEvent(new Event('visibilitychange'))
   }
-let card
-globalThis.window = {
+let card: Card
+const keep = (made: Card) => {
+  card = made
+}
+;(globalThis as Browser).window = {
   AudioContext: class extends Card {
     constructor() {
       super()
-      card = this
+      keep(this)
     }
   },
 }
 const timers = globalThis.setInterval
-globalThis.setInterval = (...a) => {
+;(globalThis as Clock).setInterval = (...a) => {
   const t = timers(...a)
   t.unref()
   return t
 }
 
 const audio = createAudio(),
-  fly = (x, z, spread = 1) => ({pos: new T.Vector3(x, 0, z), spread, alive: true, phase: 1})
+  fly = (x: number, z: number, spread = 1) => ({pos: new T.Vector3(x, 0, z), spread, alive: true, phase: 1})
 const sides = () =>
   made
     .filter(n => n.kind === 'StereoPanner')
-    .map(side => ({pan: side.pan.value, loud: made.find(n => n.kind === 'Gain' && n.to.includes(side)).gain.value}))
+    .map(side => ({pan: side.pan.value, loud: made.find(n => n.kind === 'Gain' && n.to.includes(side))!.gain.value}))
     .filter(v => v.loud > 1e-6)
-function listen(flies, near = 0.1) {
+function listen(flies: Buzzing[], near = 0.1) {
   heard.flies = flies
   audio.update({fly: near})
   return sides()
@@ -154,7 +180,7 @@ test('switched off, the sound card goes to sleep after the fade', async () => {
   assert.equal(card.state, 'running')
 })
 
-function sent(call) {
+function sent(call: () => void) {
   const from = made.length
   call()
   const now = made.slice(from),
@@ -162,11 +188,11 @@ function sent(call) {
   return {
     now,
     side,
-    loud: side && now.find(n => n.to.includes(side)).gain.value,
+    loud: side && now.find(n => n.to.includes(side))!.gain.value,
     sources: now.filter(n => n.kind === 'Oscillator' || n.kind === 'BufferSource'),
   }
 }
-const names = [
+const names: SoundName[] = [
     'strike',
     'struck',
     'clash',
@@ -195,11 +221,11 @@ const names = [
     'legs',
     'emote',
   ],
-  master = made.find(n => n.kind === 'Gain')
+  master = made.find(n => n.kind === 'Gain')!
 test('every sound can come from a place, and then nothing of it goes past that place', () => {
   for (const name of names) {
     const {now, side, sources} = sent(() => audio.at(name, new T.Vector3(0.2, 0, 0), 1))
-    assert.ok(sources.length && side.to.includes(master), name)
+    assert.ok(sources.length && side!.to.includes(master), name)
     assert.deepEqual(
       now.filter(n => n !== side && n.to.includes(master)),
       [],
@@ -210,8 +236,8 @@ test('every sound can come from a place, and then nothing of it goes past that p
   }
 })
 test('it is full at 5 cm, a quarter at 30 cm, gone at 1.2 m, and from the right side', () => {
-  const from = (x, z = 0) => sent(() => audio.at('strike', new T.Vector3(x, 0, z))),
-    near = (a, b) => assert.ok(Math.abs(a - b) < 0.01, a + ' is not ' + b)
+  const from = (x: number, z = 0) => sent(() => audio.at('strike', new T.Vector3(x, 0, z))),
+    near = (a: number | undefined, b: number) => assert.ok(Math.abs(a! - b) < 0.01, a + ' is not ' + b)
   near(from(0.05).loud, 1)
   near(from(0.3).loud, 0.25)
   near(from(0).loud, 1)
@@ -219,22 +245,22 @@ test('it is full at 5 cm, a quarter at 30 cm, gone at 1.2 m, and from the right 
   let last = 2
   for (const d of [0.05, 0.1, 0.3, 0.6, 0.9, 1.1]) {
     const {loud} = from(d)
-    assert.ok(loud < last && loud > 0)
-    last = loud
+    assert.ok(loud! < last && loud! > 0)
+    last = loud!
   }
-  assert.ok(from(0.2).side.pan.value > 0.5 && from(-0.2).side.pan.value < -0.5)
-  near(from(0, -0.2).side.pan.value, 0)
-  near(from(0).side.pan.value, 0)
+  assert.ok(from(0.2).side!.pan.value > 0.5 && from(-0.2).side!.pan.value < -0.5)
+  near(from(0, -0.2).side!.pan.value, 0)
+  near(from(0).side!.pan.value, 0)
   heard.ear.makeRotationY(Math.PI)
-  assert.ok(from(0.2).side.pan.value < -0.5)
+  assert.ok(from(0.2).side!.pan.value < -0.5)
   heard.ear.identity()
 })
 test('a hit I take sounds lower than one I land', () => {
-  const pitch = name => {
+  const pitch = (name: SoundName) => {
     const {sources, now} = sent(() => audio.play(name))
     return Math.max(
       ...sources.map(s =>
-        s.kind === 'Oscillator' ? s.frequency.value : now.find(n => s.to.includes(n)).frequency.value,
+        s.kind === 'Oscillator' ? s.frequency.value : now.find(n => s.to.includes(n))!.frequency.value,
       ),
     )
   }
@@ -247,11 +273,11 @@ test('while sound is off a place makes none either', () => {
   assert.equal(sent(() => createAudio().at('strike', new T.Vector3())).now.length, 0, 'before it was ever on')
 })
 test('all four emotes play distinct cues locally and from a rival position', () => {
-  const sig = n => {
+  const sig = (n: number) => {
     const {sources, now} = sent(() => audio.play('emote', n))
     assert.ok(sources.length >= 2, 'emote ' + n)
     const spatial = sent(() => audio.at('emote', new T.Vector3(0.2, 0, 0), n))
-    assert.ok(spatial.sources.length >= 2 && spatial.side.to.includes(master), 'spatial emote ' + n)
+    assert.ok(spatial.sources.length >= 2 && spatial.side!.to.includes(master), 'spatial emote ' + n)
     assert.deepEqual(
       spatial.now.filter(x => x !== spatial.side && x.to.includes(master)),
       [],
@@ -261,7 +287,7 @@ test('all four emotes play distinct cues locally and from a rival position', () 
         s =>
           s.kind +
           ':' +
-          Math.round(s.kind === 'Oscillator' ? s.frequency.value : now.find(f => s.to.includes(f)).frequency.value),
+          Math.round(s.kind === 'Oscillator' ? s.frequency.value : now.find(f => s.to.includes(f))!.frequency.value),
       )
       .join(',')
   }
@@ -269,18 +295,18 @@ test('all four emotes play distinct cues locally and from a rival position', () 
   assert.equal(new Set(shapes).size, 4, shapes.join(' | '))
 })
 test('star chimes higher than level, shield rings higher than shell, and all stay silent when muted', () => {
-  const peak = name => {
+  const peak = (name: SoundName) => {
     const {sources, now} = sent(() => audio.play(name))
     return Math.max(
       ...sources.map(s =>
-        s.kind === 'Oscillator' ? s.frequency.value : now.find(f => s.to.includes(f)).frequency.value,
+        s.kind === 'Oscillator' ? s.frequency.value : now.find(f => s.to.includes(f))!.frequency.value,
       ),
     )
   }
   assert.ok(peak('star') > peak('level'))
   assert.ok(peak('shield') > peak('shell'))
   audio.toggle()
-  for (const name of ['level', 'star', 'heal', 'shell', 'shield', 'legs', 'emote']) {
+  for (const name of ['level', 'star', 'heal', 'shell', 'shield', 'legs', 'emote'] as const) {
     assert.equal(sent(() => audio.play(name, 2)).now.length, 0, name)
     assert.equal(sent(() => audio.at(name, new T.Vector3(0.1, 0, 0), 2)).now.length, 0, name)
   }

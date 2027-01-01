@@ -1,27 +1,43 @@
-// @ts-nocheck
 import * as T from 'three'
 import {unpack} from './pictures.ts'
 import {PHONE} from './phone.ts'
+
+interface Canvas {
+  width: number
+  height: number
+  getContext(kind: '2d'): Pick<CanvasRenderingContext2D, 'drawImage'> | null
+}
+interface Cube {
+  texture: T.Texture
+  fromEquirectangularTexture(renderer: T.WebGLRenderer, panorama: T.Texture): void
+  dispose(): void
+}
+interface SkyTools {
+  decode?: (file: Blob) => Promise<ImageBitmap>
+  createCanvas?: () => Canvas
+  makeCube?: (size: number) => Cube
+}
+
 export function createSky(
-  renderer,
-  file,
+  renderer: {domElement: EventTarget},
+  file: Blob | null,
   {
     decode = unpack,
     createCanvas = () => document.createElement('canvas'),
     makeCube = size => new T.WebGLCubeRenderTarget(size, {depthBuffer: false}),
-  } = {},
+  }: SkyTools = {},
 ) {
-  let cube = null,
+  let cube: Cube | null = null,
     resets = 0,
     full = -1,
     disposed = false,
-    pending = null
+    pending: {turn: number; work: Promise<void>} | null = null
   const onRestored = () => {
     resets++
   }
   renderer?.domElement?.addEventListener?.('webglcontextrestored', onRestored)
-  async function upload(turn) {
-    const b = await decode(file)
+  async function upload(turn: number) {
+    const b = await decode(file!)
     if (disposed || turn !== resets) {
       b?.close?.()
       return
@@ -30,13 +46,13 @@ export function createSky(
     const canvas = createCanvas()
     canvas.width = b.width
     canvas.height = b.height
-    canvas.getContext('2d').drawImage(b, 0, 0)
+    canvas.getContext('2d')!.drawImage(b, 0, 0)
     b.close?.()
-    const panorama = Object.assign(new T.CanvasTexture(canvas), {
+    const panorama = Object.assign(new T.CanvasTexture(canvas as HTMLCanvasElement), {
       mapping: T.EquirectangularReflectionMapping,
       colorSpace: T.SRGBColorSpace,
     })
-    cube.fromEquirectangularTexture(renderer, panorama)
+    cube.fromEquirectangularTexture(renderer as T.WebGLRenderer, panorama)
     panorama.dispose()
     canvas.width = canvas.height = 0
     full = turn
@@ -65,3 +81,5 @@ export function createSky(
     },
   }
 }
+
+export type Sky = ReturnType<typeof createSky>

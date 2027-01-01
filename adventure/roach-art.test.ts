@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
@@ -6,12 +5,14 @@ import * as T from 'three'
 import {createRoachArt} from './roach-art.ts'
 import {createRaid} from './raiders.ts'
 import {ORIGIN} from './world.ts'
+import type {RaidPhase} from './raiders.ts'
+import type {Part, Skinned, Solid} from './street/skin.ts'
 
 test('both visible shell meshes follow the shipped rig in the translated street', async t => {
   const bytes = await readFile(new URL('./static/street/roach.glb', import.meta.url))
   const baseURI = 'https://example.invalid/game/'
   const readBlob = globalThis.fetch
-  const fetch = async url => {
+  const fetch = async (url: string) => {
     if (String(url).startsWith('blob:')) return readBlob(url)
     assert.equal(url, baseURI + 'street/roach.glb')
     return new Response(bytes)
@@ -25,9 +26,9 @@ test('both visible shell meshes follow the shipped rig in the translated street'
     const old = Object.getOwnPropertyDescriptor(globalThis, key)
     t.after(() => {
       if (old) Object.defineProperty(globalThis, key, old)
-      else delete globalThis[key]
+      else delete (globalThis as Record<string, unknown>)[key]
     })
-    globalThis[key] = value
+    ;(globalThis as Record<string, unknown>)[key] = value
   }
   const stage = new T.Group(),
     scene = new T.Scene(),
@@ -37,13 +38,13 @@ test('both visible shell meshes follow the shipped rig in the translated street'
     camera = new T.PerspectiveCamera(58, 1.8, 0.001, 10)
   stage.position.copy(ORIGIN)
   scene.add(stage)
-  stage.traverse(o => {
-    if (o.name.endsWith(' posed')) o.geometry.computeBoundingSphere()
+  stage.traverse((o: Part) => {
+    if (o.name.endsWith(' posed')) (o as Solid).geometry.computeBoundingSphere()
   })
   const p = new T.Vector3(),
     expected = new T.Vector3(),
     bounds = new T.Box3()
-  const disposed = new Set()
+  const disposed = new Set<Solid>()
   for (let tick = 0; tick < 12; tick++) {
     Object.assign(actors[0], {phase: 'dazed', flash: Math.max(0, 1 - tick / 5), progress: tick / 11})
     Object.assign(actors[1], {phase: tick < 6 ? 'windup' : 'charge', progress: (tick % 6) / 5})
@@ -55,12 +56,12 @@ test('both visible shell meshes follow the shipped rig in the translated street'
     }
     art.update(1 / 60, actors)
     scene.updateMatrixWorld(true)
-    for (const [index, actor] of actors.entries()) {
-      const root = stage.getObjectByName('Crumb raider ' + (index + 1))
-      const rig = root.getObjectByProperty('isSkinnedMesh', true)
-      let mesh
-      root.traverseVisible(o => {
-        if (o.name.endsWith(' posed')) mesh = o
+    for (const [index] of actors.entries()) {
+      const root = stage.getObjectByName('Crumb raider ' + (index + 1))!
+      const rig = root.getObjectByProperty('isSkinnedMesh', true) as Skinned
+      let mesh!: Solid
+      root.traverseVisible((o: Part) => {
+        if (o.name.endsWith(' posed')) mesh = o as Solid
       })
       assert.ok(mesh && !mesh.isSkinnedMesh && mesh.castShadow && mesh.receiveShadow)
       if (!tick) mesh.geometry.addEventListener('dispose', () => disposed.add(mesh))
@@ -68,7 +69,7 @@ test('both visible shell meshes follow the shipped rig in the translated street'
       assert.ok(m.map && m.normalMap && m.roughnessMap && m.visible && m.opacity === 1)
       assert.equal(m.emissiveIntensity, 0)
       assert.equal(m.emissive.getHex(), 0)
-      assert.equal(g.index.count, 88362)
+      assert.equal(g.index!.count, 88362)
       const center = root.getWorldPosition(new T.Vector3())
       assert.equal(root.children.length, 1, 'only the roach rig, no props or markers')
       camera.position.copy(center).add(new T.Vector3(0, 0.045, 0.1))
@@ -82,7 +83,7 @@ test('both visible shell meshes follow the shipped rig in the translated street'
       for (let i = 0; i < g.attributes.position.count; i += 17) {
         rig.getVertexPosition(i, expected).applyMatrix4(rig.matrixWorld)
         p.fromBufferAttribute(g.attributes.position, i)
-        assert.ok(g.boundingSphere.containsPoint(p))
+        assert.ok(g.boundingSphere!.containsPoint(p))
         p.applyMatrix4(mesh.matrixWorld)
         if (p.distanceTo(expected) > 0.00001) assert.fail('street transform applied twice')
         bounds.expandByPoint(p.sub(center))
@@ -92,11 +93,11 @@ test('both visible shell meshes follow the shipped rig in the translated street'
       assert.ok(bounds.max.x > 0.011 && bounds.min.x < -0.011)
     }
   }
-  const root = stage.getObjectByName('Crumb raider 1')
-  function jaw(phase, progress, flash = 0) {
+  const root = stage.getObjectByName('Crumb raider 1')!
+  function jaw(phase: RaidPhase, progress: number, flash = 0) {
     Object.assign(actors[0], {phase, progress, flash, speed: 0})
     art.update(0, actors)
-    return root.worldToLocal(root.getObjectByName('head_e_02').getWorldPosition(new T.Vector3()))
+    return root.worldToLocal(root.getObjectByName('head_e_02')!.getWorldPosition(new T.Vector3()))
   }
   const braced = jaw('windup', 1),
     lunging = jaw('charge', 0.27)
@@ -107,9 +108,9 @@ test('both visible shell meshes follow the shipped rig in the translated street'
   assert.ok(braced.distanceTo(jaw('windup', 1)) < 1e-7, 'no cumulative rig drift')
   actors[0].visible = false
   art.update(0.01, actors)
-  assert.equal(stage.getObjectByName('Crumb raider 1').visible, false)
-  const rig = root.getObjectByProperty('isSkinnedMesh', true)
-  const planted = []
+  assert.equal(stage.getObjectByName('Crumb raider 1')!.visible, false)
+  const rig = root.getObjectByProperty('isSkinnedMesh', true) as Skinned
+  const planted: T.Vector3[] = []
   for (const yaw of [Math.PI, 0]) {
     Object.assign(actors[0], {visible: true, phase: 'prowl', yaw, speed: 0, progress: 0, flash: 0})
     art.update(1 / 60, actors)

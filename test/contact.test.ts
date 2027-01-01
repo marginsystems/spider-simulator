@@ -1,9 +1,10 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {createPlayer} from '../src/player.ts'
+import type {PlayerEvents} from '../src/player.ts'
+import type {Neighbour} from '../src/walkover.ts'
 
 const V = T.Vector3,
   idle = new T.Vector2(),
@@ -11,14 +12,14 @@ const V = T.Vector3,
   back = new T.Vector2(0, -1)
 const floor = new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2).toNonIndexed(),
   table = new MeshBVH(floor)
-function spider(events = {}, bvh = table) {
+function spider(events: Partial<PlayerEvents> = {}, bvh = table) {
   const p = createPlayer(bvh, events)
   p.reset()
   p.pos.set(0, 0.0052, 0)
   p.forward.set(0, 0, -1)
   return p
 }
-const other = (z, side = 1) => ({pos: new V(0, 0.0052, z), forward: new V(0, 0, -1), side})
+const other = (z: number, side = 1): Neighbour => ({pos: new V(0, 0.0052, z), forward: new V(0, 0, -1), side})
 
 test('identical spawn poses separate in opposite directions without gaining momentum', () => {
   const a = spider(),
@@ -80,14 +81,14 @@ test('a fresh approach limits movement, while a stale or crossing snapshot canno
   p.vel.z = -0.2
   p.update(0.05, ahead, 0)
   assert.ok(Math.abs(p.pos.z + 0.002) < 0.0001)
-  rival.latest[2] = -0.013
+  rival.latest![2] = -0.013
   p.update(0.05, idle, 0)
   assert.ok(Math.abs(p.pos.z + 0.002) < 0.0001, 'no shove from a position we cannot see yet')
   rival.fresh = false
   p.update(0.05, ahead, 0)
   assert.ok(p.pos.z < -0.004)
   rival.fresh = true
-  rival.latest[2] = 0.001
+  rival.latest![2] = 0.001
   p.update(0.05, ahead, 0)
   assert.ok(p.pos.z < -0.009)
 })

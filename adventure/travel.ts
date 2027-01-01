@@ -1,28 +1,49 @@
-// @ts-nocheck
 import {MathUtils} from 'three'
 import {avoidPipes} from './pipes.ts'
 import {enclose} from './gutter.ts'
+import type {Vector3Like} from 'three'
+import type {Point} from './pipes.ts'
+
+type Post = [x: number, z: number]
+type Trunk = [x: number, z: number, radius: number]
+export type Shoe = {x: number; z: number; yaw: number; halfWidth: number; halfLength: number; height: number}
+export type Stretch =
+  | 'floor'
+  | 'spoon'
+  | 'crack'
+  | 'pipes'
+  | 'silk'
+  | 'beam'
+  | 'vent'
+  | 'garden'
+  | 'curb'
+  | 'lane'
+  | 'rest'
+  | 'lane2'
+  | 'reunion'
+  | 'home'
+export type Book = ReturnType<typeof record>
 const {clamp} = MathUtils
 const {abs, min, max, sqrt} = Math
-const legs = [
+const legs: Post[] = [
   [-0.77, 2.011],
   [-0.77, 2.42],
   [-0.26, 2.35],
   [-0.204, 1.944],
 ]
-const table = [
+const table: Post[] = [
   [-1.2, 2.47],
   [0.32, 2.47],
   [-1.2, 3.25],
   [0.32, 3.25],
 ]
 const posts = [-0.226, -0.103, 0.103, 0.226]
-const trees = [
+const trees: Trunk[] = [
   [-0.52, 0.24, 0.051],
   [0.66, 0.16, 0.047],
 ]
 
-function roundBox(p, x, z, w, d, r, c = 1, s = 0) {
+function roundBox(p: Point, x: number, z: number, w: number, d: number, r: number, c = 1, s = 0) {
   const u = (p.x - x) * c - (p.z - z) * s,
     v = (p.x - x) * s + (p.z - z) * c
   if (abs(u) >= w + r || abs(v) >= d + r) return
@@ -43,14 +64,14 @@ function roundBox(p, x, z, w, d, r, c = 1, s = 0) {
   p.z += dz * c - dx * s
 }
 
-export function hemCrossed(p, last) {
+export function hemCrossed(p: Vector3Like, last: number) {
   return abs(p.x) < 0.098 && last <= 2.2715 && p.z >= 2.269 && p.z > last && p.y < 0.014
 }
-export function inDrain(p) {
+export function inDrain(p: Vector3Like) {
   return p.z < 0.13 && abs(p.x) > 1.551
 }
 
-export function constrain(p, previous, shoes = [], camera = false) {
+export function constrain(p: Point, previous: number, shoes: Shoe[] = [], camera = false) {
   const r = camera ? 0.003 : 0.0118,
     y = p.y
   if (p.z > 1.61) {
@@ -116,7 +137,7 @@ export function constrain(p, previous, shoes = [], camera = false) {
   }
 }
 
-export function letter({z}, met, reunited) {
+export function letter({z}: {x?: number; z: number}, met: boolean, reunited: boolean): [Stretch] {
   if (z > 2.13) return ['floor']
   if (z > 1.775) return ['spoon']
   if (z > 1.56) return ['crack']
@@ -131,17 +152,17 @@ export function letter({z}, met, reunited) {
   if (z > -1.724) return ['lane2']
   return [met || reunited ? 'reunion' : 'home']
 }
-export function record(storage) {
+export function record(storage: Pick<Storage, 'getItem' | 'setItem'> | undefined) {
   let far = 0,
     gems = 0
   try {
-    const old = JSON.parse(storage.getItem('spider-pip') || '{}')
+    const old = JSON.parse(storage!.getItem('spider-pip') || '{}') as {far?: number; gems?: number}
     gems = Number(old.gems) & 7
     far = clamp(Number(old.far) || 0, 0, 7)
   } catch {}
   const save = () => {
     try {
-      storage.setItem('spider-pip', JSON.stringify({far, gems}))
+      storage!.setItem('spider-pip', JSON.stringify({far, gems}))
     } catch {}
   }
   return {
@@ -151,11 +172,11 @@ export function record(storage) {
     get gems() {
       return gems
     },
-    collect(i) {
+    collect(i: number) {
       gems |= 1 << i
       save()
     },
-    reach(stage) {
+    reach(stage: number) {
       if (far < stage) {
         far = stage
         save()

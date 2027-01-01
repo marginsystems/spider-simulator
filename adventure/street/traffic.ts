@@ -1,10 +1,11 @@
-// @ts-nocheck
 import {crowd} from './remix.config.ts'
 
 export const streetLength = 15.42
-export const wrap = x => x - streetLength * Math.floor(x / streetLength + 0.5)
+export const wrap = (x: number) => x - streetLength * Math.floor(x / streetLength + 0.5)
 const tau = 2 * Math.PI
-export function itinerary(lane, j, size) {
+export type Route = ReturnType<typeof itinerary>
+
+export function itinerary(lane: number, j: number, size: number) {
   const id = lane * 6 + j
   const speed = 1.276478 * (crowd.slowest + ((lane * 7) % 9) * crowd.laneSpread)
   const stride = 1.276478 * size
@@ -25,7 +26,7 @@ export function itinerary(lane, j, size) {
     z: -crowd.lanes[lane],
   }
 }
-export function travel(a, time) {
+export function travel(a: Route, time: number) {
   const nominal = a.start + time * a.speed
   const {period} = a
   const delta = nominal - a.station
@@ -39,9 +40,10 @@ export function travel(a, time) {
   const variation = 0.012 * Math.sin(0.84 * beat + phase) + 0.008 * Math.sin(1.39 * beat - phase)
   return eased + variation
 }
-export function pathZ(a, distance) {
+export function pathZ(a: Route, distance: number, time?: number): number
+export function pathZ(a: Route, distance: number) {
   return a.z + 0.044 * Math.sin(distance * 0.92 + a.phase * tau)
 }
-export function strides(a, distance) {
+export function strides(a: Route, distance: number) {
   return (distance - a.station) / a.stride + a.phase
 }

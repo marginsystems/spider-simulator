@@ -1,10 +1,18 @@
-// @ts-nocheck
 import * as T from 'three'
 
-export function deform(part) {
+type Marks = {userData: {road?: boolean; pedestrian?: boolean}}
+export type Bare = T.Object3D & Marks & {isMesh?: undefined; isSkinnedMesh?: undefined; material?: undefined}
+export type Solid = T.Mesh<T.BufferGeometry, T.MeshStandardMaterial> &
+  Marks & {isSkinnedMesh?: undefined; skeleton?: undefined}
+export type Skinned = T.SkinnedMesh<T.BufferGeometry, T.MeshStandardMaterial> & Marks
+export type Part = Bare | Solid | Skinned
+type Attribute = T.BufferAttribute | T.InterleavedBufferAttribute
+type SkinAttributes = Record<'position' | 'normal' | 'skinWeight' | 'skinIndex', Attribute> & {tangent?: Attribute}
+
+export function deform(part: Skinned) {
   const {geometry: source, skeleton} = part,
     g = new T.BufferGeometry()
-  const {position, normal, skinWeight, skinIndex, tangent} = source.attributes
+  const {position, normal, skinWeight, skinIndex, tangent} = source.attributes as SkinAttributes
   const attr = () => new T.BufferAttribute(new Float32Array(3 * position.count), 3).setUsage(T.DynamicDrawUsage)
   const point = attr(),
     direction = attr()
@@ -35,7 +43,7 @@ export function deform(part) {
   drawn.frustumCulled = part.frustumCulled
   if (part.boundingSphere) g.boundingSphere = part.boundingSphere.clone()
   part.visible = false
-  part.parent.add(drawn)
+  part.parent!.add(drawn)
   drawn.matrixAutoUpdate = false
   const palette = skeleton.bones.map(() => new T.Matrix4())
   function apply() {
@@ -54,7 +62,7 @@ export function deform(part) {
         nx = axes[i],
         ny = axes[i + 1],
         nz = axes[i + 2]
-      if (frame) v.fromBufferAttribute(tangent, i / 3)
+      if (frame) v.fromBufferAttribute(tangent!, i / 3)
       let a = 0,
         b = 0,
         c = 0,
@@ -82,7 +90,7 @@ export function deform(part) {
       }
       point.setXYZ(i / 3, a, b, c)
       direction.setXYZ(i / 3, d, e, f)
-      if (frame) frame.setXYZW(i / 3, tx, ty, tz, tangent.getW(i / 3))
+      if (frame) frame.setXYZW(i / 3, tx, ty, tz, tangent!.getW(i / 3))
     }
     point.needsUpdate = direction.needsUpdate = true
     if (frame) frame.needsUpdate = true

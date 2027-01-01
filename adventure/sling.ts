@@ -1,9 +1,15 @@
-// @ts-nocheck
 import {Group, MathUtils, Quaternion, Vector3} from 'three'
 import {createStrands} from '../src/silk.ts'
 import {createLines} from '../src/line-art.ts'
 import {createSway} from '../src/sway.ts'
 import {ORIGIN} from './world.ts'
+import type {Object3D, Vector3Tuple} from 'three'
+import type {DrawnLine} from '../src/line-art.ts'
+import type {Player, StreamRide} from '../src/player.ts'
+import type {Spider} from '../src/spider.ts'
+
+export type Crosser = Pick<Player, 'pos' | 'orientation' | 'vel' | 'forward' | 'calm' | 'streamRide'> &
+  Partial<Pick<Player, 'charge' | 'ready' | 'near'>>
 
 const V = Vector3,
   {smoothstep, clamp, lerp} = MathUtils
@@ -13,7 +19,7 @@ const board = 0.0004,
   body = 0.0052,
   runIn = 0.014,
   runOut = 0.018
-export function crossThread(i) {
+export function crossThread(i: number): Vector3Tuple[] {
   const z = 1.518 - i * 0.156
   return [
     [-0.15, 0.112, z],
@@ -45,11 +51,11 @@ function bridge() {
       const t = i / 28,
         p = new V().lerpVectors(a, b, t)
       p.y -= 0.002 * 4 * t * (1 - t)
-      size.push(size.at(-1) + p.distanceTo(points.at(-1)))
+      size.push(size.at(-1)! + p.distanceTo(points.at(-1)!))
       points.push(p)
     }
   }
-  return createSway({points, size, length: size.at(-1)})
+  return createSway({points, size, length: size.at(-1)!})
 }
 
 const throwTime = 0.32,
@@ -58,7 +64,7 @@ const throwTime = 0.32,
 const walk = throwTime + pinTime + turnTime
 const ramp = 0.155,
   pace = 0.177
-export function createSling(scene, hero) {
+export function createSling(scene: Object3D, hero: Pick<Spider, 'root' | 'tail' | 'spinneret'>) {
   const line = bridge(),
     length = line.length + runIn + runOut
   const rig = new Group()
@@ -68,8 +74,8 @@ export function createSling(scene, hero) {
   const cord = createLines(rig),
     cast = createStrands(rig, 2)
   cast.mesh.visible = false
-  const span = {sway: line, normals: [up, up], local: true, age: 0, left: 0}
-  const riding = {line, at: -runIn, distance: 0, t: 0}
+  const span: DrawnLine = {sway: line, normals: [up, up], local: true, age: 0, left: 0}
+  const riding: StreamRide = {line, at: -runIn, distance: 0, t: 0}
   const launch = new V(),
     old = new V(),
     heading = new Quaternion(),
@@ -80,15 +86,15 @@ export function createSling(scene, hero) {
     rear = new V()
   let time = 0,
     active = false,
-    angle,
-    arc,
-    radius,
-    approach,
+    angle: number,
+    arc: number,
+    radius: number,
+    approach: number,
     fade = 0,
     visiting = false
   const duration = length / pace + ramp
-  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
-  function begin(player) {
+  const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+  function begin(player: Crosser) {
     player.calm()
     player.charge = player.ready = player.near = 0
     launch.copy(player.pos)
@@ -100,7 +106,7 @@ export function createSling(scene, hero) {
     active = true
     time = -approach
   }
-  function track(a, out) {
+  function track(a: number, out: Vector3) {
     if (a < 0)
       return out
         .copy(near)
@@ -113,7 +119,7 @@ export function createSling(scene, hero) {
         .setY(ORIGIN.y + board * (1 - smoothstep(a - line.length, 0, runOut)))
     return line.at(a, out)
   }
-  function climb(player, t) {
+  function climb(player: Crosser, t: number) {
     const edge = Math.min(t, duration - t, ramp)
     const d =
       pace *
@@ -137,7 +143,7 @@ export function createSling(scene, hero) {
       .setFromAxisAngle(up, Math.atan2(front.x, front.z))
       .multiply(pitch.setFromAxisAngle(side, -Math.asin(front.y)))
   }
-  function step(player, dt, sound) {
+  function step(player: Crosser, dt: number, sound: (name: 'thwip') => void) {
     old.copy(player.pos)
     const before = time
     time += dt
@@ -160,7 +166,7 @@ export function createSling(scene, hero) {
       active = false
     }
   }
-  function draw(dt) {
+  function draw(dt: number) {
     const casting = active && time > 0 && time < throwTime + pinTime
     cast.mesh.visible = casting
     if (casting) {
@@ -185,7 +191,7 @@ export function createSling(scene, hero) {
     }
     visiting = false
   }
-  function visitor(pose) {
+  function visitor(pose: {distance: number} | null | undefined) {
     if (!pose || pose.distance > length + 0.001) return null
     visiting = true
     return {line, at: pose.distance - runIn}
@@ -204,3 +210,5 @@ export function createSling(scene, hero) {
     },
   }
 }
+
+export type Sling = ReturnType<typeof createSling>

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -7,18 +6,21 @@ import {createPlayer} from '../src/player.ts'
 import {posture, pack, unpack, amid} from '../src/net/track.ts'
 import {createSupportHistory} from '../src/net/support.ts'
 import {towers, keyOf, RISE} from '../src/net/tower.ts'
+import type {Climber} from '../src/net/tower.ts'
+import type {Sample} from '../src/net/track.ts'
+import type {StackBase} from '../src/walkover.ts'
 
 const R = 0.0052,
   idle = new T.Vector2(),
   forward = new T.Vector2(0, 1)
 const floor = new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2).toNonIndexed()
 const table = new MeshBVH(floor)
-function setup(count, bvh = table) {
+function setup(count: number, bvh = table) {
   const p = createPlayer(bvh, {jump() {}, land() {}, flight() {}})
   p.reset()
   p.pos.set(0, R, 0.04)
   p.forward.set(0, 0, -1)
-  const peers = (p.crowd = Array.from({length: count}, (_, i) => ({
+  const peers = (p.crowd = Array.from({length: count}, (_, i): StackBase & Climber => ({
     id: 2 + i,
     side: -1,
     life: 1,
@@ -32,7 +34,7 @@ function setup(count, bvh = table) {
     stackLevel: i + 1,
     backStep: i ? 1 : 0,
   })))
-  const self = {id: 1, pos: p.pos}
+  const self: Climber = {id: 1, pos: p.pos}
   function tick(input = idle, dt = 1 / 60) {
     Object.assign(self, {
       walkable: p.mode === 'ground',
@@ -41,8 +43,8 @@ function setup(count, bvh = table) {
       backStep: p.backStep,
     })
     towers([self, ...peers])
-    p.slot = self.slot
-    p.tower = self.tower
+    p.slot = self.slot!
+    p.tower = self.tower!
     p.update(dt, input, 0)
   }
   return {p, peers, tick}
@@ -73,7 +75,7 @@ test('walk up a moving stack, ride through a reversal and jump cleanly at every 
       p.release()
       tick()
       assert.ok(p.leaping && Math.abs(p.launch.y - n * RISE) < 0.0001 && p.safe.y < 0.006)
-      assert.equal(p.departed.length, n + 1)
+      assert.equal(p.departed!.length, n + 1)
       assert.equal(p.stackLevel, 1)
       assert.equal(p.stackBase, null)
     }
@@ -142,7 +144,7 @@ test('same-seat races resolve by id in either message order, ambiguous and cycli
   peers[8].stackLevel = 8
   for (const order of [peers, [...peers].reverse()]) {
     towers(order)
-    assert.equal(peers[0].tower.length, 8)
+    assert.equal(peers[0].tower!.length, 8)
     assert.equal(peers[8].slot, 0)
     assert.equal(peers[7].slot, 7)
   }
@@ -154,7 +156,7 @@ test('same-seat races resolve by id in either message order, ambiguous and cycli
 })
 
 test('playback changes tier and releases the base at the nearest snapshot', () => {
-  const a = {
+  const a: Sample = {
     t: 0,
     at: [0, R + RISE, 0],
     q: [0, 0, 0, 1],
@@ -166,10 +168,10 @@ test('playback changes tier and releases the base at the nearest snapshot', () =
     crouch: 0,
     ready: 0,
   }
-  const b = {...a, t: 50, stackLevel: 3, at: [0, R + 2 * RISE, 0]}
+  const b: Sample = {...a, t: 50, stackLevel: 3, at: [0, R + 2 * RISE, 0]}
   assert.equal(amid(a, b, 20).stackLevel, 2)
   assert.equal(amid(a, b, 30).stackLevel, 3)
-  const off = {...b, stackKey: undefined, stackLevel: undefined, flight: 0}
+  const off: Sample = {...b, stackKey: undefined, stackLevel: undefined, flight: 0}
   assert.equal(amid(a, off, 30).stackKey, undefined)
   assert.equal(amid(a, off, 30).flight, 0.4)
 })
@@ -204,7 +206,7 @@ test('a live stack fits the existing room message and never confuses normal char
             colour: 1,
           })
           assert.equal(wire.length, 16)
-          const p = unpack(wire, 500)
+          const p = unpack(wire, 500)!
           history.receive(p, 1)
           assert.equal(p.flight, 0.8)
           assert.equal(p.stackKey, live ? id % 500 : undefined)

@@ -1,16 +1,17 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {companion, nickname} from '../src/companion.ts'
 import {accent} from '../src/coats.ts'
 import {createVisit} from '../src/visit.ts'
+import type {Dyeable} from '../src/coats.ts'
+import type {VisitState} from '../src/visit.ts'
 
 test('nickname, markings and firsts persist across lives, visits and simultaneous tabs', () => {
-  let raw,
+  let raw: string | undefined,
     now = 12
   const storage = () => ({
     getItem: () => raw,
-    setItem: (_, value) => {
+    setItem: (_: string, value: string) => {
       raw = value
     },
   })
@@ -46,7 +47,7 @@ test('blocked saves still allow a spider to earn memories and choose a name', ()
 })
 
 test('a marking changes the dorsal tufts of the abdomen only', () => {
-  const g = {
+  const g: Dyeable = {
     userData: {part: {is: 'tail'}},
     attributes: {root: {array: [0, 0, -7, 0, 0, -7]}, normalDir: {array: [0, 1, 0, 0, -1, 0]}},
   }
@@ -54,14 +55,14 @@ test('a marking changes the dorsal tufts of the abdomen only', () => {
   accent(1, g, tint)
   assert.ok(tint[0] > 0.9 && tint[1] > tint[2])
   assert.equal(tint[3], 0)
-  g.userData.part.is = 'leg'
+  g.userData.part!.is = 'leg'
   accent(3, g, tint.fill(0))
   assert.deepEqual(tint, new Float32Array(6))
 })
 
 test('visit counts only time alive in play, excludes nicknames and clocks a milestone once', () => {
   const v = createVisit({version: '1.46.0'}),
-    game = {screen: 'menu', nickname: 'Clover', caught: 0}
+    game: VisitState['game'] & {nickname: string} = {screen: 'menu', nickname: 'Clover', caught: 0}
   v.look(1, {game})
   v.event('named')
   v.event('Clover')

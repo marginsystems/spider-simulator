@@ -1,17 +1,19 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {createSilk} from '../src/silk.ts'
+import type {DrawnLine} from '../src/line-art.ts'
 import {createSway, DRAWN} from '../src/sway.ts'
 import {disposeScene} from '../src/lifecycle.ts'
 import {createDust} from '../src/effects.ts'
+
+type Cords = T.Mesh<T.BufferGeometry<Record<'position' | 'normal' | 'ply', T.BufferAttribute>>, T.Material>
 
 const V = T.Vector3
 test('a full room shares the same two draws, without joining adjacent lines', () => {
   const scene = new T.Scene(),
     silk = createSilk(scene)
-  const lines = Array.from({length: 16}, (_, i) => ({
+  const lines = Array.from({length: 16}, (_, i): DrawnLine => ({
     points: Array.from({length: DRAWN + 4}, (_, j) => new V(i, Math.min(j, 20) * 0.005, Math.max(0, j - 20) * 0.005)),
     age: 2,
     left: 10,
@@ -21,12 +23,12 @@ test('a full room shares the same two draws, without joining adjacent lines', ()
   lines[0].normals = [new V(0, 1, 0), new V(0, 0, -1)]
   silk.lines(lines)
   silk.update(0.01, 2)
-  const pins = scene.children.find(o => o.isInstancedMesh)
-  const cords = scene.children.find(o => o.geometry.attributes.ply)
+  const pins = (scene.children as T.InstancedMesh[]).find(o => o.isInstancedMesh)!
+  const cords = (scene.children as Cords[]).find(o => o.geometry.attributes.ply)!
   const {
     index,
     attributes: {position, normal, ply},
-  } = cords.geometry
+  } = cords.geometry as Cords['geometry'] & {index: T.BufferAttribute}
   assert.equal(pins.count, 32)
   assert.equal(cords.geometry.drawRange.count, index.count)
   for (let i = 0; i < index.count; i += 3) {
@@ -61,20 +63,20 @@ test('a strand in use is drawn through the claws, with its knots where they were
     silk = createSilk(scene),
     points = Array.from({length: 48}, (_, i) => new V(i * 0.01, 0.3, 0)),
     sway = createSway({points, size: points.map(p => p.x), length: 0.47})
-  const line = {points, sway, age: 2, left: 10, local: true, grip: null, glow: 0, at: new V(0.2, 0.3, 0)},
-    cords = scene.children.find(o => o.geometry.attributes.ply),
-    pins = scene.children.find(o => o.isInstancedMesh),
+  const line: DrawnLine = {points, sway, age: 2, left: 10, local: true, grip: null, glow: 0, at: new V(0.2, 0.3, 0)},
+    cords = (scene.children as Cords[]).find(o => o.geometry.attributes.ply)!,
+    pins = (scene.children as T.InstancedMesh[]).find(o => o.isInstancedMesh)!,
     {position, ply} = cords.geometry.attributes,
     m = new T.Matrix4()
   const low = () => {
       let y = 9
       for (let i = 0; i < cords.geometry.drawRange.count; i++)
-        y = Math.min(y, position.getY(cords.geometry.index.getX(i)))
+        y = Math.min(y, position.getY(cords.geometry.index!.getX(i)))
       return y
     },
     bright = () => {
       let k = 0
-      for (let i = 0; i < cords.geometry.drawRange.count; i++) k = Math.max(k, ply.getZ(cords.geometry.index.getX(i)))
+      for (let i = 0; i < cords.geometry.drawRange.count; i++) k = Math.max(k, ply.getZ(cords.geometry.index!.getX(i)))
       return k
     }
   silk.lines([line])
@@ -100,7 +102,7 @@ test('a strand in use is drawn through the claws, with its knots where they were
 test('only silk leaves the mark that keeps it sharp in front of the lens', () => {
   const scene = new T.Scene()
   createSilk(scene)
-  const threads = scene.children.filter(o => o.material.blending === T.CustomBlending)
+  const threads = (scene.children as Cords[]).filter(o => o.material.blending === T.CustomBlending)
   assert.equal(threads.length, 2, 'the safety threads and the lines')
   for (const {material: m} of threads)
     assert.deepEqual(
@@ -109,7 +111,7 @@ test('only silk leaves the mark that keeps it sharp in front of the lens', () =>
     )
   const air = new T.Scene()
   createDust(air)
-  for (const {material: m} of air.children)
+  for (const {material: m} of air.children as Cords[])
     assert.deepEqual(
       [m.blendSrc, m.blendDst, m.blendSrcAlpha, m.blendDstAlpha],
       [T.SrcAlphaFactor, T.OneFactor, T.ZeroFactor, T.OneFactor],

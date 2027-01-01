@@ -1,13 +1,13 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {roomColour, guestColour} from '../src/net/join.ts'
 import {pack, unpack, STATE, HUES} from '../src/net/track.ts'
 import {COATS, SPECIES} from '../src/coats.ts'
+import type {Report} from '../src/net/track.ts'
 
 test('wearing a coat takes one spare bit and leaves the old state intact', () => {
   assert.equal(HUES, COATS.length)
-  const p = {
+  const p: Report = {
     t: 900,
     at: [0, 0.005, 0],
     q: [0, 0, 0, 1],
@@ -29,8 +29,8 @@ test('wearing a coat takes one spare bit and leaves the old state intact', () =>
     wearing,
     old.map((v, i) => (i === 8 ? v | 8 : v)),
   )
-  assert.equal(unpack(old, p.t).chosen, false)
-  assert.deepEqual(unpack(wearing, p.t), {...unpack(old, p.t), chosen: true})
+  assert.equal(unpack(old, p.t)!.chosen, false)
+  assert.deepEqual(unpack(wearing, p.t), {...unpack(old, p.t)!, chosen: true})
 })
 
 test('chosen coats stay on through a tie and on returning to a crowded kitchen', () => {

@@ -1,14 +1,16 @@
-// @ts-nocheck
 import * as T from 'three'
 import {wet} from './road.ts'
-export function dress(scene, assets, shadow) {
+import type {Part} from './skin.ts'
+export type ShadowMaker = (w: number, h: number, opacity?: number) => T.Object3D
+
+export function dress(scene: T.Object3D, assets: T.Object3D[], shadow: ShadowMaker) {
   const [chips, can, bag, lamp] = assets
   let seed = 191
   function random() {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
     return seed / 4294967296
   }
-  function put(template, x, z, height, angle = 0, tilt = 0) {
+  function put(template: T.Object3D, x: number, z: number, height: number, angle = 0, tilt = 0) {
     const obj = template.clone()
     obj.rotation.set(tilt, angle, 0, 'YXZ')
     const box = new T.Box3().setFromObject(obj, true)
@@ -19,20 +21,20 @@ export function dress(scene, assets, shadow) {
       -box.min.y * scale,
       z - ((box.min.z + box.max.z) * scale) / 2,
     )
-    obj.traverse(m => {
+    obj.traverse((m: Part) => {
       if (m.isMesh) {
         m.castShadow = true
         m.receiveShadow = true
       }
     })
     scene.add(obj)
-    let sh = shadow((box.max.x - box.min.x) * scale * 1.48, (box.max.z - box.min.z) * scale * 1.48, 0.83)
+    const sh = shadow((box.max.x - box.min.x) * scale * 1.48, (box.max.z - box.min.z) * scale * 1.48, 0.83)
     sh.position.set(x, 0.0007, z)
     return obj
   }
   put(can, -0.83, -0.24, 0.082, -0.87, Math.PI / 2)
   put(can, 1.16, -3.1, 0.097, 0.44, Math.PI / 2)
-  for (let side of [-1, 1]) {
+  for (const side of [-1, 1]) {
     put(lamp, side * 1.94, -7.48, 4.9, side * 1.57)
     for (let i = 0; i < 3; i++)
       put(bag, side * (0.84 + 0.38 * i), -7.33 + random() * 0.33, 0.36 + random() * 0.26, random() * 6)
@@ -41,9 +43,9 @@ export function dress(scene, assets, shadow) {
   const grit = new T.InstancedMesh(stones, new T.MeshStandardMaterial({roughness: 0.88}), 3200)
   const m = new T.Object3D()
   for (let i = 0; i < 3200; i++) {
-    let x = (random() - 0.5) * 3.4,
-      z = 0.4 - random() * 7.45,
-      r = 0.00055 + random() ** 4 * 0.0029
+    const x = (random() - 0.5) * 3.4,
+      z = 0.4 - random() * 7.45
+    let r = 0.00055 + random() ** 4 * 0.0029
     if (wet(x, z) || (Math.abs(x) < 0.65 && z > -0.4)) r *= 0.09
     m.scale.set(r, r * 0.61, r * 1.24)
     m.rotation.set(random(), random() * 6, 0)
@@ -55,18 +57,18 @@ export function dress(scene, assets, shadow) {
   grit.castShadow = grit.receiveShadow = true
   scene.add(grit)
   chips.updateMatrixWorld(true)
-  chips.traverse(o => {
+  chips.traverse((o: Part) => {
     if (!o.isMesh) return
     const geo = o.geometry.clone().applyMatrix4(o.matrixWorld)
     geo.center()
     geo.computeBoundingBox()
-    const sz = geo.boundingBox.getSize(new T.Vector3()),
+    const sz = geo.boundingBox!.getSize(new T.Vector3()),
       sc = 0.043 / Math.max(sz.x, sz.z)
     geo.scale(sc, sc, sc)
     const litter = new T.InstancedMesh(geo, o.material, 13)
     for (let j = 0; j < 13; j++) {
-      let x = (random() - 0.5) * 2.55,
-        z = random() * -6.78
+      let x = (random() - 0.5) * 2.55
+      const z = random() * -6.78
       if (Math.abs(x) < 0.68 && z > -2.1) x = (x < 0 ? -1 : 1) * (0.7 + Math.abs(x))
       if (wet(x, z) || Math.abs(x) < 0.09) x *= 1.72
       const factor = 0.35 + random() * 0.84
@@ -80,7 +82,9 @@ export function dress(scene, assets, shadow) {
     scene.add(litter)
   })
 }
-export function waterFX(scene) {
+type Drop = {x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number}
+
+export function waterFX(scene: T.Object3D) {
   const drops = new T.InstancedMesh(
     new T.IcosahedronGeometry(1, 1),
     new T.MeshStandardMaterial({color: 0xc6e1e8, metalness: 0.45, roughness: 0.09, transparent: true, opacity: 0.79}),
@@ -89,10 +93,10 @@ export function waterFX(scene) {
   drops.frustumCulled = false
   drops.count = 0
   scene.add(drops)
-  const particles = [],
+  const particles: Drop[] = [],
     obj = new T.Object3D()
   return {
-    burst(x, z, large, sign = 1, width = 0.045, roll = false) {
+    burst(x: number, z: number, large: boolean, sign = 1, width = 0.045, roll = false) {
       for (let i = 0; i < (large ? (roll ? 24 : 38) : 15); i++) {
         const a = Math.random() * Math.PI * 2,
           k = large ? 1.9 : 1,
@@ -112,7 +116,7 @@ export function waterFX(scene) {
         })
       }
     },
-    tick(dt) {
+    tick(dt: number) {
       drops.count = 0
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i]

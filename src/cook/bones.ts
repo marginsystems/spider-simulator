@@ -1,4 +1,14 @@
-// @ts-nocheck
+import type * as T from 'three'
+
+export type Leaf = T.Object3D & {isMesh?: undefined; isSkinnedMesh?: undefined}
+export type Plain = T.Mesh<T.BufferGeometry, T.Material> & {
+  isSkinnedMesh?: undefined
+  skeleton?: undefined
+  boundingSphere?: T.Sphere
+}
+export type Drawn = Plain | T.SkinnedMesh<T.BufferGeometry, T.Material>
+export type Part = Leaf | Drawn
+
 export const FOUR = {
   skinbase_vertex: `#ifdef USE_SKINNING
 	mat4 boneMatX = getBoneMatrix( skinIndex.x );
@@ -28,7 +38,7 @@ export const FOUR = {
 	transformed = ( bindMatrixInverse * skinned ).xyz;
 #endif`,
 }
-export function fourBones(material, name) {
+export function fourBones<M extends T.Material>(material: M, name?: string) {
   const before = material.onBeforeCompile,
     key = name ? () => name : material.customProgramCacheKey
   material.onBeforeCompile = function (shader, renderer) {

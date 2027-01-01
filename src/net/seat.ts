@@ -1,12 +1,41 @@
-// @ts-nocheck
 import * as T from 'three'
 import {along} from './lines.ts'
 import {HANG} from '../line-path.ts'
+import type {SilkLine, Sway} from '../sway.ts'
+import type {Motion, Point, Pose, Riding} from './track.ts'
 
 const V = T.Vector3,
   {smoothstep, damp, clamp} = T.MathUtils,
   {abs, min, sign, exp} = Math,
   FEEL = 0.06
+
+interface BareLine extends SilkLine {
+  rest(a: number, out: T.Vector3): T.Vector3
+  a: number
+  was: T.Vector3
+}
+
+export interface SeatedRider {
+  line: Sway | BareLine
+  at: number
+  zip: number
+  charge: number
+  hang: number
+  load: number
+  flying: boolean
+  grip: T.Vector3
+  silk: boolean
+  let: boolean
+  fresh?: number
+}
+
+export type HungPose = Pick<Pose, 'mode' | 'reach' | 'beaten'> &
+  Pick<Motion, 'vel' | 'soon'> & {riding?: (Omit<Riding, 'charge'> & {charge?: number}) | null}
+export interface Carrier {
+  pos: T.Vector3
+  up: T.Vector3
+  forward: T.Vector3
+}
 
 export function createSeat() {
   const key = Symbol('rider')
@@ -17,11 +46,11 @@ export function createSeat() {
     start = new V(),
     ahead = new V(),
     at = new V()
-  let r = null,
-    was = 'ground',
+  let r: SeatedRider | null = null,
+    was: Pose['mode'] = 'ground',
     v = 0,
     near = 0
-  const bare = {
+  const bare: BareLine = {
     length: 10,
     at: (a, out) => out.copy(hold).addScaledVector(ahead, a - bare.a),
     rest: (a, out) => bare.at(a, out),
@@ -30,7 +59,7 @@ export function createSeat() {
     was: new V(),
   }
 
-  function ride(dt, p, sway, {pos, up, forward}) {
+  function ride(dt: number, p: HungPose, sway: Sway | null, {pos, up, forward}: Carrier): SeatedRider | null {
     const from = was
     was = p.mode
     if (!p.riding) {
@@ -104,18 +133,20 @@ export function createSeat() {
     line.at(clamp(r.at, 0, line.length), r.grip)
     return r
   }
-  function feel(dt, p, sway, {pos}) {
+  function feel(dt: number, p: HungPose, sway: Sway | null, {pos}: Pick<Carrier, 'pos'>) {
     const want = sway && p.mode === 'air' && !p.beaten && (p.reach || p.soon) ? sway.reach(pos, pos) : null,
       k = want && want.d < FEEL ? Math.max(p.soon || 0, smoothstep(FEEL - want.d, 0, 0.03)) : 0
     near = damp(near, k, 22, dt)
     if (near < 0.02) return null
-    if (k) sway.at(want.a, at)
+    if (k) sway!.at(want!.a, at)
     return {at, k: near}
   }
-  function clear(vel) {
-    if (r?.silk && !r.let) r.line.free(vel ? at.fromArray(vel).multiplyScalar(-0.15) : undefined, key)
+  function clear(vel?: Point) {
+    if (r?.silk && !r.let) (r.line as Sway).free(vel ? at.fromArray(vel).multiplyScalar(-0.15) : undefined, key)
     r = null
     v = 0
   }
   return {ride, feel, clear}
 }
+
+export type Seat = ReturnType<typeof createSeat>

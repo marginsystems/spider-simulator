@@ -1,31 +1,31 @@
-// @ts-nocheck
 import {chromium} from 'playwright-core'
 import {preview} from 'vite'
 import assert from 'node:assert/strict'
 import {createServer} from 'node:http'
 import {PORTALS, portalOf} from './portal.ts'
+import type {AddressInfo} from 'node:net'
+
 const name = portalOf(process.argv[2]),
-  {own = [], from} = PORTALS[name],
-  shot = process.argv[3]
+  {own = [], from} = PORTALS[name]
 const server = await preview({
     preview: {port: 5210 + Object.keys(PORTALS).indexOf(name)},
     build: {outDir: 'dist-' + name},
     logLevel: 'warn',
   }),
-  url = server.resolvedUrls.local[0]
+  url = server.resolvedUrls!.local[0]
 const site = createServer((q, r) => {
   r.setHeader('content-type', 'text/html')
   r.end(`<iframe src="${url}" allow="autoplay" style="width:1000px;height:600px;border:0"></iframe>`)
 })
-await new Promise(r => site.listen(0, 'localhost', r))
-const around = `http://localhost:${site.address().port}/`
+await new Promise<void>(r => site.listen(0, 'localhost', r))
+const around = `http://localhost:${(site.address() as AddressInfo).port}/`
 const browser = await chromium.launch({
   ...(process.env.CHROME ? {executablePath: process.env.CHROME} : {channel: 'chrome'}),
   args: ['--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 })
-const bad = [],
-  away = [],
-  step = what => console.log('ok  ' + what)
+const bad: string[] = [],
+  away: string[] = [],
+  step = (what: string) => console.log('ok  ' + what)
 try {
   const page = await (await browser.newContext({viewport: {width: 1100, height: 700}})).newPage()
   page.on('pageerror', e => bad.push(e.message))
@@ -35,7 +35,7 @@ try {
   })
   await page.addInitScript(() => {
     window.draws = 0
-    for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'])
+    for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'] as const)
       WebGL2RenderingContext.prototype[k] = () => {
         window.draws++
       }
@@ -48,7 +48,7 @@ try {
         away.push(at)
         return r.abort()
       }
-      r.fulfill({
+      void r.fulfill({
         contentType: 'text/javascript',
         body:
           name === 'crazygames'
@@ -58,33 +58,36 @@ try {
     },
   )
   await page.goto(around, {waitUntil: 'commit'})
-  const game = await (await page.waitForSelector('iframe')).contentFrame()
-  const at = s => game.waitForFunction(s => document.body?.dataset.screen === s, s, {timeout: 60000, polling: 100}),
-    shown = q =>
+  const game = (await (await page.waitForSelector('iframe')).contentFrame())!
+  const at = (s: string) =>
+      game.waitForFunction(s => document.body?.dataset.screen === s, s, {timeout: 60000, polling: 100}),
+    shown = (q: string) =>
       game.evaluate(q => {
-        const e = document.querySelector(q)
+        const e = document.querySelector<HTMLElement>(q)
         return !!e && !e.hidden && getComputedStyle(e).display !== 'none'
       }, q)
   await at('menu')
   step('loads in a frame')
-  await game.waitForFunction(() => document.querySelector('#company').textContent === 'Just you so far', null, {
+  await game.waitForFunction(() => document.querySelector('#company')!.textContent === 'Just you so far', null, {
     timeout: 20000,
   })
-  assert.match(await game.textContent('#story'), /^Eight legs/)
+  assert.match((await game.textContent('#story'))!, /^Eight legs/)
   for (const q of ['#invite', '#privateRoom', '#support', '#guestSave']) assert.equal(await shown(q), false, q)
   assert.equal(await shown('#maker'), !!from)
   step('the menu offers nothing this site cannot do')
   if (name === 'crazygames') {
     await page.waitForTimeout(6000)
     await game.evaluate(() => {
-      window.early = performance.getEntriesByType('resource').reduce((sum, e) => sum + (e.encodedBodySize || 0), 0)
+      window.early = performance
+        .getEntriesByType('resource')
+        .reduce((sum, e) => sum + ((e as PerformanceResourceTiming).encodedBodySize || 0), 0)
     })
   }
   await game.click('#play')
   await at('play')
   await game.waitForFunction(
     () =>
-      [...document.querySelectorAll('#rivals li')].filter(l => /bot$/.test(l.querySelector('small').textContent))
+      [...document.querySelectorAll('#rivals li')].filter(l => /bot$/.test(l.querySelector('small')!.textContent))
         .length >= 2,
     null,
     {timeout: 60000, polling: 200},
@@ -95,7 +98,7 @@ try {
   await page.keyboard.up('KeyW')
   await page.keyboard.press('KeyP')
   await at('pause')
-  await game.waitForFunction(() => /^You and \d bots?$/.test(document.querySelector('#company').textContent), null, {
+  await game.waitForFunction(() => /^You and \d bots?$/.test(document.querySelector('#company')!.textContent), null, {
     timeout: 10000,
   })
   step('pauses, and says who is there')
@@ -111,8 +114,8 @@ try {
   }
   if (name === 'crazygames') {
     const pressed = () => game.getAttribute('#sound', 'aria-pressed'),
-      press = () => game.evaluate(() => document.querySelector('#sound').click()),
-      mute = yes => game.evaluate(yes => window.settle({muteAudio: yes}), yes)
+      press = () => game.evaluate(() => document.querySelector<HTMLButtonElement>('#sound')!.click()),
+      mute = (yes: boolean) => game.evaluate(yes => window.settle({muteAudio: yes}), yes)
     await press()
     assert.equal(await pressed(), 'true')
     await mute(true)
@@ -151,7 +154,7 @@ try {
             window.draws,
           ].join(' | '),
         )
-        .catch(e => e.message),
+        .catch((e: Error) => e.message),
     )
   console.log({bad, away})
   throw e

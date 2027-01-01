@@ -1,10 +1,11 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {kitchen, firstRound} from '../tools/beginner.ts'
 import {createPlayer, START} from '../src/player.ts'
 import {sighted} from '../src/hunt.ts'
+import type {FirstRoundOptions} from '../tools/beginner.ts'
+import type {PlayerEvents} from '../src/player.ts'
 const {createFlies} = await import('../src/flies.ts'),
   bvh = await kitchen()
 
@@ -14,7 +15,7 @@ test('a beginner catches the first fly within seconds', () => {
   assert.ok(all[35] < 20, '90% need ' + all[35].toFixed(1) + ' s')
 })
 test('the open kitchen is as kind to a beginner, also to one who reads the controls first', () => {
-  const play = (n, how) =>
+  const play = (n: number, how?: FirstRoundOptions) =>
       Array.from({length: n}, (_, i) => firstRound(bvh, i + 1, {open: true, ...how})).sort((a, b) => a.time - b.time),
     all = play(20),
     late = play(10, {reads: 25})
@@ -35,7 +36,7 @@ test('the second and the third fly are no harder to find than the first', () => 
   assert.ok(all[19] < 40, '80% need ' + all[19].toFixed(1) + ' s')
 })
 test('every round begins with a fly ahead, the nearest one, that can be reached with a leap and stays for a while', () => {
-  const player = createPlayer(bvh, new Proxy({}, {get: () => () => {}})),
+  const player = createPlayer(bvh, new Proxy({} as PlayerEvents, {get: () => () => {}})),
     idle = new T.Vector2(),
     to = new T.Vector3()
   const F = createFlies(new T.Scene(), bvh),

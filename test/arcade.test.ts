@@ -1,19 +1,71 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createArcade} from '../src/arcade.ts'
 import {createWire, read} from '../src/net/wire.ts'
+import type {ArcadeWindow, PurchaseRequest, SaveRequest, SupporterBadge} from '../src/arcade.ts'
+import type {ClientMessage, Line, ServerMessage, Welcome} from '../src/net/wire.ts'
 
-function page(badge) {
-  const panel = new EventTarget(),
-    buy = new EventTarget(),
-    wear = new EventTarget(),
-    prompt = new EventTarget(),
-    save = new EventTarget(),
-    skip = new EventTarget()
-  const out = [],
-    copy = {},
-    win = new EventTarget()
+interface Sent {
+  owa: string
+  action: PurchaseRequest['action'] | SaveRequest['action']
+  id?: string
+  sku?: string
+  reason?: SaveRequest['reason']
+}
+interface Answer extends Partial<Sent> {
+  ok?: boolean
+  owned?: boolean
+  eligible?: boolean
+}
+type Claimed = boolean | number | string | null
+interface Visitor {
+  id: string
+  supporter?: Claimed
+  profile?: {supporter: boolean}
+}
+interface RelayLine {
+  t: 'welcome' | 'join' | 'event' | 'cosmetics'
+  id?: string
+  players?: Visitor[]
+  player?: Visitor
+  supporter?: Claimed
+  from?: string
+  e?: {t: string; supporter: boolean}
+}
+type Joined = Extract<ServerMessage, {t: 'join'}>
+interface Copy {
+  textContent: string
+}
+interface Panel extends EventTarget {
+  hidden: boolean
+  querySelector(): Copy
+}
+interface Button extends EventTarget {
+  hidden: boolean
+  disabled: boolean
+  'aria-pressed'?: boolean
+  setAttribute(name: 'aria-pressed', value: boolean): void
+}
+interface Parent {
+  postMessage(data: Sent): void
+}
+interface Frame extends EventTarget {
+  document: {querySelector(selector: string): Panel | Button | undefined; hidden?: boolean}
+  location: {origin: string}
+  parent: Parent
+  crypto: Crypto
+}
+
+function page(badge?: SupporterBadge) {
+  const panel = new EventTarget() as Panel,
+    buy = new EventTarget() as Button,
+    wear = new EventTarget() as Button,
+    prompt = new EventTarget() as Panel,
+    save = new EventTarget() as Button,
+    skip = new EventTarget() as Button
+  const out: Sent[] = [],
+    copy = {} as Copy,
+    win = new EventTarget() as Frame
   panel.hidden = prompt.hidden = true
   wear.setAttribute = (name, value) => {
     wear[name] = value
@@ -21,20 +73,22 @@ function page(badge) {
   panel.querySelector = () => copy
   win.document = {
     querySelector: selector =>
-      ({
-        '#support': panel,
-        '#tryBadge': wear,
-        '#getBadge': buy,
-        '#guestSave': prompt,
-        '#saveSpider': save,
-        '#skipSave': skip,
-      })[selector],
+      (
+        ({
+          '#support': panel,
+          '#tryBadge': wear,
+          '#getBadge': buy,
+          '#guestSave': prompt,
+          '#saveSpider': save,
+          '#skipSave': skip,
+        }) as Record<string, Panel | Button>
+      )[selector],
   }
   win.location = {origin: 'https://play.openwebarcade.com'}
   win.parent = {postMessage: data => out.push(data)}
   win.crypto = crypto
-  const api = createArcade(win, badge)
-  const reply = (data, origin = 'https://openwebarcade.com', source = win.parent) =>
+  const api = createArcade(win as ArcadeWindow, badge)
+  const reply = (data: Answer, origin = 'https://openwebarcade.com', source: Partial<Parent> = win.parent) =>
     win.dispatchEvent(Object.assign(new Event('message'), {data, source, origin}))
   return {api, reply, win, out, panel, prompt, wear, buy, copy, save, skip}
 }
@@ -43,7 +97,7 @@ test('only a matching arcade reply exposes checkout and ownership stays with the
   const {api, reply, out, panel, buy, copy} = page()
   t.after(api.dispose)
   api.status()
-  const ask = out.at(-1),
+  const ask = out.at(-1)!,
     answer = {...ask, ok: true, owned: false}
   assert.equal(ask.action, 'status')
   assert.equal(ask.sku, 'supporter')
@@ -55,9 +109,9 @@ test('only a matching arcade reply exposes checkout and ownership stays with the
   reply(answer)
   assert.equal(panel.hidden || buy.hidden || buy.disabled, false)
   buy.dispatchEvent(new Event('click'))
-  assert.equal(out.at(-1).action, 'checkout')
+  assert.equal(out.at(-1)!.action, 'checkout')
   assert.equal(buy.disabled, true)
-  const pending = out.at(-1)
+  const pending = out.at(-1)!
   api.status()
   assert.equal(out.at(-1), pending)
   reply({...pending, ok: false})
@@ -72,7 +126,7 @@ test('only a matching arcade reply exposes checkout and ownership stays with the
 })
 
 test('a photo can wait for the first answer about the badge', async t => {
-  const seen = [],
+  const seen: boolean[] = [],
     {api, reply, out} = page({onOwnership: on => seen.push(on)}),
     late = Symbol(),
     soon = () => new Promise(r => setTimeout(r, 5, late))
@@ -86,14 +140,14 @@ test('a photo can wait for the first answer about the badge', async t => {
 })
 
 test('a preview shows the badge here only, and never counts as owning it', t => {
-  const seen = [],
+  const seen: string[] = [],
     {api, reply, out, wear, buy, copy, panel} = page({
       onOwnership: on => seen.push('owned ' + on),
       onPreview: on => seen.push('preview ' + on),
     })
   t.after(api.dispose)
-  const press = b => b.dispatchEvent(new Event('click'))
-  const answer = extra => reply({...out.at(-1), ok: true, owned: false, ...extra})
+  const press = (b: Button) => b.dispatchEvent(new Event('click'))
+  const answer = (extra?: Answer) => reply({...out.at(-1), ok: true, owned: false, ...extra})
   api.status()
   answer()
   const asked = out.length
@@ -133,7 +187,7 @@ test('a preview shows the badge here only, and never counts as owning it', t => 
   assert.equal(panel.hidden, true)
 })
 
-const death = {screen: 'play', over: 0.1, reason: 'swat'}
+const death = {screen: 'play', over: 0.1, reason: 'swat'} as const
 test('guests see the save prompt once, between lives, with no change to the game', () => {
   const {api, reply, win, out, prompt} = page()
   assert.equal(out[0].action, 'status')
@@ -142,7 +196,7 @@ test('guests see the save prompt once, between lives, with no change to the game
   api.update(death)
   assert.equal(prompt.hidden, true)
   reply({owa: 'save-spider', eligible: true})
-  for (const state of [{screen: 'play'}, {screen: 'pause'}, {...death, reason: 'time'}]) {
+  for (const state of [{screen: 'play'}, {screen: 'pause'}, {...death, reason: 'time'}] as const) {
     api.update(state)
     assert.equal(prompt.hidden, true)
   }
@@ -186,18 +240,18 @@ test('save and dismiss are explicit and only available while the guest prompt is
 })
 
 test('only relay fields can put a supporter badge over a name', () => {
-  const parse = m => read(JSON.stringify(m))
+  const parse = (m: RelayLine) => read(JSON.stringify(m))
   const players = [
     {id: 'a', supporter: true},
     {id: 'b', profile: {supporter: true}},
     {id: 'c', supporter: 'true'},
   ]
   assert.deepEqual(
-    parse({t: 'welcome', id: '1', players}).players.map(p => p.supporter),
+    (parse({t: 'welcome', id: '1', players}) as Welcome).players.map(p => p.supporter),
     [true, false, false],
   )
-  assert.equal(parse({t: 'join', player: players[0]}).player.supporter, true)
-  assert.equal(parse({t: 'event', from: '1', e: {t: 'cosmetics', supporter: true}}).t, 'event')
+  assert.equal((parse({t: 'join', player: players[0]}) as Joined).player.supporter, true)
+  assert.equal(parse({t: 'event', from: '1', e: {t: 'cosmetics', supporter: true}})!.t, 'event')
   for (const supporter of [1, 'true', null]) assert.equal(parse({t: 'cosmetics', id: 'a', supporter}), null)
   for (const supporter of [true, false])
     assert.deepEqual(parse({t: 'cosmetics', id: 'a', supporter}), {t: 'cosmetics', id: 10, supporter})
@@ -207,8 +261,8 @@ test('only supporters on capable relays renew with a fresh signed ticket', async
   t.mock.timers.enable({apis: ['setTimeout']})
   for (const state of [{supporter: true}, {cosmetics: true}, {supporter: true, cosmetics: true}]) {
     let count = 0
-    const sent = [],
-      socket = {readyState: 1, send: text => sent.push(JSON.parse(text)), close() {}}
+    const sent: ClientMessage[] = [],
+      socket: Line = {readyState: 1, send: text => sent.push(JSON.parse(text) as ClientMessage), close() {}}
     const wire = createWire({
       world: 'x',
       session: async () => ({server: 'wss://local', ticket: 'pass' + ++count}),
@@ -216,7 +270,7 @@ test('only supporters on capable relays renew with a fresh signed ticket', async
       on: {status() {}, message() {}},
     })
     await wire.connect()
-    socket.onmessage({data: JSON.stringify({t: 'welcome', id: '1', ...state})})
+    socket.onmessage!({data: JSON.stringify({t: 'welcome', id: '1', ...state})})
     t.mock.timers.tick(180000)
     await Promise.resolve()
     await Promise.resolve()
@@ -228,8 +282,8 @@ test('only supporters on capable relays renew with a fresh signed ticket', async
 })
 
 test('a changed profile status requests a signed ticket without advertising a client claim', async () => {
-  const sent = [],
-    socket = {readyState: 1, send: text => sent.push(JSON.parse(text)), close() {}}
+  const sent: ClientMessage[] = [],
+    socket: Line = {readyState: 1, send: text => sent.push(JSON.parse(text) as ClientMessage), close() {}}
   let n = 0
   const wire = createWire({
     world: 'x',
@@ -238,7 +292,7 @@ test('a changed profile status requests a signed ticket without advertising a cl
     on: {status() {}, message() {}},
   })
   await wire.connect()
-  socket.onmessage({data: JSON.stringify({t: 'welcome', id: '1', cosmetics: true})})
+  socket.onmessage!({data: JSON.stringify({t: 'welcome', id: '1', cosmetics: true})})
   for (const value of [true, true, false]) {
     wire.refreshSupporter(value)
     await Promise.resolve()

@@ -1,17 +1,31 @@
-// @ts-nocheck
 import {MathUtils, Vector3} from 'three'
+import type {Camera} from 'three'
+
+export interface Edge {
+  x: number
+  y: number
+  held: boolean
+  low: boolean
+}
+export interface Pin extends Edge {
+  far: number
+  up: number
+  to: number
+  fresh: boolean
+  shown?: boolean
+}
 
 const HUNG = -0.03,
   FLOOR = -0.7,
   GAP = 44,
   WIDE = 150,
   MOST = 3
-const level = y => (y > HUNG ? 0 : y > FLOOR ? 1 : 2),
+const level = (y: number) => (y > HUNG ? 0 : y > FLOOR ? 1 : 2),
   c = new Vector3()
-export const beyond = (mine, theirs, far) =>
+export const beyond = (mine: number, theirs: number, far: number) =>
   (mine <= HUNG || theirs <= HUNG) && (level(mine) !== level(theirs) || far > 0.3)
 
-export function edge(camera, at, w, h, coarse, out) {
+export function edge<Out extends Edge>(camera: Camera, at: Vector3, w: number, h: number, coarse: boolean, out: Out) {
   c.copy(at).applyMatrix4(camera.matrixWorldInverse)
   const p = camera.projectionMatrix.elements,
     ahead = c.z < 0,
@@ -41,7 +55,7 @@ export function edge(camera, at, w, h, coarse, out) {
   return out
 }
 
-export function stack(held, dt) {
+export function stack(held: {pin: Pin}[], dt: number) {
   held.sort((a, b) => a.pin.far - b.pin.far)
   let n = 0
   for (const r of held) {

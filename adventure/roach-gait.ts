@@ -1,11 +1,14 @@
-// @ts-nocheck
 import * as T from 'three'
+import type {RoachActor} from './raiders.ts'
 
 export const SCALE = 0.0165,
   CENTER = 0.704
 const stride = 1.5,
   turnRadius = 1.6
-const feet = [
+type FootRow = [lastLegJoint: number, stancePhase: number, x: number, z: number, supportVertices: number[]]
+export type Gaiting = Pick<RoachActor, 'yaw' | 'phase' | 'progress'> & {flash?: number}
+
+const feet: FootRow[] = [
   [9, 0, 0.7, 0.5, [8018, 7677]],
   [13, 0.5, -0.7, 0.5, [11134, 10796]],
   [17, 0.5, 1, -0.56, [9056, 9057, 9164, 9163]],
@@ -24,16 +27,16 @@ const from = new V(),
   to = new V(),
   q = new Q(),
   inverse = new Q()
-function point(bone, base, direction, origin, end) {
+function point(bone: T.Bone, base: T.Quaternion, direction: T.Vector3, origin: T.Vector3, end: T.Vector3) {
   q.setFromUnitVectors(from.copy(direction).normalize(), to.subVectors(end, origin).normalize()).multiply(base)
   bone.quaternion
     .copy(q)
-    .premultiply(inverse.setFromRotationMatrix(rotation.extractRotation(bone.parent.matrixWorld)).invert())
+    .premultiply(inverse.setFromRotationMatrix(rotation.extractRotation(bone.parent!.matrixWorld)).invert())
   bone.updateMatrixWorld(true)
 }
 const rotation = new T.Matrix4()
 
-export function createGait(model, body, clip, index) {
+export function createGait(model: T.Object3D, body: T.SkinnedMesh, clip: T.AnimationClip, index: number) {
   const mixer = new T.AnimationMixer(model)
   mixer.clipAction(clip).play()
   const [, hip, head] = body.skeleton.bones
@@ -43,7 +46,7 @@ export function createGait(model, body, clip, index) {
   const turn = new T.Euler(),
     delta = new Q()
   let time = index * 1.7
-  function react(dt, {phase, progress, flash = 0}) {
+  function react(dt: number, {phase, progress, flash = 0}: Gaiting) {
     time += dt
     const {smoothstep} = T.MathUtils
     const brace =
@@ -72,7 +75,7 @@ export function createGait(model, body, clip, index) {
       bc = new V(),
       cd = new V()
     const poses = [hip, knee, ankle].map(bone => ({bone, local: bone.quaternion.clone(), world: new Q()}))
-    function reach(t, walk, floor) {
+    function reach(t: number, walk: number, floor: number) {
       for (const p of poses) {
         p.local.copy(p.bone.quaternion)
         p.world.setFromRotationMatrix(rotation.extractRotation(p.bone.matrixWorld))
@@ -134,8 +137,8 @@ export function createGait(model, body, clip, index) {
     walk = 0,
     pivot = 0,
     forward = 1,
-    yaw
-  function update(dt, speed, floor, actor) {
+    yaw: number | undefined
+  function update(dt: number, speed: number, floor: number, actor?: Gaiting) {
     for (const {poses} of legs) for (const p of poses) p.bone.quaternion.copy(p.local)
     hip.position.copy(center)
     hip.quaternion.copy(rest)
@@ -159,7 +162,7 @@ export function createGait(model, body, clip, index) {
     center.copy(hip.position)
     aim.copy(head.quaternion)
     if (actor) react(dt, actor)
-    model.parent.updateMatrixWorld(true)
+    model.parent!.updateMatrixWorld(true)
     for (const leg of legs) leg.reach(t, walk, floor)
   }
   function reset() {
@@ -178,3 +181,5 @@ export function createGait(model, body, clip, index) {
     },
   }
 }
+
+export type Gait = ReturnType<typeof createGait>

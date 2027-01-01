@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createNestBook, NEST_KEY, treasures} from '../src/nest-book.ts'
@@ -7,12 +6,15 @@ import {piece} from '../src/nest-art.ts'
 const day = 86400000
 function kitchen() {
   let at = 0
-  const data = new Map(),
-    storage = () => ({getItem: key => data.get(key), setItem: (key, value) => data.set(key, value)})
+  const data = new Map<string, string>(),
+    storage = () => ({
+      getItem: (key: string) => data.get(key),
+      setItem: (key: string, value: string) => data.set(key, value),
+    })
   return {
     data,
     open: (journey = true) => createNestBook({storage, now: () => at, journey}),
-    advance: ms => {
+    advance: (ms: number) => {
       at += ms
     },
   }
@@ -20,17 +22,20 @@ function kitchen() {
 
 test('overlapping tabs serialize mission and decoration writes with the same lock', async () => {
   const s = kitchen(),
-    pending = []
+    pending: (() => void)[] = []
   const manager = {
-    request(key, change) {
+    request<Result>(key: string, change: () => Result) {
       assert.equal(key, NEST_KEY)
-      return new Promise(resolve => pending.push(() => resolve(change())))
+      return new Promise<Awaited<Result>>(resolve => pending.push(() => resolve(change() as Awaited<Result>)))
     },
   }
   const options = {
     now: () => day,
     locks: () => manager,
-    storage: () => ({getItem: key => s.data.get(key), setItem: (key, value) => s.data.set(key, value)}),
+    storage: () => ({
+      getItem: (key: string) => s.data.get(key),
+      setItem: (key: string, value: string) => s.data.set(key, value),
+    }),
   }
   const a = createNestBook(options),
     b = createNestBook(options)
@@ -225,7 +230,7 @@ test('broken storage never blocks play. Corrupt saves cannot hang unknown pieces
   const book = s.open()
   assert.equal(book.missions, 0)
   assert.deepEqual(book.places, [1, 0, 0, 10, 0, 0])
-  assert.equal(await book.place(0, '1'), false)
+  assert.equal(await book.place(0, JSON.parse('"1"') as number), false)
   assert.equal(await book.place(6, 1), false)
   const local = createNestBook({
     storage: () => {

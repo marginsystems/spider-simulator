@@ -1,7 +1,11 @@
-// @ts-nocheck
 import {mkdirSync} from 'node:fs'
 import {report, start} from './blame.ts'
 import {openKitchen} from './cook/kitchen.ts'
+import type {Stall} from './blame.ts'
+import type {WebGLProgram} from 'three'
+
+type Program = WebGLProgram & {type: string}
+
 const args = process.argv.slice(2),
   phone = args.includes('phone'),
   speed = Number(args.find(n => /^\d+$/.test(n)) ?? 30),
@@ -25,25 +29,25 @@ await cdp.send('Network.emulateNetworkConditions', {
   downloadThroughput: speed * 125000,
   uploadThroughput: 1250000,
 })
-const picture = n => page.screenshot({path: `${OUT}/${name}-${n}.jpg`, type: 'jpeg', quality: 86})
+const picture = (n: string) => page.screenshot({path: `${OUT}/${name}-${n}.jpg`, type: 'jpeg', quality: 86})
 await page.evaluate(climb => {
   window.__manual = 0
-  begin()
+  window.begin()
   window.gaps = []
   window.lines = []
   window.t0 = performance.now()
-  let last = t0,
+  let last = window.t0,
     said = ''
-  const h = document.querySelector('#hint'),
-    watch = t => {
+  const h = document.querySelector('#hint')!,
+    watch = () => {
       requestAnimationFrame(watch)
       const now = performance.now()
       if (now - last > 90) {
-        const all = lens.renderer.info.programs,
+        const all = window.lens.renderer.info.programs as Program[],
           fresh = all.filter(p => p.id > (window.known ?? 0))
         if (fresh.length)
           (window.built ??= []).push([
-            Math.round(now - t0),
+            Math.round(now - window.t0),
             Math.round(now - last),
             fresh.length,
             fresh
@@ -52,30 +56,31 @@ await page.evaluate(climb => {
               .join(' + '),
           ])
       }
-      window.known = Math.max(0, ...lens.renderer.info.programs.map(p => p.id))
-      if (now - last > 34) gaps.push([Math.round(now - t0), Math.round(now - last), document.body.dataset.screen])
+      window.known = Math.max(0, ...window.lens.renderer.info.programs!.map(p => p.id))
+      if (now - last > 34)
+        window.gaps.push([Math.round(now - window.t0), Math.round(now - last), document.body.dataset.screen])
       last = now
       const s = h.classList.contains('on') ? h.textContent : ''
       if (s !== said) {
         said = s
-        lines.push([Math.round(now - t0), s])
+        window.lines.push([Math.round(now - window.t0), s])
       }
     }
   requestAnimationFrame(watch)
   if (climb) {
-    player.pos.set(0.44, 0.0062, -0.36)
-    player.vel.set(0, 0, 0)
-    player.forward.set(0, 0, -1)
-    cam.yaw = 0
-    keys.add('KeyW')
+    window.player.pos.set(0.44, 0.0062, -0.36)
+    window.player.vel.set(0, 0, 0)
+    window.player.forward.set(0, 0, -1)
+    window.cam.yaw = 0
+    window.keys.add('KeyW')
   } else {
     const go = () => {
-      keys.clear()
-      keys.add(['KeyW', 'KeyA', 'KeyD'][Math.floor(Math.random() * 3)])
+      window.keys.clear()
+      window.keys.add(['KeyW', 'KeyA', 'KeyD'][Math.floor(Math.random() * 3)])
       setTimeout(go, 1400)
     }
     go()
-    journey.prepare()
+    void window.journey.prepare()
   }
 }, climb)
 const begun = Date.now()
@@ -85,10 +90,10 @@ let held = false,
 while (Date.now() - begun < 75000) {
   await page.waitForTimeout(150)
   const s = await page.evaluate(() => ({
-    ready: journey.ready,
-    low: net.street,
-    y: player.pos.y,
-    on: document.querySelector('#hint').classList.contains('on'),
+    ready: window.journey.ready,
+    low: window.net.street,
+    y: window.player.pos.y,
+    on: document.querySelector('#hint')!.classList.contains('on'),
   }))
   if (climb && !held && !s.ready && s.on && s.y < -0.55) {
     held = true
@@ -113,13 +118,13 @@ while (Date.now() - begun < 75000) {
     break
   }
 }
-const {gaps, lines, t0} = await page.evaluate(() => ({gaps, lines, t0}))
+const {gaps, lines, t0} = await page.evaluate(() => ({gaps: window.gaps, lines: window.lines, t0: window.t0}))
 await picture('end')
 if (PROFILE)
   await report(
     cdp,
     page,
-    gaps.map(([end, long]) => [end + t0, long]),
+    gaps.map(([end, long]): Stall => [end + t0, long]),
   )
 console.log(
   name,
@@ -140,8 +145,8 @@ console.log(
   'programs',
   JSON.stringify(
     await page.evaluate(() => {
-      const n = {}
-      for (const p of lens.renderer.info.programs) {
+      const n: Record<string, number> = {}
+      for (const p of window.lens.renderer.info.programs as Program[]) {
         const k = p.type + (/walker|footwear|crossing/.test(p.cacheKey) ? ' street' : '')
         n[k] = (n[k] ?? 0) + 1
       }
@@ -154,7 +159,7 @@ console.log(
       performance
         .getEntriesByType('mark')
         .filter(m => /^way/.test(m.name))
-        .map(m => [m.name, Math.round(m.startTime - t0)]),
+        .map(m => [m.name, Math.round(m.startTime - window.t0)]),
     ),
   ),
 )

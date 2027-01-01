@@ -1,7 +1,9 @@
-// @ts-nocheck
 import * as T from 'three'
+import type {Spider} from '../src/spider.ts'
 
-export function contactPatches(scene, count) {
+type Stander = Pick<Spider, 'root' | 'body' | 'head' | 'tail' | 'legs'>
+
+export function contactPatches(scene: T.Object3D, count: number) {
   const material = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -29,9 +31,16 @@ export function contactPatches(scene, count) {
   mesh.visible = false
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   mesh.setColorAt(0, color)
-  mesh.instanceColor.setUsage(T.DynamicDrawUsage)
+  mesh.instanceColor!.setUsage(T.DynamicDrawUsage)
   scene.add(mesh)
-  function add(at, height, radius, opacity, range, groundY = 0) {
+  function add(
+    at: {x: number; z: number},
+    height: number,
+    radius: number,
+    opacity: number,
+    range: number,
+    groundY = 0,
+  ) {
     const lift = Math.max(0, height)
     const strength = opacity * Math.exp(-lift / range)
     if (strength < 0.005) return
@@ -42,7 +51,7 @@ export function contactPatches(scene, count) {
   }
   function finish() {
     mesh.visible = mesh.count > 0
-    mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true
+    mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true
   }
   function dispose() {
     mesh.removeFromParent()
@@ -53,12 +62,12 @@ export function contactPatches(scene, count) {
   return {mesh, add, finish, dispose}
 }
 
-export function createSpiderContact(scene) {
+export function createSpiderContact(scene: T.Object3D) {
   const patches = contactPatches(scene, 10),
     {mesh, add} = patches,
     at = new T.Vector3()
   const local = new T.Matrix4()
-  function update(spider, visible = true, groundY = 0) {
+  function update(spider: Stander, visible = true, groundY = 0) {
     mesh.count = 0
     if (!visible || !spider.root.visible) {
       mesh.visible = false
@@ -96,3 +105,5 @@ export function createSpiderContact(scene) {
     },
   }
 }
+
+export type SpiderContact = ReturnType<typeof createSpiderContact>

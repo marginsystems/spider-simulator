@@ -1,8 +1,11 @@
-// @ts-nocheck
 import * as T from 'three'
 import {lit, noise} from '../light.ts'
+import type {Rgb} from '../light.ts'
 
-const hex = c => new T.Color(c)
+export type Finish = [tone: T.Color, ridge?: number, rim?: number, lamp?: number, kind?: number]
+export type KnobRing = [x: number, radius: number, tone: T.Color, rim?: number, lamp?: number, kind?: number]
+
+const hex = (c: number) => new T.Color(c)
 export const TONES = {
   steel: hex(0x8b8f96),
   brass: hex(0xc9924c),
@@ -18,7 +21,7 @@ const TRAIL = {
       vec2 bow = flex * plate; transformed.z += bow.x * transformed.y - bow.y * transformed.x; transformed.y -= bow.x * (transformed.z + 5.6); transformed.x += bow.y * (transformed.z + 5.6);`,
 }
 
-export function alloy(lamp, {plates = false} = {}) {
+export function alloy(lamp: Rgb, {plates = false}: {plates?: boolean} = {}) {
   const energy = {value: 0},
     flex = {value: new T.Vector2()},
     light = {value: new T.Color(...lamp)}
@@ -70,7 +73,7 @@ export function alloy(lamp, {plates = false} = {}) {
         )
   }
   metal.customProgramCacheKey = () => (plates ? 'alloy plates' : 'alloy')
-  let cast
+  let cast: T.MeshDepthMaterial | undefined
   if (plates) {
     cast = new T.MeshDepthMaterial({depthPacking: T.RGBADepthPacking})
     cast.customProgramCacheKey = () => 'alloy plates shadow'
@@ -84,17 +87,17 @@ export function alloy(lamp, {plates = false} = {}) {
 }
 
 export function forge() {
-  const at = [],
-    tint = [],
-    finish = [],
-    index = []
-  const corner = (x, y, z, tone, ridge = 0, rim = 0, lamp = 0, kind = 0) => {
+  const at: number[] = [],
+    tint: number[] = [],
+    finish: number[] = [],
+    index: number[] = []
+  const corner = (x: number, y: number, z: number, tone: T.Color, ridge = 0, rim = 0, lamp = 0, kind = 0) => {
     at.push(x, y, z)
     tint.push(tone.r, tone.g, tone.b)
     finish.push(ridge, rim, lamp, kind)
     return at.length / 3 - 1
   }
-  function skin(a, b, turned = false) {
+  function skin(a: number[], b: number[], turned = false) {
     for (let i = 1; i < a.length; i++) {
       const f = [a[i - 1], a[i], b[i - 1], b[i - 1], a[i], b[i]]
       if (turned) f.reverse()
@@ -103,7 +106,7 @@ export function forge() {
   }
   function geometry() {
     const g = new T.BufferGeometry(),
-      set = (name, list, n) => g.setAttribute(name, new T.Float32BufferAttribute(list, n))
+      set = (name: string, list: number[], n: number) => g.setAttribute(name, new T.Float32BufferAttribute(list, n))
     set('position', at, 3)
     set('color', tint, 3)
     set('finish', finish, 4)
@@ -111,8 +114,8 @@ export function forge() {
     g.computeVertexNormals()
     return g
   }
-  function knob(y, z, side, profile, around = 20) {
-    let last = null
+  function knob(y: number, z: number, side: number, profile: KnobRing[], around = 20) {
+    let last: number[] | null = null
     for (const [x, r, tone, rim = 0, lamp = 0, kind = 1] of profile) {
       const row = Array.from({length: around + 1}, (_, i) => {
         const a = (i / around) * Math.PI * 2
@@ -124,3 +127,5 @@ export function forge() {
   }
   return {at, tint, finish, index, corner, skin, knob, geometry}
 }
+
+export type Forge = ReturnType<typeof forge>

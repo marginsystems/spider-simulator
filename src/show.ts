@@ -1,14 +1,17 @@
-// @ts-nocheck
 import * as T from 'three'
 const V = T.Vector3,
   {lerp, smoothstep, damp} = T.MathUtils
-const noise = n => {
+type Pair = [x: number, y: number]
+type Part = 'curl' | 'reach' | 'twitch' | 'ready' | 'crouch' | 'wave'
+export type Act = Record<Part, number>
+
+const noise = (n: number) => {
   const x = Math.sin(n * 127.1 + 3.7) * 43758.5453
   return x - Math.floor(x)
 }
 
 const look = {t: 0, n: 0, x: 0, y: 0}
-export function glance(dt, out) {
+export function glance(dt: number, out: T.Vector2) {
   if ((look.t -= dt) < 0) {
     look.n++
     look.t = 0.5 + 2.3 * noise(look.n) ** 2
@@ -20,8 +23,8 @@ export function glance(dt, out) {
 }
 
 const LONG = 5.2
-export function createTubes(head) {
-  const glass = tint =>
+export function createTubes(head: T.Object3D) {
+  const glass = (tint: number) =>
     new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -43,9 +46,9 @@ export function createTubes(head) {
       [0.72, 3.2],
       [0.62, 4.4],
       [0.6, LONG],
-    ].map(p => new T.Vector2(...p)),
+    ].map(p => new T.Vector2(...(p as Pair))),
     tube = new T.LatheGeometry(new T.SplineCurve(pts).getPoints(20), 28).rotateX(-Math.PI / 2)
-  const bent = side =>
+  const bent = (side: number) =>
     new T.TubeGeometry(
       new T.CatmullRomCurve3(
         [
@@ -75,14 +78,14 @@ export function createTubes(head) {
   let shown = 0,
     time = 0
   return {
-    update(dt, on, gaze) {
+    update(dt: number, on: boolean, gaze: T.Vector2) {
       shown = damp(shown, on ? 1 : 0, on ? 2.6 : 7, dt)
       if (shown < 0.004) shown = 0
       wall.uniforms.k.value = cells.uniforms.k.value = shown
       time += dt
       const n = Math.floor(time / 2.9),
         f = smoothstep(time / 2.9 - n, 0, 0.045),
-        at = i => [(noise(i + 11.1) - 0.5) * 0.3, (noise(i + 17.7) - 0.5) * 0.2],
+        at = (i: number) => [(noise(i + 11.1) - 0.5) * 0.3, (noise(i + 17.7) - 0.5) * 0.2],
         a = at(n),
         b = at(n + 1)
       const yaw = lerp(a[0], b[0], f) + Math.sin((time * Math.PI * 2) / 1.45) * 0.11,
@@ -96,8 +99,8 @@ export function createTubes(head) {
   }
 }
 
-const ease = (t, from, to) => smoothstep(t, from, to)
-const STORIES = {
+const ease = (t: number, from: number, to: number) => smoothstep(t, from, to)
+const STORIES: Record<string, (t: number, o: Act) => void> = {
   pump(t, o) {
     t %= 6.4
     o.curl = ease(t, 1.2, 3) - ease(t, 4, 4.7)
@@ -119,18 +122,20 @@ const STORIES = {
     o.wave = t > 0.5 && t < 3.6 ? 1 : 0
   },
 }
-let page = null,
+let page: string | null = null,
   t = 0
-const now = {curl: 0, reach: 0, twitch: 0, ready: 0, crouch: 0, wave: 0},
+const now: Act = {curl: 0, reach: 0, twitch: 0, ready: 0, crouch: 0, wave: 0},
   want = {...now}
-export function story(id, dt) {
+export function story(id: string, dt: number) {
   if (id !== page) {
     page = id
     t = 0
   }
   t += dt
-  for (const k in want) want[k] = 0
+  for (const k in want) want[k as Part] = 0
   STORIES[id]?.(t, want)
-  for (const k in now) now[k] = k === 'wave' ? want[k] : damp(now[k], want[k], 14, dt)
+  for (const k in now) now[k as Part] = k === 'wave' ? want[k] : damp(now[k as Part], want[k as Part], 14, dt)
   return now
 }
+
+export type Tubes = ReturnType<typeof createTubes>

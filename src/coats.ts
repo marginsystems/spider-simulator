@@ -1,24 +1,60 @@
-// @ts-nocheck
 import * as T from 'three'
+import type {FurGeometry, FurPart} from './hair.ts'
+import type {Spider} from './spider.ts'
+
+type Stripe = [from: number, to: number]
+type DyedPart = Required<FurPart> & {t: number}
+type Dye = (o: T.Color, p: T.Vector3, n: T.Vector3, r: number, part: DyedPart) => void
+interface Dyes {
+  head: Dye
+  tail: Dye
+  leg: Dye
+  palp: Dye
+  jaw?: Dye
+}
+export interface Coat {
+  id: string
+  latin?: string
+  name: string
+  ring: number
+  skin: [colour: number, roughness: number, metalness: number]
+  jaws: number
+  dye: Dyes
+}
+export interface Species extends Coat {
+  latin: string
+}
+export interface Dyeable {
+  attributes: Record<string, {array: ArrayLike<number>}>
+  userData: {part?: FurPart}
+}
+interface Dyed {
+  g: FurGeometry
+  own: T.TypedArray
+  from: T.TypedArray
+  to: T.TypedArray
+}
 
 const {smoothstep: ramp, lerp} = T.MathUtils,
   {abs, hypot, sin, max} = Math,
-  C = hex => new T.Color(hex)
+  C = (hex: number) => new T.Color(hex)
 const BLACK = C(0x120e0d),
   SOOT = C(0x2a2522),
   WHITE = C(0xf3ede2),
   CREAM = C(0xe6d4b4)
-const spot = (x, z, cx, cz, rx, rz) => 1 - ramp(hypot((x - cx) / rx, (z - cz) / rz), 0.75, 1.15)
-const band = (v, from, to, soft = 0.3) => ramp(v, from - soft, from + soft) * (1 - ramp(v, to - soft, to + soft))
-const ragged = p => sin(p.z * 5.1 + p.x * 2.3) * 0.18 + sin(p.z * 11.7 - p.x * 7.9) * 0.1
+const spot = (x: number, z: number, cx: number, cz: number, rx: number, rz: number) =>
+  1 - ramp(hypot((x - cx) / rx, (z - cz) / rz), 0.75, 1.15)
+const band = (v: number, from: number, to: number, soft = 0.3) =>
+  ramp(v, from - soft, from + soft) * (1 - ramp(v, to - soft, to + soft))
+const ragged = (p: T.Vector3) => sin(p.z * 5.1 + p.x * 2.3) * 0.18 + sin(p.z * 11.7 - p.x * 7.9) * 0.1
 const ringed =
-  (base, ring, on) =>
+  (base: T.Color, ring: T.Color, on: Stripe[][]): Dye =>
   (o, p, n, r, {bone, t}) => {
     o.copy(base)
     for (const [a, b] of on[bone]) o.lerp(ring, band(t, a, b, 0.06))
   }
 
-export const COATS = [
+export const COATS: Coat[] = [
   {
     id: 'fighter',
     latin: 'Thiania bhamoensis',
@@ -255,8 +291,7 @@ export const COATS = [
     jaws: 0xd8b070,
     dye: ((red, straw, tan) => ({
       head(o, p, n, r) {
-        const s = abs(p.x),
-          top = ramp(p.z, 2.6, 3.4) * ramp(n.y, 0.1, 0.5)
+        const top = ramp(p.z, 2.6, 3.4) * ramp(n.y, 0.1, 0.5)
         o.copy(tan)
           .lerp(straw, r * 0.5)
           .lerp(WHITE, top)
@@ -557,13 +592,13 @@ export const COATS = [
     skin: [0x252451, 0.38, 0.4],
     jaws: 0xb2deff,
     dye: ((night, lilac, ice) => ({
-      head(o, p, n, r) {
+      head(o, p) {
         const edge = abs(p.x) + ragged(p)
         o.copy(night)
           .lerp(lilac, max(ramp(edge, 1.6, 3.6), 0.9 * ramp(p.z, 3.4, 7.3)))
           .lerp(ice, ramp(-p.y, -0.1, 1.4))
       },
-      tail(o, p, n, r) {
+      tail(o, p, n) {
         const x = abs(p.x),
           z = p.z + ragged(p) * 0.5
         const moon = spot(x, z, 0, -6.3, 3.1, 3.4) * (1 - spot(x, z, 0, -4.8, 2.65, 2.5))
@@ -622,22 +657,22 @@ export const COATS = [
     }))(C(0x09504e), C(0xea8521), C(0xffdc67)),
   },
 ]
-export const SPECIES = COATS.filter(c => c.latin)
+export const SPECIES = COATS.filter(c => c.latin) as Species[]
 const sheen = new T.Color()
-function shine(a, b, p, r) {
+function shine(a: T.Color, b: T.Color, p: T.Vector3, r: number) {
   return sheen
     .copy(a)
     .lerp(b, 0.5 + 0.5 * sin(p.z * 0.9 + p.x * 0.8 + p.y * 1.3))
     .multiplyScalar(0.75 + r * 0.6)
 }
-function mottle(p, r) {
+function mottle(p: T.Vector3, r: number) {
   return ramp(sin(p.x * 3.1 + 1.3 * sin(p.z * 1.7)) + sin(p.z * 3.7 + p.y * 2.9) + r * 1.4, 0.3, 1.7)
 }
 
-export const coat = n => (n ? COATS[(n + COATS.length - 1) % COATS.length] : SPECIES.at(-1))
+export const coat = (n: number): Coat => (n ? COATS[(n + COATS.length - 1) % COATS.length] : SPECIES.at(-1)!)
 const accents = [null, C(0xffc24c), C(0x49eadf), C(0xff6486)]
-export function accent(mark, g, into) {
-  if (!accents[mark] || g.userData.part.is !== 'tail') return
+export function accent(mark: number, g: Dyeable, into: T.TypedArray) {
+  if (!accents[mark] || g.userData.part!.is !== 'tail') return
   const root = g.attributes.root.array,
     normal = g.attributes.normalDir.array,
     ink = accents[mark]
@@ -658,9 +693,9 @@ export function accent(mark, g, into) {
         .toArray(into, i)
   }
 }
-export function createWardrobe(spider) {
+export function createWardrobe(spider: Pick<Spider, 'root' | 'hide' | 'pale' | 'jaw'>) {
   let marking = 0
-  let list = null,
+  let list: Dyed[] | null = null,
     on = 0,
     k = 1
   const skins = [spider.hide, spider.pale, spider.jaw],
@@ -680,14 +715,14 @@ export function createWardrobe(spider) {
     get appearance() {
       return on + marking * 32
     },
-    wear(n, mark = 0) {
+    wear(n: number, mark = 0) {
       if (n === on && mark === marking) return
       on = n
       marking = mark
       k = 0
       if (!list) {
-        const all = new Set()
-        spider.root.traverse(o => {
+        const all = new Set<FurGeometry>()
+        spider.root.traverse((o: T.Object3D & {geometry?: FurGeometry}) => {
           if (o.geometry?.isInstancedBufferGeometry && o.geometry.userData.part) all.add(o.geometry)
         })
         list = [...all].map(g => {
@@ -712,11 +747,11 @@ export function createWardrobe(spider) {
       will[0] = kind ? kind.skin[1] : feel[0]
       will[1] = kind ? kind.skin[2] : feel[1]
     },
-    update(dt) {
+    update(dt: number) {
       if (k >= 1) return
       k = Math.min(1, k + dt / 0.7)
       const e = ramp(k, 0, 1)
-      for (const {g, from, to} of list) {
+      for (const {g, from, to} of list!) {
         const {tint, shape} = g.attributes,
           a = tint.array
         for (let i = 0; i < a.length; i += 3) {
@@ -736,9 +771,9 @@ export function createWardrobe(spider) {
 const at = new T.Vector3(),
   up = new T.Vector3(),
   tone = new T.Color()
-export function dye(kind, g, into) {
+export function dye(kind: Coat, g: Dyeable, into: T.TypedArray) {
   const {part} = g.userData,
-    paint = kind.dye[part.is],
+    paint = kind.dye[part!.is],
     root = g.attributes.root.array,
     normal = g.attributes.normalDir.array,
     shape = g.attributes.shape.array
@@ -747,8 +782,8 @@ export function dye(kind, g, into) {
     const r = (shape[i + 2] * 7.13) % 1
     at.fromArray(root, i)
     up.fromArray(normal, i)
-    if (part.long) part.t = at.y / part.long
-    paint(tone, at, up, r, part)
+    if (part!.long) part!.t = at.y / part!.long
+    paint(tone, at, up, r, part as DyedPart)
     const k = lerp(0.82, 1.12, (shape[i + 2] * 3.7) % 1)
     into[i] = tone.r * k
     into[i + 1] = tone.g * k
@@ -756,3 +791,5 @@ export function dye(kind, g, into) {
   }
   return true
 }
+
+export type Wardrobe = ReturnType<typeof createWardrobe>

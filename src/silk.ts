@@ -1,14 +1,25 @@
-// @ts-nocheck
 import * as T from 'three'
+import type {Player} from './player.ts'
 import {createLines} from './line-art.ts'
 import {marked, threadGLSL, threadUniforms} from './thread.ts'
 const SEG = 28,
   MAX = 64,
   WIDEST = 0.0019
-export function createStrands(scene, count) {
+type LooseThread = {
+  a: T.Vector3
+  from: T.Vector3
+  to: T.Vector3
+  b: T.Vector3
+  sag: number
+  life: number
+  age: number
+}
+export type Spinner = Pick<Player, 'mode' | 'leaping' | 'haul' | 'rope' | 'tie' | 'over'>
+
+export function createStrands(scene: T.Object3D, count: number) {
   const g = new T.InstancedBufferGeometry(),
-    p = [],
-    index = []
+    p: number[] = [],
+    index: number[] = []
   for (let i = 0; i <= SEG; i++) p.push(-1, i / SEG, 0, 1, i / SEG, 0)
   for (let i = 0; i < SEG; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
   g.setAttribute('position', new T.Float32BufferAttribute(p, 3))
@@ -43,28 +54,28 @@ export function createStrands(scene, count) {
   mesh.frustumCulled = false
   mesh.renderOrder = 2
   scene.add(mesh)
-  const set = (i, a, b, sag, alpha, wobble, width) => {
+  const set = (i: number, a: T.Vector3, b: T.Vector3, sag: number, alpha: number, wobble: number, width: number) => {
     from.setXYZ(i, a.x, a.y, a.z)
     to.setXYZ(i, b.x, b.y, b.z)
     look.setXYZW(i, sag, alpha, wobble, width)
   }
-  function upload(time) {
+  function upload(time: number) {
     material.uniforms.time.value = time
     from.needsUpdate = to.needsUpdate = look.needsUpdate = true
   }
   return {mesh, set, look, upload}
 }
 
-export function createSilk(scene) {
+export function createSilk(scene: T.Object3D) {
   const {set, look, upload} = createStrands(scene, MAX)
-  const left = [],
+  const left: LooseThread[] = [],
     end = new T.Vector3(),
     SHOWN = 0.5,
     THIN = 0.00006
   const lines = createLines(scene)
   return {
     lines,
-    follow(player, tail, hands) {
+    follow(player: Spinner, tail: T.Vector3, hands: T.Vector3) {
       const on = player.mode === 'reel' || (player.leaping && player.mode !== 'ground')
       look.setY(0, 0)
       look.setY(1, 0)
@@ -77,7 +88,7 @@ export function createSilk(scene) {
       set(0, lip || player.tie, end, 0, seen, 0, thick)
       if (lip) set(1, player.tie, lip, 0, seen, 0, thick)
     },
-    leave(a, b, sag, life = Infinity) {
+    leave(a: T.Vector3, b: T.Vector3, sag: number, life = Infinity) {
       if (left.length >= MAX - 2) left.shift()
       left.push({a: a.clone(), from: end.clone(), to: b.clone(), b: end.clone(), sag, life, age: 0})
     },
@@ -87,7 +98,7 @@ export function createSilk(scene) {
       look.setY(1, 0)
       lines([])
     },
-    update(dt, time) {
+    update(dt: number, time: number) {
       for (let i = left.length - 1; i >= 0; i--) {
         left[i].age += dt
         if (left[i].age > left[i].life) left.splice(i, 1)
@@ -111,3 +122,6 @@ export function createSilk(scene) {
     },
   }
 }
+
+export type Strands = ReturnType<typeof createStrands>
+export type Silk = ReturnType<typeof createSilk>

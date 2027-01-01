@@ -1,4 +1,3 @@
-// @ts-nocheck
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {lit} from '../light.ts'
@@ -6,6 +5,10 @@ import {START} from '../player.ts'
 import {added} from '../thread.ts'
 import {SUPPLY_MS, GIVE_UP} from './table.ts'
 import {TONES} from './alloy.ts'
+import type {HitPointInfo} from 'three-mesh-bvh'
+import type {Kitchen} from '../flies.ts'
+import type {Player} from '../player.ts'
+import type {Sightline} from '../spider.ts'
 
 export {SUPPLY_MS}
 const V = T.Vector3,
@@ -15,7 +18,16 @@ const V = T.Vector3,
 const {sin, cos, hypot} = Math,
   {smoothstep} = T.MathUtils
 
-const routes = [
+export type SupplyKind = 'shell' | 'legs'
+export type Verdict = 'solo' | 'open' | 'won' | 'taken'
+type Spot = [x: number, z: number]
+type Outline = [x: number, y: number][]
+type Extrusion = [z: number, depth: number, bevel: number]
+type Parts = T.BufferGeometry[]
+type Part = T.Object3D & Partial<Pick<T.Mesh<T.BufferGeometry, T.Material>, 'isMesh' | 'geometry' | 'material'>>
+type Seeker = Pick<Player, 'pos' | 'mode' | 'down' | 'open'>
+
+const routes: Spot[][] = [
   [
     [-0.254, 0.26],
     [-0.251, 0.275],
@@ -35,11 +47,11 @@ const routes = [
     [-0.246, 0.425],
   ],
 ]
-export function supplySites(bvh) {
+export function supplySites(bvh: Kitchen) {
   const ray = new T.Ray(new V(), new V(0, -1, 0)),
     point = new V(),
-    near = {point: new V()}
-  function clear([x, z]) {
+    near = {point: new V()} as HitPointInfo
+  function clear([x, z]: Spot) {
     ray.origin.set(x, 0.3, z)
     const floor = bvh.raycastFirst(ray, T.DoubleSide)
     if (!floor || Math.abs(floor.point.y) > 0.001) return null
@@ -51,7 +63,7 @@ export function supplySites(bvh) {
     }
     return site
   }
-  const sites = []
+  const sites: T.Vector3[] = []
   for (const options of routes)
     for (const spot of options) {
       const site = clear(spot)
@@ -63,14 +75,14 @@ export function supplySites(bvh) {
   return sites
 }
 
-function facet(points, z, depth, bevel) {
+function facet(points: Outline, z: number, depth: number, bevel: number) {
   const outline = new T.Shape(points.map(([x, y]) => new T.Vector2(x, y)))
   const geometry = new T.ExtrudeGeometry(outline, {depth, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3})
   return geometry.translate(0, 0, z)
 }
 
-function shell(dark, gold, blue, lights) {
-  const hex = r => Array.from({length: 6}, (_, i) => [r * cos(i * TURN), r * sin(i * TURN)])
+function shell(dark: Parts, gold: Parts, blue: Parts, lights: Parts) {
+  const hex = (r: number) => Array.from({length: 6}, (_, i): Spot => [r * cos(i * TURN), r * sin(i * TURN)])
   dark.push(facet(hex(7.25), -1.25, 1.45, 0.32))
   gold.push(facet(hex(7.78), -0.65, 0.64, 0.21), facet(hex(3.1), 0.45, 1.42, 0.18))
   blue.push(facet(hex(7.3), -0.04, 0.33, 0.16))
@@ -135,7 +147,7 @@ function shell(dark, gold, blue, lights) {
   }
 }
 
-function greaves(dark, gold, violet, lights) {
+function greaves(dark: Parts, gold: Parts, violet: Parts, lights: Parts) {
   dark.push(
     facet(
       [
@@ -152,9 +164,9 @@ function greaves(dark, gold, violet, lights) {
     ),
   )
   for (const side of [-1, 1]) {
-    const panel = (points, ...args) =>
+    const panel = (points: Outline, ...args: Extrusion) =>
       facet(
-        points.map(([x, y]) => [x * side, y]),
+        points.map(([x, y]): Spot => [x * side, y]),
         ...args,
       )
     dark.push(
@@ -239,9 +251,9 @@ function greaves(dark, gold, violet, lights) {
         0.11,
       ),
     )
-    const hub = (r, ...args) =>
+    const hub = (r: number, ...args: Extrusion) =>
       panel(
-        Array.from({length: 12}, (_, i) => [5.62 + r * cos((i * TURN) / 2), 2.04 + r * sin((i * TURN) / 2)]),
+        Array.from({length: 12}, (_, i): Spot => [5.62 + r * cos((i * TURN) / 2), 2.04 + r * sin((i * TURN) / 2)]),
         ...args,
       )
     gold.push(hub(1.64, -0.95, 2.51, 0.14))
@@ -249,7 +261,7 @@ function greaves(dark, gold, violet, lights) {
     lights.push(hub(0.74, 2, 0.13, 0.08))
   }
   for (const y of [0, 4.1]) {
-    const arrow = (w, h, z, depth, bevel) =>
+    const arrow = (w: number, h: number, z: number, depth: number, bevel: number) =>
       facet(
         [
           [-w, -2.4],
@@ -269,17 +281,17 @@ function greaves(dark, gold, violet, lights) {
   }
 }
 
-function hardware(legs) {
+function hardware(legs: boolean) {
   const body = new T.Group(),
-    gold = [],
-    inlays = [],
-    dark = [],
-    lights = []
+    gold: Parts = [],
+    inlays: Parts = [],
+    dark: Parts = [],
+    lights: Parts = []
   const model = legs ? greaves : shell
   model(dark, gold, inlays, lights)
-  function plate(parts, material) {
+  function plate(parts: Parts, material: T.MeshBasicMaterial | T.MeshStandardMaterial) {
     const mesh = new T.Mesh(mergeGeometries(parts), material)
-    mesh.castShadow = mesh.receiveShadow = material.isMeshStandardMaterial === true
+    mesh.castShadow = mesh.receiveShadow = (material as T.MeshStandardMaterial).isMeshStandardMaterial === true
     body.add(mesh)
     for (const g of parts) g.dispose()
   }
@@ -310,7 +322,7 @@ function footprint() {
   return shadow
 }
 
-export function createSupply({scene, bvh, kind = 'shell'}) {
+export function createSupply({scene, bvh, kind = 'shell'}: {scene: T.Object3D; bvh: Kitchen; kind?: SupplyKind}) {
   const legs = kind === 'legs'
   const sites = supplySites(bvh),
     root = new T.Group(),
@@ -336,10 +348,10 @@ export function createSupply({scene, bvh, kind = 'shell'}) {
   scene.add(root)
 
   const target = new V(),
-    height = t => 12 + 1.2 * sin((t / 1000) * 3)
-  const siteAt = slot =>
+    height = (t: number) => 12 + 1.2 * sin((t / 1000) * 3)
+  const siteAt = (slot: number) =>
     !sites.length || (sites.length === 1 && legs !== (slot % 2 === 1)) ? null : sites[(slot + offset) % sites.length]
-  function touches(t, pos, open) {
+  function touches(t: number, pos: T.Vector3, open: Sightline) {
     const site = siteAt(Math.floor(t / SUPPLY_MS))
     if (!site || hypot(pos.x - site.x, pos.z - site.z) > REACH) return false
     target.copy(site)
@@ -354,7 +366,14 @@ export function createSupply({scene, bvh, kind = 'shell'}) {
     disposed = false,
     bearing = 0,
     contact = false
-  function step(t, active, player, armed, verdict = 'solo', wonPrevious = false) {
+  function step(
+    t: number,
+    active: boolean,
+    player: Seeker,
+    armed: boolean,
+    verdict: Verdict = 'solo',
+    wonPrevious = false,
+  ) {
     root.visible = available = contact = false
     if (!active || player.down || armed) touched.fill(-Infinity)
     if (disposed || !active || player.down || !sites.length || !Number.isFinite(t) || t < 0) return false
@@ -420,7 +439,7 @@ export function createSupply({scene, bvh, kind = 'shell'}) {
     available = true
     return false
   }
-  function recent(slot, t) {
+  function recent(slot: number, t: number) {
     const last = touched[slot % 2]
     return Math.floor(last / SUPPLY_MS) === slot && t - last <= GIVE_UP
   }
@@ -429,11 +448,11 @@ export function createSupply({scene, bvh, kind = 'shell'}) {
     disposed = true
     available = false
     root.removeFromParent()
-    const geometries = new Set()
-    root.traverse(o => {
+    const geometries = new Set<T.BufferGeometry>()
+    root.traverse((o: Part) => {
       if (o.isMesh) {
-        geometries.add(o.geometry)
-        o.material.dispose()
+        geometries.add(o.geometry!)
+        o.material!.dispose()
       }
     })
     for (const g of geometries) g.dispose()
@@ -450,3 +469,5 @@ export function createSupply({scene, bvh, kind = 'shell'}) {
     dispose,
   }
 }
+
+export type Supply = ReturnType<typeof createSupply>

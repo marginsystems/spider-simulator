@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -7,6 +6,11 @@ import {createPlayer, START} from '../src/player.ts'
 import {createSupply, supplySites, SUPPLY_MS} from '../src/net/supply.ts'
 import {createTable, CONTEST, BYTES} from '../src/net/table.ts'
 import {shape} from '../tools/table.ts'
+import type {Hunter} from '../src/net/table.ts'
+import type {Point} from '../src/net/track.ts'
+import type {BeatEvent, TableEvent} from '../src/net/wire.ts'
+
+type Visible = T.Object3D & Partial<Pick<T.Mesh<T.BufferGeometry, T.Material>, 'isMesh' | 'geometry' | 'material'>>
 
 const floor = new MeshBVH(new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2))
 const muted = new Proxy({}, {get: () => () => {}})
@@ -27,7 +31,7 @@ test('the shipped kitchen has short, walkable paths to every armour site', async
       t = slot * SUPPLY_MS
     player.reset()
     assert.equal(supply.step(t, true, player, false), false, 'the spider must move for it')
-    assert.ok(supply.pos.distanceTo(site) < 0.015)
+    assert.ok(supply.pos!.distanceTo(site) < 0.015)
     const yaw = Math.atan2(player.pos.x - site.x, player.pos.z - site.z)
     let taken = false
     for (let i = 1; i <= 120 && !taken; i++) {
@@ -41,28 +45,29 @@ test('the shipped kitchen has short, walkable paths to every armour site', async
 })
 
 const start = 1_000_000
-const hunter = (id, at = START.at.toArray(), t = start) => ({
-  id,
-  at,
-  t,
-  life: 1,
-  hunting: true,
-  mode: 'ground',
-  level: 1,
-  speed: 0,
-})
-function peer(id, others = []) {
+const hunter = (id: number, at: Point = START.at.toArray(), t = start) =>
+  ({
+    id,
+    at,
+    t,
+    life: 1,
+    hunting: true,
+    mode: 'ground',
+    level: 1,
+    speed: 0,
+  }) as Hunter & {t: number}
+function peer(id: number, others: number[] = []) {
   const player = spider(),
     shell = drop(),
     legs = createSupply({scene: new T.Scene(), bvh: floor, kind: 'legs'})
   const point = new T.Vector3(),
-    sent = []
+    sent: TableEvent[] = []
   const table = createTable({
     seat: () => ({home: [0, 0, 0], up: [0, 1, 0]}),
     send(e) {
       const text = JSON.stringify(e)
       assert.ok(text.length <= BYTES)
-      sent.push(JSON.parse(text))
+      sent.push(JSON.parse(text) as TableEvent)
     },
     touches: (i, at, t) => (i ? legs : shell).touches(t, point.fromArray(at), player.open),
   })
@@ -73,7 +78,7 @@ function peer(id, others = []) {
     shell,
     legs,
     sent,
-    visit(t, i = 0, life = 1) {
+    visit(t: number, i = 0, life = 1) {
       return (i ? legs : shell).step(
         t - table.round.start,
         true,
@@ -98,11 +103,11 @@ test('the earlier pose wins a contested supply, once per room, even when it arri
     q = hunter(2),
     t = start + 200
   a.table.step(start, [p, q])
-  const first = a.sent.at(-1)
+  const first = a.sent.at(-1)!
   b.table.hear(1, first, start)
   for (const x of [a, b]) {
     assert.equal(x.visit(start), false)
-    x.player.pos.copy(x.shell.pos)
+    x.player.pos.copy(x.shell.pos!)
     assert.equal(x.visit(t), false, 'no speculative equipment')
   }
   p.at = a.player.pos.toArray()
@@ -113,7 +118,7 @@ test('the earlier pose wins a contested supply, once per room, even when it arri
   a.table.step(t + 80, [p, q])
   assert.equal(a.visit(t + 80), false)
   assert.equal(a.shell.pos, null)
-  const won = a.sent.at(-1)
+  const won = a.sent.at(-1)!
   b.player.pos.copy(START.at)
   b.table.hear(1, won, t + 100)
   assert.ok(b.visit(t + 100))
@@ -122,7 +127,7 @@ test('the earlier pose wins a contested supply, once per room, even when it arri
   assert.equal(b.visit(t + 120), false, 'no replay after a swat consumed the shield')
   assert.equal(b.table.drop(0, t + 120, 2), 'taken', 'no grant to the next life')
   a.table.step(t + 700, [p, q])
-  c.table.hear(1, a.sent.at(-1), t + 710)
+  c.table.hear(1, a.sent.at(-1)!, t + 710)
   assert.equal(c.visit(t + 710), false)
   assert.equal(c.shell.pos, null, 'late arrival sees a spent stop')
   assert.equal(c.table.drop(1, t + 710, 1), 'open', 'legs are independent')
@@ -144,9 +149,9 @@ test('a last-moment contest survives the boundary alongside the next winner', ()
   const edge = start + SUPPLY_MS,
     t = edge - 100
   a.table.step(start, [p, q])
-  b.table.hear(1, a.sent.at(-1), start)
+  b.table.hear(1, a.sent.at(-1)!, start)
   b.visit(t)
-  b.player.pos.copy(b.shell.pos)
+  b.player.pos.copy(b.shell.pos!)
   q.at = b.player.pos.toArray()
   q.t = t
   assert.equal(b.visit(t), false)
@@ -160,7 +165,7 @@ test('a last-moment contest survives the boundary alongside the next winner', ()
     assert.equal(x.visit(edge), false)
     assert.ok(x.shell.pos, 'the new stop opens immediately')
   }
-  a.player.pos.copy(a.shell.pos)
+  a.player.pos.copy(a.shell.pos!)
   p.at = a.player.pos.toArray()
   a.table.step(edge, [p, q])
   a.table.step(t + CONTEST, [p, q])
@@ -169,7 +174,7 @@ test('a last-moment contest survives the boundary alongside the next winner', ()
   a.table.step(edge + CONTEST, [p, q])
   assert.ok(a.visit(edge + CONTEST))
 
-  const beat = a.sent.at(-1)
+  const beat = a.sent.at(-1)!
   b.table.hear(1, beat, edge + 250)
   assert.equal(b.table.drop(0, edge + 250, 1), 'taken')
   assert.equal(b.table.drop(0, edge + 250, 2, true), 'taken', 'no reward in another life')
@@ -189,9 +194,9 @@ test('a fresh earlier pose can start a contest and age past the cutoff during th
   const edge = start + SUPPLY_MS,
     t = edge - 100
   a.table.step(start, [p, q])
-  b.table.hear(1, a.sent.at(-1), start)
+  b.table.hear(1, a.sent.at(-1)!, start)
   b.visit(t)
-  b.player.pos.copy(b.shell.pos)
+  b.player.pos.copy(b.shell.pos!)
   assert.equal(b.visit(t), false)
   q.earlier = {run: 1, at: b.player.pos.toArray(), t}
   b.player.pos.copy(START.at)
@@ -199,7 +204,7 @@ test('a fresh earlier pose can start a contest and age past the cutoff during th
   a.table.step(t + 250, [p, q])
   assert.equal(a.table.drop(0, t + 250, 1, true), 'open')
   a.table.step(t + 250 + CONTEST, [p, q])
-  b.table.hear(1, a.sent.at(-1), t + 500)
+  b.table.hear(1, a.sent.at(-1)!, t + 500)
   assert.ok(b.visit(t + 500))
   assert.equal(b.table.drop(0, t + 500, 1), 'open')
   assert.equal(b.visit(t + 510), false)
@@ -214,22 +219,22 @@ test('a tie goes to the older player and each kind has a separate winner', () =>
     p = hunter(1),
     q = hunter(2)
   a.table.step(start, [p, q])
-  b.table.hear(1, a.sent.at(-1), start)
+  b.table.hear(1, a.sent.at(-1)!, start)
   const t = start + 200
   a.visit(t)
   b.visit(t, 1)
-  p.at = q.at = a.shell.pos.toArray()
+  p.at = q.at = a.shell.pos!.toArray()
   q.t = t
-  a.player.pos.copy(a.shell.pos)
+  a.player.pos.copy(a.shell.pos!)
   a.table.step(t, [q, p])
   assert.ok(a.visit(t))
   p.shield = true
-  b.player.pos.copy(b.legs.pos)
+  b.player.pos.copy(b.legs.pos!)
   q.at = b.player.pos.toArray()
   q.t = t + 1
   a.table.step(t + 1, [p, q])
   a.table.step(t + 1 + CONTEST, [p, q])
-  b.table.hear(1, a.sent.at(-1), t + 200)
+  b.table.hear(1, a.sent.at(-1)!, t + 200)
   assert.ok(b.visit(t + 200, 1))
   assert.equal(b.table.drop(0, t + 200, 1), 'taken')
   assert.equal(a.table.drop(1, t + 200, 1), 'taken')
@@ -239,7 +244,7 @@ test('a tie goes to the older player and each kind has a separate winner', () =>
 
 test('a guest waits for the elected host, ignores bad records, and requires its own contact', () => {
   const b = peer(2, [1]),
-    beat = {k: 'b', h: 1, s: start, n: 1, f: []}
+    beat: BeatEvent = {k: 'b', h: 1, s: start, n: 1, f: []}
   b.table.hear(1, beat, start)
   assert.equal(b.table.drop(0, start, 1), 'taken', 'older hosts have no shared supplies')
   b.table.hear(
@@ -278,7 +283,7 @@ test('the host validates life, pose time, gear, obstruction and eligibility befo
   a.table.step(start, [p])
   a.visit(start)
   let t = start + 800
-  const at = a.shell.pos.toArray(),
+  const at = a.shell.pos!.toArray(),
     q = hunter(2, at, t)
   const high = [at[0], at[1] + 0.03, at[2]]
   for (const bad of [
@@ -293,7 +298,7 @@ test('the host validates life, pose time, gear, obstruction and eligibility befo
     {t: start + 10_000},
     {at: high},
     {at: [1, 0, 1]},
-  ]) {
+  ] as Partial<Hunter>[]) {
     q.t = t
     a.table.step(t, [p, {...q, ...bad}])
     a.table.step(t + CONTEST, [p, {...q, ...bad}])
@@ -323,7 +328,7 @@ test('in a solo kitchen both supplies work immediately, and the next stop is fre
   a.table.step(start, [p])
   for (const [i, s] of [a.shell, a.legs].entries()) {
     assert.equal(a.visit(start, i), false)
-    a.player.pos.copy(s.pos)
+    a.player.pos.copy(s.pos!)
     p.at = a.player.pos.toArray()
     a.table.step(start + i + 1, [p, {...hunter(2, p.at), recorded: true}])
     assert.ok(a.visit(start + i + 1, i))
@@ -332,7 +337,7 @@ test('in a solo kitchen both supplies work immediately, and the next stop is fre
   }
   const next = start + SUPPLY_MS
   a.visit(next)
-  a.player.pos.copy(a.shell.pos)
+  a.player.pos.copy(a.shell.pos!)
   p.at = a.player.pos.toArray()
   a.table.step(next, [p])
   assert.ok(a.visit(next))
@@ -343,7 +348,7 @@ test('a paused, down, already armoured, hanging or obstructed spider cannot coll
   const s = drop(),
     p = spider()
   s.step(1000, true, p, false)
-  p.pos.copy(s.pos)
+  p.pos.copy(s.pos!)
   assert.equal(s.step(1000, false, p, false), false)
   assert.equal(s.pos, null)
   assert.equal(s.step(1000, true, p, true), false)
@@ -367,15 +372,15 @@ test('a kitchen without a landing spot stays empty, and leaving releases each me
   const scene = new T.Scene(),
     bvh = new MeshBVH(new T.PlaneGeometry(1, 1))
   const s = createSupply({scene, bvh}),
-    counts = new Map()
+    counts = new Map<T.Material | T.BufferGeometry, number>()
   assert.equal(s.step(5000, true, spider(), false), false)
   assert.equal(s.pos, null)
-  scene.traverse(o => {
+  scene.traverse((o: Visible) => {
     if (!o.isMesh) return
-    for (const resource of [o.material, o.geometry])
+    for (const resource of [o.material!, o.geometry!])
       if (!counts.has(resource)) {
         counts.set(resource, 0)
-        resource.addEventListener('dispose', () => counts.set(resource, counts.get(resource) + 1))
+        resource.addEventListener('dispose', () => counts.set(resource, counts.get(resource)! + 1))
       }
   })
   assert.ok(counts.size > 0)

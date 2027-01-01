@@ -1,41 +1,47 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {createInput} from '../src/input.ts'
+import type {Input, InputActions, InputParts} from '../src/input.ts'
 import {createCamera} from '../src/camera.ts'
 import {createOrbit} from '../src/orbit.ts'
 import {createPlayer} from '../src/player.ts'
 import {edge, hanging, sighted} from '../src/hunt.ts'
 import {REMIX} from '../src/remix.config.ts'
+import type {TestContext} from 'node:test'
+
+type Globals = Partial<Pick<typeof globalThis, 'document' | 'addEventListener' | 'innerWidth' | 'innerHeight'>>
+type LooseParts = Omit<InputParts, 'on'> & {on: Partial<InputActions>}
 
 const flat = new MeshBVH(new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2))
-function controls(t, scale = 1) {
+function controls(t: TestContext, scale = 1) {
   const win = new EventTarget(),
-    doc = new EventTarget(),
-    buttons = new Map()
-  doc.querySelector = selector => {
-    if (!buttons.has(selector)) buttons.set(selector, Object.assign(new EventTarget(), {setPointerCapture() {}}))
+    doc = new EventTarget() as Document,
+    buttons = new Map<string, HTMLElement>()
+  ;(doc as {querySelector(selector: string): Element | null | undefined}).querySelector = selector => {
+    if (!buttons.has(selector))
+      buttons.set(selector, Object.assign(new EventTarget() as HTMLElement, {setPointerCapture() {}}))
     return buttons.get(selector)
   }
-  doc.body = {classList: {remove() {}}}
-  const pad = doc.querySelector('#stick'),
-    nub = (pad.firstElementChild = {style: {}})
-  pad.getBoundingClientRect = () => ({
-    left: 100 - 56 * scale,
-    top: 100 - 56 * scale,
-    width: 112 * scale,
-    height: 112 * scale,
-  })
+  doc.body = {classList: {remove() {}}} as HTMLElement
+  const pad = doc.querySelector('#stick') as HTMLElement,
+    nub = ((pad as {firstElementChild: Element | null}).firstElementChild = {style: {}} as HTMLElement)
+  pad.getBoundingClientRect = () =>
+    ({
+      left: 100 - 56 * scale,
+      top: 100 - 56 * scale,
+      width: 112 * scale,
+      height: 112 * scale,
+    }) as DOMRect
   globalThis.document = doc
-  globalThis.addEventListener = win.addEventListener.bind(win)
+  ;(globalThis as Globals).addEventListener = win.addEventListener.bind(win) as typeof addEventListener
   const orbit = createOrbit(),
     cam = createCamera(new T.PerspectiveCamera(), orbit)
   const player = createPlayer(flat, {}),
-    actions = []
+    actions: string[] = []
   player.reset()
-  const hands = createInput({
+  const hands = (createInput as (parts: LooseParts) => Input)({
     screen: () => 'play',
     orbit,
     coarse: true,
@@ -59,13 +65,13 @@ function controls(t, scale = 1) {
   })
   t.after(() => {
     hands.dispose()
-    delete globalThis.document
-    delete globalThis.addEventListener
+    delete (globalThis as Globals).document
+    delete (globalThis as Globals).addEventListener
   })
   const finger =
-    selector =>
-    (type, id, x = 0, y = 0) =>
-      doc.querySelector(selector).dispatchEvent(
+    (selector: string) =>
+    (type: string, id: number, x = 0, y = 0) =>
+      doc.querySelector(selector)!.dispatchEvent(
         Object.assign(new Event(type), {
           pointerType: 'touch',
           pointerId: id,
@@ -73,7 +79,7 @@ function controls(t, scale = 1) {
           clientY: 100 + y * scale,
         }),
       )
-  const key = (type, code) => win.dispatchEvent(Object.assign(new Event(type), {code}))
+  const key = (type: string, code: string) => win.dispatchEvent(Object.assign(new Event(type), {code}))
   return {
     hands,
     cam,
@@ -93,10 +99,10 @@ test('the cursor jump during mouse capture leaves the camera alone on Play and R
   globalThis.innerWidth = 844
   globalThis.innerHeight = 390
   t.after(() => {
-    delete globalThis.innerWidth
-    delete globalThis.innerHeight
+    delete (globalThis as Globals).innerWidth
+    delete (globalThis as Globals).innerHeight
   })
-  const move = (movementX, movementY) =>
+  const move = (movementX: number, movementY: number) =>
     win.dispatchEvent(
       Object.assign(new Event('pointermove'), {
         pointerType: 'mouse',
@@ -107,7 +113,7 @@ test('the cursor jump during mouse capture leaves the camera alone on Play and R
       }),
     )
   for (let i = 1; i <= 2; i++) {
-    document.pointerLockElement = document.querySelector('#world')
+    ;(document as {pointerLockElement: Element | null}).pointerLockElement = document.querySelector('#world')
     move(-69, -219)
     document.dispatchEvent(new Event('pointerlockchange'))
     move(0, 0)
@@ -116,7 +122,7 @@ test('the cursor jump during mouse capture leaves the camera alone on Play and R
     move(1, 0)
     assert.equal(cam.yaw, -0.0023 * i)
     assert.ok(cam.free > 0)
-    document.pointerLockElement = null
+    ;(document as {pointerLockElement: Element | null}).pointerLockElement = null
     document.dispatchEvent(new Event('pointerlockchange'))
     cam.free = 0
   }
@@ -146,7 +152,7 @@ for (const scale of [1, 0.8])
 
 test('dragging Pounce acquires a fly without lifting the other thumb, and releases once', t => {
   const {cam, player, actions, stick, pounce, way} = controls(t)
-  const fly = (x, z) => ({alive: true, trip: 1, pos: player.pos.clone().add(new T.Vector3(x, 0, z))})
+  const fly = (x: number, z: number) => ({alive: true, trip: 1, pos: player.pos.clone().add(new T.Vector3(x, 0, z))})
   const behind = fly(0, 0.04),
     ahead = fly(0.05, -0.05)
   const target = () => sighted([behind, ahead], player, cam.yaw, flat)
@@ -161,7 +167,7 @@ test('dragging Pounce acquires a fly without lifting the other thumb, and releas
   pounce('pointermove', 2, 135)
   assert.ok(Math.abs(cam.yaw + 0.78) < 1e-8)
   assert.equal(target(), ahead)
-  player.plan(way(), cam.heading(), target().pos)
+  player.plan(way(), cam.heading(), target()!.pos)
   assert.ok(player.charging && player.prey)
   pounce('pointerup', 2, 135)
   pounce('lostpointercapture', 2)
@@ -207,7 +213,7 @@ test('keyboard and touch share one crouch until the last release', t => {
   assert.deepEqual(actions, ['press', 'release'])
 })
 test('under the table the arrow leads over the nearest edge, and does not jump at a corner', () => {
-  const at = (x, y, z) => new T.Vector3(x, y, z),
+  const at = (x: number, y: number, z: number) => new T.Vector3(x, y, z),
     out = new T.Vector3(),
     down = {up: at(0, -1, 0), mode: 'ground'}
   assert.ok(hanging({...down, pos: at(0.3, -0.04, 0.2)}))
@@ -218,5 +224,5 @@ test('under the table the arrow leads over the nearest edge, and does not jump a
   assert.deepEqual(out.toArray(), [0.3, -0.015, 0.48])
   assert.equal(edge(at(-0.8, -0.04, -0.1), null, out), 'x')
   assert.deepEqual(out.toArray(), [-0.86, -0.015, -0.1])
-  for (const was of ['x', 'z']) assert.equal(edge(at(0.66, -0.04, 0.27), was, out), was)
+  for (const was of ['x', 'z'] as const) assert.equal(edge(at(0.66, -0.04, 0.27), was, out), was)
 })

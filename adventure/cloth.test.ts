@@ -1,17 +1,25 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
-import {BRINK, HALF, cloth, clothShape, end, lift, locate, rise} from './towel.ts'
+import {HALF, cloth, clothShape, lift, locate, rise} from './towel.ts'
 import {createTrail} from './trail.ts'
 import {createPlayer} from '../src/player.ts'
 import {shape} from '../tools/table.ts'
+import type {BVHOptions} from 'three-mesh-bvh'
+import type {Player} from '../src/player.ts'
+import type {Place} from './towel.ts'
+import type {Edge, Gaze} from './trail.ts'
 
-globalThis.document ??= {
+type Brush = Partial<CanvasRenderingContext2D>
+type Bench = {createElement(name: 'canvas'): {getContext(kind: '2d'): Brush | null}}
+type Keys = [x: number, y: number]
+type Walk = [x: number, z: number, yaw: number, seconds: number]
+type Case = [x: number, z: number, yaw: number, keys: (t: number) => Keys]
+;(globalThis as {document?: Bench}).document ??= {
   createElement: () => ({
     getContext: () =>
-      new Proxy(
+      new Proxy<Brush>(
         {},
         {get: (_, k) => (k === 'createLinearGradient' ? () => ({addColorStop() {}}) : () => {}), set: () => true},
       ),
@@ -19,7 +27,7 @@ globalThis.document ??= {
 }
 const {createFlies, SEAT} = await import('../src/flies.ts'),
   browser = globalThis.document
-delete globalThis.document
+delete (globalThis as {document?: Document}).document
 const V = T.Vector3,
   R = 0.0052,
   {PI} = Math
@@ -28,12 +36,14 @@ const bare = await shape(),
   all = new Float32Array(bare.length + laid.length)
 all.set(bare)
 all.set(laid, bare.length)
-const mesh = a =>
-  new MeshBVH(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(a, 3)), {maxLeafTris: 8})
+const mesh = (a: Float32Array) =>
+  new MeshBVH(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(a, 3)), {
+    maxLeafTris: 8,
+  } as BVHOptions)
 const kitchen = mesh(all),
   cotton = mesh(laid)
 
-function spider(x, z, yaw) {
+function spider(x: number, z: number, yaw: number) {
   const count = {rescues: 0, climbs: 0}
   const p = createPlayer(kitchen, {
     land() {},
@@ -56,7 +66,7 @@ test('The cloth is one closed sheet with its faces outwards', () => {
     n = new V(),
     ray = new T.Ray(),
     at = new V(),
-    f = {}
+    f = {} as Place
   for (const [u, s] of [
     [0, 0.05],
     [0.06, 0.12],
@@ -76,7 +86,7 @@ test('The cloth is one closed sheet with its faces outwards', () => {
       `the picture and what is touched agree at ${u}, ${s}`,
     )
     assert.ok(
-      into.face.normal.dot(ray.direction) < 0 && out.face.normal.dot(ray.direction) > 0,
+      into.face!.normal.dot(ray.direction) < 0 && out.face!.normal.dot(ray.direction) > 0,
       'in at the front, out at the back',
     )
     assert.ok(out.distance - into.distance < 0.0012, 'a thin wall for the view')
@@ -91,7 +101,7 @@ test('The cloth is one closed sheet with its faces outwards', () => {
 
 test('A spider walks on the cloth and over the loose red thread from every side', () => {
   const input = new T.Vector2(0, 1),
-    ways = []
+    ways: Walk[] = []
   for (const x of [0.345, 0.36, 0.38, 0.4, 0.41, 0.42, 0.428, 0.44, 0.47, 0.5, 0.535]) ways.push([x, -0.255, 0, 0.95])
   for (const z of [-0.31, -0.35, -0.39, -0.44]) ways.push([0.57, z, PI / 2, 1.3], [0.31, z, -PI / 2, 1.3])
   ways.push([0.44, -0.36, PI / 2, 1], [0.44, -0.36, PI, 0.5], [0.36, -0.28, -0.7, 1])
@@ -106,7 +116,7 @@ test('A spider walks on the cloth and over the loose red thread from every side'
         p.update(1 / fps, input, yaw)
         if (p.pos.z < -0.455) break
         const near = kitchen.closestPointToPoint(p.pos)
-        if (!p.climb) assert.ok(near.distance > R - 0.0004, 'in the cloth. ' + where())
+        if (!p.climb) assert.ok(near!.distance > R - 0.0004, 'in the cloth. ' + where())
         assert.ok(p.pos.y - rise(p.pos.x, p.pos.z) > R - 0.0009, 'under the cloth. ' + where())
         still = i > fps * 0.2 && p.pos.distanceTo(was) * fps < 0.03 ? still + 1 / fps : 0
         assert.ok(still < 0.25, 'stuck. ' + where())
@@ -117,10 +127,10 @@ test('A spider walks on the cloth and over the loose red thread from every side'
     }
 })
 
-function scene(p, yaw) {
+function scene(p: Player, yaw: number) {
   const camera = new T.PerspectiveCamera(60, 16 / 9, 0.001, 8),
     input = new T.Vector2(),
-    cam = {yaw, pitch: 0.27}
+    cam: Gaze = {yaw, pitch: 0.27}
   const trail = createTrail({camera, player: p, bvh: kitchen, input, cam}),
     look = new V()
   const behind = () => {
@@ -129,7 +139,7 @@ function scene(p, yaw) {
     camera.updateMatrixWorld()
   }
   behind()
-  const frame = dt => {
+  const frame = (dt: number) => {
     if (!trail.descending) {
       p.update(dt, input, cam.yaw + (cam.hold || 0))
       behind()
@@ -146,7 +156,7 @@ function scene(p, yaw) {
 
 for (const fps of [20, 60, 120])
   test(`The climb takes over wherever the spider goes past the edge, without a jump, at ${fps} Hz`, () => {
-    const cases = {
+    const cases: Record<string, Case> = {
       'straight over': [0.44, -0.36, 0, () => [0, 1]],
       'along one selvage': [0.537, -0.36, 0, () => [0, 1]],
       'at a slant': [0.37, -0.37, -0.6, () => [0, 1]],
@@ -213,7 +223,7 @@ test('On the tabletop the climb ends at a selvage, and a leap can start there', 
   for (let i = 0; i < 60 && !trail.descending; i++) frame(1 / 60)
   assert.ok(trail.descending && trail.level)
   input.set(1, 0)
-  let edge = null
+  let edge: Edge | null = null
   for (let i = 0; i < 90; i++) {
     const e = frame(1 / 60)
     edge ||= e || null
@@ -227,7 +237,7 @@ test('On the tabletop the climb ends at a selvage, and a leap can start there', 
 test('Left and right are what they are in the picture while it hangs there', () => {
   for (const yaw of [0, PI]) {
     const p = spider(0.44, -0.4, yaw),
-      {camera, input, trail, frame} = scene(p, yaw),
+      {camera, input, frame} = scene(p, yaw),
       k = yaw ? -1 : 1
     input.set(0, k)
     for (let i = 0; i < 150; i++) frame(1 / 60)
@@ -270,7 +280,7 @@ test('The rescue thread goes round the outside of the towel and sets it down on 
   ]) {
     const p = spider(x, z, 0),
       idle = new T.Vector2()
-    p.mode = 'air'
+    p.mode = 'air' as Player['mode']
     p.leaping = true
     p.tie.set(x, rise(x, z) + 0.0004, z)
     p.vel.set(0, 0.35, -0.5)
@@ -278,7 +288,7 @@ test('The rescue thread goes round the outside of the towel and sets it down on 
       back = false
     for (let i = 0; i < 60 * 8 && !back; i++) {
       p.update(1 / 60, idle, 0)
-      if (p.mode === 'reel' && p.rope.x > 0) least = Math.min(least, kitchen.closestPointToPoint(p.pos).distance)
+      if (p.mode === 'reel' && p.rope!.x > 0) least = Math.min(least, kitchen.closestPointToPoint(p.pos)!.distance)
       back = p.count.rescues > 0 && p.mode === 'ground'
     }
     assert.ok(back, 'never came back at ' + x)
@@ -294,7 +304,7 @@ test('Flies come down on the cotton, whoever sent them', () => {
     flies = createFlies(new T.Scene(), kitchen, 5)
   let on = 0
   const {random} = Math
-  let seed = +process.env.SEED || 11
+  let seed = +process.env.SEED! || 11
   Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   try {
     for (let n = 0; n < 260; n++) {
@@ -305,7 +315,7 @@ test('Flies come down on the cotton, whoever sent them', () => {
           continue
         on++
         assert.ok(
-          Math.abs(cotton.closestPointToPoint(foot).distance) < 0.0003 || foot.y >= rise(foot.x, foot.z) - 0.0004,
+          Math.abs(cotton.closestPointToPoint(foot)!.distance) < 0.0003 || foot.y >= rise(foot.x, foot.z) - 0.0004,
           'in the cloth at ' + foot.toArray(),
         )
         assert.equal(lift(foot.x, foot.y, foot.z), 0, 'and it stays there')

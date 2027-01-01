@@ -1,5 +1,6 @@
-// @ts-nocheck
 import {Vector3} from 'three'
+import type {Vector3Like} from 'three'
+import type {Point} from './pipes.ts'
 
 export const NEST = new Vector3(0.145, 0.004, -1.835)
 export const spacing = 0.021,
@@ -7,7 +8,7 @@ export const spacing = 0.021,
   depth = 0.041
 export const DEN = new Vector3(NEST.x - spacing, NEST.y, lip - 0.015)
 
-function rounded(p, left, right, back, front, r) {
+function rounded(p: Point, left: number, right: number, back: number, front: number, r: number) {
   const x = Math.min(right, Math.max(left, p.x)),
     z = Math.min(front, Math.max(back, p.z))
   const dx = p.x - x,
@@ -27,7 +28,7 @@ function rounded(p, left, right, back, front, r) {
   }
 }
 
-export function resolveNest(p, companion, camera = false) {
+export function resolveNest(p: Point, companion: Vector3Like | null, camera = false) {
   const radius = camera ? 0.0035 : 0.012
   const near = p.z < -1.81 && p.z > -1.97 && p.x > 0.042 && p.x < 0.24
   if (near && p.y < 0.046 + radius) {

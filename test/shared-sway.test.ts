@@ -1,9 +1,11 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Vector3 as V} from 'three'
 import {createSway, DRAWN} from '../src/sway.ts'
+import type {Sway} from '../src/sway.ts'
 import {createSeat} from '../src/net/seat.ts'
+import type {Carrier, HungPose, Seat} from '../src/net/seat.ts'
+import type {Riding} from '../src/net/track.ts'
 import {HANG} from '../src/line-path.ts'
 
 const length = 0.48
@@ -11,9 +13,9 @@ function strand() {
   const size = [0, 0.16, 0.32, length]
   return createSway({points: size.map(x => new V(x, 0.3, 0)), size, length})
 }
-function ride(seat, line, a, y, extra = {}) {
+function ride(seat: Seat, line: Sway | null, a: number, y: number, extra: Partial<Riding> = {}) {
   const body = {pos: new V(a, 0.3 - HANG + y, 0), up: new V(0, -1, 0), forward: new V(1, 0, 0)}
-  const p = {mode: 'silk', vel: [0, 0.3, 0], riding: {distance: a, t: a / length, blend: 1, ...extra}}
+  const p: HungPose = {mode: 'silk', vel: [0, 0.3, 0], riding: {distance: a, t: a / length, blend: 1, ...extra}}
   return seat.ride(0.4, p, line, body)
 }
 
@@ -35,7 +37,7 @@ test('one strand bends under the player and two rivals, then stays pinned as eac
   const drawn = line.drawn()
   assert.equal(drawn.length, DRAWN)
   assert.ok(drawn[0].distanceTo(line.points[0]) < 1e-8)
-  assert.ok(drawn.at(-1).distanceTo(line.points.at(-1)) < 1e-8)
+  assert.ok(drawn.at(-1)!.distanceTo(line.points.at(-1)!) < 1e-8)
   for (const a of [0.1, 0.22, 0.36]) assert.ok(drawn.some(p => p.distanceTo(line.at(a, out)) < 0.0035))
   first.clear()
   assert.ok(line.loaded && line.ringing)
@@ -95,7 +97,7 @@ test('remote seats release only their own grip on switching lines, leaping, walk
   one.clear()
   assert.equal(b.loaded, false)
   ride(two, a, 0.1, -0.012)
-  assert.equal(two.ride(0.02, {mode: 'air', vel: [0, 0.1, 0]}, a, {}), null)
+  assert.equal(two.ride(0.02, {mode: 'air', vel: [0, 0.1, 0]}, a, {} as Carrier), null)
   assert.equal(a.loaded, false)
 })
 

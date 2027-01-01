@@ -1,14 +1,22 @@
-// @ts-nocheck
 import * as T from 'three'
 import {alloy, forge, TONES} from './alloy.ts'
+import type {Forge} from './alloy.ts'
+import type {Triple} from '../light.ts'
+import type {Leg, Spider} from '../spider.ts'
 import {SLEEVES, LAMPS, extends_, eased} from '../fit.ts'
 
 const {steel, brass, dark, rubber, legs: paint} = TONES,
   {sin, cos, PI} = Math,
   {clamp, lerp} = T.MathUtils
+
+type Look = {tone?: T.Color; rim?: number; kind?: number; lit?: boolean; cut?: number; lamp?: number}
+type SleeveRing = [y: number, radius: number, look?: Look]
+type Facet = [x: number, z: number, ridge: number]
+type Walking = Pick<Spider, 'gear'> & {legs: Pick<Leg, 'row' | 'side' | 'bones' | 'bone' | 'parts'>[]}
+
 const LONG = [4.8, 4.8, 4]
 
-const HALF = [
+const HALF: Facet[] = [
   [0.055, -1, 0.12],
   [0.095, -1, 0.2],
   [0.4, -0.985, 1],
@@ -20,10 +28,10 @@ const HALF = [
   [0.4, 0.92, -1],
   [0.26, 0.97, -1],
 ]
-const RING = [...HALF, ...HALF.map(([x, z, e]) => [-x, z, -e]).reverse()]
+const RING = [...HALF, ...HALF.map(([x, z, e]): Facet => [-x, z, -e]).reverse()]
 
-function sleeve(f, list) {
-  let last = null
+function sleeve(f: Forge, list: SleeveRing[]) {
+  let last: number[] | null = null
   for (const [y, r, {rim = 0, tone = paint, kind = 0, lit = false, cut = 0, lamp = 0} = {}] of list) {
     const row = RING.map(([x, z, ridge], i) => {
       const slot = i < 2 || i > RING.length - 3,
@@ -44,8 +52,8 @@ function sleeve(f, list) {
     last = row
   }
 }
-function ball(f, y, r, tone, kind = 1) {
-  let last = null
+function ball(f: Forge, y: number, r: number, tone: T.Color, kind = 1) {
+  let last: number[] | null = null
   for (let j = 0; j <= 12; j++) {
     const b = (j / 12) * PI,
       row = Array.from({length: 21}, (_, i) => {
@@ -56,15 +64,15 @@ function ball(f, y, r, tone, kind = 1) {
     last = row
   }
 }
-function arm(f, side, y0, y1, wide, round, x0, x1) {
-  const out = []
+function arm(f: Forge, side: number, y0: number, y1: number, wide: number, round: number, x0: number, x1: number) {
+  const out: [y: number, z: number][] = []
   for (let i = 0; i <= 12; i++) {
     const a = -PI / 2 + (i / 12) * PI
     out.push([y1 + round * cos(a), round * sin(a)])
   }
   out.push([y0, wide], [y0, -wide])
   const mid = [(y0 + y1) / 2, 0],
-    row = (x, k, rim) => {
+    row = (x: number, k: number, rim: number) => {
       const list = out.map(([y, z]) => f.corner(x * side, mid[0] + (y - mid[0]) * k, z * k, paint, 0, rim))
       list.push(list[0])
       return list
@@ -72,13 +80,13 @@ function arm(f, side, y0, y1, wide, round, x0, x1) {
   const rows = [row(x0, 1, 0.2), row(x1 - 0.035, 1, 1), row(x1, 0.93, 1), row(x1, 0.86, 0), row(x1, 0.02, 0)]
   for (let i = 1; i < rows.length; i++) f.skin(rows[i - 1], rows[i], side < 0)
 }
-function claw(f, side, path) {
+function claw(f: Forge, side: number, path: Triple[]) {
   const curve = new T.CatmullRomCurve3(path.map(([x, y, z]) => new T.Vector3(x * side, y, z))),
     p = new T.Vector3(),
     t = new T.Vector3(),
     a = new T.Vector3(),
     b = new T.Vector3()
-  let last = null
+  let last: number[] | null = null
   for (let j = 0; j <= 14; j++) {
     const k = j / 14
     curve.getPointAt(k, p)
@@ -229,9 +237,9 @@ function foot() {
   return f.geometry()
 }
 
-let pieces = null,
+let pieces: T.BufferGeometry[] | null = null,
   users = 0
-export function createLegs(scene, layer = 0) {
+export function createLegs(scene: T.Object3D, layer = 0) {
   pieces ??= [thigh(), shin(), foot()]
   users++
   const root = new T.Group(),
@@ -252,9 +260,9 @@ export function createLegs(scene, layer = 0) {
   scene.add(root)
   let progress = 0,
     seconds = 0,
-    gear = null,
+    gear: T.Vector4 | null = null,
     disposed = false
-  function update(dt, spider, armed, visible, seen = true) {
+  function update(dt: number, spider: Walking, armed: boolean | undefined, visible: boolean, seen = true) {
     progress = clamp(progress + dt * (armed ? 1 / 1.12 : -1 / 0.38), 0, 1)
     const on = visible && progress > 0
     root.visible = on && seen
@@ -289,9 +297,11 @@ export function createLegs(scene, layer = 0) {
     for (const mesh of sets) mesh.dispose()
     metal.dispose()
     if (!--users) {
-      for (const g of pieces) g.dispose()
+      for (const g of pieces!) g.dispose()
       pieces = null
     }
   }
   return {update, dispose}
 }
+
+export type Legs = ReturnType<typeof createLegs>

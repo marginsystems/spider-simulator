@@ -1,5 +1,4 @@
-// @ts-nocheck
-const around = (count, path) =>
+const around = (count: number, path: string) =>
   Array.from({length: count}, (_, i) => '<g transform="rotate(' + (360 * i) / count + ' 24 24)">' + path + '</g>').join(
     '',
   )
@@ -28,10 +27,10 @@ const pieces = [
   '<path fill="#8475cb" d="M3 21L15 7h18l12 14-21 22Z"/><path fill="#c3aefa" d="M3 21L15 7h18l12 14Z"/><path fill="#f6eeff" d="M15 7h18l-9 14Z"/><path fill="#dfdaff" d="M16 21h16l-8 22Z"/><path fill="#fff" d="M7 4l2 6 6 2-6 2-2 6-2-6-5-2 5-2Z"/>',
   '<circle cx="24" cy="9" r="5" stroke="#ffdd73" stroke-width="3"/><circle cx="24" cy="37" r="7" fill="#cf7e25"/><path fill="#ffc13f" d="M6 36q7-7 6-14a12 12 0 0 1 24 0q-1 7 6 14Z"/><path stroke="#fff3ae" stroke-width="3" d="M17 23q0-5 5-8"/><path stroke="#e58632" stroke-width="4" d="M10 32h28"/><path stroke="#ffeb92" stroke-width="4" d="M6 36h36"/>',
 ]
-export const piece = id =>
+export const piece = (id: number) =>
   '<svg aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke-linecap="round">' + pieces[id] + '</svg>'
 
-export const knots = [
+export const knots: [x: number, y: number][] = [
   [16, 25],
   [50, 17],
   [84, 25],

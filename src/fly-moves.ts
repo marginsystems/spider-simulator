@@ -1,59 +1,62 @@
-// @ts-nocheck
 import * as T from 'three'
 import {JOINTS, HEAD, ROSTRUM, HAUSTELLUM, ABDOMEN, LEGS, WINGS, BEAT, BODY, UNIT, FLOOR} from './bottle.ts'
+import type {PreyShape} from './bottle.ts'
+import type {Fly} from './flies.ts'
+import type {Triple} from './light.ts'
 
 const V = T.Vector3,
   {smoothstep, clamp, lerp} = T.MathUtils,
   TAU = Math.PI * 2,
-  ease = x => x * x * (3 - 2 * x)
+  ease = (x: number) => x * x * (3 - 2 * x)
 export const STAND = 0,
   FRONT = 1,
   HIND = 2,
   FEED = 3,
   WALK = 4,
   SPELL = 2.7
-export const dice = (f, n, k = 0) => {
+export type Act = typeof STAND | typeof FRONT | typeof HIND | typeof FEED | typeof WALK
+export const dice = (f: Pick<Fly, 'index'>, n: number, k = 0) => {
   const s = Math.sin((f.index + 1) * 127.1 + n * 311.7 + k * 74.7) * 43758.5453
   return s - Math.floor(s)
 }
-export function doing(f, time) {
+export function doing(f: Pick<Fly, 'index' | 'phase'>, time: number): {n: number; t: number; act: Act} {
   const u = time / SPELL + f.phase * 0.7,
     n = Math.floor(u),
     x = dice(f, n)
   return {n, t: (u - n) * SPELL, act: x < 0.4 ? FRONT : x < 0.57 ? HIND : x < 0.73 ? FEED : x < 0.9 ? WALK : STAND}
 }
 
-const STANCE = [
+const STANCE: [x: number, z: number][] = [
   [1.32, 2.7],
   [2.9, 0.22],
   [2.15, -3.5],
 ]
-const REACH = [
+const REACH: Triple[] = [
     [1.55, -2.5, 3],
     [3.05, -2.55, 0.35],
     [2.25, -2.75, -2.9],
   ],
-  REACHED = [
+  REACHED: Triple[] = [
     [1.05, -1.95, 2.15],
     [1.85, -1.95, 0.28],
     [1.6, -1.95, -2.05],
   ]
-const TUCK = [
+const TUCK: Triple[] = [
     [0.4, -2.05, 0.95],
     [1.05, -2.05, -1.75],
     [0.85, -2.1, -3.9],
   ],
-  TUCKED = [
+  TUCKED: Triple[] = [
     [0.55, -1.55, 1.95],
     [1.1, -1.6, -0.5],
     [0.95, -1.65, -2.6],
   ]
-const CURL = [
+const CURL: Triple[] = [
     [0.12, -1.75, 1.35],
     [0.1, -1.95, 0.2],
     [0.12, -1.8, -1.1],
   ],
-  CURLED = [
+  CURLED: Triple[] = [
     [0.8, -1.55, 1.95],
     [1.15, -1.75, 0.1],
     [0.85, -1.6, -1.9],
@@ -63,8 +66,22 @@ const SWING = 0.05,
   LIFT = 0.42,
   AWRY = 0.34
 
+export interface Foot {
+  at: T.Vector3
+  old: T.Vector3
+  up: T.Vector3
+  rest: T.Vector3
+  was: T.Vector3
+  from?: T.Vector3
+  t: number
+  down: number
+  held: boolean
+  lead?: number
+  out?: number
+  flight?: number
+}
 export const start = () => ({
-  feet: Array.from({length: 6}, () => ({
+  feet: Array.from({length: 6}, (): Foot => ({
     at: new V(),
     old: new V(),
     up: new V(0, 1, 0),
@@ -96,8 +113,22 @@ export const start = () => ({
   roll: 0,
   fresh: true,
 })
+export type Motion = ReturnType<typeof start>
+type Eased = Exclude<keyof Motion, 'feet' | 'fresh'>
+export type Ground = (point: T.Vector3, up: T.Vector3, unit: number) => void
+type Pose =
+  'g' | 'up' | 'home' | 'step' | 'moves' | 'alive' | 'trip' | 'time' | 'held' | 'sat' | 'alarm' | 'spread' | 'pop'
+export type Posed = Pick<Fly, 'index' | 'phase' | Pose> & Partial<Pick<Fly, 'flight'>>
+interface Stride extends Pick<Motion, 'front' | 'wipe' | 'hind' | 'dead'> {
+  flying: boolean
+  fresh: boolean
+  unit: number
+  rub: number
+  comb: number
+  left: number
+}
 
-export function createMoves(ground) {
+export function createMoves(ground: Ground) {
   const B = new T.Matrix4(),
     M = new T.Matrix4(),
     N = new T.Matrix4(),
@@ -122,7 +153,7 @@ export function createMoves(ground) {
     z = new V(),
     up = new V(),
     plan = new V()
-  function put(out, n, from, to, over) {
+  function put(out: Float32Array, n: number, from: T.Vector3, to: T.Vector3, over: T.Vector3) {
     z.subVectors(to, from).normalize()
     x.crossVectors(over, z)
     if (x.lengthSq() < 1e-8) x.set(1, 0, 0)
@@ -130,7 +161,7 @@ export function createMoves(ground) {
     y.crossVectors(z, x)
     out.set([x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, from.x, from.y, from.z, 1], n * 16)
   }
-  function bend(p, q, a, b, side, to) {
+  function bend(p: T.Vector3, q: T.Vector3, a: number, b: number, side: T.Vector3, to: T.Vector3) {
     u.subVectors(q, p)
     const d = clamp(u.length(), Math.abs(a - b) + 0.02, a + b - 0.002)
     u.normalize()
@@ -142,7 +173,7 @@ export function createMoves(ground) {
       .addScaledVector(v, Math.sqrt(Math.max(0, a * a - along * along)))
   }
   const DOWN = new V(0, -1, 0)
-  function leg(out, k, over) {
+  function leg(out: Float32Array, k: number, over: T.Vector3) {
     const [a, b, c, d] = JOINTS.legs[k >> 1].bone,
       n = LEGS + k * 4,
       foot = c + d,
@@ -160,24 +191,23 @@ export function createMoves(ground) {
     put(out, n + 2, ankle, mid, knee)
     put(out, n + 3, mid, toe, v.set(0, 1, 0).addScaledVector(knee, 0.2))
   }
-  const mix = (k, goal, foot, w) => {
+  const mix = (k: number, goal: T.Vector3, foot: T.Vector3, w: number) => {
     const {bone} = JOINTS.legs[k >> 1]
     toe.lerp(goal, w)
     ankle.lerp(goal.addScaledVector(foot, -(bone[2] + bone[3]) * 0.97), w)
   }
 
-  function pose(f, dt, time, model, out, open) {
+  function pose(f: Posed, dt: number, time: number, model: PreyShape, out: Float32Array, open: number) {
     const s = f.moves,
-      {g} = f,
       flying = f.alive && f.trip < 1,
       unit = UNIT * f.pop || UNIT,
-      go = (k, to, rate) => {
+      go = (k: Eased, to: number, rate: number) => {
         s[k] += (to - s[k]) * (1 - Math.exp(-dt * rate))
       }
     const {act, n, t} = doing(f, time),
       left = flying ? (1 - f.trip) * f.time : 0,
       calm = f.alive && !flying && f.alarm < 0.15 && f.sat > 0.5,
-      on = a => (calm && act === a ? 1 : 0),
+      on = (a: Act) => (calm && act === a ? 1 : 0),
       rub = TAU * 6.5 * time + f.phase,
       comb = TAU * 4.2 * time
     const fresh = s.fresh || dt > 0.3
@@ -224,7 +254,7 @@ export function createMoves(ground) {
     B.toArray(out, BODY * 16)
 
     const look = Math.floor(time / 0.42 + f.phase * 5),
-      idle = k => dice(f, look, k + 20) - 0.5,
+      idle = (k: number) => dice(f, look, k + 20) - 0.5,
       still = calm && act !== FEED ? 1 - front : 0
     go('yaw', still * idle(0) * 0.5 + front * (1 - wipe) * 0.05 * Math.sin(comb * 0.5), 34)
     go(
@@ -307,13 +337,21 @@ export function createMoves(ground) {
     out.set([wide * smoothstep(open, 0.25, 1.5), turn, Math.min(open, TAU), wide], BEAT * 16)
   }
 
-  function legs(f, s, dt, time, out, {flying, fresh, unit, rub, comb, left, front, wipe, hind, dead}) {
+  function legs(
+    f: Posed,
+    s: Motion,
+    dt: number,
+    time: number,
+    out: Float32Array,
+    {flying, fresh, unit, rub, comb, left, front, wipe, hind, dead}: Stride,
+  ) {
     const {g} = f,
       {feet} = s
     back.copy(g.quaternion).invert()
     up.set(0, 1, 0).applyQuaternion(g.quaternion)
-    const local = (p, to) => to.copy(p).sub(g.position).applyQuaternion(back).divideScalar(unit),
-      world = (p, to) => to.copy(p).multiplyScalar(unit).applyQuaternion(g.quaternion).add(g.position)
+    const local = (p: T.Vector3, to: T.Vector3) => to.copy(p).sub(g.position).applyQuaternion(back).divideScalar(unit),
+      world = (p: T.Vector3, to: T.Vector3) =>
+        to.copy(p).multiplyScalar(unit).applyQuaternion(g.quaternion).add(g.position)
     let step = -1,
       worst = AWRY
     const busy = [false, false]
@@ -336,12 +374,12 @@ export function createMoves(ground) {
     })
     if (!flying && !dead)
       feet.forEach((o, k) => {
-        if (o.held && o.t >= 1 && o.out > worst && !busy[0] && !busy[1]) {
-          worst = o.out
+        if (o.held && o.t >= 1 && o.out! > worst && !busy[0] && !busy[1]) {
+          worst = o.out!
           step = TRIPOD[k]
         }
       })
-    const surface = p => {
+    const surface = (p: T.Vector3) => {
       p.addScaledVector(up, -unit * 0.03)
       ground(p, up, unit)
       return p.addScaledVector(up, unit * 0.03)
@@ -388,7 +426,7 @@ export function createMoves(ground) {
         }
       }
       o.down = clamp(o.down + (o.held ? dt / 0.045 : -dt / 0.075), 0, 1)
-      if (fresh || (o.held && o.out > 4.5)) {
+      if (fresh || (o.held && o.out! > 4.5)) {
         if (o.held) {
           o.at.copy(surface(plan.copy(o.rest)))
           o.t = 1
@@ -397,7 +435,7 @@ export function createMoves(ground) {
       } else if (o.held && cleans > 0.96) {
         o.at.copy(surface(plan.copy(o.rest)))
         o.t = 1
-      } else if (o.held && step === TRIPOD[k] && o.out > 0.1) {
+      } else if (o.held && step === TRIPOD[k] && o.out! > 0.1) {
         o.from ||= new V()
         o.from.copy(o.at)
         o.at.copy(surface(plan.copy(o.rest)))
@@ -409,7 +447,7 @@ export function createMoves(ground) {
           plan.copy(o.at)
           if (o.t < 1) {
             const w = ease(o.t)
-            plan.lerpVectors(o.from, o.at, w).addScaledVector(up, Math.sin(Math.PI * w) * LIFT * unit)
+            plan.lerpVectors(o.from!, o.at, w).addScaledVector(up, Math.sin(Math.PI * w) * LIFT * unit)
           }
           local(plan, way)
         } else way.copy(o.old)
@@ -424,7 +462,7 @@ export function createMoves(ground) {
         .set(m * 0.75, 0.6, pair === 0 ? 0.35 : 0)
         .lerp(pole.set(m * 0.4, 1, pair === 0 ? 0.15 : pair === 2 ? -0.12 : 0), ease(o.down))
       if (pair === 0) knee.lerp(pole.set(m, 0.55, -0.1), Math.max(front, 0) * 0.8).normalize()
-      let bow = DOWN
+      const bow = DOWN
       if (cleans > 0.004) {
         const c = ease(clamp(cleans, 0, 1)),
           turn = rub + (m < 0 ? Math.PI : 0)
@@ -477,3 +515,5 @@ export function createMoves(ground) {
   }
   return pose
 }
+
+export type Moves = ReturnType<typeof createMoves>

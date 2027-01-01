@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -7,10 +6,13 @@ import {NodeIO} from '@gltf-transform/core'
 import {ALL_EXTENSIONS} from '@gltf-transform/extensions'
 import {MeshoptDecoder} from 'meshoptimizer'
 import {createPlayer, takeoff, ballistics, START, EDGE, G} from '../src/player.ts'
+import type {Mode, Player} from '../src/player.ts'
+
+type Log = (string | symbol)[]
 
 const nothing = new Proxy({}, {get: () => () => {}})
-function world(...parts) {
-  const all = []
+function world(...parts: T.BufferGeometry[]) {
+  const all: number[] = []
   for (const g of parts) all.push(...(g.index ? g.toNonIndexed() : g).attributes.position.array)
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(all, 3))
@@ -70,7 +72,7 @@ test('a pounce crouches, flies one arc and lands on the fly', () => {
     [-0.22, 0.28],
     [-0.29, 0.3],
   ]) {
-    const log = [],
+    const log: Log = [],
       p = createPlayer(world(table()), new Proxy({}, {get: (_, k) => () => log.push(k)})),
       fly = new T.Vector3(x, 0.0037, z)
     p.reset()
@@ -90,7 +92,7 @@ test('a pounce crouches, flies one arc and lands on the fly', () => {
       if (p.mode === 'ground') p.plan(idle, forward, fly)
       p.update(1 / 60, idle, forward)
       near = Math.min(near, p.pos.distanceTo(fly))
-      if (p.mode === 'air') {
+      if ((p.mode as Mode) === 'air') {
         const up = Math.sign(p.vel.y)
         if (up !== last) {
           turns++
@@ -105,9 +107,9 @@ test('a pounce crouches, flies one arc and lands on the fly', () => {
   }
 })
 test('the jump matches the published measurements', () => {
-  const short = takeoff(0.03, 0),
-    long = takeoff(0.06, 0),
-    deg = a => (a * 180) / Math.PI
+  const short = takeoff(0.03, 0)!,
+    long = takeoff(0.06, 0)!,
+    deg = (a: number) => (a * 180) / Math.PI
   assert.ok(Math.abs(short.speed - 0.573) < 0.049, 'short ' + short.speed)
   assert.ok(Math.abs(long.speed - 0.833) < 0.031, 'long ' + long.speed)
   assert.ok(deg(long.angle) > 20 && deg(long.angle) < 28.5, 'angle ' + deg(long.angle))
@@ -119,18 +121,18 @@ test('the jump matches the published measurements', () => {
     [0.05, 0.03],
     [0.1, -0.03],
   ]) {
-    const {speed, angle, time} = ballistics(x, y)
+    const {speed, angle, time} = ballistics(x, y)!
     assert.ok(Math.abs(speed * Math.sin(angle) * time - (G * time * time) / 2 - y) < 1e-6, 'arc misses ' + x + ',' + y)
   }
 })
 test('pausing in a crouch does not fire a leap', () => {
-  const log = [],
+  const log: Log = [],
     p = createPlayer(
       world(new T.BoxGeometry(1.8, 0.03, 1).translate(0, -0.015, 0)),
       new Proxy({}, {get: (_, k) => () => log.push(k)}),
     )
   p.reset()
-  const step = n => {
+  const step = (n: number) => {
     for (let i = 0; i < n; i++) {
       p.plan(idle, 0, null)
       p.update(1 / 60, idle, 0)
@@ -151,15 +153,15 @@ test('pausing in a crouch does not fire a leap', () => {
 })
 const top = () => new T.BoxGeometry(EDGE[0] * 2, 0.035, EDGE[1] * 2).translate(0, -0.0175, 0)
 test('falling off the table reels the spider back on', () => {
-  const log = [],
+  const log: Log = [],
     p = createPlayer(world(top()), new Proxy({}, {get: (_, k) => () => log.push(k)}))
   p.reset()
   p.mode = 'air'
   p.airTime = 1
   p.pos.set(0.2, 0.05, 0.6)
   p.vel.set(0, 0, 0.3)
-  let last = p.pos.clone(),
-    jump = 0
+  const last = p.pos.clone()
+  let jump = 0
   for (let i = 0; i < 240; i++) {
     p.update(1 / 60, idle, 0)
     jump = Math.max(jump, p.pos.distanceTo(last))
@@ -171,7 +173,7 @@ test('falling off the table reels the spider back on', () => {
   assert.ok(jump < 0.04, 'teleported ' + jump)
 })
 test('it hangs on its thread, then climbs it, and the thread is bent over the edge of the table', () => {
-  const log = [],
+  const log: Log = [],
     p = createPlayer(world(top()), new Proxy({}, {get: (_, k) => () => log.push(k)}))
   p.reset()
   p.safe.set(0.2, 0.0052, 0.45)
@@ -179,7 +181,7 @@ test('it hangs on its thread, then climbs it, and the thread is bent over the ed
   p.airTime = 1
   p.pos.set(0.2, -0.02, 0.54)
   p.vel.set(0, -0.6, 0.3)
-  const long = q => {
+  const long = (q: T.Vector3) => {
     const lip = p.over(q)
     return lip ? lip.distanceTo(q) + lip.distanceTo(p.tie) : q.distanceTo(p.tie)
   }
@@ -187,8 +189,8 @@ test('it hangs on its thread, then climbs it, and the thread is bent over the ed
     high = -9,
     rope = 0,
     turn = 0,
-    before = null
-  for (let i = 0; i < 300 && p.mode !== 'ground'; i++) {
+    before: T.Quaternion | null = null
+  for (let i = 0; i < 300 && (p.mode as Mode) !== 'ground'; i++) {
     p.update(1 / 60, idle, 0)
     if (!p.rope) continue
     rope++
@@ -210,13 +212,14 @@ test('it hangs on its thread, then climbs it, and the thread is bent over the ed
   assert.ok(log.includes('back'))
   assert.equal(p.over(p.tie), null)
 })
-const drop = (p, x, z) => {
+const drop = (p: Player, x: number, z: number) => {
     p.mode = 'air'
     p.airTime = 1
     p.pos.set(x, -0.2, z)
     p.vel.set(0, -1.5, 0)
   },
-  inland = (x, z) => new T.Vector3(Math.min(0.83, Math.max(-0.83, x)), 0.0052, Math.min(0.45, Math.max(-0.45, z)))
+  inland = (x: number, z: number) =>
+    new T.Vector3(Math.min(0.83, Math.max(-0.83, x)), 0.0052, Math.min(0.45, Math.max(-0.45, z)))
 test('off any side of the table, or from under it, it never jumps to another place', () => {
   for (const [x, z] of [
     [0.2, 0.5],
@@ -254,7 +257,7 @@ test('back on the table it does not glide through what stands there, nor right a
       [top(), box],
     ],
     [[-0.6, -0.3], [top()]],
-  ]) {
+  ] as [safe: number[], parts: T.BufferGeometry[]][]) {
     const p = createPlayer(world(...parts), nothing)
     p.reset()
     p.safe.set(safe[0], 0.0052, safe[1])
@@ -268,7 +271,7 @@ test('back on the table it does not glide through what stands there, nor right a
   }
 })
 test('after a leap from under the table it hangs on the thread it glued on there, and climbs back to that place', () => {
-  const log = [],
+  const log: Log = [],
     p = createPlayer(world(top()), new Proxy({}, {get: (_, k) => () => log.push(k)}))
   p.reset()
   p.pos.set(0.3, -0.0402, 0.1)
@@ -279,7 +282,7 @@ test('after a leap from under the table it hangs on the thread it glued on there
     last = from.clone()
   let jump = 0,
     low = 0,
-    tilt = null
+    tilt: number | null = null
   log.length = 0
   p.press()
   for (let i = 0; i < 20; i++) {
@@ -297,7 +300,7 @@ test('after a leap from under the table it hangs on the thread it glued on there
     if (p.rope) assert.equal(p.over(p.pos), null, 'its thread goes round the edge')
   }
   assert.deepEqual(log, ['jump', 'rescue', 'back'])
-  assert.ok(tilt < -0.93, 'arrives half turned, ' + tilt)
+  assert.ok(tilt! < -0.93, 'arrives half turned, ' + tilt)
   assert.ok(low < -0.15)
   assert.ok(jump < 0.045, 'jumped ' + jump)
   assert.equal(p.mode, 'ground')
@@ -319,7 +322,7 @@ test('the edge is where the table in the game ends', async () => {
     for (const p of n.getMesh()?.listPrimitives() ?? [])
       if (p.getMaterial()?.getName() === 'table wood') {
         m.fromArray(n.getWorldMatrix())
-        const at = p.getAttribute('POSITION')
+        const at = p.getAttribute('POSITION')!
         for (let i = 0; i < at.getCount(); i++) {
           v.fromArray(at.getElement(i, [])).applyMatrix4(m)
           far[0] = Math.max(far[0], Math.abs(v.x))
@@ -330,7 +333,7 @@ test('the edge is where the table in the game ends', async () => {
 })
 test('struck on the very edge of the table, it comes to rest on top with its whole body', () => {
   const p = createPlayer(world(new T.BoxGeometry(1.8, 0.03, 1).translate(0, -0.015, 0)), nothing)
-  for (const [y, z, n] of [
+  for (const [y, z] of [
     [0.004, 0.503, 0.8],
     [0.0052, 0.496, 0],
     [-0.004, 0.505, 1],

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -18,30 +17,56 @@ import {
   SAVED,
 } from '../src/net/fight.ts'
 import {pack, unpack, STATE} from '../src/net/track.ts'
+import type {Fight, Outcome} from '../src/net/fight.ts'
+import type {Point, Report} from '../src/net/track.ts'
+import type {GameEvent} from '../src/net/wire.ts'
+
+interface Entrant {
+  id: number
+  name: string
+  at: Point
+  up: boolean
+  leaping: boolean
+  saved: boolean
+  thrown: [from: number, what: Outcome, dir: Point][]
+  answered: [id: number, what: Outcome, left: number][]
+  seen: [from: number, to: number, what: Outcome][]
+}
+interface Fighting extends Entrant {
+  fight: Fight
+}
+interface Letter {
+  at: number
+  to: Fighting
+  from: number
+  text: string
+}
+type Rubbish = {[field in 'k' | 'to' | 'n' | 'p' | 'd' | 'r' | 'l']?: unknown}
+type Ring = ReturnType<typeof ring>
 
 function ring(names = ['a', 'b', 'c'], late = 60) {
-  const all = [],
-    post = []
+  const all: Fighting[] = [],
+    post: Letter[] = []
   let t = 1e6
   const k = {
     all,
     get t() {
       return t
     },
-    run(ms) {
+    run(ms: number) {
       for (const end = t + ms; t < end;) {
         t += 16
         for (let i = 0; i < post.length; i++)
           if (post[i].at <= t) {
             const {to, from, text} = post.splice(i--, 1)[0]
-            to.fight.hear(from, JSON.parse(text), t)
+            to.fight.hear(from, JSON.parse(text) as GameEvent, t)
           }
         for (const p of all) p.fight.step(t)
       }
     },
   }
   names.forEach((name, i) => {
-    const p = {
+    const p: Entrant & Partial<Fighting> = {
       id: i + 1,
       name,
       at: [i * 0.05, 0.005, 0],
@@ -67,11 +92,11 @@ function ring(names = ['a', 'b', 'c'], late = 60) {
       answered: (id, what, left) => p.answered.push([id, what, left]),
       seen: (from, to, what) => p.seen.push([from, to, what]),
     })
-    all.push(p)
+    all.push(p as Fighting)
   })
   return k
 }
-const hit = (k, p, o) => {
+const hit = (k: Ring, p: Fighting, o: Fighting) => {
   p.fight.strike(o.id, o.at, [1, 0, 0], k.t)
   k.run(200)
 }
@@ -104,7 +129,7 @@ test('three hits beat a spider, the one who struck hears of it, and so does ever
   ])
   assert.equal(a.fight.waiting, 0)
   hit(k, a, b)
-  assert.equal(a.answered.at(-1)[1], NOTHING, 'one that is beaten cannot be hit again')
+  assert.equal(a.answered.at(-1)![1], NOTHING, 'one that is beaten cannot be hit again')
   b.fight.nerve.come(k.t)
   assert.equal(b.fight.nerve.left, MOST)
 })
@@ -209,8 +234,8 @@ test('nobody can be hit from afar, while they are away, or by rubbish', () => {
     {k: 'r', to: 2, n: 1, r: 9, l: 1},
     {k: 'r', to: 2, n: 77, r: 2, l: 0},
     {k: 'r', to: null, n: 1, r: 1, l: 1},
-  ])
-    b.fight.hear(1, e, k.t)
+  ] as Rubbish[])
+    b.fight.hear(1, e as GameEvent, k.t)
   assert.equal(b.fight.nerve.left, MOST)
   assert.deepEqual(b.answered, [])
   assert.deepEqual(b.thrown, [])
@@ -237,7 +262,7 @@ test('a fast pounce does not slip past between two pictures', () => {
   assert.equal(n.take(SAFE + 5e5 + MERCY), STRUCK)
 })
 test('what the others need to know about a fight goes along with every place, and an older game is simply not in it', () => {
-  const p = {
+  const p: Report = {
       t: 5000,
       at: [0.1, 0.005, -0.2],
       q: [0, 0, 0, 1],
@@ -255,8 +280,8 @@ test('what the others need to know about a fight goes along with every place, an
       caught: 3,
       colour: 5,
     },
-    full = {...p, nerve: 2, safe: true, hurt: true, beaten: false, wave: true, threat: false}
-  const got = unpack(pack(full), 5000)
+    full: Report = {...p, nerve: 2, safe: true, hurt: true, beaten: false, wave: true, threat: false}
+  const got = unpack(pack(full), 5000)!
   assert.equal(pack(full).length, STATE)
   for (const k of [
     'mode',
@@ -271,10 +296,10 @@ test('what the others need to know about a fight goes along with every place, an
     'beaten',
     'wave',
     'threat',
-  ])
+  ] as const)
     assert.equal(got[k], full[k], k)
-  assert.equal(unpack(pack({...full, beaten: true, threat: true, nerve: 0}), 5000).beaten, true)
-  const old = unpack(pack(p), 5000)
+  assert.equal(unpack(pack({...full, beaten: true, threat: true, nerve: 0}), 5000)!.beaten, true)
+  const old = unpack(pack(p), 5000)!
   assert.deepEqual(
     [old.nerve, old.safe, old.hurt, old.beaten, old.wave, old.threat],
     [0, false, false, false, false, false],
@@ -283,14 +308,14 @@ test('what the others need to know about a fight goes along with every place, an
 test('whoever won cannot hit the loser again for a while, unless the loser starts it', () => {
   const k = ring(),
     [a, b, c] = k.all,
-    beat = (p, o) => {
+    beat = (p: Fighting, o: Fighting) => {
       for (let n = 0; n < 3; n++) {
         hit(k, p, o)
         k.run(MERCY)
       }
     }
   beat(a, b)
-  assert.equal(b.thrown.at(-1)[1], BEATEN)
+  assert.equal(b.thrown.at(-1)![1], BEATEN)
   b.fight.nerve.come(k.t)
   k.run(SAFE + 100)
   hit(k, a, b)

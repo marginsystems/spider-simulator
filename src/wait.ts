@@ -1,4 +1,3 @@
-// @ts-nocheck
 import {MathUtils} from 'three'
 import {$, swap} from './hud.ts'
 
@@ -6,10 +5,10 @@ export function createWait() {
   let shown = 0,
     number = -1,
     words = '',
-    upTimer = 0
+    upTimer: ReturnType<typeof setTimeout> | 0 = 0
   const button = () => {
     $('#go').classList.add('ready')
-    $('#play').disabled = false
+    ;($('#play') as HTMLButtonElement).disabled = false
   }
   return {
     failed: false,
@@ -23,7 +22,7 @@ export function createWait() {
     get all() {
       return 0.5 * this.bytes + 0.5 * this.built
     },
-    step(real) {
+    step(real: number) {
       const goal = this.late
         ? this.all
         : Math.min(1, Math.max(this.all, Math.min(this.all + 0.05, shown + 0.012 * real)))
@@ -45,7 +44,7 @@ export function createWait() {
     },
     done() {
       button()
-      $('#open').disabled = false
+      ;($('#open') as HTMLButtonElement).disabled = false
       clearTimeout(upTimer)
       upTimer = setTimeout(() => {
         upTimer = 0
@@ -62,3 +61,5 @@ export function createWait() {
     },
   }
 }
+
+export type Wait = ReturnType<typeof createWait>

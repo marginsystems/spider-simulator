@@ -1,4 +1,3 @@
-// @ts-nocheck
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
@@ -6,8 +5,24 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {lit} from '../src/light.ts'
 import {aside} from './aside.ts'
 import {NEST, spacing, depth as retreatDepth, lip} from './nest.ts'
+import type {Ids} from './heavy.ts'
+import type {Resource, Rest, Slot, Tally} from './picture.ts'
 
-const beds = {
+export type Bare = T.Object3D & {
+  isMesh?: undefined
+  isInstancedMesh?: undefined
+  geometry?: undefined
+  material?: undefined
+}
+export type Piece = T.Mesh<T.BufferGeometry, T.MeshStandardMaterial> & {isInstancedMesh?: undefined}
+export type Patch = T.InstancedMesh<T.BufferGeometry, T.MeshStandardMaterial>
+export type Garden = T.Group & {dispose(): void}
+type Placement = [x: number, z: number, scale: number, yaw: number, ground?: number, growth?: number]
+type Fern = 'fern_02_a' | 'fern_02_b' | 'fern_02_c' | 'fern_02_d'
+type Packed = T.BufferAttribute & Partial<Pick<T.InterleavedBufferAttribute, 'data' | 'offset'>>
+type Point = (s: number, t: number) => T.Vector3
+
+const beds: Record<Fern, Placement[]> = {
   fern_02_a: [
     [0.326, -1.947, 0.113, 0.75, 0],
     [0.777, -2.107, 0.18, 3.11, 0.071],
@@ -43,7 +58,7 @@ const beds = {
     [0.151, -1.946, 0.137, 3.68, 0],
   ],
 }
-const stones = [
+const stones: Placement[] = [
   [0.301, -1.922, 0.179, 0.78, -0.005],
   [0.353, -1.936, 0.148, 1.98, -0.006],
   [0.946, -1.767, 0.162, 0.145, -0.006],
@@ -64,13 +79,13 @@ const stones = [
   [0.245, -1.887, 0.132, 1.25, -0.003],
 ]
 
-function plant(root, mesh, positions, ground, preserveTransform = false) {
-  const cells = new Map()
+function plant(root: T.Object3D, mesh: Piece, positions: Placement[], ground: number, preserveTransform = false) {
+  const cells = new Map<number, Placement[]>()
   for (const placement of positions) {
     const [x, z] = placement
     const key = 3 * Math.floor(z / 0.125) + (z < 0 && x > 0.275 ? 2 : x > 0 ? 1 : 0)
     if (!cells.has(key)) cells.set(key, [])
-    cells.get(key).push(placement)
+    cells.get(key)!.push(placement)
   }
   for (const batch of cells.values()) {
     const group = new T.InstancedMesh(mesh.geometry, mesh.material, batch.length)
@@ -90,8 +105,8 @@ function plant(root, mesh, positions, ground, preserveTransform = false) {
   }
 }
 
-async function treeCells(source, divisions) {
-  const position = source.attributes.position
+async function treeCells(source: T.BufferGeometry, divisions: number) {
+  const position = source.attributes.position as Packed
   const data = position.array,
     stride = position.data?.stride ?? position.itemSize
   if (!position.normalized || !(data instanceof Int16Array)) return [source]
@@ -99,7 +114,7 @@ async function treeCells(source, divisions) {
     data,
     stride,
     offset: position.offset ?? 0,
-    ids: source.index.array,
+    ids: source.index!.array as Ids,
     divisions,
   })
   const index = new T.BufferAttribute(sorted, 1)
@@ -117,7 +132,7 @@ async function treeCells(source, divisions) {
   })
 }
 
-async function plantTrees(root, tree) {
+async function plantTrees(root: T.Object3D, tree: Piece) {
   const parts = await treeCells(tree.geometry, tree.material.alphaTest ? 6 : 3)
   for (const [x, z, scale, yaw] of [
     [-0.52, 0.24, 0.39, -0.37],
@@ -136,7 +151,7 @@ async function plantTrees(root, tree) {
   }
 }
 
-function addMesh(root, name, geometry, material) {
+function addMesh(root: T.Object3D, name: string, geometry: T.BufferGeometry, material: T.MeshStandardMaterial) {
   const mesh = new T.Mesh(geometry, lit(material, {still: true}))
   mesh.name = name
   mesh.castShadow = mesh.receiveShadow = true
@@ -144,7 +159,7 @@ function addMesh(root, name, geometry, material) {
   return mesh
 }
 
-function surface(w, h, point, uv) {
+function surface(w: number, h: number, point: Point, uv?: (s: number, t: number) => [u: number, v: number]) {
   const grid = new T.PlaneGeometry(1, 1, w, h)
   const a = grid.attributes
   for (let i = 0; i < a.position.count; i++) {
@@ -157,18 +172,18 @@ function surface(w, h, point, uv) {
   grid.computeVertexNormals()
   return grid
 }
-const width = s => Math.pow(Math.sin(Math.PI * s), 0.59)
-function leaf(s, t) {
+const width = (s: number) => Math.pow(Math.sin(Math.PI * s), 0.59)
+function leaf(s: number, t: number) {
   const r = width(s),
     v = 2 * t - 1
   const curl = 0.94 + 0.26 * v - 0.37 * v * v + 0.07 * Math.abs(v) + 0.022 * Math.sin(40 * s + v) * v
   return new T.Vector3(0.083 + 0.124 * s, 0.00015 + 0.041 * r * curl, -1.887 + 0.035 * r * v + 0.003 * Math.sin(7 * s))
 }
-function tube(points, radius, sides = 5) {
+function tube(points: T.Vector3[], radius: number, sides = 5) {
   return new T.TubeGeometry(new T.CatmullRomCurve3(points), points.length * 2, radius, sides)
 }
 
-async function keepsake(home, rest) {
+async function keepsake(home: T.Object3D, rest: Rest) {
   const path = new T.CatmullRomCurve3(
     [
       [-22, 21, -6],
@@ -199,14 +214,14 @@ async function keepsake(home, rest) {
   const n = 256,
     {normals, binormals} = path.computeFrenetFrames(n, false)
   const centers = path.getSpacedPoints(n),
-    fibers = []
-  function offset(i, angle, r) {
+    fibers: T.BufferGeometry[] = []
+  function offset(i: number, angle: number, r: number) {
     return centers[i]
       .clone()
       .addScaledVector(normals[i], r * Math.cos(angle))
       .addScaledVector(binormals[i], r * Math.sin(angle))
   }
-  function yarn(points, radius, sides, color) {
+  function yarn(points: T.Vector3[], radius: number, sides: number, color: number) {
     const geo = tube(points, radius, sides)
     const colors = new Float32Array(geo.attributes.position.count * 3)
     const dye = new T.Color(color)
@@ -250,7 +265,7 @@ async function keepsake(home, rest) {
   )
 }
 
-function shelterShadow(home) {
+function shelterShadow(home: T.Object3D) {
   const plane = new T.PlaneGeometry(0.145, 0.092).rotateX(-Math.PI / 2)
   const material = new T.ShaderMaterial({
     transparent: true,
@@ -274,7 +289,7 @@ function shelterShadow(home) {
   shadow.renderOrder = -1
   home.add(shadow)
 }
-async function reunion(root, leaves, rest) {
+async function reunion(root: T.Object3D, leaves: T.MeshStandardMaterial, rest: Rest) {
   const home = new T.Group()
   home.name = 'Two silk retreats'
   root.add(home)
@@ -308,10 +323,10 @@ async function reunion(root, leaves, rest) {
   addMesh(home, 'Leaf veins', mergeGeometries(veins), new T.MeshStandardMaterial({color: 0xc28227, roughness: 0.77}))
   await rest()
 
-  const webs = [],
-    strands = []
+  const webs: T.BufferGeometry[] = [],
+    strands: T.BufferGeometry[] = []
   for (const sign of [-1, 1]) {
-    const point = (s, t) => {
+    const point = (s: number, t: number) => {
       const a = Math.PI * s
       const r =
         (1 - 0.115 * Math.sin(4 * t) + 0.016 * Math.cos(7 * a + sign * 3 * t) + 0.011 * Math.sin(13 * a + 9 * t)) *
@@ -399,19 +414,22 @@ async function reunion(root, leaves, rest) {
   await keepsake(home, rest)
 }
 
-export async function createGarden(scene, {rest = () => {}, tally} = {}) {
-  const root = new T.Group()
+export async function createGarden(
+  scene: T.Object3D,
+  {rest = () => {}, tally}: {rest?: Rest; tally?: Tally} = {},
+): Promise<Garden> {
+  const root = new T.Group() as Garden
   root.name = 'Garden'
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  const load = async name => {
+  const load = async (name: string) => {
     const {scene} = await loader.loadAsync(new URL('path/' + name + '/model.glb', document.baseURI).href, tally?.(name))
     scene.updateMatrixWorld(true)
-    const meshes = []
-    scene.traverse(o => {
+    const meshes: Piece[] = []
+    scene.traverse((o: Bare | Piece) => {
       if (o.isMesh) meshes.push(o)
     })
     for (const m of new Set(meshes.map(o => o.material))) {
-      for (const t of Object.values(m)) if (t?.isTexture) t.anisotropy = 16
+      for (const t of Object.values(m) as Slot[]) if (t?.isTexture) t.anisotropy = 16
       if (m.transparent || m.alphaTest) {
         Object.assign(m, {
           transparent: false,
@@ -428,8 +446,8 @@ export async function createGarden(scene, {rest = () => {}, tally} = {}) {
   const [trees, ferns, rocks] = await Promise.all(['tree_small_02', 'fern_02', 'rock_07'].map(load))
   await Promise.all(trees.map(tree => plantTrees(root, tree)))
   await rest()
-  for (const fern of ferns) plant(root, fern, beds[fern.name], -0.005)
-  const bank = Array.from({length: 28}, (_, i) => [
+  for (const fern of ferns) plant(root, fern, beds[fern.name as Fern], -0.005)
+  const bank = Array.from({length: 28}, (_, i): Placement => [
     0.202 + 0.017 * Math.sin(i * 1.87),
     0.565 + i * 0.039 + 0.014 * Math.sin(i * 11),
     0.126 + 0.083 * Math.cos(i * 1.65),
@@ -439,16 +457,16 @@ export async function createGarden(scene, {rest = () => {}, tally} = {}) {
   ])
   for (const rock of rocks) plant(root, rock, [...stones, ...bank], -0.011, true)
   await rest()
-  await reunion(root, trees.find(t => t.material.name === 'tree_small_02_leaves').material, rest)
+  await reunion(root, trees.find(t => t.material.name === 'tree_small_02_leaves')!.material, rest)
   root.dispose = () => {
     root.removeFromParent()
-    const resources = new Set()
-    root.traverse(o => {
+    const resources = new Set<Resource>()
+    root.traverse((o: Bare | Piece | Patch) => {
       if (!o.isMesh) return
       if (o.isInstancedMesh) o.dispose()
       resources.add(o.geometry)
       resources.add(o.material)
-      for (const t of Object.values(o.material)) if (t?.isTexture) resources.add(t)
+      for (const t of Object.values(o.material) as Slot[]) if (t?.isTexture) resources.add(t)
     })
     for (const r of resources) {
       r.dispose()

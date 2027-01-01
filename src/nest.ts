@@ -1,14 +1,23 @@
-// @ts-nocheck
 import {createNestBook, treasures, NEST_KEY} from './nest-book.ts'
 import {canopy, knots, piece} from './nest-art.ts'
 import {nestDrag} from './nest-drag.ts'
 import {untilNext} from './journal.ts'
+import type {NestBook} from './nest-book.ts'
 import './nest.css'
+
+interface NestOptions {
+  name: () => string
+  portrait: () => string
+  onEvent: (kind: 'decorated' | 'nest' | 'mission', treasure?: string) => void
+  visit: () => void
+  edit: () => void
+  chime: () => void
+}
 
 const routes = ['Quick', 'Explore', 'Challenge']
 const knotNames = ['Top left', 'Top centre', 'Top right', 'Bottom left', 'Bottom centre', 'Bottom right']
 
-export function createNest({name, portrait, onEvent, visit, edit, chime}) {
+export function createNest({name, portrait, onEvent, visit, edit, chime}: NestOptions) {
   const book = createNestBook(),
     panel = document.createElement('dialog')
   panel.id = 'silkNest'
@@ -33,20 +42,20 @@ export function createNest({name, portrait, onEvent, visit, edit, chime}) {
       </section>
     </div>`
   document.body.append(panel)
-  const find = s => panel.querySelector(s)
+  const find = (s: string) => panel.querySelector<HTMLElement>(s)!
   const web = find('.nestWeb'),
     help = find('.nestHelp'),
     tray = find('.nestTray')
   const back = find('.nestBack'),
     host = document.createElement('button')
-  const hint = document.getElementById('dailyHint'),
-    shortcut = document.getElementById('nestShortcut')
-  const offer = document.getElementById('nestFind'),
-    journal = document.querySelector('#petNest small')
-  let resume,
+  const hint = document.getElementById('dailyHint')!,
+    shortcut = document.getElementById('nestShortcut')!
+  const offer = document.getElementById('nestFind')!,
+    journal = document.querySelector('#petNest small')!
+  let resume: (() => void) | null | undefined,
     offered = 0,
     chosen = 0,
-    timer,
+    timer: ReturnType<typeof setInterval> | undefined,
     placing = false
   hint.onclick = shortcut.onclick = visit
   offer.onpointerdown = e => {
@@ -66,11 +75,11 @@ export function createNest({name, portrait, onEvent, visit, edit, chime}) {
       resume()
     }
   }
-  for (const event of ['keydown', 'pointerdown', 'wheel'])
+  for (const event of ['keydown', 'pointerdown', 'wheel'] as const)
     panel.addEventListener(event, e => {
       if (panel.open) e.stopPropagation()
     })
-  function react(knot) {
+  function react(knot?: HTMLButtonElement) {
     chime()
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const leg = host.querySelector('.foreleg')
@@ -92,11 +101,11 @@ export function createNest({name, portrait, onEvent, visit, edit, chime}) {
     rise.onfinish = () => heart.remove()
     knot?.animate([{scale: 0.86}, {scale: 1.12}, {scale: 1}], 360)
   }
-  async function place(index, next, places, from) {
+  async function place(index: number, next: number, places: number[], from?: number) {
     if (placing || !panel.open) return
     placing = true
     const old = places[index]
-    let change
+    let change: Awaited<ReturnType<NestBook['place']>>
     try {
       change = await book.place(index, next, {from, expected: old})
     } finally {
@@ -129,10 +138,10 @@ export function createNest({name, portrait, onEvent, visit, edit, chime}) {
         next = chosen === old ? 0 : chosen
       if (!next && !old) {
         help.textContent = 'Choose a treasure below, then tap a knot.'
-        tray.querySelector('button:not([hidden])')?.focus()
+        tray.querySelector<HTMLButtonElement>('button:not([hidden])')?.focus()
         return
       }
-      place(i, next, places)
+      void place(i, next, places)
     }
     web.append(button)
     return button
@@ -187,7 +196,7 @@ export function createNest({name, portrait, onEvent, visit, edit, chime}) {
         treasures[id] + (n > 1 ? ', ' + n + ' collected' : '') + (recent ? ', new' : ''),
       )
       button.setAttribute('aria-pressed', chosen === id)
-      button.querySelector('small').textContent = n > 1 ? '×' + n : ''
+      button.querySelector('small')!.textContent = n > 1 ? '×' + n : ''
     })
     const kinds = pieces.filter(b => b && !b.hidden).length
     find('.nestShelf b').textContent = kinds + '/' + (treasures.length - 1) + ' collected'
@@ -220,12 +229,12 @@ export function createNest({name, portrait, onEvent, visit, edit, chime}) {
     journal.textContent = book.missions + '/3 missions' + (id ? ' · New' : '')
     hint.textContent = 'Silk nest · ' + (id ? 'Hang ' + treasures[id] : line()) + '  ›'
     shortcut.classList.toggle('new', !!id)
-    shortcut.querySelector('span').innerHTML = id ? piece(id) : ''
+    shortcut.querySelector('span')!.innerHTML = id ? piece(id) : ''
     shortcut.title = id ? 'Hang ' + treasures[id] + ' (N)' : 'Silk nest (N)'
     if (!book.fresh.includes(offered)) offered = 0
     offer.hidden = !offered
     if (offered) {
-      offer.querySelector('span').innerHTML = piece(offered)
+      offer.querySelector('span')!.innerHTML = piece(offered)
       offer.setAttribute('aria-label', 'Nest · Hang ' + treasures[offered])
     }
   }
@@ -247,16 +256,16 @@ export function createNest({name, portrait, onEvent, visit, edit, chime}) {
     book.routes.forEach(({task, goal, value, complete, prize}, i) => {
       const row = missions[i]
       row.classList.toggle('earned', complete)
-      row.firstChild.innerHTML = piece(prize)
-      row.querySelector('small b').textContent = treasures[prize]
-      row.querySelector('strong').textContent = task
-      row.querySelector('i').style.transform = 'scaleX(' + value / goal + ')'
-      row.lastChild.textContent = complete ? '✓' : value + ' / ' + goal
-      row.lastChild.setAttribute('aria-label', complete ? 'Earned' : value + ' of ' + goal)
+      ;(row.firstChild as HTMLElement).innerHTML = piece(prize)
+      row.querySelector('small b')!.textContent = treasures[prize]
+      row.querySelector('strong')!.textContent = task
+      row.querySelector('i')!.style.transform = 'scaleX(' + value / goal + ')'
+      row.lastChild!.textContent = complete ? '✓' : value + ' / ' + goal
+      ;(row.lastChild as HTMLElement).setAttribute('aria-label', complete ? 'Earned' : value + ' of ' + goal)
     })
     nextTime()
   }
-  const changed = e => {
+  const changed = (e: StorageEvent) => {
     if (!e.key || e.key === NEST_KEY) refresh()
   }
   window.addEventListener('storage', changed)
@@ -264,7 +273,7 @@ export function createNest({name, portrait, onEvent, visit, edit, chime}) {
     if (!panel.open) clearInterval(timer)
   }
   return {
-    open(again) {
+    open(again?: (() => void) | null) {
       if (panel.open) return
       resume = again
       offered = 0
@@ -276,7 +285,7 @@ export function createNest({name, portrait, onEvent, visit, edit, chime}) {
       timer = setInterval(() => (Math.floor(Date.now() / 86400000) !== book.day ? refresh() : nextTime()), 15000)
       onEvent('nest')
     },
-    async record(kind) {
+    async record(kind: string) {
       const prizes = await book.record(kind)
       if (!panel.isConnected) return
       for (const id of prizes) onEvent('mission', treasures[id])
@@ -308,3 +317,5 @@ export function createNest({name, portrait, onEvent, visit, edit, chime}) {
     },
   }
 }
+
+export type Nest = ReturnType<typeof createNest>

@@ -1,26 +1,29 @@
-// @ts-nocheck
 import * as T from 'three'
 import {alloy, forge, TONES} from './alloy.ts'
+import type {Finish} from './alloy.ts'
 import {tailShape} from '../spider.ts'
 import {LINES, PLATES, LAP, LAMPS, sweep, side, unfolds, eased} from '../fit.ts'
 
-const {cos, sin, abs, exp, sign, max, min, PI} = Math,
+type Row = [w: number, lift: number, look?: {tone?: T.Color; rim?: number; lamp?: number}]
+
+const {cos, sin, abs, exp, max, min, PI} = Math,
   {clamp, lerp, smoothstep} = T.MathUtils
-const {steel, brass, dark, shell: paint} = TONES
+const {brass, dark, shell: paint} = TONES
 
 const HALF = 26,
   CREASES = [0.52, 1.08]
 const ACROSS = [
   0, 0.03, 0.06, 0.1, 0.16, 0.24, 0.34, 0.43, 0.49, 0.52, 0.55, 0.62, 0.72, 0.82, 0.92, 1, 1.05, 1.08, 1.11,
 ]
-const crease = a =>
+const crease = (a: number) =>
   CREASES.reduce((h, c) => h + max(0, 1 - abs(a - c) / 0.3) ** 1.5 * 0.085, 0.13 * exp(-((a / 0.1) ** 2)))
-const edgy = a => max(...CREASES.map(c => 1 - smoothstep(abs(a - c), 0.0, 0.035)), 1 - smoothstep(a, 0.015, 0.06))
+const edgy = (a: number) =>
+  max(...CREASES.map(c => 1 - smoothstep(abs(a - c), 0.0, 0.035)), 1 - smoothstep(a, 0.015, 0.06))
 function make() {
   const f = forge(),
-    param = [],
-    plate = []
-  const put = (i, angle, w, lift, ...look) => {
+    param: number[] = [],
+    plate: number[] = []
+  const put = (i: number, angle: number, w: number, lift: number, ...look: Finish) => {
     param.push(i, angle, w, lift)
     plate.push(i / (PLATES - 1))
     return f.corner(0, 0, 0, ...look)
@@ -28,8 +31,8 @@ function make() {
   for (let i = 0; i < PLATES; i++) {
     const front = LINES[i],
       rear = LINES[i + 1] - LAP,
-      at = v => front + (rear - front) * v
-    const start = i
+      at = (v: number) => front + (rear - front) * v
+    const start: Row[] = i
       ? [
           [front + 0.03, 0.13],
           [front - LAP + 0.016, 0.17, {lamp: 0.5}],
@@ -45,7 +48,7 @@ function make() {
           [front - 0.06, 0.22, {rim: 0.35}],
           [front - 0.1, 0.27],
         ]
-    const rows = [
+    const rows: Row[] = [
       ...start,
       [at(0.5), 0.33],
       [at(0.64), 0.37],
@@ -62,11 +65,11 @@ function make() {
       [rear + 0.03, 0.28, {tone: dark}],
       [front - (front - rear) * 0.6, 0.27, {tone: dark}],
     ]
-    let last = null
+    let last: number[] | null = null
     for (const [w, lift, {tone = paint, rim = 0, lamp = 0} = {}] of rows) {
       const v = clamp((LINES[i] - w) / (LINES[i] - LINES[i + 1]), 0, 1),
         wide = side(i, v),
-        row = []
+        row: number[] = []
       for (let n = -HALF; n <= HALF; n++) {
         const u = abs(n) / HALF,
           a = u < 0.7 ? pick(u / 0.7, wide) : lerp(pick(1, wide), wide, 1 - max(0, 1 - (u - 0.7) / 0.3) ** 1.6),
@@ -95,7 +98,7 @@ function make() {
     for (const s of [-1, 1])
       for (const c of CREASES)
         if (c < side(i, 0.7) - 0.25) {
-          let ring = null
+          let ring: number[] | null = null
           const w0 = at(0.9) + sweep(c)
           for (const [r, h, rim] of [
             [0.15, 0.4, 0],
@@ -114,7 +117,7 @@ function make() {
   }
   return {f, param, plate}
 }
-function pick(u, wide) {
+function pick(u: number, wide: number) {
   const k = u * (ACROSS.length - 1),
     i = min(ACROSS.length - 2, Math.floor(k)),
     top = min(1.11, wide - 0.2)
@@ -123,7 +126,7 @@ function pick(u, wide) {
 
 const d = new T.Vector3(),
   out = new T.Vector3()
-function place({param}, progress, to) {
+function place({param}: {param: number[]}, progress: number, to: number[] | T.TypedArray) {
   const k = Array.from({length: PLATES}, (_, i) => eased(progress, unfolds(i)))
   for (let n = 0; n < param.length / 4; n++) {
     const i = param[n * 4],
@@ -140,7 +143,7 @@ function place({param}, progress, to) {
   }
 }
 
-let form = null,
+let form: ReturnType<typeof formed> | null = null,
   users = 0
 function formed() {
   const made = make(),
@@ -148,7 +151,7 @@ function formed() {
   g.setAttribute('plate', new T.Float32BufferAttribute(made.plate, 1))
   return {...made, g}
 }
-export function createShell(scene, layer = 0) {
+export function createShell(scene: T.Object3D, layer = 0) {
   form ??= formed()
   users++
   const {metal, energy, flex, cast} = alloy(LAMPS.shell, {plates: true}),
@@ -166,9 +169,9 @@ export function createShell(scene, layer = 0) {
     seconds = 0,
     pitch = 0,
     turn = 0,
-    moving = null,
+    moving: T.BufferGeometry | null = null,
     shown = 1,
-    gear = null,
+    gear: T.Vector4 | null = null,
     disposed = false
   function shape() {
     if (progress === 1) {
@@ -179,22 +182,22 @@ export function createShell(scene, layer = 0) {
       moving = new T.BufferGeometry()
       for (const name in g.attributes) moving.setAttribute(name, g.attributes[name])
       for (const name of ['position', 'normal'])
-        moving.setAttribute(name, g.attributes[name].clone().setUsage(T.DynamicDrawUsage))
+        moving.setAttribute(name, (g.attributes[name] as T.BufferAttribute).clone().setUsage(T.DynamicDrawUsage))
       moving.setIndex(g.index)
       moving.boundingSphere = g.boundingSphere
     }
     mesh.geometry = moving
     if (shown === progress) return
     shown = progress
-    place(form, progress, moving.attributes.position.array)
+    place(form!, progress, moving.attributes.position.array)
     moving.attributes.position.needsUpdate = true
     moving.computeVertexNormals()
   }
-  function update(dt, tail, armed, visible, seen = true) {
+  function update(dt: number, tail: T.Object3D, armed: boolean | undefined, visible: boolean, seen = true) {
     progress = clamp(progress + dt * (armed ? 1 / 0.98 : -1 / 0.43), 0, 1)
     const on = visible && progress > 0
     mesh.visible = on && seen
-    gear = tail.userData.gear
+    gear = tail.userData.gear as T.Vector4
     if (!on) {
       gear.x = gear.z = 0
       return
@@ -219,7 +222,7 @@ export function createShell(scene, layer = 0) {
     if (gear) gear.x = gear.z = 0
     mesh.removeFromParent()
     metal.dispose()
-    cast.dispose()
+    cast!.dispose()
     moving?.dispose()
     if (!--users) {
       g.dispose()
@@ -228,3 +231,5 @@ export function createShell(scene, layer = 0) {
   }
   return {update, dispose}
 }
+
+export type Shell = ReturnType<typeof createShell>

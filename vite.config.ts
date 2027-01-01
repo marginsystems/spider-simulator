@@ -1,13 +1,13 @@
-// @ts-nocheck
 import {kitchen} from './tools/release/relay.ts'
 import {cpSync} from 'node:fs'
 import {resolve} from 'node:path'
-const extra = {
+import type {Plugin} from 'vite'
+const extra: Plugin = {
   name: 'breakfast-world',
   configureServer({httpServer, middlewares}) {
     if (httpServer) kitchen(httpServer)
     middlewares.use((req, res, next) => {
-      if (/^\/(street|path|sound)\//.test(req.url)) req.url = '/adventure/static' + req.url
+      if (/^\/(street|path|sound)\//.test(req.url!)) req.url = '/adventure/static' + req.url
       next()
     })
   },
@@ -15,7 +15,7 @@ const extra = {
     if (httpServer) kitchen(httpServer)
   },
   writeBundle({dir}) {
-    cpSync(resolve('adventure/static'), dir, {recursive: true})
+    cpSync(resolve('adventure/static'), dir!, {recursive: true})
   },
 }
 import {statSync, existsSync, readFileSync, readdirSync} from 'node:fs'
@@ -28,12 +28,12 @@ import {stripTypes} from './tools/typescript/strip.ts'
 const files = [...new Set(Object.values(LOOKS).flatMap(l => [...needs(l), ...more(l)]))]
 const {title, story, start} = REMIX.texts,
   words = {name: title.join(' '), titleA: title[0], titleB: title[1], story, start, seconds: REMIX.round.seconds}
-const fill = {
+const fill: Plugin = {
   name: 'words',
   transformIndexHtml: {
     order: 'pre',
     handler: html =>
-      html.replace(/{{(\w+)}}/g, (_, k) =>
+      html.replace(/{{(\w+)}}/g, (_, k: keyof typeof words) =>
         String(words[k]).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'),
       ),
   },
@@ -55,7 +55,7 @@ export default defineConfig({
     __PORTAL__: JSON.stringify(portal),
     __Y8_APP__: JSON.stringify(process.env.Y8_APP_ID || ''),
     __Y8_GAME__: JSON.stringify(process.env.Y8_GAME_ID || ''),
-    __VERSION__: JSON.stringify(JSON.parse(readFileSync('package.json')).version),
+    __VERSION__: JSON.stringify((JSON.parse(readFileSync('package.json', 'utf8')) as {version: string}).version),
     __SIZES__: Object.fromEntries(
       files.map(f => ['public/data/' + f, f]).map(([path, f]) => [f, existsSync(path) ? statSync(path).size : 0]),
     ),

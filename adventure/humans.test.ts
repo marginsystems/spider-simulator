@@ -1,5 +1,5 @@
-// @ts-nocheck
 import test from 'node:test'
+import type {TestContext} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import * as T from 'three'
@@ -10,12 +10,14 @@ import {footfalls, sampleWalker} from './street/footfalls.ts'
 import {itinerary} from './street/traffic.ts'
 import soles from './street/soles.json' with {type: 'json'}
 import {ORIGIN} from './world.ts'
+import type {WalkerSample, WalkerShape} from './street/footfalls.ts'
+import type {Part, Skinned, Solid} from './street/skin.ts'
 
-async function data(name) {
+async function data(name: string) {
   const b = await readFile(new URL('static/street/' + name, import.meta.url))
   return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)
 }
-async function fixtures(t) {
+async function fixtures(t: TestContext) {
   for (const [key, value] of Object.entries({
     self: globalThis,
     createImageBitmap: async () => ({width: 1024, height: 1024, close() {}}),
@@ -23,12 +25,12 @@ async function fixtures(t) {
     const old = Object.getOwnPropertyDescriptor(globalThis, key)
     t.after(() => {
       if (old) Object.defineProperty(globalThis, key, old)
-      else delete globalThis[key]
+      else delete (globalThis as Record<string, unknown>)[key]
     })
-    globalThis[key] = value
+    ;(globalThis as Record<string, unknown>)[key] = value
   }
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  const load = async name => (await loader.parseAsync(await data(name + '.glb'), '')).scene
+  const load = async (name: string) => (await loader.parseAsync(await data(name + '.glb'), '')).scene
   return Promise.all([load('civilians'), load('footwear')])
 }
 const point = new T.Vector3(),
@@ -37,16 +39,18 @@ const rest = new T.Vector3(),
   weighted = new T.Vector3(),
   transform = new T.Matrix4()
 
-function paletteFor(part) {
-  const read = (material, source) => {
-    const shader = {vertexShader: source.vertexShader, fragmentShader: source.fragmentShader, uniforms: {}}
-    material.onBeforeCompile(shader)
+type Patched = {vertexShader: string; fragmentShader: string; uniforms: {walkPose?: T.IUniform<Float32Array>}}
+
+function paletteFor(part: Solid) {
+  const read = (material: T.Material, source: {vertexShader: string; fragmentShader: string}) => {
+    const shader: Patched = {vertexShader: source.vertexShader, fragmentShader: source.fragmentShader, uniforms: {}}
+    ;(material.onBeforeCompile as (shader: Patched) => void)(shader)
     assert.match(shader.vertexShader, /mat4 pose=/)
     assert.match(shader.vertexShader, /transformed=\(pose\*vec4\(transformed,1\.\)\)\.xyz/)
-    return shader.uniforms.walkPose.value
+    return shader.uniforms.walkPose!.value
   }
   const palette = read(part.material, T.ShaderLib.standard)
-  assert.equal(palette, read(part.customDepthMaterial, T.ShaderLib.depth))
+  assert.equal(palette, read(part.customDepthMaterial!, T.ShaderLib.depth))
   assert.ok(palette.length <= 39 * 16)
   return palette
 }
@@ -60,7 +64,7 @@ test('walkers draw both shoes and a complete posed body on the translated street
   stage.position.copy(ORIGIN)
   scene.add(stage)
   scene.updateMatrixWorld(true)
-  const seen = new Set()
+  const seen = new Set<string>()
   for (const time of [0, 0.182, 1.32, 3.09, 6.9, 12.2]) {
     eye.position.copy(ORIGIN).add(new T.Vector3(0, 0.05, 0.3))
     eye.lookAt(ORIGIN.clone().add(new T.Vector3(0, 0.015, -1)))
@@ -75,8 +79,8 @@ test('walkers draw both shoes and a complete posed body on the translated street
         high = -Infinity,
         soles = 0,
         contacts = 0
-      const parts = new Set()
-      actor.traverseVisible(o => {
+      const parts = new Set<string>()
+      actor.traverseVisible((o: Part) => {
         if (o.name === 'Sole contact') {
           contacts++
           assert.ok(Math.abs(o.getWorldPosition(point).y - ORIGIN.y - 0.00018) < 1e-6)
@@ -84,15 +88,15 @@ test('walkers draw both shoes and a complete posed body on the translated street
         if (!o.isMesh || !o.name.endsWith(' posed')) return
         assert.ok(!o.isSkinnedMesh && o.castShadow && o.receiveShadow)
         const name = o.name.slice(0, -6),
-          source = actor.getObjectByName(name)
+          source = actor.getObjectByName(name) as Skinned
         parts.add(name)
         const {attributes, index, drawRange} = o.geometry
         const palette = attributes.walkJoints && paletteFor(o)
-        assert.equal(attributes.position.usage, T.StaticDrawUsage)
+        assert.equal((attributes.position as T.BufferAttribute).usage, T.StaticDrawUsage)
         if (name === 'Footwear') soles++
-        const end = Math.min(index.count, drawRange.start + drawRange.count)
+        const end = Math.min(index!.count, drawRange.start + drawRange.count)
         for (let j = drawRange.start; j < end; j += name === 'Footwear' ? 1 : 31) {
-          const i = index.getX(j)
+          const i = index!.getX(j)
           point.fromBufferAttribute(attributes.position, i)
           if (palette) {
             rest.copy(point)
@@ -125,9 +129,16 @@ test('walkers draw both shoes and a complete posed body on the translated street
 })
 
 test('a planted scan hits once across a dropped frame, while jumping and respawning remain safe', () => {
-  const actor = {walker: 0, style: 1, size: 0.89, route: itinerary(0, 0, 0.89), poses: soles.woman[1], feet: [{}, {}]}
+  const actor = {
+    walker: 0,
+    style: 1,
+    size: 0.89,
+    route: itinerary(0, 0, 0.89),
+    poses: soles.woman[1],
+    feet: [{}, {}],
+  } as WalkerShape & WalkerSample
   const steps = footfalls([actor])
-  const at = (t, x, z, y = 0.0052) => {
+  const at = (t: number, x: number, z: number, y = 0.0052) => {
     sampleWalker(actor, actor, t)
     return steps.advance(t, {x, y, z})
   }

@@ -1,5 +1,5 @@
-// @ts-nocheck
 import {Vector3} from 'three'
+import type {Vector3Like} from 'three'
 
 const V = Vector3,
   WAVES = 8,
@@ -9,14 +9,26 @@ const SOFT = 0.009,
   CLOSE = 24,
   REST = DRAWN - CLOSE
 
-export function createSway({points, size, length}) {
+export type Strand = {points: Vector3[]; size: number[]; length: number}
+export type RiderKey = string | symbol
+export type Nearest = {d: number; a: number; k: number}
+type Load = {
+  key: RiderKey | undefined
+  by: Vector3
+  bend: Vector3
+  at: number
+  cap: number
+  peak: number
+}
+
+export function createSway({points, size, length}: Strand) {
   const last = points.length - 1,
     lean = points.map(() => new V()),
     run = new V(),
     out1 = new V(),
-    shape = [],
-    q = [],
-    p = [],
+    shape: Vector3[] = [],
+    q: Vector3[] = [],
+    p: Vector3[] = [],
     where = new Float64Array(DRAWN)
   for (let i = 0; i <= last; i++) {
     const a = max(0, i - 1),
@@ -31,7 +43,7 @@ export function createSway({points, size, length}) {
     p.push(new V())
   }
   for (let i = 0; i < DRAWN; i++) shape.push(new V())
-  const loads = [],
+  const loads: Load[] = [],
     mix = new V(),
     released = new V(),
     tone = 40 * (0.48 / max(0.12, length)) ** 0.6
@@ -39,7 +51,7 @@ export function createSway({points, size, length}) {
     ringing = false,
     version = 0
 
-  function find(a) {
+  function find(a: number) {
     let lo = 1,
       hi = last
     while (lo < hi) {
@@ -49,7 +61,7 @@ export function createSway({points, size, length}) {
     }
     return lo
   }
-  function rest(a, out) {
+  function rest(a: number, out: Vector3) {
     a = min(length, max(0, a))
     const j = find(a),
       i = j - 1,
@@ -64,7 +76,7 @@ export function createSway({points, size, length}) {
       .addScaledVector(lean[i], (t3 - 2 * t2 + t) * h)
       .addScaledVector(lean[j], (t3 - t2) * h)
   }
-  function along(a, out) {
+  function along(a: number, out: Vector3) {
     a = min(length, max(0, a))
     const j = find(a),
       i = j - 1,
@@ -79,17 +91,17 @@ export function createSway({points, size, length}) {
       .addScaledVector(lean[j], 3 * t2 - 2 * t)
       .normalize()
   }
-  function corner(a, {at: at0, cap, peak}) {
+  function corner(a: number, {at: at0, cap, peak}: Pick<Load, 'at' | 'cap' | 'peak'>) {
     if (a <= 0 || a >= length) return 0
     const up = a < at0 ? a / at0 : (length - a) / (length - at0),
       d = abs(a - at0)
     return (d < cap ? up - ((1 / at0 + 1 / (length - at0)) * (cap - d) ** 2) / (4 * cap) : up) / peak
   }
-  function wave(a, out) {
+  function wave(a: number, out: Vector3) {
     for (let n = 0; n < WAVES; n++) out.addScaledVector(q[n], sin(((n + 1) * PI * a) / length))
     return out
   }
-  function give(a, out) {
+  function give(a: number, out: Vector3) {
     out.set(0, 0, 0)
     if (ringing) wave(a, out)
     if (!loads.length) return out
@@ -105,16 +117,16 @@ export function createSway({points, size, length}) {
     }
     return out.addScaledVector(mix, 1 / total)
   }
-  const at = (a, out) => rest(a, out).add(give(min(length, max(0, a)), out1))
-  function pin(r) {
+  const at = (a: number, out: Vector3) => rest(a, out).add(give(min(length, max(0, a)), out1))
+  function pin(r: Pick<Load, 'at' | 'by' | 'bend'>) {
     r.bend.set(0, 0, 0)
     if (ringing) wave(r.at, r.bend)
     r.bend.negate().add(r.by)
   }
-  function bear(a, by, key) {
+  function bear(a: number, by: Vector3, key?: RiderKey) {
     let r = loads.find(r => r.key === key)
     if (!r) {
-      r = {key, by: new V(), bend: new V()}
+      r = {key, by: new V(), bend: new V()} as Load
       loads.push(r)
     }
     r.at = min(length - 0.0005, max(0.0005, a))
@@ -124,7 +136,7 @@ export function createSway({points, size, length}) {
     r.peak = 1 - ((1 / r.at + 1 / (length - r.at)) * r.cap) / 4
     pin(r)
   }
-  function free(kick, key) {
+  function free(kick?: Vector3, key?: RiderKey) {
     const i = loads.findIndex(r => r.key === key)
     if (i < 0) return
     lastGrip = loads[i].at
@@ -141,11 +153,12 @@ export function createSway({points, size, length}) {
     }
     for (const r of loads) pin(r)
   }
-  function pluck(a, v) {
+  function pluck(a: number, v: Vector3Like) {
     ringing = true
-    for (let n = 1; n <= WAVES; n++) p[n - 1].addScaledVector(v, sin((n * PI * min(length, max(0, a))) / length) / n)
+    for (let n = 1; n <= WAVES; n++)
+      p[n - 1].addScaledVector(v as Vector3, sin((n * PI * min(length, max(0, a))) / length) / n)
   }
-  function step(dt) {
+  function step(dt: number) {
     if (!ringing || dt <= 0) return
     let most = 0
     for (let n = 0; n < WAVES; n++) {
@@ -156,7 +169,7 @@ export function createSway({points, size, length}) {
         e = exp(-c * dt),
         k = cos(w * dt),
         s = sin(w * dt) / w
-      for (const i of ['x', 'y', 'z']) {
+      for (const i of ['x', 'y', 'z'] as const) {
         const a = x[i],
           b = v[i] + c * a
         x[i] = e * (a * k + b * s)
@@ -194,15 +207,15 @@ export function createSway({points, size, length}) {
   }
   const runPoints = points,
     runSize = size
-  const best = {d: 0, a: 0, k: 0},
+  const best: Nearest = {d: 0, a: 0, k: 0},
     d1 = new V(),
     d2 = new V(),
     r = new V()
-  function reach(a, b) {
+  function reach(a: Vector3, b: Vector3) {
     const curve = drawn()
     return curve === points ? near(a, b) : near(a, b, 0, length, curve, where)
   }
-  function near(a, b, from = 0, to = length, points = runPoints, size = runSize) {
+  function near(a: Vector3, b: Vector3, from = 0, to = length, points = runPoints, size: ArrayLike<number> = runSize) {
     best.d = Infinity
     d1.subVectors(b, a)
     const long = d1.lengthSq()
@@ -261,3 +274,6 @@ export function createSway({points, size, length}) {
     },
   }
 }
+
+export type Sway = ReturnType<typeof createSway>
+export type SilkLine = Pick<Sway, 'length' | 'along' | 'at'>

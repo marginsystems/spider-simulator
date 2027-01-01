@@ -1,16 +1,71 @@
-// @ts-nocheck
 import {createPace} from './pace.ts'
 import {LOOK, LOOKS} from './phone.ts'
 import * as T from 'three'
 import {createSteady, squeeze} from './steady.ts'
 import {batches, compileView, drawables, drawBatch} from './warmup.ts'
+import type {Animal} from './steady.ts'
+import type {CompileView, Drawable} from './warmup.ts'
+
+interface Paper {
+  width?: number
+  height?: number
+  getContext(kind: '2d'): {drawImage(from: HTMLCanvasElement, x: number, y: number): void} | null
+}
+interface LensWindow {
+  innerWidth?: number
+  innerHeight?: number
+  devicePixelRatio?: number
+  location?: {search: string}
+  document?: {createElement(kind: 'canvas'): Paper}
+  addEventListener?(kind: 'resize', listener: () => void): void
+  removeEventListener?(kind: 'resize', listener: () => void): void
+}
+interface LensRenderer {
+  shadowMap: {enabled?: boolean; type?: T.ShadowMapType}
+  debug: {checkShaderErrors?: boolean}
+  info: {autoReset?: boolean; programs: {cacheKey: string}[] | null; reset(): void}
+  setSize(width: number, height: number, style?: boolean): void
+  getRenderTarget(): T.WebGLRenderTarget | null
+  setRenderTarget(target: T.WebGLRenderTarget | null): void
+  render(scene: T.Object3D, camera: T.Camera): void
+}
+interface Shader<U extends T.ShaderMaterial['uniforms']> extends T.ShaderMaterial {
+  uniforms: U
+}
+type Program = NonNullable<T.WebGLRenderer['info']['programs']>[number] & {isReady(): boolean}
+export interface Shot {
+  time: number
+  near: number
+  far: number
+  aperture?: number
+  speed?: number
+  fade?: number
+  exposure?: number
+  grey?: number
+  eyes?: number
+  gaze?: T.Vector2 | null
+  movers?: T.Vector3[] | null
+  animal?: Animal | null
+  mist?: number
+}
+interface Rehearsal {
+  tell?: () => void
+  shadows?: boolean
+  most?: () => number
+}
 
 const full = 'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}'
-const u = value => ({value})
+const u = <V>(value: V): {value: V} => ({value})
 
-export function createLens(canvas, scene, camera, sun, {renderer: injectedRenderer, win = globalThis} = {}) {
-  const passes = []
-  const pass = (uniforms, fragmentShader) =>
+export function createLens(
+  canvas: HTMLCanvasElement | null,
+  scene: T.Scene,
+  camera: T.PerspectiveCamera,
+  sun: T.DirectionalLight,
+  {renderer: injectedRenderer, win = globalThis}: {renderer?: LensRenderer; win?: LensWindow} = {},
+) {
+  const passes: T.ShaderMaterial[] = []
+  const pass = <U extends T.ShaderMaterial['uniforms']>(uniforms: U, fragmentShader: string) =>
     passes[
       passes.push(
         new T.ShaderMaterial({
@@ -22,10 +77,10 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
           toneMapped: false,
         }),
       ) - 1
-    ]
+    ] as Shader<U>
   const renderer =
-    injectedRenderer ||
-    new T.WebGLRenderer({canvas, powerPreference: 'high-performance', alpha: false, antialias: false})
+    (injectedRenderer as T.WebGLRenderer) ||
+    new T.WebGLRenderer({canvas: canvas!, powerPreference: 'high-performance', alpha: false, antialias: false})
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
   renderer.toneMapping = T.NoToneMapping
@@ -67,14 +122,14 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
   float blurOf(float d){return clamp(aperture*(d-clamp(d,sharp.x,sharp.y))/max(d,1e-3)*.0105,-.013,.0105);}`
 
   const steady = createSteady(pass, frame, common, camera, coc, zfn),
-    held = u(null)
+    held = u<T.Texture | null>(null)
 
   const mBeam = pass(
     {
       depth: common.depth,
       inverse: u(new T.Matrix4()),
       eye: u(new T.Vector3()),
-      shadowMap: u(null),
+      shadowMap: u<T.Texture | null>(null),
       shadowMatrix: u(new T.Matrix4()),
       sunDir: u(new T.Vector3()),
       time: common.time,
@@ -100,7 +155,7 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
   }`,
   )
   const mSoft = pass(
-    {map: u(null), step: u(new T.Vector2()), paired: u(false)},
+    {map: u<T.Texture | null>(null), step: u(new T.Vector2()), paired: u(false)},
     `
   uniform sampler2D map;uniform vec2 step;uniform bool paired;
   void main(){
@@ -156,13 +211,13 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
   }`,
   )
   const mDown = pass(
-    {map: u(null), pixel: u(new T.Vector2()), first: u(0)},
+    {map: u<T.Texture | null>(null), pixel: u(new T.Vector2()), first: u(0)},
     `uniform sampler2D map;uniform vec2 pixel;uniform float first;
   vec3 s(vec2 o){vec3 c=min(texture2D(map,vUv+o*pixel).rgb,vec3(30.));if(first>.5){float l=max(c.r,max(c.g,c.b));c*=smoothstep(.9,3.2,l);}return c;}
   void main(){gl_FragColor=vec4((s(vec2(0.))*4.+s(vec2(1.,1.))+s(vec2(-1.,1.))+s(vec2(1.,-1.))+s(vec2(-1.,-1.))+(s(vec2(1.4,0.))+s(vec2(-1.4,0.))+s(vec2(0.,1.4))+s(vec2(0.,-1.4)))*2.)/16.,1.);}`,
   )
   const mUp = pass(
-    {map: u(null), base: u(null), pixel: u(new T.Vector2())},
+    {map: u<T.Texture | null>(null), base: u<T.Texture | null>(null), pixel: u(new T.Vector2())},
     `uniform sampler2D map,base;uniform vec2 pixel;void main(){vec3 c=vec3(0.);for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)c+=texture2D(map,vUv+vec2(x,y)*pixel).rgb*(x==0?2.:1.)*(y==0?2.:1.);gl_FragColor=vec4(c/16.*.95+texture2D(base,vUv).rgb,1.);}`,
   )
   const mEnd = pass(
@@ -218,12 +273,12 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
     gl_FragColor=vec4(c*(1.-fade),1.);
   }`,
   )
-  const quad = new T.Mesh(new T.PlaneGeometry(2, 2), mEnd),
+  const quad = new T.Mesh<T.PlaneGeometry, T.ShaderMaterial>(new T.PlaneGeometry(2, 2), mEnd),
     post = new T.Scene(),
     flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   quad.frustumCulled = false
   post.add(quad)
-  const draw = (material, target) => {
+  const draw = (material: T.ShaderMaterial, target: T.WebGLRenderTarget | null) => {
     quad.material = material
     renderer.setRenderTarget(target)
     renderer.render(post, flat)
@@ -233,7 +288,7 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
     quality = 1,
     stale = false,
     disposed = false,
-    warmTimer = 0
+    warmTimer: ReturnType<typeof setTimeout> | 0 = 0
   function resize() {
     if (disposed) return
     const dpr = Math.min(win.devicePixelRatio || 1, LOOK.dpr) * quality
@@ -242,7 +297,7 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
       Math.max(2, Math.round((win.innerHeight || 360) * dpr)),
     )
   }
-  function shape(w, h) {
+  function shape(w: number, h: number) {
     if (w === W && h === H) return
     W = w
     H = h
@@ -265,14 +320,14 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
       resize()
     }
   }
-  function still(w, h, draw) {
+  function still(w: number, h: number, draw: (width: number, height: number) => void) {
     fit()
     const k = LOOK === LOOKS.phone ? Math.min(1, Math.sqrt((W * H) / (w * h))) : 1,
-      sheet = win.document.createElement('canvas')
+      sheet = win.document!.createElement('canvas') as HTMLCanvasElement
     shape((sheet.width = Math.round(w * k)), (sheet.height = Math.round(h * k)))
     try {
       draw(W, H)
-      sheet.getContext('2d').drawImage(renderer.domElement, 0, 0)
+      sheet.getContext('2d')!.drawImage(renderer.domElement, 0, 0)
       return sheet
     } finally {
       stale = true
@@ -298,7 +353,7 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
     movers = null,
     animal = null,
     mist = 1,
-  }) {
+  }: Shot) {
     if (disposed) return
     fit()
     renderer.info.reset()
@@ -310,7 +365,7 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
     renderer.render(scene, camera)
     const b = mBeam.uniforms
     b.mist.value = mist
-    b.shadowMap.value = sun.shadow.map.texture
+    b.shadowMap.value = sun.shadow.map!.texture
     b.shadowMatrix.value.copy(sun.shadow.matrix)
     b.eye.value.copy(camera.position)
     b.sunDir.value.copy(sun.position).sub(sun.target.position).normalize()
@@ -342,7 +397,7 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
     for (let i = 3; i >= 0; i--) {
       mUp.uniforms.map.value = (i === 3 ? mips[4] : ups[i + 1]).texture
       mUp.uniforms.base.value = mips[i].texture
-      const t = mUp.uniforms.map.value.image
+      const t = mUp.uniforms.map.value.image as {width: number; height: number}
       mUp.uniforms.pixel.value.set(1 / t.width, 1 / t.height)
       draw(mUp, ups[i])
     }
@@ -359,10 +414,14 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
     }
     draw(mEnd, null)
   }
-  async function warm(things, onPart = () => {}, pause = null) {
+  async function warm(
+    things: CompileView,
+    onPart: (share: number) => void = () => {},
+    pause: (() => Promise<void>) | null = null,
+  ) {
     if (disposed) return
     const had = new Set(renderer.info.programs),
-      into = (t, job) => {
+      into = (t: T.WebGLRenderTarget | null, job: () => void) => {
         const was = renderer.getRenderTarget()
         renderer.setRenderTarget(t)
         try {
@@ -371,8 +430,8 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
           renderer.setRenderTarget(was)
         }
       }
-    const compile = object => {
-      if (!disposed) into(frame, () => renderer.compile(object, camera, scene))
+    const compile = (object: CompileView) => {
+      if (!disposed) into(frame, () => renderer.compile(object as T.Object3D, camera, scene))
     }
     if (pause) await batches(drawables(things), pause, batch => compile(compileView(batch)))
     else compile(things)
@@ -384,11 +443,11 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
     into(null, () => renderer.compile(end, flat))
     for (;;) {
       if (disposed) return
-      const list = renderer.info.programs.filter(p => !had.has(p)),
+      const list = (renderer.info.programs as Program[]).filter(p => !had.has(p)),
         done = list.filter(p => p.isReady()).length
       onPart(list.length ? done / list.length : 1)
       if (done === list.length) return
-      await new Promise(r => {
+      await new Promise<void>(r => {
         warmTimer = setTimeout(() => {
           warmTimer = 0
           r()
@@ -396,7 +455,13 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
       })
     }
   }
-  async function rehearse(things, lights, sky, pause, {tell = () => {}, shadows = false, most} = {}) {
+  async function rehearse(
+    things: Drawable[],
+    lights: T.Object3D[],
+    sky: T.Texture | null,
+    pause: () => Promise<void>,
+    {tell = () => {}, shadows = false, most}: Rehearsal = {},
+  ) {
     if (disposed) return
     const eye = camera.clone(),
       spot = new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: frame.samples}),
@@ -419,7 +484,7 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
     }
   }
   const pace = createPace()
-  function adapt(ms) {
+  function adapt(ms: number) {
     if (disposed) return
     const q = pace(ms)
     if (q !== quality) {
@@ -448,7 +513,7 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
     warm,
     rehearse,
     forget: steady.forget,
-    size: () => {
+    size: (): [width: number, height: number] => {
       fit()
       return [W, H]
     },
@@ -456,3 +521,5 @@ export function createLens(canvas, scene, camera, sun, {renderer: injectedRender
     dispose,
   }
 }
+
+export type Lens = ReturnType<typeof createLens>

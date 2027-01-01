@@ -1,10 +1,9 @@
-// @ts-nocheck
 import {createHash} from 'node:crypto'
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs'
 const RB = 'https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/',
   A = 'Assets/Avatars/Adults/Male_Adult_08/',
   M = 'Assets/Animations/all_animations_max_motextr_static/'
-const file = (path, url, role) => {
+const file = (path: string, url: string, role: string) => {
   const b = readFileSync(path)
   return {role, url, bytes: b.length, sha256: createHash('sha256').update(b).digest('hex')}
 }

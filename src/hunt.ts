@@ -1,12 +1,34 @@
-// @ts-nocheck
 import * as T from 'three'
 import {ballistics, EDGE} from './player.ts'
+import type {MeshBVH} from 'three-mesh-bvh'
+import type {Ride} from './silk-ride.ts'
+
+export interface Prey {
+  pos: T.Vector3
+  alive: boolean
+  trip: number
+  extra?: number
+  foe?: number
+}
+interface Hunter {
+  pos: T.Vector3
+  up: T.Vector3
+  bionic?: boolean
+  riding?: Partial<Ride> | null
+}
+export type Side = 'x' | 'z'
 
 const ray = new T.Ray(),
   to = new T.Vector3(),
-  turned = a => Math.atan2(Math.sin(a), Math.cos(a))
-export function sighted(flies, {pos, up, bionic, riding}, yaw, bvh, tilt = 0) {
-  let best = null,
+  turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+export function sighted(
+  flies: Prey[],
+  {pos, up, bionic, riding}: Hunter,
+  yaw: number,
+  bvh: Pick<MeshBVH, 'raycastFirst'>,
+  tilt = 0,
+) {
+  let best: Prey | null = null,
     score = 1
   for (const f of flies)
     if (f.alive && f.trip >= 1) {
@@ -36,14 +58,14 @@ export function sighted(flies, {pos, up, bionic, riding}, yaw, bvh, tilt = 0) {
     }
   return best
 }
-export const hanging = ({pos, up, mode}) =>
+export const hanging = ({pos, up, mode}: {pos: T.Vector3; up: T.Vector3; mode: string}) =>
   mode === 'ground' &&
   up.y < -0.3 &&
   pos.y < -0.01 &&
   pos.y > -0.2 &&
   Math.abs(pos.x) < EDGE[0] + 0.02 &&
   Math.abs(pos.z) < EDGE[1] + 0.02
-export function edge(pos, was, out) {
+export function edge(pos: T.Vector3, was: Side | null, out: T.Vector3): Side {
   const x = EDGE[0] - Math.abs(pos.x),
     z = EDGE[1] - Math.abs(pos.z),
     side = x < z + (was === 'x' ? 0.04 : was === 'z' ? -0.04 : 0)

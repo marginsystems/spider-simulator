@@ -1,4 +1,3 @@
-// @ts-nocheck
 import * as T from 'three'
 import {grow, once, furMesh, wind, puff} from './hair.ts'
 import {FILLED, crushable, folding, folded, flattened, bendTo, mix, pose as posed, BLOW, LIFTED} from './crushed.ts'
@@ -7,11 +6,139 @@ import {mirror, mirrorGLSL} from './mirror.ts'
 import {underShell, underLeg} from './fit.ts'
 import {REMIX} from './remix.config.ts'
 import {createGait} from './silk-gait.ts'
+import type {LegPose} from './crushed.ts'
+import type {FurGeometry, FurPart, Random, Strand} from './hair.ts'
+import type {Rgb, Triple} from './light.ts'
+
+export type Side = 1 | -1
+export type Bones = [thigh: number, shin: number, tip: number]
+export type Shape = (d: T.Vector3, out: T.Vector3) => T.Vector3
+type BodyTint = (p: T.Vector3, n: T.Vector3, out: T.Color, r: number) => T.Color
+type LimbTint = (t: number, out: T.Color, r: number) => T.Color
+type EyeSpot = [x: number, y: number, z: number, r: number, aimX: number, aimY: number, aimZ: number]
+type LimbPlan = [len: number, r0: number, r1: number, hairs: number, hair: number, tint: LimbTint, fringe: number]
+interface LegPlan {
+  hip: Triple
+  foot: [x: number, z: number]
+  bone: Bones
+  fat: number
+  out: number
+}
+
+export interface LimbSize {
+  len: number
+  r0: number
+  r1: number
+}
+export interface LegPart extends LimbSize {
+  fur: FurGeometry
+}
+export interface Leg {
+  side: Side
+  row: number
+  bones: T.Group[]
+  parts: LegPart[]
+  bone: Bones
+  hip: T.Vector3
+  root: T.Vector3
+  knee: T.Vector3
+  ankle: T.Vector3
+  pole: T.Vector3
+  rest: T.Vector3
+  foot: T.Vector3
+  planted: T.Vector3
+  from: T.Vector3
+  to: T.Vector3
+  want: T.Vector3
+  ideal: T.Vector3
+  far: number
+  tuck: number
+  stuck: boolean
+  hook: number
+  grips: boolean
+  bare: boolean
+  step: number
+  straight: number
+  time: number
+  group: number
+  lift?: number
+  fallen?: LegPose
+  held?: LegPose
+  low?: number | null
+  across?: T.Vector3[]
+}
+export interface Palp {
+  side: Side
+  bones: T.Group[]
+  parts: LimbSize[]
+  held?: T.Vector3[]
+}
+
+export type Surface = (want: T.Vector3, out: T.Vector3) => T.Vector3 | boolean
+export type Sightline = (from: T.Vector3, to: T.Vector3) => boolean
+export interface RideLine {
+  length: number
+  along(at: number, out: T.Vector3): T.Vector3
+  at(at: number, out: T.Vector3): T.Vector3
+}
+export interface Riding {
+  line: RideLine
+  at: number
+  flying?: boolean | number
+  charge?: number
+  zip?: number
+  shoved?: number
+}
+export interface Feel {
+  at: T.Vector3
+  k: number
+}
+export interface Pose {
+  grounded: boolean
+  velocity: T.Vector3
+  surface: Surface
+  open?: Sightline | null
+  wave?: number
+  near?: number
+  flight?: number
+  push?: boolean | number
+  squash?: number
+  since?: number
+  climb?: number
+  riding?: Riding | null
+  curl?: number
+  reach?: number
+  twitch?: number
+  clean?: number
+  crouch?: number
+  ready?: number
+  hold?: number
+  threat?: number
+  hurt?: number
+  beaten?: number
+  feel?: Feel | null
+  lookYaw?: number
+  lookPitch?: number
+  sparing?: boolean
+  backStep?: number
+  carry?: T.Vector3 | null
+}
+export interface Solid {
+  on: T.Object3D
+  a: T.Vector3
+  b: T.Vector3
+  r: number
+}
+interface Held {
+  p: T.Vector3
+  q: T.Quaternion
+  s: T.Vector3
+}
 
 const V = T.Vector3,
   {clamp, lerp, smoothstep} = T.MathUtils
 export const RIDE = 5.2
-const seeded = seed => () => (
+const seeded = (seed: number) => () => (
   (seed = Math.imul(seed ^ (seed >>> 15), 1 | seed)),
   (seed ^= seed + Math.imul(seed ^ (seed >>> 7), 61 | seed)),
   ((seed ^ (seed >>> 14)) >>> 0) / 4294967296
@@ -36,13 +163,13 @@ const PUSH = [
     [8.6, -5.6, -8.5],
   ]
 const own = REMIX.spider,
-  INK = new T.Color(...own.ink),
-  SMOKE = new T.Color(...own.smoke)
-const RUST = new T.Color(...own.rust),
-  CREAM = new T.Color(...own.cream),
-  WHITE = new T.Color(...own.spots)
+  INK = new T.Color(...(own.ink as Rgb)),
+  SMOKE = new T.Color(...(own.smoke as Rgb))
+const RUST = new T.Color(...(own.rust as Rgb)),
+  CREAM = new T.Color(...(own.cream as Rgb)),
+  WHITE = new T.Color(...(own.spots as Rgb))
 
-export function headShape(d, out) {
+export function headShape(d: T.Vector3, out: T.Vector3) {
   const e = 2.7,
     k = Math.pow(Math.abs(d.x) ** e + Math.abs(d.y) ** e + Math.abs(d.z) ** e, -1 / e)
   out.copy(d).multiplyScalar(k)
@@ -50,7 +177,7 @@ export function headShape(d, out) {
   out.set(out.x * 4.15 * (1 - 0.24 * back), out.y * 3.25 * (1 - 0.32 * back) + 0.35 * (1 - back), out.z * 4.9 + 3.6)
   return out
 }
-export function headDistance({x, y, z}) {
+export function headDistance({x, y, z}: T.Vector3Like) {
   const w = (z - 3.6) / 4.9,
     t = clamp((0.1 - w) / 1.1, 0, 1),
     back = t * t * (3 - 2 * t),
@@ -68,7 +195,7 @@ export function headDistance({x, y, z}) {
   const dz = ((w ? pw / w : 0) - ((6 * t * (1 - t)) / 1.1) * ((px * 0.996) / a + (py * 1.04) / b + 0.35 * dy)) / 4.9
   return ((f - 1) * sum) / (f * Math.hypot(dx, dy, dz))
 }
-export function tailShape(d, out) {
+export function tailShape(d: T.Vector3, out: T.Vector3) {
   const back = smoothstep(-d.z, -0.3, 1),
     front = smoothstep(d.z, 0.2, 1)
   return out.set(
@@ -77,7 +204,7 @@ export function tailShape(d, out) {
     d.z * 6.1 - 6.6,
   )
 }
-function shapeNormal(shape, d, out) {
+function shapeNormal(shape: Shape, d: T.Vector3, out: T.Vector3) {
   const a = new V(),
     b = new V(),
     p0 = new V(),
@@ -95,11 +222,11 @@ function shapeNormal(shape, d, out) {
   out.crossVectors(p1.sub(p0), p2.sub(p0)).normalize()
   return out.dot(d) < 0 ? out.negate() : out
 }
-const lined = (g, n) => {
+const lined = <G extends T.BufferGeometry>(g: G, n: number) => {
   g.userData.line = n
   return g
 }
-function skin(shape, material) {
+function skin(shape: Shape, material: T.Material) {
   const m = new T.Mesh(
     once(() => {
       const g = new T.SphereGeometry(1, 56, 40),
@@ -119,8 +246,9 @@ function skin(shape, material) {
   return m
 }
 
-const near = (x, z, cx, cz, rx, rz) => 1 - smoothstep(Math.hypot((x - cx) / rx, (z - cz) / rz), 0.72, 1.12)
-function tailTint(p, n, out, r) {
+const near = (x: number, z: number, cx: number, cz: number, rx: number, rz: number) =>
+  1 - smoothstep(Math.hypot((x - cx) / rx, (z - cz) / rz), 0.72, 1.12)
+function tailTint(p: T.Vector3, n: T.Vector3, out: T.Color, r: number) {
   out.copy(INK).lerp(SMOKE, r * 0.7)
   out.lerp(RUST, 0.75 * smoothstep(Math.abs(p.x), 2.5, 4) * smoothstep(n.y, -0.5, 0.2))
   const x = Math.abs(p.x),
@@ -135,7 +263,7 @@ function tailTint(p, n, out, r) {
   w = Math.max(w * top, smoothstep(p.z, -2.35, -1.35))
   return out.lerp(WHITE, clamp(w, 0, 1))
 }
-function headTint(p, n, out, r) {
+function headTint(p: T.Vector3, n: T.Vector3, out: T.Color, r: number) {
   out.copy(INK).lerp(SMOKE, r * 0.6)
   const face = smoothstep(p.z, 5.2, 7.4)
   out.lerp(RUST, 0.9 * face * smoothstep(p.y, 0.4, 2.4))
@@ -146,17 +274,17 @@ function headTint(p, n, out, r) {
 }
 
 const RIMMED = 1.05
-const EYES = [
+const EYES: EyeSpot[] = [
   [1.7, 1.05, 7.5, 1.6, 0.05, 0.03, 1],
   [3.7, 1.74, 5.9, 0.84, 0.5, 0.12, 1],
   [3.5, 2.75, 3, 0.7, 1, 0.5, -0.25],
   [3.6, 2.5, 4.5, 0.28, 1, 0.5, 0.3],
 ]
-function eyeClear(p) {
+function eyeClear(p: T.Vector3) {
   for (const [x, y, z, r] of EYES) if (Math.hypot(Math.abs(p.x) - x, p.y - y, p.z - z) < r * 1.07) return false
   return true
 }
-function bodyFur(shape, tint, count, length, random, isHead) {
+function bodyFur(shape: Shape, tint: BodyTint, count: number, length: number, random: Random, isHead: boolean) {
   const d = new V(),
     n = new V()
   return grow(
@@ -199,20 +327,20 @@ function bodyFur(shape, tint, count, length, random, isHead) {
 }
 
 const JAW = {wide: 0.97, long: 2.05, deep: 1.05}
-function jawPoint(s, a, t, out) {
+function jawPoint(s: number, a: number, t: number, out: T.Vector3) {
   const full = lerp(0.86, 0.74, t) + 0.16 * Math.sin(Math.PI * Math.min(1, t * 1.25 + 0.12)),
     cap = Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t * 2 - 1), 9)), 0.4)
   const c = Math.cos(a),
     x = Math.sign(c) * Math.pow(Math.abs(c), 0.85) * full * cap
   return out.set(x * JAW.wide * (x * s < 0 ? 0.93 : 1), JAW.long * (1 - 2 * t), Math.sin(a) * full * cap * JAW.deep)
 }
-function jawShape(s) {
+function jawShape(s: number) {
   const across = 36,
     down = 30,
-    p = [],
-    uv = [],
-    colour = [],
-    index = [],
+    p: number[] = [],
+    uv: number[] = [],
+    colour: number[] = [],
+    index: number[] = [],
     v = new V(),
     c = new T.Color()
   const green = new T.Color(own.jaws),
@@ -243,7 +371,7 @@ function jawShape(s) {
   g.computeVertexNormals()
   return lined(g, across + 1)
 }
-function fangShape(s) {
+function fangShape(s: number) {
   const path = new T.CatmullRomCurve3(
     [
       [0.44, -1.7, 0.2],
@@ -271,7 +399,7 @@ function fangShape(s) {
   g.computeVertexNormals()
   return lined(g, 13)
 }
-function grooves(random) {
+function grooves(random: Random) {
   const w = 64,
     h = 128,
     d = new Uint8Array(w * h * 4),
@@ -295,7 +423,7 @@ function grooves(random) {
   t.needsUpdate = true
   return t
 }
-function jawFur(s, count, random) {
+function jawFur(s: number, count: number, random: Random) {
   const a = new V(),
     b = new V()
   return grow(
@@ -318,8 +446,8 @@ function jawFur(s, count, random) {
   )
 }
 
-function limb(length, r0, r1, material) {
-  const pts = []
+function limb(length: number, r0: number, r1: number, material: T.Material) {
+  const pts: T.Vector2[] = []
   for (let i = 0; i <= 14; i++) {
     const t = i / 14,
       cap = Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(t * 2 - 1), 7)))
@@ -332,7 +460,18 @@ function limb(length, r0, r1, material) {
   m.castShadow = m.receiveShadow = true
   return m
 }
-function limbFur(length, r0, r1, count, hair, colour, random, fringe = 0, cap = 0, leg = null) {
+function limbFur(
+  length: number,
+  r0: number,
+  r1: number,
+  count: number,
+  hair: number,
+  colour: LimbTint,
+  random: Random,
+  fringe = 0,
+  cap = 0,
+  leg: [row: number, bone: number] | null = null,
+) {
   return grow(
     count + cap,
     (i, o) => {
@@ -359,9 +498,9 @@ function limbFur(length, r0, r1, count, hair, colour, random, fringe = 0, cap = 
     random,
   )
 }
-const capFur = (r, count, hair, colour, random) =>
+const capFur = (r: number, count: number, hair: number, colour: LimbTint, random: Random) =>
   grow(count, (i, o) => capHair(i / count, r, hair, colour, random, o), random)
-function capHair(part, r, hair, colour, random, o) {
+function capHair(part: number, r: number, hair: number, colour: LimbTint, random: Random, o: Strand) {
   const y = 1 - 2 * part,
     a = random() * Math.PI * 2,
     k = Math.sqrt(1 - y * y)
@@ -372,12 +511,12 @@ function capHair(part, r, hair, colour, random, o) {
   o.length = hair * (0.45 + random() * 0.6)
   o.width = lerp(0.032, 0.05, random())
 }
-const piece = (part, fur) => {
+const piece = (part: FurPart, fur: FurGeometry) => {
   fur.userData.part = part
   return fur
 }
 const banded =
-  (from, to, tone = CREAM) =>
+  (from: number, to: number, tone = CREAM): LimbTint =>
   (t, out, r) => {
     out
       .copy(INK)
@@ -386,7 +525,7 @@ const banded =
     return out.lerp(tone, smoothstep(t, from - 0.06, from + 0.03) * (1 - smoothstep(t, to - 0.03, to + 0.06)))
   }
 
-const LEGS = [
+const LEGS: LegPlan[] = [
   {hip: [3.4, -2.55, 6.6], foot: [8, 14.2], bone: [5.2, 5.3, 4.1], fat: 1.2, out: 0.75},
   {hip: [4.15, -2.65, 4], foot: [11.7, 4], bone: [4.5, 4.5, 3.7], fat: 1.02, out: 0.5},
   {hip: [3.9, -2.65, 1.8], foot: [11.3, -3], bone: [4.5, 4.4, 3.8], fat: 0.96, out: 0.4},
@@ -403,7 +542,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
   root.add(body)
   body.add(head, tail)
   const hide = lit(new T.MeshStandardMaterial({color: own.skin, roughness: 0.62}), {bounceScale: 1.3})
-  const n = k => Math.round(k * density)
+  const n = (k: number) => Math.round(k * density)
 
   head.add(
     skin(headShape, hide),
@@ -418,7 +557,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
 
   const eyeMat = lit(new T.MeshPhysicalMaterial({color: 0x040303, roughness: 0.05, ior: 1.42}), {bounceScale: 0.4})
   eyeMat.onBeforeCompile = (prev =>
-    function (s, r) {
+    function (this: T.Material, s: T.WebGLProgramParametersWithUniforms, r: T.WebGLRenderer) {
       prev.call(this, s, r)
       Object.assign(s.uniforms, mirror)
       s.vertexShader = s.vertexShader
@@ -461,14 +600,16 @@ export function createSpider({density = 1, seed = 7} = {}) {
           )
     })(eyeMat.onBeforeCompile)
   const rimMat = lit(new T.MeshStandardMaterial({color: 0x0a0706, roughness: 0.5}), {bounceScale: 1})
-  const RIM = [
-    [0.9, 0.5],
-    [0.955, 0.5],
-    [1.01, 0.42],
-    [RIMMED, 0.26],
-    [RIMMED, 0],
-    [0.98, -0.35],
-  ].map(p => new T.Vector2(...p))
+  const RIM = (
+    [
+      [0.9, 0.5],
+      [0.955, 0.5],
+      [1.01, 0.42],
+      [RIMMED, 0.26],
+      [RIMMED, 0],
+      [0.98, -0.35],
+    ] as [x: number, y: number][]
+  ).map(p => new T.Vector2(...p))
   for (const [x, y, z, r, ...axis] of EYES)
     for (const s of [-1, 1]) {
       const e = new T.Group(),
@@ -510,7 +651,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
     }),
   )
   const fangMat = lit(new T.MeshPhysicalMaterial({color: 0x1c0703, roughness: 0.42}))
-  const jaws = []
+  const jaws: T.Mesh<T.BufferGeometry, T.MeshPhysicalMaterial>[] = []
   for (const s of [-1, 1]) {
     const jaw = new T.Mesh(
         once(() => jawShape(s)),
@@ -533,15 +674,17 @@ export function createSpider({density = 1, seed = 7} = {}) {
     X = new V(),
     Y = new V(),
     Z = new V()
-  const legs = []
+  const legs: Leg[] = []
   LEGS.forEach((spec, row) => {
     const [a, b, c] = spec.bone,
       f = spec.fat
-    const parts = [
-      [a, 0.8 * f, 0.6 * f, n(2300), 0.62, banded(0.72, 1.1), row === 0 ? 0.5 : 0.2],
-      [b, 0.6 * f, 0.36 * f, n(2100), 0.58, banded(-0.2, 0.16), row === 0 ? 0.9 : 0.3],
-      [c, 0.34 * f, 0.15 * f, n(1500), 0.36, banded(0.4, 0.66), 0.2],
-    ].map(([len, r0, r1, count, hair, tint, fringe], bone) => ({
+    const parts = (
+      [
+        [a, 0.8 * f, 0.6 * f, n(2300), 0.62, banded(0.72, 1.1), row === 0 ? 0.5 : 0.2],
+        [b, 0.6 * f, 0.36 * f, n(2100), 0.58, banded(-0.2, 0.16), row === 0 ? 0.9 : 0.3],
+        [c, 0.34 * f, 0.15 * f, n(1500), 0.36, banded(0.4, 0.66), 0.2],
+      ] as LimbPlan[]
+    ).map(([len, r0, r1, count, hair, tint, fringe], bone) => ({
       len,
       r0,
       r1,
@@ -550,7 +693,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
         limbFur(len, r0, r1, count, hair, tint, random, fringe, n(520), [row, bone]),
       ),
     }))
-    for (const side of [1, -1]) {
+    for (const side of [1, -1] as const) {
       const bones = parts.map(p => {
         const g = new T.Group()
         g.matrixAutoUpdate = false
@@ -591,8 +734,8 @@ export function createSpider({density = 1, seed = 7} = {}) {
   })
 
   const pale = lit(new T.MeshStandardMaterial({color: 0x8a7458, roughness: 0.8}), {bounceScale: 1})
-  const soft = (t, o, r) => o.copy(CREAM).lerp(RUST, r * 0.35)
-  const palps = [1, -1].map(side => {
+  const soft: LimbTint = (t, o, r) => o.copy(CREAM).lerp(RUST, r * 0.35)
+  const palps = ([1, -1] as const).map((side): Palp => {
     const parts = [
         {len: 2.1, r0: 0.52, r1: 0.5},
         {len: 2, r0: 0.55, r1: 0.62},
@@ -616,7 +759,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
     return {side, bones, parts}
   })
 
-  function aim(group, from, to, across) {
+  function aim(group: T.Group, from: T.Vector3, to: T.Vector3, across: T.Vector3) {
     Y.subVectors(to, from).normalize()
     X.copy(across).addScaledVector(Y, -across.dot(Y)).normalize()
     Z.crossVectors(X, Y)
@@ -630,7 +773,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
     mid = new V(),
     bend = new V(),
     q = new V()
-  const eyeSpots = {'1': EYES.map(() => new V()), '-1': EYES.map(() => new V())},
+  const eyeSpots: Record<Side, T.Vector3[]> = {'1': EYES.map(() => new V()), '-1': EYES.map(() => new V())},
     unturned = new T.Quaternion(),
     middle = new V(),
     line = new V(),
@@ -638,11 +781,11 @@ export function createSpider({density = 1, seed = 7} = {}) {
     shove = new V()
   function placeEyes() {
     unturned.copy(head.quaternion).invert()
-    for (const side of [1, -1])
+    for (const side of [1, -1] as const)
       EYES.forEach(([x, y, z], i) => eyeSpots[side][i].set(x * side, y, z).applyQuaternion(head.quaternion))
   }
   const ROOM = 0.55
-  function clearEyes(leg, from, to, r0, r1) {
+  function clearEyes(leg: Leg, from: T.Vector3, to: T.Vector3, r0: number, r1: number) {
     line.subVectors(to, from)
     const size = line.lengthSq()
     for (let i = 0; i < EYES.length; i++) {
@@ -656,7 +799,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
       if (lack > 0) shove.addScaledVector(spot.sub(eye).normalize(), lack / Math.max(0.35, t))
     }
   }
-  function clearHead(from, to, r0, r1) {
+  function clearHead(from: T.Vector3, to: T.Vector3, r0: number, r1: number) {
     for (const t of [0.42, 0.7, 1]) {
       spot.lerpVectors(from, to, t).applyQuaternion(unturned)
       const lack = lerp(r0, r1, t) * 1.1 + ROOM - headDistance(spot)
@@ -665,7 +808,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
   }
   const near1 = new V(),
     other = new V()
-  function clearNeighbour(leg, hip, knee, ankle, front) {
+  function clearNeighbour(leg: Leg, hip: T.Vector3, knee: T.Vector3, ankle: T.Vector3, front: Leg) {
     for (let k = 0; k < 6; k++) {
       const thigh = k < 3,
         t = thigh ? 0.5 + k * 0.25 : (k - 2) * 0.22,
@@ -684,7 +827,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
       }
     }
   }
-  function solve(leg, foot, straight = 0, lift = 0, hanging = 0) {
+  function solve(leg: Leg, foot: T.Vector3, straight = 0, lift = 0, hanging = 0) {
     const [a, b, c] = leg.bone,
       hip = leg.root.copy(leg.hip).applyQuaternion(head.quaternion)
     out.set(foot.x - hip.x, 0, foot.z - hip.z)
@@ -795,7 +938,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
     }
   const limbs = [new V(), new V(), new V(), new V()],
     heart = new V()
-  function passes(leg, open) {
+  function passes(leg: Leg, open: Sightline) {
     ;[leg.root, leg.knee, leg.ankle].forEach((p, i) =>
       limbs[i].copy(p).add(body.position).applyMatrix4(root.matrixWorld),
     )
@@ -804,7 +947,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
     return open(heart, limbs[1]) && open(limbs[1], limbs[2]) && open(limbs[2], limbs[3])
   }
   function update(
-    dt,
+    dt: number,
     {
       grounded,
       velocity,
@@ -834,7 +977,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
       sparing = false,
       backStep = 0,
       carry = null,
-    },
+    }: Pose,
   ) {
     state.clock += dt
     const time = state.clock
@@ -870,7 +1013,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
     const silk = riding?.line && !state.beaten ? riding : null
     if (silk) {
       grounded = false
-      if (!gait.live && riding.flying) {
+      if (!gait.live && riding!.flying) {
         gait.step(0, silk, root.matrixWorld, inverse, surface, body.position)
         gait.grab()
       }
@@ -1149,7 +1292,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
     })
     last.copy(root.matrixWorld)
   }
-  function fight(dt, grounded, threat, hurt, beaten) {
+  function fight(dt: number, grounded: boolean, threat: number, hurt: number, beaten: number) {
     if (hurt > 0.3 && (state.armed || hurt > state.hurt + 0.3)) {
       state.hit = 0
       state.armed = false
@@ -1170,13 +1313,13 @@ export function createSpider({density = 1, seed = 7} = {}) {
     state.beaten += clamp(beaten - state.beaten, -dt / 0.45, (dt / 0.7) * (1 - Math.min(1, state.threat * 4)))
     state.down = beaten > 0 ? state.down + dt : 0
   }
-  const throes = t =>
+  const throes = (t: number) =>
     smoothstep(t, 0.95, 1.05) * (1 - smoothstep(t, 1.25, 1.4)) * 1.2 +
     smoothstep(t, 1.95, 2.02) * (1 - smoothstep(t, 2.15, 2.3)) * 0.7
   function calm() {
     Object.assign(state, {threat: 0, hurt: 0, armed: true, hit: 9, pull: 0, shake: 0, beaten: 0, down: 0})
   }
-  const crush = tail.children.map(crushable),
+  const crush = (tail.children as T.Mesh[]).map(crushable),
     last = new T.Matrix4(),
     turn = new T.Quaternion(),
     size = new V(),
@@ -1189,7 +1332,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
     now = posed(),
     lying = posed(),
     curled = posed()
-  function grasp(l, h, at, low) {
+  function grasp(l: Leg, h: LegPose, at: (p: T.Vector3) => T.Vector3, low: number) {
     const [thigh, shin, tip] = l.bones
     at(ankle.setFromMatrixPosition(tip.matrix))
     at(knee.setFromMatrixPosition(shin.matrix))
@@ -1199,7 +1342,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
     h.pole.subVectors(knee, mid.add(ankle).multiplyScalar(0.5)).normalize()
     h.foot.y = Math.max(0, h.foot.y - low - l.parts[2].r1)
   }
-  function drain(l, k, twitch, fallen) {
+  function drain(l: Leg, k: number, twitch: number, fallen?: LegPose) {
     const low = -RIDE - body.position.y
     grasp(l, now, p => p, low)
     if (fallen) l.root.add(head.position)
@@ -1227,7 +1370,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
     for (const [part, to] of [
       [head, held.head],
       [tail, held.tail],
-    ]) {
+    ] as const) {
       to.p.copy(part.position).add(body.position).applyMatrix4(move)
       to.q.copy(turn).multiply(part.quaternion)
       to.s.copy(part.scale)
@@ -1236,25 +1379,38 @@ export function createSpider({density = 1, seed = 7} = {}) {
       grasp(l, (l.held ??= posed()), p => p.add(body.position).applyMatrix4(move), -RIDE)
       l.low = null
       l.across ??= l.bones.map(() => new V())
-      l.bones.forEach((b, i) => l.across[i].setFromMatrixColumn(b.matrix, 0).applyQuaternion(turn))
+      l.bones.forEach((b, i) => l.across![i].setFromMatrixColumn(b.matrix, 0).applyQuaternion(turn))
     }
     for (const p of palps) {
       p.held ??= [new V(), new V(), new V()]
-      p.bones.forEach((b, i) => p.held[i].setFromMatrixPosition(b.matrix))
+      p.bones.forEach((b, i) => p.held![i].setFromMatrixPosition(b.matrix))
       p.held[2].set(0, p.parts[1].len, 0).applyMatrix4(p.bones[1].matrix)
     }
   }
-  const settle = (part, from, x, y, z, rx, ry, rz, sx, sy, sz, k) => {
+  const settle = (
+    part: T.Group,
+    from: Held,
+    x: number,
+    y: number,
+    z: number,
+    rx: number,
+    ry: number,
+    rz: number,
+    sx: number,
+    sy: number,
+    sz: number,
+    k: number,
+  ) => {
     part.position.copy(from.p).lerp(flatTo.p.set(x, y, z), k)
     part.quaternion.copy(from.q).slerp(flatTo.q.setFromEuler(flatTo.e.set(rx, ry, rz)), k)
     part.scale.copy(from.s).lerp(flatTo.s.set(sx, sy, sz), k)
   }
-  function ground(surface, x, z) {
+  function ground(surface: Surface, x: number, z: number) {
     under.set(x, -RIDE, z).applyMatrix4(root.matrixWorld)
     if (surface(under, size) === false) return 0
     return clamp(size.applyMatrix4(inverse).y + RIDE, -4, 4)
   }
-  function collapse(dt, surface, since) {
+  function collapse(dt: number, surface: Surface, since: number) {
     if (!state.dead) {
       freeze()
       calm()
@@ -1305,11 +1461,11 @@ export function createSpider({density = 1, seed = 7} = {}) {
       const k = folding(l, time)
       l.root.copy(l.hip).applyMatrix4(head.matrix)
       flattened(l, l.root, lying)
-      if (state.late) mix(l.held, folded(l, l.root, floor, curled), hit, now)
+      if (state.late) mix(l.held!, folded(l, l.root, floor, curled), hit, now)
       else if (k > 0) mix(lying, folded(l, l.root, floor, curled), k, now)
-      else mix(l.held, lying, hit, now)
+      else mix(l.held!, lying, hit, now)
       const deep = ground(surface, now.foot.x, now.foot.z)
-      l.low = l.low === null ? deep : l.low + clamp(deep - l.low, -dt * 12, dt * 12)
+      l.low = l.low === null ? deep : l.low! + clamp(deep - l.low!, -dt * 12, dt * 12)
       bendTo(l, l.root, now, floor + l.low, l.knee, l.ankle, l.foot)
       const p = [l.root, l.knee, l.ankle, l.foot]
       l.bones.forEach((b, i) => {
@@ -1318,16 +1474,16 @@ export function createSpider({density = 1, seed = 7} = {}) {
       })
     }
     palps.forEach(({side, bones, held}) => {
-      ankle.copy(held[0]).lerp(q.set(2.55 * side, -2.3, 6.7), hit)
-      knee.copy(held[1]).lerp(q.set((side > 0 ? 3 : 2.75) * side, -2.75, 8.6), hit)
-      mid.copy(held[2]).lerp(q.set((side > 0 ? 3.3 : 2.1) * side, -3.3, 10.1), hit)
+      ankle.copy(held![0]).lerp(q.set(2.55 * side, -2.3, 6.7), hit)
+      knee.copy(held![1]).lerp(q.set((side > 0 ? 3 : 2.75) * side, -2.75, 8.6), hit)
+      mid.copy(held![2]).lerp(q.set((side > 0 ? 3.3 : 2.1) * side, -3.3, 10.1), hit)
       across.set(side, 0, 0)
       aim(bones[0], ankle, knee, across)
       aim(bones[1], knee, mid, across)
     })
   }
-  function roll(to, from, end, l, i) {
-    const x = l.across[i]
+  function roll(to: T.Vector3, from: T.Vector3, end: T.Vector3, l: Leg, i: number) {
+    const x = l.across![i]
     line.subVectors(end, from).normalize()
     x.addScaledVector(line, -x.dot(line))
     if (x.lengthSq() < 1e-4) x.set(0, 0, l.side).addScaledVector(line, -l.side * line.z)
@@ -1341,7 +1497,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
     head.scale.setScalar(1)
     tail.position.set(0, 0, -1)
   }
-  function plant(surface) {
+  function plant(surface: Surface) {
     root.updateMatrixWorld(true)
     for (const l of legs) {
       want.copy(l.rest).applyMatrix4(root.matrixWorld)
@@ -1350,7 +1506,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
       l.foot.copy(l.rest)
     }
   }
-  const solid = [
+  const solid: Solid[] = [
     {on: head, a: new V(0, 0.2, 2.4), b: new V(0, 0.2, 5.4), r: 5.6},
     {on: tail, a: new V(0, 0.5, -4), b: new V(0, 0.5, -9), r: 6.2},
     ...[...palps, ...legs].flatMap(l =>
@@ -1373,7 +1529,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
     solid,
     jaws,
     palps,
-    eyeballs: EYES.map(([x, y, z, r]) => [x, y, z, r * RIMMED]),
+    eyeballs: EYES.map(([x, y, z, r]): [x: number, y: number, z: number, r: number] => [x, y, z, r * RIMMED]),
     eyes: eyeMat,
     legs,
     gait,
@@ -1387,3 +1543,5 @@ export function createSpider({density = 1, seed = 7} = {}) {
     spinneret: new V(0, 0.3, -12),
   }
 }
+
+export type Spider = ReturnType<typeof createSpider>

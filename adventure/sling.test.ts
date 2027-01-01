@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Group, Vector3 as V, Quaternion} from 'three'
@@ -6,13 +5,19 @@ import {createSpider} from '../src/spider.ts'
 import {pack, unpack} from '../src/net/track.ts'
 import {ORIGIN} from './world.ts'
 import {createSling, crossThread} from './sling.ts'
+import type {InstancedMesh} from 'three'
+import type {Report} from '../src/net/track.ts'
+import type {Claw} from '../src/silk-gait.ts'
+import type {Crosser} from './sling.ts'
 
-const floor = (p, out) => out.copy(p).setY(ORIGIN.y)
-function rig(x, z, yaw) {
+type Crossing = Omit<Report, 'flight' | 'crouch' | 'ready'>
+
+const floor = (p: V, out: V) => out.copy(p).setY(ORIGIN.y)
+function rig(x: number, z: number, yaw: number) {
   const hero = createSpider({density: 0}),
     scene = new Group()
   scene.position.copy(ORIGIN)
-  const player = {
+  const player: Crosser = {
     pos: new V(x, 0.0052, z).add(ORIGIN),
     orientation: new Quaternion().setFromAxisAngle(new V(0, 1, 0), yaw),
     vel: new V(),
@@ -26,7 +31,7 @@ function rig(x, z, yaw) {
   root.updateMatrixWorld(true)
   hero.plant(floor)
   silk.begin(player)
-  function show(dt) {
+  function show(dt: number) {
     root.position.copy(player.pos)
     root.quaternion.copy(player.orientation)
     hero.update(dt, {
@@ -49,8 +54,8 @@ test('cast from the spinnerets facing away, turn back and follow the span betwee
     [0.036, 1.16, -1],
   ]) {
     const {hero, player, silk, scene, show} = rig(x, z, yaw)
-    const group = scene.getObjectByName('Stream crossing silk')
-    const cast = group.children.find(o => o.geometry.attributes.from)
+    const group = scene.getObjectByName('Stream crossing silk')!
+    const cast = group.children.find(o => (o as InstancedMesh).geometry.attributes.from) as InstancedMesh
     const knot = new V(...crossThread(3)[1]).add(ORIGIN)
     let nearest = Infinity,
       casts = 0,
@@ -74,7 +79,7 @@ test('cast from the spinnerets facing away, turn back and follow the span betwee
         if (r.at > 0 && r.at < r.line.length)
           assert.ok(at.addScaledVector(new V(0, 1, 0), 0.0052).distanceTo(player.pos) < 1e-6)
         const peer = unpack(
-          pack({
+          (pack as (report: Crossing) => ReturnType<typeof pack>)({
             mode: 'silk',
             riding: r,
             t: 0,
@@ -86,8 +91,8 @@ test('cast from the spinnerets facing away, turn back and follow the span betwee
             colour: 0,
           }),
           0,
-        )
-        assert.ok(Math.abs(silk.visitor(peer.riding).at - r.at) <= 0.000501)
+        )!
+        assert.ok(Math.abs(silk.visitor(peer.riding)!.at - r.at) <= 0.000501)
       }
     }
     assert.equal(casts, 1)
@@ -108,8 +113,8 @@ test('cast from the spinnerets facing away, turn back and follow the span betwee
 test('all eight claws alternate, stay on their holds, then step down to the boards', () => {
   for (const hz of [30, 60, 120]) {
     const {hero, player, silk, show} = rig(0.014, 1.223, Math.PI)
-    const previous = new Map(),
-      used = new Set()
+    const previous = new Map<Claw, number>(),
+      used = new Set<Claw>()
     let count = 0,
       holds = 0,
       miss = 0,

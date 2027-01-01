@@ -1,16 +1,16 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {createPlayer} from '../src/player.ts'
 import {createSpider} from '../src/spider.ts'
+import type {Leg} from '../src/spider.ts'
 import {createView, TURN, TILT, HURRY} from '../src/view.ts'
 
 const V = T.Vector3,
   nothing = new Proxy({}, {get: () => () => {}})
-function world(...parts) {
-  const all = []
+function world(...parts: T.BufferGeometry[]) {
+  const all: number[] = []
   for (const g of parts) all.push(...(g.index ? g.toNonIndexed() : g).attributes.position.array)
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(all, 3))
@@ -29,7 +29,7 @@ const saucer = () =>
       [0.045, 0.0078],
       [0.035, 0.005],
       [0, 0.005],
-    ].map(p => new T.Vector2(...p)),
+    ].map(p => new T.Vector2(...(p as [x: number, y: number]))),
     72,
   )
 const basket = () =>
@@ -45,7 +45,7 @@ const PLACES = {
 const spider = createSpider({density: 0.01}),
   ray = new T.Ray(),
   way = new V()
-const crosses = (bvh, a, b) => {
+const crosses = (bvh: MeshBVH, a: T.Vector3, b: T.Vector3) => {
   way.subVectors(b, a)
   const d = way.length()
   if (d < 1e-5) return false
@@ -79,7 +79,7 @@ for (const [name, bvh] of Object.entries(PLACES))
         p.pos.set(Math.sin(angle) * 0.11, 0.0052, Math.cos(angle) * 0.11)
         p.vel.set(0, 0, 0)
         let turn = 0
-        const step = input => {
+        const step = (input: T.Vector2) => {
           const up = p.up.clone()
           p.update(1 / 60, input, yaw)
           turn = Math.max(turn, up.angleTo(p.up))
@@ -147,17 +147,18 @@ test('the view never swings on its own', () => {
     p.pos.set(Math.sin(yaw) * 0.12, 0.0052, Math.cos(yaw) * 0.12)
     let turn = 0,
       hop = 0,
-      first = true
+      first = true,
+      spot: T.Vector3 | undefined
     for (let i = 0; i < 420; i++) {
       p.update(1 / 60, W, yaw)
       view.step(1 / 60, {pos: p.pos, normal: p.up, yaw, pitch: 0.27, dist: 0.072})
       eye.subVectors(view.look, view.pos).normalize()
       if (!first) {
         turn = Math.max(turn, eye.angleTo(last) * 60)
-        hop = Math.max(hop, view.pos.distanceTo(spot))
+        hop = Math.max(hop, view.pos.distanceTo(spot!))
       }
       last.copy(eye)
-      var spot = view.pos.clone()
+      spot = view.pos.clone()
       first = false
     }
     assert.ok(
@@ -169,7 +170,7 @@ test('the view never swings on its own', () => {
 })
 
 test('it steps off a rim onto the table instead of walking on underneath', () => {
-  for (const name of ['saucer', 'fruit'])
+  for (const name of ['saucer', 'fruit'] as const)
     for (let k = 0; k < 12; k++) {
       const p = createPlayer(PLACES[name], nothing),
         W = new T.Vector2(0, 1),
@@ -189,7 +190,7 @@ test('it steps off a rim onto the table instead of walking on underneath', () =>
 test('the view keeps the animal in sight and in the picture', () => {
   const lens = new T.PerspectiveCamera(60, 16 / 9, 0.001, 9),
     seat = new V(),
-    lost = {}
+    lost: Record<string, [hidden: number, out: number]> = {}
   for (const [name, bvh] of Object.entries(PLACES)) {
     let hidden = 0,
       out = 0,
@@ -291,7 +292,7 @@ test('the others feel with half of their legs at a time, and once they stand sti
     spider.plant(p.foothold)
     let felt = 0,
       sought = 0
-    const step = (input, n) => {
+    const step = (input: T.Vector2, n: number) => {
       felt = sought = 0
       for (let i = 0; i < n; i++) {
         p.update(1 / 60, input, 0)
@@ -333,11 +334,11 @@ test('the others feel with half of their legs at a time, and once they stand sti
 test('a leg with nothing under it is drawn in, not stood on air', () => {
   const still = new V(),
     tip = new V(),
-    half = (want, out) => {
+    half = (want: T.Vector3, out: T.Vector3) => {
       out.copy(want)
       return want.z > 0
     },
-    reach = l => {
+    reach = (l: Leg) => {
       tip.set(0, l.parts[2].len, 0).applyMatrix4(l.bones[2].matrixWorld)
       return (Math.hypot(tip.x, tip.z) * 1000) / Math.hypot(l.rest.x, l.rest.z)
     }

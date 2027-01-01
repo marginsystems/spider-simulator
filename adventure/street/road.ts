@@ -1,15 +1,16 @@
-// @ts-nocheck
 import * as T from 'three'
 import {puddles as pools} from './remix.config.ts'
 export {pools}
-export const wet = (x, z) => {
+type Pool = [x: number, z: number, width: number, height: number]
+
+export const wet = (x: number, z: number) => {
   const edge = 0.042 * Math.sin(x * 61 + Math.sin(z * 48)) + 0.064 * Math.cos(z * 39 + Math.sin(x * 50))
   return pools.some(([a, b, w, h]) => Math.hypot((x - a) / w, (z - b) / h) + edge < 0.99)
 }
-export function street(scene, images, reflection) {
+export function street(scene: T.Object3D, images: T.Texture[], reflection: T.WebGLRenderTarget) {
   const [map, norm, arm, light] = images
   map.colorSpace = T.SRGBColorSpace
-  for (let a of [map, norm, arm]) {
+  for (const a of [map, norm, arm]) {
     a.wrapS = a.wrapT = T.RepeatWrapping
     a.anisotropy = 16
     a.repeat.set(61, 61)
@@ -23,7 +24,7 @@ export function street(scene, images, reflection) {
   })
   const rings = Array.from({length: 20}, () => new T.Vector4(0, 0, -50, 0))
   const strength = new Float64Array(pools.length)
-  function clipMirror(camera) {
+  function clipMirror(camera: T.Camera) {
     const e = camera.matrixWorld.elements,
       p = camera.projectionMatrix.elements
     const horizon = e[5] > 0 ? ((e[9] + Math.abs(e[1]) / p[0]) * p[5]) / e[5] : 1
@@ -54,7 +55,7 @@ export function street(scene, images, reflection) {
     Object.assign(s.uniforms, {
       atlas: {value: light},
       mirrorMap: {value: reflection.texture},
-      pools: {value: pools.map(p => new T.Vector4(...p))},
+      pools: {value: pools.map(p => new T.Vector4(...(p as Pool)))},
       rings: {value: packed},
       activeWaves: active,
       elapsed: clock,
@@ -171,14 +172,14 @@ export function street(scene, images, reflection) {
   return {
     plane,
     clipMirror,
-    update(t, w, h) {
+    update(t: number, w: number, h: number) {
       if (t < clock.value) for (const ring of rings) ring.z = -50
       clock.value = t
       res.value.set(w, h)
       active.value = 0
       for (const ring of rings) if (t >= ring.z && t - ring.z < 1.2) packed[active.value++].copy(ring)
     },
-    splash(x, z, t, big, angle, sole = 0.048) {
+    splash(x: number, z: number, t: number, big: boolean, angle: number, sole = 0.048) {
       const width = big ? sole : 0.013
       for (const side of [-1, 1]) {
         rings[slot++ % rings.length].set(

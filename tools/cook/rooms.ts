@@ -1,20 +1,27 @@
-// @ts-nocheck
 import {openKitchen} from './kitchen.ts'
+import type {WebSocketRoute} from 'playwright-core'
+import type {ClientMessage} from '../../src/net/wire.ts'
+import type {Phase} from '../../src/swatter.ts'
+import type {RelayNote, RelayPlayer} from '../check-journey.ts'
+
+type Visitor = RelayPlayer & {profile: Record<string, never>}
+type Note = RelayNote | {t: 'join'; player: Visitor}
+type Guest = Visitor & {send(m: Note): void}
 const LATE = 160,
   URL = 'ws://127.0.0.1:9/v1/spider-simulator',
-  rooms = new Set()
+  rooms = new Set<Guest>()
 let nextId = 1,
   count = 0
-const relay = ws => {
-  let me = null
-  const send = m =>
+const relay = (ws: WebSocketRoute) => {
+  let me: Guest | null = null
+  const send = (m: Note) =>
     setTimeout(() => {
       try {
         ws.send(JSON.stringify(m))
       } catch {}
     }, LATE)
   ws.onMessage(raw => {
-    const m = JSON.parse(String(raw))
+    const m = JSON.parse(String(raw)) as ClientMessage
     if (m.t === 'hello') {
       me = {id: (nextId++).toString(36), name: String(m.ticket).replace(/^dev:/, ''), profile: {}, state: [], send}
       send({
@@ -39,7 +46,7 @@ const relay = ws => {
     }
   })
 }
-const enter = async name => {
+const enter = async (name: string) => {
   const k = await openKitchen({
     width: 320,
     height: 180,
@@ -53,13 +60,13 @@ const players = await Promise.all(['Pip', 'Fern'].map(enter))
 for (const {page} of players)
   await page.evaluate(() => {
     window.log = {strikes: 0, moved: 0, far: 0, gap: 0, off: 0, frames: 0, bad: 0, phases: new Set(), blows: 0}
-    let was = null
-    const update = cook.update
-    cook.update = dt => {
+    let was: {phase: Phase; x: number; z: number} | null = null
+    const update = window.cook!.update
+    window.cook!.update = dt => {
       update(dt)
-      const {actor} = cook.view,
-        s = own,
-        l = log
+      const {actor} = window.cook!.view!,
+        s = window.own,
+        l = window.log
       l.frames++
       if (!Number.isFinite(actor.gap)) l.bad++
       l.phases.add(s.phase)
@@ -81,29 +88,29 @@ for (const {page} of players)
       }
       was = {phase: s.phase, x: s.at.x, z: s.at.z}
     }
-    begin()
+    window.begin()
     window.__manual = 0
     setInterval(() => {
-      if (game.screen !== 'play') begin()
-      keys.add('KeyW')
-      keys[Math.random() < 0.4 ? 'add' : 'delete']('KeyA')
-      keys.add('ShiftLeft')
+      if (window.game.screen !== 'play') window.begin()
+      window.keys.add('KeyW')
+      window.keys[Math.random() < 0.4 ? 'add' : 'delete']('KeyA')
+      window.keys.add('ShiftLeft')
     }, 400)
   })
-const wait = ms => new Promise(r => setTimeout(r, ms)),
-  read = async when => {
+const wait = (ms: number) => new Promise(r => setTimeout(r, ms)),
+  read = async (when: string) => {
     for (const {page, name} of players)
       console.log(
         when,
         name,
         JSON.stringify(
           await page.evaluate(() => ({
-            ...log,
-            gap: +(log.gap * 1000).toFixed(2),
-            off: +(log.off * 1000).toFixed(2),
-            far: +(log.far * 1000).toFixed(1),
-            phases: [...log.phases].join(' '),
-            seen: net?.rivals?.size,
+            ...window.log,
+            gap: +(window.log.gap * 1000).toFixed(2),
+            off: +(window.log.off * 1000).toFixed(2),
+            far: +(window.log.far * 1000).toFixed(1),
+            phases: [...window.log.phases].join(' '),
+            seen: window.net?.rivals?.size,
           })),
         ),
       )

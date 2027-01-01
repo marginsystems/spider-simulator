@@ -1,4 +1,3 @@
-// @ts-nocheck
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js'
@@ -11,11 +10,67 @@ import {createSky} from './sky.ts'
 import {createPictures, later, owner, packed, plain} from './pictures.ts'
 import {arrives, baked, lit, setProbes} from './light.ts'
 import {REMIX} from './remix.config.ts'
+import type {BVHOptions} from 'three-mesh-bvh'
+import type {GLTFParser} from 'three/addons/loaders/GLTFLoader.js'
+import type {Defines, ProbeGrid, Rgb, Triple} from './light.ts'
+import type {KtxFile} from './ktx.ts'
+import type {GltfTextures, PackedFile, Pause, Picture, Tell} from './pictures.ts'
+import type {Sky} from './sky.ts'
 
-const at = name => new URL(name, document.baseURI).href
+export interface Level {
+  probes: ProbeGrid
+  lightRange: number
+  sun: Triple
+  sunEnergy: number
+  skyYaw: number
+  skyStrength: number
+  bulbs: Triple[]
+}
+type Coating = T.MeshStandardMaterial & Defines
+type Solid = T.Mesh<T.BufferGeometry, Coating>
+interface Built {
+  level: Level
+  bvh: MeshBVH
+  settled: string[]
+  scene: T.Group
+  pictures: Map<T.CompressedTexture, number>
+  bulbs: Coating[]
+  anchors: T.Vector3[]
+  sunDir: T.Vector3
+}
+export interface World extends Built {
+  dispose(): void
+}
+export interface Looks {
+  sky: Sky
+  send(pause?: Pause, tell?: Tell): Promise<false | void>
+  sharpen(pause?: Pause): Promise<void>
+  show(scene: T.Scene): void
+  dispose(): void
+}
+interface Dressed {
+  probes: T.Data3DTexture[]
+  cleanup(): void
+  api: Looks
+}
+interface Owned {
+  dispose?(): void
+}
+interface Belongings {
+  atlas?: Owned
+  ktx?: Owned
+  meshopt?: {useWorkers?(count: number): void}
+  getSky?: () => Owned | null
+  getBuilt?: () => {bvh?: {geometry?: Owned}; pictures?: {keys(): Iterable<Owned>}} | null
+  getProbes?: () => Owned[] | null | undefined
+  onCleanup?: () => void
+}
+type Painted = Picture<T.Texture> & {file: PackedFile<ArrayBuffer>; number: number}
 
-export const loadLevel = async () => JSON.parse(new TextDecoder().decode(await get(at('data/level.json'))))
-const breathe = () => new Promise(r => setTimeout(r))
+const at = (name: string) => new URL(name, document.baseURI).href
+
+export const loadLevel = async () => JSON.parse(new TextDecoder().decode(await get(at('data/level.json')))) as Level
+const breathe = () => new Promise<void>(r => setTimeout(r))
 
 export function createWorldDisposer({
   atlas,
@@ -25,7 +80,7 @@ export function createWorldDisposer({
   getBuilt,
   getProbes,
   onCleanup,
-} = {}) {
+}: Belongings = {}) {
   let disposed = false,
     ktxDisposed = false
   const disposeKtx = () => {
@@ -61,12 +116,18 @@ export function createWorldDisposer({
   }
 }
 
-export function loadWorld(level, renderer, onProgress, onWait, laid = null) {
+export function loadWorld(
+  level: Level,
+  renderer: T.WebGLRenderer,
+  onProgress: (bytes: number) => void,
+  onWait: (waits: boolean) => void,
+  laid: (() => ArrayLike<number>) | null = null,
+) {
   let bytes = 0,
-    built = null,
-    skyRef = null,
-    dressed = null
-  const late = new Set(),
+    built: Built | null = null,
+    skyRef: Sky | null = null,
+    dressed: Dressed | null = null
+  const late = new Set<string>(),
     atlas = new T.Texture()
   Object.assign(atlas, {flipY: false, colorSpace: T.SRGBColorSpace, channel: 1, anisotropy: 4})
   const ktx = new KTX2Loader().setTranscoderPath(at('basis/')).detectSupport(renderer)
@@ -81,15 +142,15 @@ export function loadWorld(level, renderer, onProgress, onWait, laid = null) {
   })
   const [first, ...others] = files(LOOK),
     download = downloads(6)
-  const load = n =>
+  const load = (n: string) =>
     (PARTS.test(n) ? getPieces : download)(at('data/' + n), {
       download,
       whole: __SIZES__[n],
       priority: n === first ? 'high' : 'auto',
-      onBytes: b => {
+      onBytes: (b: number) => {
         if (!own.disposed) onProgress((bytes += b))
       },
-      onWait: w => {
+      onWait: (w: boolean) => {
         if (own.disposed) return
         late[w ? 'add' : 'delete'](n)
         onWait(late.size > 0)
@@ -98,7 +159,7 @@ export function loadWorld(level, renderer, onProgress, onWait, laid = null) {
   const glb = load(first),
     lighting = new Map(others.filter(n => !PARTS.test(n)).map(n => [n, load(n)]))
   const rest = others.map(n => lighting.get(n) ?? load(n))
-  const shape = glb.then(async file => {
+  const shape = glb.then(async (file): Promise<World | null> => {
     if (own.disposed) return null
     const out = await build(level, renderer, atlas, file, laid)
     built = out
@@ -110,13 +171,13 @@ export function loadWorld(level, renderer, onProgress, onWait, laid = null) {
     }
     return {...out, dispose: own.dispose}
   })
-  const sky = lighting.get('sky.webp').then(b => {
+  const sky = lighting.get('sky.webp')!.then(b => {
     const s = createSky(renderer, new Blob([b], {type: 'image/webp'}))
     skyRef = s
     if (own.disposed) s.dispose()
     return s
   })
-  const looks = Promise.all([shape, sky, ...rest]).then(parts => {
+  const looks = Promise.all([shape, sky, ...rest]).then((parts): Looks => {
     if (own.disposed || !parts[0])
       return {
         sky: parts[1],
@@ -127,7 +188,7 @@ export function loadWorld(level, renderer, onProgress, onWait, laid = null) {
         show() {},
         dispose: own.dispose,
       }
-    const out = dress(level, renderer, atlas, ktx, own, ...parts)
+    const out = dress(level, renderer, atlas, ktx, own, ...(parts as [World, Sky, ...ArrayBuffer[]]))
     dressed = out
     if (own.disposed) out.cleanup()
     return out.api
@@ -137,32 +198,39 @@ export function loadWorld(level, renderer, onProgress, onWait, laid = null) {
   return {shape, sky, looks, dispose: own.dispose}
 }
 
-async function build(level, renderer, atlas, glb, laid) {
+async function build(
+  level: Level,
+  renderer: T.WebGLRenderer,
+  atlas: T.Texture,
+  glb: ArrayBuffer,
+  laid: (() => ArrayLike<number>) | null,
+): Promise<Built> {
   MeshoptDecoder.useWorkers?.(2)
-  const loader = new GLTFLoader().setKTX2Loader(later).setMeshoptDecoder(MeshoptDecoder),
+  const loader = new GLTFLoader().setKTX2Loader(later as KTX2Loader).setMeshoptDecoder(MeshoptDecoder),
     gltf = await loader.parseAsync(glb, '')
   await breathe()
 
   const anis = Math.min(16, renderer.capabilities.getMaxAnisotropy()),
-    seen = new Set(),
-    solids = []
-  const bulbs = [],
-    settled = []
+    seen = new Set<Coating>(),
+    solids: Solid[] = []
+  const bulbs: Coating[] = [],
+    settled: string[] = []
   gltf.scene.updateMatrixWorld(true)
-  gltf.scene.traverse(o => {
+  gltf.scene.traverse((o: T.Object3D & {isMesh?: boolean; material?: Coating}) => {
     if (!o.isMesh) return
     const name = o.name + ' ' + (o.parent?.name || '')
     const light = /light/.test(name.split(' ').find(s => /^(light|table|prop|back|room)/.test(s)) || '')
-    solids.push(o)
+    solids.push(o as Solid)
     o.castShadow = o.receiveShadow = true
-    const m = o.material
+    const m = o.material!
     if (!seen.has(m)) {
       seen.add(m)
-      for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) if (m[k]) m[k].anisotropy = anis
+      for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap'] as const)
+        if (m[k]) m[k].anisotropy = anis
       if (light) {
         if (m.emissiveIntensity > 1 || m.name === 'bulb') {
           bulbs.push(m)
-          m.emissive.setRGB(...REMIX.light.bulbs)
+          m.emissive.setRGB(...(REMIX.light.bulbs as Rgb))
           m.emissiveIntensity = 7
           m.color.setRGB(0.5, 0.3, 0.12)
         }
@@ -176,7 +244,7 @@ async function build(level, renderer, atlas, glb, laid) {
   })
   const HOVER = {'prop:cup': 0.00115, 'prop:cup.001': 0.00115, 'prop:carrot_cake': 0.00165}
   gltf.scene.traverse(o => {
-    const gap = HOVER[o.userData.name || o.name]
+    const gap = HOVER[(o.userData.name || o.name) as keyof typeof HOVER]
     if (gap) {
       o.position.y -= gap
       settled.push(o.name)
@@ -213,13 +281,13 @@ async function build(level, renderer, atlas, glb, laid) {
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.BufferAttribute(flat, 3))
   await breathe()
-  const bvh = new MeshBVH(g, {maxLeafTris: 8})
+  const bvh = new MeshBVH(g, {maxLeafTris: 8} as BVHOptions)
   const kitchen = gltf.scene,
-    number = owner(gltf.parser),
-    pictures = new Map()
+    number = owner(gltf.parser as GLTFParser & {json: GltfTextures}),
+    pictures = new Map<T.CompressedTexture, number>()
   for (const m of seen)
-    for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap'])
-      if (m[k] && m[k] !== atlas) pictures.set(m[k], number(m[k]))
+    for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap'] as const)
+      if (m[k] && m[k] !== atlas) pictures.set(m[k] as T.CompressedTexture, number(m[k])!)
   return {
     level,
     bvh,
@@ -232,33 +300,43 @@ async function build(level, renderer, atlas, glb, laid) {
   }
 }
 
-function dress(level, renderer, atlas, ktx, own, {scene: kitchen, pictures}, sky, ...parts) {
+function dress(
+  level: Level,
+  renderer: T.WebGLRenderer,
+  atlas: T.Texture,
+  ktx: KTX2Loader,
+  own: WorldDisposer,
+  {scene: kitchen, pictures}: World,
+  sky: Sky,
+  ...parts: ArrayBuffer[]
+): Dressed {
   const [light, , probesData] = parts.splice(-3),
     lightFile = new Blob([light], {type: 'image/webp'}),
     probes = setProbes(probesData, level.probes)
-  const steps = [],
-    add = file => {
+  const steps: ((n: number) => Promise<ArrayBuffer>)[] = [],
+    add = (file: ArrayBuffer) => {
       const blob = new Blob([file]),
         places = where(file)
       steps.push(n => blob.slice(...places[n]).arrayBuffer())
       return places.map(([from, to]) => to - from)
     }
   parts.forEach(add)
-  const file = n => {
+  const file = (n: number): PackedFile<ArrayBuffer> => {
     const have = steps.slice()
     return {
       async arrayBuffer() {
-        let whole = await have[0](n)
+        let whole: KtxFile = await have[0](n)
         for (const step of have.slice(1)) whole = taller(whole, await step(n))
-        return whole.buffer ?? whole
+        return (whole as Uint8Array<ArrayBuffer>).buffer ?? whole
       },
     }
   }
-  const decode = async buffer => new Promise((done, fail) => ktx.parse(buffer, done, fail))
-  const list = [...pictures].map(([t, n]) => Object.assign(packed(t, file(n), decode), {number: n})),
-    send = createPictures([plain(atlas, lightFile), ...list], t => renderer.initTexture(t))
-  let shownScene = null
-  const all = async (...how) => {
+  const decode = async (buffer: ArrayBuffer) =>
+    new Promise<T.CompressedTexture>((done, fail) => ktx.parse(buffer, done, fail))
+  const list = [...pictures].map(([t, n]): Painted => Object.assign(packed(t, file(n), decode), {number: n})),
+    send = createPictures<T.Texture>([plain(atlas, lightFile), ...list], t => renderer.initTexture(t))
+  let shownScene: T.Scene | null = null
+  const all = async (...how: Parameters<typeof send>) => {
     if (own.disposed) return false
     let over = true
     try {
@@ -274,7 +352,7 @@ function dress(level, renderer, atlas, ktx, own, {scene: kitchen, pictures}, sky
     if (shownScene && shownScene.background === sky.texture) shownScene.background = null
     shownScene = null
   }
-  const api = {
+  const api: Looks = {
     sky,
     dispose: own.dispose,
     async send(pause, tell) {
@@ -304,3 +382,5 @@ function dress(level, renderer, atlas, ktx, own, {scene: kitchen, pictures}, sky
   }
   return {probes, cleanup, api}
 }
+
+export type WorldDisposer = ReturnType<typeof createWorldDisposer>

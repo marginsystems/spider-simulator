@@ -1,24 +1,25 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createNews} from '../src/news.ts'
 
+type Flash = Pick<HTMLElement, 'setAttribute' | 'remove'> & Partial<Pick<HTMLElement, 'textContent' | 'onanimationend'>>
+
 function table() {
-  let inside = null
+  let inside: Flash | null = null
   const meter = {
-    querySelector: () => inside,
-    append(e) {
-      inside = e
+    querySelector: () => inside as HTMLElement | null,
+    append(e: string | Node) {
+      inside = e as HTMLElement
     },
   }
   const span = () => {
-    const e = {
+    const e: Flash = {
       setAttribute() {},
       remove() {
         if (inside === e) inside = null
       },
     }
-    return e
+    return e as HTMLElement
   }
   return {
     meter,
@@ -27,7 +28,7 @@ function table() {
       return inside?.textContent ?? ''
     },
     end() {
-      inside.onanimationend?.()
+      ;(inside!.onanimationend as (() => void) | null)?.()
     },
     level() {
       inside?.remove()
@@ -59,7 +60,7 @@ test('messages wait for each other, and for the hunt to go on', () => {
 })
 test('a new level goes first and loses nothing, and the sound comes once', () => {
   const t = table(),
-    heard = [],
+    heard: string[] = [],
     news = createNews(t.meter, t.span)
   t.level()
   news.push('Day 2', () => heard.push('star'))

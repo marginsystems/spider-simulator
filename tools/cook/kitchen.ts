@@ -1,8 +1,21 @@
-// @ts-nocheck
 import {existsSync, readdirSync} from 'node:fs'
 import {chromium} from 'playwright-core'
 import {createServer} from 'vite'
-const quick = {
+import type {Browser, Page} from 'playwright-core'
+import type {Plugin} from 'vite'
+import type {Swatter} from '../../src/swatter.ts'
+
+interface Visit {
+  width?: number
+  height?: number
+  phone?: boolean
+  query?: string
+  dpr?: number
+  draw?: boolean
+  sockets?: Parameters<Page['routeWebSocket']>
+}
+
+const quick: Plugin = {
   name: 'quick',
   enforce: 'pre',
   transform(code, id) {
@@ -24,7 +37,7 @@ const find = () => {
   if (process.env.CHROME) return process.env.CHROME
   for (const base of ['/cache/ms-playwright', process.env.PLAYWRIGHT_BROWSERS_PATH, 'C:/ms-playwright'].filter(
     p => p && existsSync(p),
-  ))
+  ) as string[])
     for (const d of readdirSync(base)
       .filter(n => /^chromium(_headless_shell)?-/.test(n))
       .sort())
@@ -45,7 +58,7 @@ export async function openKitchen({
   dpr = 1,
   draw = true,
   sockets,
-} = {}) {
+}: Visit = {}) {
   if (process.env.MERGESTORM_BOX !== '1' && process.platform === 'darwin')
     throw new Error('Run this on a Mergestorm machine')
   const server = await createServer({
@@ -62,7 +75,7 @@ export async function openKitchen({
       ],
     },
   })
-  let browser
+  let browser: Browser | undefined
   const close = async () => {
     try {
       await browser?.close()
@@ -72,7 +85,7 @@ export async function openKitchen({
   }
   try {
     await server.listen()
-    const base = server.resolvedUrls.local[0],
+    const base = server.resolvedUrls!.local[0],
       windows = process.platform === 'win32',
       path = find()
     browser = await chromium.launch({
@@ -89,7 +102,7 @@ export async function openKitchen({
     const page = await (
         await browser.newContext({viewport: {width, height}, deviceScaleFactor: dpr, isMobile: phone, hasTouch: phone})
       ).newPage(),
-      bad = []
+      bad: string[] = []
     page.setDefaultTimeout(600000)
     page.on('pageerror', e => bad.push(e.message))
     page.on('console', m => {
@@ -106,20 +119,20 @@ export async function openKitchen({
       } catch {}
     })
     let open = false
-    const early = []
+    const early: string[] = []
     page.on('request', r => {
       if (!open && r.url().includes('/cook/')) early.push(r.url())
     })
     if (!draw)
       await page.addInitScript(() => {
-        for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'])
+        for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'] as const)
           WebGL2RenderingContext.prototype[k] = () => {}
       })
     if (sockets) await page.routeWebSocket(...sockets)
     const t = Date.now()
     await page.goto(`${base}?test&phone=${phone ? 1 : 0}${query}`, {waitUntil: 'commit'})
     await page.waitForFunction(
-      () => window.shot && window.swatter && window.lens && window.net?.status === 'online',
+      () => (window as Partial<Window>).shot && window.swatter && window.lens && window.net?.status === 'online',
       null,
       {polling: 200},
     )
@@ -129,24 +142,24 @@ export async function openKitchen({
       ((Date.now() - t) / 1000).toFixed(0),
       's on',
       await page.evaluate(() => {
-        const g = lens.renderer.getContext(),
+        const g = window.lens.renderer.getContext(),
           e = g.getExtension('WEBGL_debug_renderer_info')
-        return g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER)
+        return g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER) as string
       }),
     )
     if (
       windows &&
       !/NVIDIA/.test(
         await page.evaluate(() => {
-          const g = lens.renderer.getContext()
-          return g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)
+          const g = window.lens.renderer.getContext()
+          return g.getParameter(g.getExtension('WEBGL_debug_renderer_info')!.UNMASKED_RENDERER_WEBGL) as string
         }),
       )
     )
       throw new Error('The browser did not get the graphics card')
     await page.evaluate(() => {
-      const under = Object.getPrototypeOf(swatter)
-      window.own = 'phase' in under ? under : swatter
+      const under = Object.getPrototypeOf(window.swatter) as Swatter
+      window.own = 'phase' in under ? under : window.swatter
     })
     {
       console.log('files of the cook asked for before the menu:', early.length)
@@ -155,15 +168,15 @@ export async function openKitchen({
         'the cook',
         await page.evaluate(async () => {
           const t = performance.now()
-          game.screen = 'play'
+          window.game.screen = 'play'
           while (!window.cook) {
             if (performance.now() - t > 200000) return 'never came'
             await new Promise(r => setTimeout(r, 100))
           }
-          game.screen = 'menu'
+          window.game.screen = 'menu'
           return await window.cook.ready.then(
             ok => (ok ? 'is there' : 'was sent away'),
-            e => 'failed: ' + e.message + (e.stack ?? ''),
+            (e: Error) => 'failed: ' + e.message + (e.stack ?? ''),
           )
         }),
         'after',

@@ -1,5 +1,5 @@
-// @ts-nocheck
 import * as T from 'three'
+import type {Leg, Riding, Surface} from './spider.ts'
 
 const V = T.Vector3,
   {clamp, lerp, smootherstep, damp} = T.MathUtils,
@@ -14,8 +14,35 @@ const SWING = 0.052,
 const GROUND = 0,
   SILK = 1
 
-export function createGait(legs) {
-  const feet = legs.map((leg, i) => ({
+type Hold = typeof GROUND | typeof SILK
+export type Claw = {
+  leg: Leg
+  on: Hold
+  next?: Hold
+  a: number
+  to?: number
+  p: T.Vector3
+  k: number
+  time: number
+  wait: number
+  from: T.Vector3
+  done: boolean
+  slides?: boolean
+  new?: boolean
+  hook: number
+  fid: number
+  over: boolean
+  far: number
+  base: T.Vector3
+  drift: T.Vector3
+  goal: number
+  rate: number
+  reach: number
+  turn: number
+}
+
+export function createGait(legs: Leg[]) {
+  const feet = legs.map((leg): Claw => ({
     leg,
     on: GROUND,
     a: 0,
@@ -52,9 +79,9 @@ export function createGait(legs) {
     holds = 8,
     tilt = 0
   const random = () => (dice = (dice * 16807) % 2147483647) / 2147483647
-  const other = f => feet[legs.indexOf(f.leg) ^ 1]
+  const other = (f: Claw) => feet[legs.indexOf(f.leg) ^ 1]
 
-  function step(dt, r, matrix, inverse, touch, offset) {
+  function step(dt: number, r: Riding, matrix: T.Matrix4, inverse: T.Matrix4, touch: Surface, offset: T.Vector3) {
     const {line} = r,
       {length} = line,
       now = r.at
@@ -98,7 +125,7 @@ export function createGait(legs) {
       bears = stride / loop,
       spread = 1 - 0.12 * charge
 
-    const place = (f, b) => {
+    const place = (f: Claw, b: number) => {
       const {row, side} = f.leg,
         far = lerp(lerp(REST[row], MOVE[row], fast), TRAIL[row], zip) * spread
       return b + (far * cz + side * WIDE[row] * cx + side * (row % 2 ? 1 : -1) * 0.7) * 0.001 + f.fid
@@ -108,7 +135,7 @@ export function createGait(legs) {
       f.rate = fresh || !dt ? 0 : damp(f.rate, clamp((goal - f.goal) / dt, -0.6, 0.6), 50, dt)
       f.goal = goal
     }
-    function aim(f, b, left) {
+    function aim(f: Claw, b: number, left: number) {
       let a = place(f, b) + (m * fast * stride) / 2 + f.rate * left
       hip.copy(f.leg.root).add(offset).applyMatrix4(matrix)
       const mid = clamp(b, 0, length)
@@ -131,7 +158,7 @@ export function createGait(legs) {
       f.to = clamp(a, min(0.0012, length / 2), length - min(0.0012, length / 2))
       return line.at(f.to, spot)
     }
-    function lift(f, time) {
+    function lift(f: Claw, time: number) {
       f.from.copy(where(f))
       f.k = 0
       f.time = time
@@ -139,7 +166,7 @@ export function createGait(legs) {
       f.fid = 0
       f.over = false
     }
-    const where = f => p.copy(f.on === SILK ? line.at(f.a, spot) : f.p).applyMatrix4(inverse)
+    const where = (f: Claw) => p.copy(f.on === SILK ? line.at(f.a, spot) : f.p).applyMatrix4(inverse)
 
     if (dt)
       for (const f of feet)
@@ -148,7 +175,7 @@ export function createGait(legs) {
       const b = was + (way * i) / n
       round += way / n / loop
       let up = 0,
-        late = null,
+        late: Claw | null = null,
         most = 0.001
       for (const f of feet) if (f.k < 1) up++
       if (m && up < 3)
@@ -173,8 +200,8 @@ export function createGait(legs) {
           if (f.k >= 1) {
             const at = aim(f, b, 0)
             f.k = 1
-            f.on = f.next
-            f.a = f.to
+            f.on = f.next!
+            f.a = f.to!
             f.p.copy(at)
             up--
             f.new = true
@@ -211,7 +238,7 @@ export function createGait(legs) {
         } else if (!due) f.done = false
       }
       if (calm > 0.1 && !up && !charge) {
-        let worst = null,
+        let worst: Claw | null = null,
           most = 0.0026
         for (const f of feet)
           if (f.on === SILK && f.k >= 1) {
@@ -225,7 +252,6 @@ export function createGait(legs) {
           lazy = 1.2 + random() * 2.6
           const f = feet[Math.floor(random() * 8)]
           if (f.on === SILK) {
-            worst = f
             lift(f, LAZY + 0.05)
             f.fid = (random() - 0.5) * 0.0042
             worst = null
@@ -239,7 +265,7 @@ export function createGait(legs) {
     let side = 0
     for (const f of feet) {
       const {leg} = f
-      let silk
+      let silk: number
       if (f.k >= 1) {
         leg.foot.copy(where(f))
         silk = f.on
@@ -250,7 +276,7 @@ export function createGait(legs) {
           k = f.wait > 0 ? 0 : clamp(f.k, 0, 1),
           e = smootherstep(k, 0, 1),
           lift = sin(PI * k)
-        silk = f.next
+        silk = f.next!
         leg.foot.copy(f.from).lerp(p.copy(at).applyMatrix4(inverse), e)
         leg.foot.x += leg.side * lift * (silk ? (leg.row ? 5.6 : 4.4) : 1)
         leg.foot.y += lift * (silk ? (leg.row ? 2.2 : -1.2) : 2.2)
@@ -270,7 +296,7 @@ export function createGait(legs) {
     }
     tilt = damp(tilt, clamp(side / 4, -1, 1), 16, dt)
   }
-  function begin(f) {
+  function begin(f: Claw) {
     const {leg} = f
     f.done = false
     f.fid = 0
@@ -322,3 +348,5 @@ export function createGait(legs) {
     },
   }
 }
+
+export type Gait = ReturnType<typeof createGait>

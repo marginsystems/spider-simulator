@@ -1,5 +1,5 @@
-// @ts-nocheck
 import * as T from 'three'
+import type {Rgb} from './light.ts'
 
 const {abs, atan2, exp, max, min} = Math,
   {clamp, smootherstep} = T.MathUtils
@@ -10,13 +10,17 @@ export const PLATES = REACH.length,
   LAP = 0.055
 const LONG = 6.1,
   ROUND = 4.05
-export const sweep = angle => 0.045 * (angle / 1.6) ** 2 - 0.03 * exp(-((angle / 0.2) ** 2))
-export const side = (i, v) => REACH[i] * (1 - 0.13 * min(1, abs(2 * v - 1)) ** 3)
+export type Unfolding = [from: number, long: number]
+type Span = [from: number, to: number]
+type Taper = [near: number, far: number]
 
-export const unfolds = i => [0.1 * i, 0.5],
-  extends_ = (row, bone) => [row * 0.107 + bone * 0.151, 0.37]
-export const eased = (progress, [from, long]) => smootherstep(progress, from, from + long)
-function reached(k, [from, long]) {
+export const sweep = (angle: number) => 0.045 * (angle / 1.6) ** 2 - 0.03 * exp(-((angle / 0.2) ** 2))
+export const side = (i: number, v: number) => REACH[i] * (1 - 0.13 * min(1, abs(2 * v - 1)) ** 3)
+
+export const unfolds = (i: number): Unfolding => [0.1 * i, 0.5],
+  extends_ = (row: number, bone: number): Unfolding => [row * 0.107 + bone * 0.151, 0.37]
+export const eased = (progress: number, [from, long]: Unfolding) => smootherstep(progress, from, from + long)
+function reached(k: number, [from, long]: Unfolding) {
   let a = 0,
     b = 1
   for (let i = 0; i < 18; i++) {
@@ -27,9 +31,9 @@ function reached(k, [from, long]) {
   return from + long * a
 }
 const LEAD = 0.08
-const whenever = p => clamp(p, LEAD + 0.005, 0.995)
+const whenever = (p: number) => clamp(p, LEAD + 0.005, 0.995)
 
-export function underShell(d, length, out) {
+export function underShell(d: T.Vector3Like, length: number, out: T.Vector3) {
   const angle = atan2(abs(d.x), d.y),
     w = d.z - sweep(angle),
     front = (LINES[0] - w) * LONG,
@@ -51,19 +55,19 @@ export function underShell(d, length, out) {
   return out.set(when, 0, 0)
 }
 
-export const SLEEVES = [
+export const SLEEVES: Span[] = [
     [0.13, 0.885],
     [0.115, 0.9],
     [0.11, 0.66],
   ],
-  THICK = [
+  THICK: Taper[] = [
     [0.8, 0.6],
     [0.6, 0.36],
     [0.34, 0.15],
   ]
-export function underLeg(row, bone, t, out) {
+export function underLeg(row: number, bone: number, t: number, out: T.Vector3) {
   const k = clamp(t, 0, 1),
     when = -whenever(reached(k, extends_(row, bone)))
   return out.set(when, 0, 0)
 }
-export const LAMPS = {shell: [0.1, 0.95, 0.78], legs: [0.5, 0.3, 1.5]}
+export const LAMPS: {shell: Rgb; legs: Rgb} = {shell: [0.1, 0.95, 0.78], legs: [0.5, 0.3, 1.5]}

@@ -1,13 +1,12 @@
-// @ts-nocheck
 import * as T from 'three'
 import {get} from '../fetch.ts'
-export async function loadProbes(url) {
+export async function loadProbes(url: string) {
   const file = await get(url, {priority: 'low'}),
     head = new Float32Array(file, 0, 10),
     [ox, oy, oz, sx, sy, sz, nx, ny, nz, range] = head,
     size = nx * ny * nz * 4
   if (file.byteLength !== 40 + size * 2) throw new Error('Unexpected probe size')
-  const volume = offset => {
+  const volume = (offset: number) => {
       const t = new T.Data3DTexture(new Uint8Array(file, offset, size), nx, ny, nz)
       t.minFilter = t.magFilter = T.LinearFilter
       t.needsUpdate = true
@@ -15,7 +14,7 @@ export async function loadProbes(url) {
     },
     a = volume(40),
     b = volume(40 + size),
-    u = value => ({value})
+    u = <V>(value: V) => ({value})
   return {
     uniforms: {
       probeA: u(a),
@@ -31,3 +30,5 @@ export async function loadProbes(url) {
     },
   }
 }
+
+export type Probes = Awaited<ReturnType<typeof loadProbes>>

@@ -1,10 +1,14 @@
-// @ts-nocheck
 import * as T from 'three'
+import type {HitPointInfo, MeshBVH} from 'three-mesh-bvh'
 import {RIDE} from './spider.ts'
 import {createWalkover} from './walkover.ts'
+import type {Neighbour, Walker} from './walkover.ts'
 import {REMIX} from './remix.config.ts'
 import {weavePath, sharedPath} from './line-path.ts'
+import type {SilkPath} from './line-path.ts'
 import {mount, climb as crawl, shove, leave, GRAB} from './silk-ride.ts'
+import type {Ride} from './silk-ride.ts'
+import type {SilkLine, Strand, Sway} from './sway.ts'
 const V = T.Vector3,
   {clamp, lerp} = T.MathUtils,
   UP = new V(0, 1, 0),
@@ -32,7 +36,113 @@ export const START = {
   look: new V(0.1, 0, -1).normalize(),
 }
 
-export function ballistics(x, y, bionic = false) {
+export type Mode = 'ground' | 'push' | 'air' | 'silk' | 'reel'
+export type Shot = {speed: number; angle: number; time: number}
+export interface PlayerEvents {
+  jump(): void
+  land(fell: number, leapt: boolean): void
+  flight(from: T.Vector3, to: T.Vector3): void
+  woven(path: SilkPath | null): void
+  caught(speed: number): void
+  rescue(): void
+  back(): void
+}
+export type Climb = {
+  t: number
+  time: number
+  way: T.Vector3[]
+  size: number[]
+  poses: T.Quaternion[]
+  normal: T.Vector3
+  along: T.Vector3
+}
+export type Root = {at: T.Vector3; up: T.Vector3; forward: T.Vector3; tie: T.Vector3}
+type Turn = [corner: number, more: number]
+type WayHome = [way: T.Vector3[], turns: Turn[], poses: T.Quaternion[], gap: number]
+export type Rope = {
+  t: number
+  way: T.Vector3[]
+  size: number[]
+  w: T.Vector3
+  x: number
+  turns: number[]
+  poses: T.Quaternion[]
+  off: T.Vector3
+  speed: T.Vector3
+  turn: T.Quaternion
+  normal: T.Vector3
+  gap: number
+  slack: number
+}
+export type StreamRide = {line: SilkLine; at: number; distance: number; t: number}
+export type PlayerState = Walker & {
+  id?: number
+  mode: Mode
+  forward: T.Vector3
+  rope: Rope | null
+  haul: number
+  tie: T.Vector3
+  root: Root | null
+  airTime: number
+  squash: number
+  held: boolean
+  fire: boolean
+  charge: number
+  ready: number
+  near: number
+  prey: boolean
+  pushed: number
+  speed: number
+  angle: number
+  flight: number
+  pitch: number
+  pitchRate: number
+  leap: T.Vector3
+  lift: T.Vector3
+  aim: T.Vector3
+  launch: T.Vector3
+  safe: T.Vector3
+  landing: number
+  leaping: boolean
+  from: T.Vector3
+  climb: Climb | null
+  loose: number
+  rest: number
+  push: number
+  weave: boolean
+  riding: Ride | null
+  streamRide?: StreamRide | null
+  line: SilkPath | null
+  lineClosing?: boolean
+  shared: SilkPath[]
+  tetherLine: Sway | null
+  grab: number
+  tether: number
+  bionic: boolean
+  touch: number
+  thrown: boolean
+  down: boolean
+  roll: number
+  spin: number
+  outside?: boolean
+  companion?: T.Vector3 | null
+  towerBase: T.Vector3 | null
+  towerTop: T.Vector3 | null
+  departed: number[] | null
+}
+type Weaving = {points: T.Vector3[]; up: T.Vector3; knot: T.Vector3}
+type Approach = {d: number; nearing: boolean}
+type Ledge = {n: number; at: T.Vector3; n2: T.Vector3; along: T.Vector3}
+type Lie = {
+  bvh: MeshBVH | null
+  pos: T.Vector3
+  up: T.Vector3
+  forward: T.Vector3
+  body: T.Vector3
+  out: T.Vector3
+}
+
+export function ballistics(x: number, y: number, bionic = false): Shot | null {
   const limit = bionic ? BIONIC_SPEED : TOP_SPEED
   const least = Math.sqrt(G * (y + Math.hypot(x, y)))
   if (least > limit) return null
@@ -44,26 +154,26 @@ export function ballistics(x, y, bionic = false) {
 }
 
 const LIFT = STROKE * 0.55
-export function straight(x, y, speed) {
+export function straight(x: number, y: number, speed: number): Shot | null {
   const k = speed * speed - y * G,
     root = k * k - G * G * (x * x + y * y)
   if (root < 0) return null
   const time = Math.sqrt(2 * (k - Math.sqrt(root))) / G
   return {time, speed, angle: Math.atan2(y / time + (G * time) / 2, x / time)}
 }
-export function takeoff(x, y, bionic = false) {
+export function takeoff(x: number, y: number, bionic = false) {
   let shot = ballistics(x, y, bionic)
   for (let i = 0; shot && i < 4; i++)
     shot = ballistics(Math.max(0.003, x - Math.cos(shot.angle) * LIFT), y - Math.sin(shot.angle) * LIFT, bionic)
   return shot
 }
-export function createPlayer(bvh, events) {
+export function createPlayer(bvh: MeshBVH, events: Partial<PlayerEvents>) {
   const pos = START.at.clone(),
     vel = new V(),
     up = new V(0, 1, 0),
     forward = START.facing.clone(),
     smoothUp = up.clone()
-  const target = {point: new V(), distance: 0},
+  const target = {point: new V(), distance: 0} as HitPointInfo,
     a = new V(),
     b = new V(),
     c = new V(),
@@ -113,35 +223,35 @@ export function createPlayer(bvh, events) {
     weave: false,
     riding: null,
     line: null,
-    shared: [],
+    shared: [] as SilkPath[],
     tetherLine: null,
     grab: 0,
     tether: 0,
     bionic: false,
-    crowd: [],
+    crowd: [] as Neighbour[],
     touch: 0,
     thrown: false,
     down: false,
     roll: 0,
     spin: 0,
-  }
-  let weaving = null,
+  } as PlayerState
+  let weaving: Weaving | null = null,
     twisting = 0,
     twistTime = 0.1,
-    approach = new WeakMap(),
+    approach = new WeakMap<SilkPath, Approach>(),
     shy = false
   const NOWHERE = new T.Vector2(),
     perch = new T.Vector2(),
     twist = new T.Quaternion(),
     part = new T.Quaternion()
-  const closest = (p, out, most = 0) => {
+  const closest = (p: T.Vector3, out: T.Vector3, most = 0) => {
     if (!most || !bvh.closestPointToPoint(p, target, 0, most) || !(target.distance <= most))
       bvh.closestPointToPoint(p, target)
     return out.copy(target.point)
   }
-  const surface = (p, out) => closest(p, out)
+  const surface = (p: T.Vector3, out: T.Vector3) => closest(p, out)
 
-  function useGround(ground) {
+  function useGround(ground: MeshBVH) {
     bvh = ground
     up.copy(UP)
     smoothUp.copy(up)
@@ -152,7 +262,7 @@ export function createPlayer(bvh, events) {
     s.pitch = s.roll = twisting = 0
     face()
   }
-  function relocate(ground, at, direction) {
+  function relocate(ground: MeshBVH, at: T.Vector3, direction: T.Vector3) {
     const legs = s.bionic
     bvh = ground
     reset()
@@ -193,7 +303,7 @@ export function createPlayer(bvh, events) {
     s.roll = s.spin = s.touch = 0
     settle(1)
   }
-  function steer(input, yaw, normal, out) {
+  function steer(input: T.Vector2, yaw: number, normal: T.Vector3, out: T.Vector3) {
     a.set(-Math.sin(yaw), 0, -Math.cos(yaw))
     right.set(-a.z, 0, a.x)
     out.copy(a).multiplyScalar(input.y).addScaledVector(right, input.x)
@@ -205,7 +315,7 @@ export function createPlayer(bvh, events) {
   const course = {way: new V(), normal: new V(), yaw: 0, stick: 0, on: false, held: false, from: 0, over: false},
     kept = new V(),
     carry = new T.Quaternion()
-  function pointed(input, yaw, normal, out) {
+  function pointed(input: T.Vector2, yaw: number, normal: T.Vector3, out: T.Vector3) {
     steer(input, yaw, normal, out)
     if (normal.y < -0.5) {
       b.copy(right).addScaledVector(normal, -right.dot(normal)).normalize()
@@ -218,7 +328,7 @@ export function createPlayer(bvh, events) {
       return out
     }
     const stick = Math.atan2(input.x, input.y),
-      turned = x => Math.atan2(Math.sin(x), Math.cos(x))
+      turned = (x: number) => Math.atan2(Math.sin(x), Math.cos(x))
     if (course.on) {
       if (course.over) {
         course.over = false
@@ -249,7 +359,7 @@ export function createPlayer(bvh, events) {
     course.stick = stick
     return out
   }
-  function guard(from) {
+  function guard(from: T.Vector3) {
     b.subVectors(pos, from)
     const d = b.length()
     if (d < 1e-7) return
@@ -259,7 +369,7 @@ export function createPlayer(bvh, events) {
     if (hit && hit.distance < d + 0.0004)
       pos.copy(from).addScaledVector(ray.direction, Math.max(0, hit.distance - 0.0012))
   }
-  function settle(rate, to = up) {
+  function settle(rate: number, to = up) {
     smoothUp.lerp(to, rate).normalize()
     face()
   }
@@ -273,7 +383,7 @@ export function createPlayer(bvh, events) {
     if (s.roll) s.orientation.multiply(q.setFromAxisAngle(Z, s.roll))
     if (twisting) s.orientation.multiply(part.slerpQuaternions(NONE, twist, twisting * twisting * (3 - 2 * twisting)))
   }
-  function upright(time) {
+  function upright(time: number) {
     part.copy(s.orientation)
     twisting = s.pitch = s.roll = 0
     up.copy(UP)
@@ -286,13 +396,13 @@ export function createPlayer(bvh, events) {
   }
   const probe = new V(),
     n1 = new V()
-  function sight(from, dir, far, n) {
+  function sight(from: T.Vector3, dir: T.Vector3, far: number, n?: T.Vector3) {
     ray.origin.copy(from)
     ray.direction.copy(dir)
     const hit = bvh.raycastFirst(ray, T.DoubleSide, 0, far + 1e-6)
     if (!hit || hit.distance > far) return far
     if (n) {
-      n.copy(hit.face.normal)
+      n.copy(hit.face!.normal)
       if (n.dot(dir) > 0) n.negate()
     }
     return hit.distance
@@ -300,8 +410,8 @@ export function createPlayer(bvh, events) {
   const land1 = new V(),
     spoke = new V(),
     broad = new V(),
-    last = {bvh: null, pos: new V(), up: new V(), forward: new V(), body: new V(), out: new V()}
-  function lie(out) {
+    last: Lie = {bvh: null, pos: new V(), up: new V(), forward: new V(), body: new V(), out: new V()}
+  function lie(out: T.Vector3) {
     if (
       last.bvh === bvh &&
       last.pos.distanceToSquared(pos) < 1e-14 &&
@@ -317,7 +427,7 @@ export function createPlayer(bvh, events) {
     last.body.copy(smoothUp)
     return last.out.copy(look(out))
   }
-  function look(out) {
+  function look(out: T.Vector3) {
     c.crossVectors(smoothUp, forward)
     out.copy(up).multiplyScalar(1.2)
     for (const [f, r] of [
@@ -336,10 +446,10 @@ export function createPlayer(bvh, events) {
     }
     return out.lengthSq() > 0.2 ? out.normalize() : out.copy(up)
   }
-  const free = (p, dir, d, r) =>
+  const free = (p: T.Vector3, dir: T.Vector3, d: number, r: number) =>
     sight(p, dir, d + r) > d + r - 1e-6 && closest(probe.copy(p).addScaledVector(dir, d), land1).distanceTo(probe) > r
   const back = new V()
-  const fits = (p, n, f) =>
+  const fits = (p: T.Vector3, n: T.Vector3, f: T.Vector3) =>
     free(p, f, 0.0055, 0.0034) && free(p, back.copy(f).negate(), 0.0085, 0.0034) && free(p, n, 0.004, 0.0042)
   const at = new V(),
     n2 = new V(),
@@ -347,16 +457,16 @@ export function createPlayer(bvh, events) {
     sideways = new V(),
     foot = new V(),
     first = new V()
-  const clear = (p, q) => {
+  const clear = (p: T.Vector3, q: T.Vector3) => {
     b.subVectors(q, p)
     const l = b.length()
     return l < 1e-6 || sight(p, b.divideScalar(l), l + 0.001) > l
   }
-  const frame = (up, along) => {
+  const frame = (up: T.Vector3, along: T.Vector3) => {
     const f = along.clone().addScaledVector(up, -along.dot(up)).normalize()
     return new T.Quaternion().setFromRotationMatrix(m.makeBasis(new V().crossVectors(up, f), up, f))
   }
-  function climb(dir, d, normal, from = pos) {
+  function climb(dir: T.Vector3, d: number, normal: T.Vector3, from = pos) {
     at.copy(from).addScaledVector(dir, d).addScaledVector(normal, R)
     n2.copy(normal)
     first.copy(normal).addScaledVector(up, -normal.dot(up))
@@ -367,8 +477,8 @@ export function createPlayer(bvh, events) {
     along.normalize()
     sideways.copy(dir).addScaledVector(first, -dir.dot(first)).addScaledVector(up, -dir.dot(up))
     along.addScaledVector(sideways, 0.8).normalize()
-    const trail = []
-    let spare = null,
+    const trail: T.Vector3[] = []
+    let spare: Ledge | null = null,
       over = 0
     for (let i = 0; i < 48; i++) {
       at.addScaledVector(along, 0.0012)
@@ -404,7 +514,7 @@ export function createPlayer(bvh, events) {
       let k = -1
       while (k < trail.length - 1) {
         let j = trail.length - 1
-        while (j > k && !clear(way.at(-1), trail[j])) j--
+        while (j > k && !clear(way.at(-1)!, trail[j])) j--
         if (j > k) {
           way.push(trail[j])
           k = j
@@ -423,7 +533,7 @@ export function createPlayer(bvh, events) {
       for (let j = 1; j < poses.length; j++) turn += poses[j].angleTo(poses[j - 1])
       s.climb = {
         t: 0,
-        time: Math.max(size.at(-1) / (WALK * 0.85), turn / SPIN),
+        time: Math.max(size.at(-1)! / (WALK * 0.85), turn / SPIN),
         way,
         size,
         poses,
@@ -438,7 +548,7 @@ export function createPlayer(bvh, events) {
     below = new V(),
     DOWN = new V(0, -1, 0),
     brink = new V()
-  function descend(dir) {
+  function descend(dir: T.Vector3) {
     if (dir.y > 0.3) return false
     brink.set(up.x, 0, up.z)
     if (brink.length() < 0.35) brink.set(dir.x, 0, dir.z)
@@ -503,18 +613,18 @@ export function createPlayer(bvh, events) {
     }
     return false
   }
-  const onWay = (k, x, out) => {
-    x = clamp(x, 0, k.size.at(-1))
+  const onWay = (k: Pick<Climb, 'way' | 'size'>, x: number, out: T.Vector3) => {
+    x = clamp(x, 0, k.size.at(-1)!)
     let j = 1
     while (j < k.way.length - 1 && k.size[j] < x) j++
     return out.lerpVectors(k.way[j - 1], k.way[j], (x - k.size[j - 1]) / Math.max(1e-6, k.size[j] - k.size[j - 1]))
   }
-  function climbing(dt) {
-    const k = s.climb
+  function climbing(dt: number) {
+    const k = s.climb!
     k.t = Math.min(1, k.t + dt / k.time)
     const t = k.t * k.t * (3 - 2 * k.t) * 0.4 + k.t * 0.6,
-      x = t * k.size.at(-1),
-      soft = Math.min(0.004, x, k.size.at(-1) - x)
+      x = t * k.size.at(-1)!,
+      soft = Math.min(0.004, x, k.size.at(-1)! - x)
     before.copy(pos)
     pos.set(0, 0, 0)
     for (const o of [-1, -0.5, 0, 0.5, 1]) pos.addScaledVector(onWay(k, x + o * soft, a), 0.2)
@@ -539,7 +649,7 @@ export function createPlayer(bvh, events) {
   }
   const hip = new V(),
     way = new V()
-  function foothold(want, out) {
+  function foothold(want: T.Vector3, out: T.Vector3) {
     hip.copy(want).addScaledVector(smoothUp, R)
     way.subVectors(hip, pos)
     const far = way.length()
@@ -579,7 +689,7 @@ export function createPlayer(bvh, events) {
     out.copy(want)
     return false
   }
-  const free_line = (p, q) => {
+  const free_line = (p: T.Vector3, q: T.Vector3) => {
     b.subVectors(q, p)
     const l = b.length()
     return l < 1e-5 || sight(p, b.divideScalar(l), l) > l - 0.0004
@@ -596,7 +706,7 @@ export function createPlayer(bvh, events) {
     [-0.0055, -0.009],
     [0, -0.0135],
   ]
-  function bumps(at, n) {
+  function bumps(at: T.Vector3, n: T.Vector3) {
     let most = 0
     tip.setFromUnitVectors(UP, n)
     const yaw = Math.atan2(s.forward.x, s.forward.z),
@@ -651,7 +761,7 @@ export function createPlayer(bvh, events) {
     s.leaping = s.thrown = false
     s.climb = null
   }
-  function follow(v, out) {
+  function follow(v: T.Vector3, out: T.Vector3) {
     const h = 0.006,
       powered = s.bionic && !s.prey
     a.copy(pos).add(s.lift)
@@ -676,7 +786,7 @@ export function createPlayer(bvh, events) {
     }
     return out.copy(a)
   }
-  function roomy(v, prey) {
+  function roomy(v: T.Vector3, prey: T.Vector3) {
     a.copy(pos).add(s.lift)
     c.copy(v)
     for (let t = 0; t < s.flight; t += 0.004) {
@@ -687,9 +797,9 @@ export function createPlayer(bvh, events) {
     }
     return true
   }
-  function plan(input, yaw, prey, tilt = 0.2) {
+  function plan(input: T.Vector2, yaw: number, prey?: T.Vector3 | null, tilt = 0.2) {
     const v = s.leap
-    let shot = null
+    let shot: Shot | null = null
     if (prey) {
       b.subVectors(prey, pos)
       const x = Math.hypot(b.x, b.z)
@@ -720,10 +830,10 @@ export function createPlayer(bvh, events) {
     }
     s.lift.copy(v).setLength(LIFT)
     follow(v, s.aim)
-    if (s.prey && (s.aim.distanceTo(prey) > 0.024 || !roomy(v, prey))) s.prey = false
+    if (s.prey && (s.aim.distanceTo(prey!) > 0.024 || !roomy(v, prey!))) s.prey = false
     if (s.prey) {
-      s.aim.copy(prey)
-      s.flight = shot.time
+      s.aim.copy(prey!)
+      s.flight = shot!.time
     }
     return v
   }
@@ -780,7 +890,7 @@ export function createPlayer(bvh, events) {
     root(s.tie)
     s.angle = Math.asin(clamp(s.leap.y / s.speed, -1, 1))
     s.pitchRate = (Math.min(1.5, 0.74 + 7.2 * s.launch.distanceTo(s.aim)) * 1000 * Math.PI) / 180
-    events.jump()
+    events.jump!()
   }
   function land() {
     s.departed = null
@@ -809,10 +919,10 @@ export function createPlayer(bvh, events) {
     vel.copy(c).clampLength(0, s.thrown ? 0.3 : WALK * 0.5)
     if (s.roll && !s.down) s.roll -= Math.sign(s.roll) * 2 * Math.PI * Math.round(Math.abs(s.roll) / (2 * Math.PI))
     s.thrown = false
-    events.land(fell, leapt)
+    events.land!(fell, leapt)
     if (s.held) press()
   }
-  function facing(at, n) {
+  function facing(at: T.Vector3, n: T.Vector3) {
     probe.copy(at).addScaledVector(n, 0.003)
     const out = probe.clone().sub(closest(probe, land1))
     return out.lengthSq() > 1e-8 ? out.normalize() : out.copy(n)
@@ -827,7 +937,7 @@ export function createPlayer(bvh, events) {
       upright(0.16)
     }
   }
-  function ride(path) {
+  function ride(path: SilkPath | null | undefined) {
     if (s.mode !== 'ground' || s.climb || s.charging || s.fire || s.down) return false
     if (!s.backStep) keep()
     const r = mount(bvh, s, path, R)
@@ -835,7 +945,7 @@ export function createPlayer(bvh, events) {
     board(r)
     return true
   }
-  function board(r) {
+  function board(r: Ride) {
     crossing.clear()
     s.departed = null
     calm()
@@ -847,10 +957,10 @@ export function createPlayer(bvh, events) {
     s.roll = s.pitch = s.pitchRate = s.near = s.airTime = s.spin = 0
     s.climb = null
   }
-  function snatch(from) {
+  function snatch(from: T.Vector3) {
     if (s.down || (shy && s.airTime < 0.05) || (s.thrown && s.airTime < 0.1)) return false
-    const candidates = []
-    function consider(path) {
+    const candidates: {path: SilkPath; d: number}[] = []
+    function consider(path: SilkPath | null) {
       if (!path?.at) return
       const {d} = path.sway.reach(from, pos)
       const last = approach.get(path) || {d: Infinity, nearing: false}
@@ -878,15 +988,15 @@ export function createPlayer(bvh, events) {
     }
     return false
   }
-  function reach(on) {
+  function reach(on: boolean) {
     s.grab = on ? Infinity : s.grab && s.mode === 'air' ? 0.18 : 0
     approach = new WeakMap()
   }
-  function riding(dt, input, yaw) {
+  function riding(dt: number, input: T.Vector2, yaw: number) {
     if (s.charging) {
       s.ready += dt
       s.charge = Math.min(1, s.ready / REMIX.spider.crouchSeconds)
-      if (s.fire && s.ready > 0.1 && !s.riding.push) {
+      if (s.fire && s.ready > 0.1 && !s.riding!.push) {
         s.departed = null
         s.charging = s.fire = false
         s.leaping = true
@@ -895,15 +1005,15 @@ export function createPlayer(bvh, events) {
         s.angle = Math.asin(clamp(s.leap.y / s.speed, -1, 1))
         s.pitchRate = 0
         s.from.copy(pos)
-        s.tetherLine = s.riding.line
-        s.tie.copy(s.riding.grip)
-        s.tether = Math.max(1e-4, s.riding.distance)
+        s.tetherLine = s.riding!.line
+        s.tie.copy(s.riding!.grip)
+        s.tether = Math.max(1e-4, s.riding!.distance)
         s.launch.copy(s.tie)
         s.root = null
-        events.jump()
+        events.jump!()
       }
     }
-    if (s.riding.push || s.leaping) {
+    if (s.riding!.push || s.leaping) {
       if (!shove(s, dt, STROKE, guard, R, closest)) return
       vel.copy(s.leap)
       leave(s, 0.22)
@@ -926,8 +1036,8 @@ export function createPlayer(bvh, events) {
     forward.copy(Z).applyQuaternion(s.orientation)
     up.copy(smoothUp)
     if (end) {
-      const {n, off, room} = s.riding.path.ends[end - 1],
-        v = room > 0.01 ? Math.abs(s.riding.v) : 0
+      const {n, off, room} = s.riding!.path.ends[end - 1],
+        v = room > 0.01 ? Math.abs(s.riding!.v) : 0
       leave(s)
       s.mode = 'ground'
       up.subVectors(pos, closest(pos, a))
@@ -954,7 +1064,7 @@ export function createPlayer(bvh, events) {
     shy = true
     return true
   }
-  function knock(v, down = false) {
+  function knock(v: T.Vector3, down = false) {
     if (s.mode === 'reel') return false
     interrupt()
     if (s.mode === 'ground') root()
@@ -971,7 +1081,7 @@ export function createPlayer(bvh, events) {
     s.spin = vel.dot(c.crossVectors(smoothUp, forward)) > 0 ? -1 : 1
     return true
   }
-  function bounce(n) {
+  function bounce(n: T.Vector3) {
     if (s.mode !== 'air') return
     vel.copy(n).setY(0)
     if (vel.lengthSq() < 1e-6) vel.copy(forward).negate().setY(0)
@@ -985,13 +1095,13 @@ export function createPlayer(bvh, events) {
   }
   const LONG = 0.011,
     WIDE = 0.0075,
-    half = (f, n) => {
+    half = (f: T.Vector3, n: T.Vector3) => {
       const x = f.dot(n)
       return Math.sqrt(LONG * LONG * x * x + WIDE * WIDE * Math.max(0, 1 - x * x))
     }
   const stride = new V(),
     recent = new V()
-  function jostle(dt, input) {
+  function jostle(dt: number, input: T.Vector2) {
     stride.copy(vel)
     crossing.carry(stride, dt, input.lengthSq() > 0.05 ** 2)
     for (const o of s.crowd) {
@@ -1030,7 +1140,7 @@ export function createPlayer(bvh, events) {
   }
   const lip = new V(),
     ways = [new V(1, 0, 0), new V(-1, 0, 0), new V(0, 0, 1), new V(0, 0, -1)]
-  function over(end) {
+  function over(end: T.Vector3) {
     if (end.y > 0 || s.tie.y < -0.001 || (Math.abs(end.x) < EDGE[0] && Math.abs(end.z) < EDGE[1])) return null
     const dx = end.x - s.tie.x,
       dz = end.z - s.tie.z
@@ -1062,15 +1172,15 @@ export function createPlayer(bvh, events) {
       turn: s.orientation.clone(),
       normal: root ? root.up : UP,
       gap,
-    }
+    } as Rope
     s.rope.slack = Math.max(0, -s.rope.off.dot(w) - gap)
     s.haul = s.near = s.roll = 0
     s.mode = 'reel'
     s.leaping = s.charging = s.fire = s.thrown = false
     s.pitch = 0
-    events.rescue()
+    events.rescue!()
   }
-  function homeward({at, up: n, forward: f, tie}, w) {
+  function homeward({at, up: n, forward: f, tie}: Root, w: T.Vector3): WayHome {
     s.tie.copy(tie)
     w.set(n.x, 0, n.z)
     const hung = w.length() < 0.5
@@ -1083,7 +1193,7 @@ export function createPlayer(bvh, events) {
     hang.y -= Math.max(0.02, sight(out, DOWN, deep + 0.015) - 0.015)
     return [[hang, out, at], [[1, -0.024]], [frame(w, DOWN), frame(w, UP), frame(n, f)], hung ? Infinity : 0.008]
   }
-  function ashore(w) {
+  function ashore(w: T.Vector3): WayHome {
     if (!s.leaping) s.tie.copy(s.safe).addScaledVector(UP, 0.0004 - R)
     const [x, z] = EDGE
     s.tie.x = clamp(s.tie.x, 0.01 - x, x - 0.01)
@@ -1114,13 +1224,13 @@ export function createPlayer(bvh, events) {
       hem = Math.max(hem, 0.06 - sight(a, brink, 0.06))
     }
     if (hem < 0.002) hem = 0
-    const laid = p => {
+    const laid = (p: T.Vector3) => {
       probe.copy(p).setY(0.05)
       const high = 0.05 - sight(probe, DOWN, 0.06)
       if (high > 0.0005 && high < 0.012) p.y = Math.max(p.y, R + high + (p === home ? 0 : 0.003))
       return p
     }
-    const off = (d, y) => edge.clone().addScaledVector(w, d).setY(y),
+    const off = (d: number, y: number) => edge.clone().addScaledVector(w, d).setY(y),
       top = laid(off(-0.012, R + 0.003))
     if (home.distanceTo(top) > 0.2 || !clear(top, home)) home.copy(off(-0.03, R))
     laid(home)
@@ -1137,17 +1247,17 @@ export function createPlayer(bvh, events) {
       0.008,
     ]
   }
-  function reeling(dt) {
+  function reeling(dt: number) {
     s.departed = null
-    const k = s.rope,
-      end = k.size.at(-1)
+    const k = s.rope!,
+      end = k.size.at(-1)!
     k.t += dt
     before.copy(pos)
     for (const [axis, w] of [
       ['x', 9],
       ['y', 24],
       ['z', 9],
-    ]) {
+    ] as const) {
       k.speed[axis] += (-w * w * k.off[axis] - 2 * (axis === 'y' ? 0.42 : 0.3) * w * k.speed[axis]) * dt
       k.off[axis] += k.speed[axis] * dt
     }
@@ -1183,10 +1293,10 @@ export function createPlayer(bvh, events) {
       s.loose = 4
       s.haul = s.near = s.airTime = 0
       s.landing = 0.3
-      events.back()
+      events.back!()
     }
   }
-  function step(dt, input, yaw, fraction) {
+  function step(dt: number, input: T.Vector2, yaw: number, fraction: number) {
     if (s.mode === 'silk') return riding(dt, input, yaw)
     if (perch.lengthSq()) {
       if (s.mode !== 'ground' || input.dot(perch) < 0.5 * perch.length()) perch.set(0, 0)
@@ -1348,9 +1458,9 @@ export function createPlayer(bvh, events) {
         land()
         break
       }
-      if (weaving && weaving.points.at(-1).distanceToSquared(pos) > 0.002 ** 2) weaving.points.push(pos.clone())
+      if (weaving && weaving.points.at(-1)!.distanceToSquared(pos) > 0.002 ** 2) weaving.points.push(pos.clone())
     }
-    if (s.mode !== 'ground') {
+    if ((s.mode as Mode) !== 'ground') {
       const k = clamp(s.airTime / Math.max(0.02, s.flight), 0, 1.2)
       s.near = T.MathUtils.smoothstep(k, 0.58, 0.95)
       if (s.thrown) s.roll = s.spin * Math.PI * (s.down ? 1 : 2) * T.MathUtils.smoothstep(k, 0, 0.92)
@@ -1367,7 +1477,7 @@ export function createPlayer(bvh, events) {
     }
     if (!s.outside && (pos.y < -0.22 || Math.abs(pos.x) > 1.6 || pos.z > 1.2)) dragline()
   }
-  function update(dt, input, yaw) {
+  function update(dt: number, input: T.Vector2, yaw: number) {
     if (dt > 0) s.touch = 0
     if (twisting) twisting = Math.max(0, twisting - dt / twistTime)
     if (dt > 0) crossing.frame(dt)
@@ -1396,7 +1506,7 @@ export function createPlayer(bvh, events) {
     calm,
     reset,
     ride,
-    route: line => sharedPath(bvh, line, R),
+    route: (line: Strand & {sway: Sway}) => sharedPath(bvh, line, R),
     reach,
     drop,
     pin,
@@ -1409,3 +1519,5 @@ export function createPlayer(bvh, events) {
     open: free_line,
   })
 }
+
+export type Player = ReturnType<typeof createPlayer>

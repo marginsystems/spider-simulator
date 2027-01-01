@@ -1,12 +1,17 @@
-// @ts-nocheck
 import {existsSync, mkdirSync, readdirSync} from 'node:fs'
 import {chromium} from 'playwright-core'
 import {preview} from 'vite'
 import * as blame from './blame.ts'
+
+type ScreenSize = {width: number; height: number; touch?: boolean}
+type Request = {url: string; from: number; to?: number; size: number}
 if (process.env.MERGESTORM_BOX !== '1' && process.platform === 'darwin')
   throw new Error('Run this on a Mergestorm machine')
-const LIMIT = 1000 * (process.env.LIMIT || 90)
-const SCREENS = {desktop: {width: 1280, height: 720}, phone: {width: 844, height: 390, touch: true}},
+const LIMIT = 1000 * Number(process.env.LIMIT || 90)
+const SCREENS: Record<string, ScreenSize> = {
+    desktop: {width: 1280, height: 720},
+    phone: {width: 844, height: 390, touch: true},
+  },
   args = process.argv.slice(2),
   names = args.filter(n => SCREENS[n]),
   speed = Number(args.find(n => /^\d+$/.test(n)) ?? 30),
@@ -20,7 +25,7 @@ const base = 'C:/ms-playwright',
   path = dir && ['chrome-win', 'chrome-win64'].map(d => `${base}/${dir}/${d}/chrome.exe`).find(existsSync)
 mkdirSync('.cook-out', {recursive: true})
 const browser = await chromium.launch({
-    ...(process.env.CHROME || path ? {executablePath: process.env.CHROME || path} : {channel: 'chrome'}),
+    ...(process.env.CHROME || path ? {executablePath: (process.env.CHROME || path) as string} : {channel: 'chrome'}),
     headless: process.platform !== 'win32',
     args: ['--mute-audio'],
   }),
@@ -35,8 +40,8 @@ for (const name of names.length ? names : Object.keys(SCREENS)) {
     }),
     page = await context.newPage(),
     cdp = await context.newCDPSession(page),
-    got = new Map(),
-    bad = []
+    got = new Map<string, Request>(),
+    bad: string[] = []
   page.on('pageerror', e => bad.push(e.message))
   await cdp.send('Network.enable')
   await cdp.send('Network.emulateNetworkConditions', {
@@ -68,17 +73,17 @@ for (const name of names.length ? names : Object.keys(SCREENS)) {
   })
   if (args.includes('--profile')) await blame.start(cdp)
   const start = Date.now()
-  await page.goto(server.resolvedUrls.local[0], {waitUntil: 'commit'})
+  await page.goto(server.resolvedUrls!.local[0], {waitUntil: 'commit'})
   await page
     .waitForFunction(
       () =>
         document.querySelector('#play') &&
-        !document.querySelector('#play').disabled &&
+        !document.querySelector<HTMLButtonElement>('#play')!.disabled &&
         document.body.dataset.screen === 'menu',
       null,
       {timeout: LIMIT, polling: 50},
     )
-    .catch(async e => {
+    .catch(async (e: Error) => {
       console.log(
         '   NO MENU',
         JSON.stringify(
@@ -113,7 +118,7 @@ for (const name of names.length ? names : Object.keys(SCREENS)) {
         .join('; '),
     )
   const before = [...got.values()].filter(g => g.from < ready),
-    kind = u =>
+    kind = (u: string) =>
       /\/assets\//.test(u)
         ? 'code'
         : /cook/.test(u)
@@ -121,11 +126,11 @@ for (const name of names.length ? names : Object.keys(SCREENS)) {
           : /\/(street|path|roach|pip|raiders|adventure)/.test(u)
             ? 'street'
             : 'kitchen',
-    sum = {}
+    sum: Record<string, number> = {}
   for (const g of before) sum[kind(g.url)] = (sum[kind(g.url)] ?? 0) + g.size / 1e6
-  const last = before.filter(g => g.to && g.to < ready).sort((a, b) => b.to - a.to)[0]
+  const last = before.filter(g => g.to && g.to < ready).sort((a, b) => b.to! - a.to!)[0]
   console.log(
-    `${outDir} ${name} at ${speed} Mbit: menu after ${((ready - start) / 1000).toFixed(1)} s, last file in after ${((last.to - start) / 1000).toFixed(1)} s (${last.url}), MB before it: ${Object.entries(
+    `${outDir} ${name} at ${speed} Mbit: menu after ${((ready - start) / 1000).toFixed(1)} s, last file in after ${((last.to! - start) / 1000).toFixed(1)} s (${last.url}), MB before it: ${Object.entries(
       sum,
     )
       .map(([k, v]) => k + ' ' + v.toFixed(1))

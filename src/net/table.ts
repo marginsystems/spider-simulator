@@ -1,4 +1,22 @@
-// @ts-nocheck
+import type {Vector3} from 'three'
+import type {Search} from '../search.ts'
+import type {Errand} from './seats.ts'
+import type {Catch, Tape} from './tape.ts'
+import type {Mode, Point, Snapshot} from './track.ts'
+import type {
+  BeatEvent,
+  ClaimEvent,
+  GameEvent,
+  PackedBlow,
+  PackedDrop,
+  PackedDrops,
+  PackedFly,
+  PackedGuide,
+  PackedWeb,
+  TableEvent,
+  VerdictEvent,
+} from './wire.ts'
+
 export const COUNT = 18
 export const LONGEST = 1e9,
   STALE = 8e8
@@ -22,19 +40,215 @@ export const PUT = 0,
   FLY = 1,
   CAUGHT = 2
 
+export type FlyKind = typeof PUT | typeof FLY | typeof CAUGHT
+export type Weaver = [id: number, life: number]
+
+export interface Goal {
+  home: Point
+  up: Point
+}
+
+export interface Route extends Goal {
+  from?: Point
+  time?: number
+  arch?: number
+}
+
+export interface FlyRecord extends Goal {
+  v: number
+  kind: FlyKind
+  t: number
+  dur: number
+  by: number
+  from: Point
+  arch?: number
+  fled?: boolean
+  web?: Weaver
+  retry?: number
+}
+
+export interface Blow {
+  n: number
+  who: number
+  t: number
+  speed: number
+  yaw: number
+  at: Point
+  locked: Point | null
+}
+
+export type Earlier = Pick<Snapshot, 't' | 'at' | 'run'> &
+  Partial<Pick<Snapshot, 'mode' | 'over' | 'away' | 'beaten' | 'flat' | 'shield' | 'bionic'>>
+
+export interface Hunter {
+  id: number
+  life?: number
+  recorded?: boolean
+  away?: boolean
+  hunting?: boolean
+  learning?: boolean
+  novice?: boolean
+  caught?: number
+  at: Point
+  way?: Point | null
+  speed: number
+  air: boolean
+  level: number
+  t?: number
+  earlier?: Earlier | null
+  mode?: Mode
+  down?: boolean
+  shield?: boolean
+  bionic?: boolean
+  web?: Goal | null | false
+}
+
+export interface Swoop {
+  life: number
+  at: Vector3
+  air: boolean
+  bite: ReturnType<Tape['bite']> | undefined
+}
+
+export interface Bite {
+  v: number
+  t: number
+  n: number
+  first: number
+  sent: number
+  extra: Swoop
+}
+
+export interface Swing {
+  x: number
+  z: number
+  yaw: number
+  top: number
+  speed: number
+}
+
+export interface RivalCatch extends Catch {
+  by: number
+}
+
+export interface RivalBlow {
+  by: number
+  t: number
+  at: Point
+}
+
+export interface Cast {
+  catches?: RivalCatch[]
+  blows?: RivalBlow[]
+}
+
+export interface TableSetup {
+  seat(i: number, how: Errand, away: Point | null, was: FlyRecord | null, goal?: Goal | null): Route | null
+  send: (e: TableEvent) => void
+  touches?: (i: number, at: Point, t: number) => boolean
+  ahead?: (at: Point, way?: Point | null) => Goal | null
+  cast?: (at: number) => Cast | null
+  exposed?: (at: Point) => boolean
+  search?: (
+    s: Partial<Search>,
+    dt: number,
+    covered: boolean,
+    ready: boolean,
+    at: Point,
+    seen: Point,
+    free: (x: number, z: number) => boolean,
+  ) => Swing | null
+  random?: () => number
+  won?: (i: number, bite: Bite) => void
+  lost?: (i: number, by: number) => void
+}
+
+interface Kitchen {
+  me: number
+  host: number
+  term: number
+  round: {n: number; start: number}
+  flies: (FlyRecord | null)[]
+  strike: Blow | null
+}
+
+interface Care {
+  alarm: number
+  stay: number
+  wait: number
+}
+
+interface Bid {
+  id: number
+  t: number
+}
+
+interface Contact extends Bid {
+  life: number
+  seen: boolean
+}
+
+interface Contest {
+  slot: number
+  since: number
+  all: Map<number, Contact>
+}
+
+interface Guide {
+  i: number
+  life?: number
+  v?: number
+  next?: number
+}
+
+interface Meal {
+  life: number | undefined
+  caught: number
+  since: number
+}
+
+interface Nest {
+  at: Point
+  since: number
+  came: number
+  life: number | undefined
+  seen: number
+  peek: number
+  last: Point
+  hunt: Partial<Search>
+}
+
+interface DueCatch extends RivalCatch {
+  i: number
+  v: number
+  need: number
+  air: boolean
+  goal: Goal
+  next: number
+  going: boolean
+  done: boolean
+  got: boolean
+}
+
+interface DueBlow extends RivalBlow {
+  age: number
+  done: boolean
+}
+
 const {abs, floor, hypot, max, min, round, sin, sqrt, PI} = Math
-const clamp = (v, a, b) => max(a, min(b, v)),
-  lerp = (a, b, k) => a + (b - a) * k
-const tidy = v => round(v * 1e4) / 1e4,
-  gap = (a, b) => hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
-const whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b,
+const clamp = (v: number, a: number, b: number) => max(a, min(b, v)),
+  lerp = (a: number, b: number, k: number) => a + (b - a) * k
+const tidy = (v: number) => round(v * 1e4) / 1e4,
+  gap = (a: readonly number[], b: readonly number[]) => hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+const whole = (v: unknown, a: number, b: number): v is number =>
+    Number.isInteger(v) && (v as number) >= a && (v as number) <= b,
   FIELDS = 15,
   WIDE = 30_000
 const TOP = 1e6,
   EARLY = 10_000,
-  next = n => (n >= TOP ? 1 : n + 1)
+  next = (n: number) => (n >= TOP ? 1 : n + 1)
 
-export function pack(i, r) {
+export function pack(i: number, r: FlyRecord): PackedFly {
   return [
     i,
     r.v,
@@ -46,13 +260,13 @@ export function pack(i, r) {
     round(r.up[0] * 100),
     round(r.up[2] * 100),
     round((r.arch || 0) * 1000) * 2 + (r.fled ? 1 : 0),
-  ]
+  ] as PackedFly
 }
-export function unpack(a) {
+export function unpack(a: unknown): {i: number; r: FlyRecord} | null {
   if (!Array.isArray(a) || a.length !== FIELDS || !a.every(v => whole(v, -LONGEST, LONGEST))) return null
-  const [i, v, kind, t, dur, by] = a,
-    p = a.slice(6, 14),
-    way = a[14]
+  const [i, v, kind, t, dur, by] = a as PackedFly,
+    p = (a as PackedFly).slice(6, 14),
+    way = (a as PackedFly)[14]
   if (
     !whole(i, 0, COUNT - 1) ||
     v < 1 ||
@@ -69,28 +283,29 @@ export function unpack(a) {
     i,
     r: {
       v,
-      kind,
+      kind: kind as FlyKind,
       t,
       dur,
       by,
-      from: p.slice(0, 3).map(n => n / 1e4),
-      home: p.slice(3, 6).map(n => n / 1e4),
+      from: p.slice(0, 3).map(n => n / 1e4) as Point,
+      home: p.slice(3, 6).map(n => n / 1e4) as Point,
       up: [x, sqrt(max(0, 1 - x * x - z * z)), z],
       arch: floor(way / 2) / 1000,
       fled: way % 2 === 1,
     },
   }
 }
-export const landed = (r, t) => t >= r.t + r.dur
-export function spot(r, t) {
+export const landed = (r: Pick<FlyRecord, 't' | 'dur'>, t: number) => t >= r.t + r.dur
+export function spot(r: Pick<FlyRecord, 't' | 'dur' | 'from' | 'home' | 'arch' | 'fled'>, t: number): Point {
   const k = r.dur ? clamp((t - r.t) / r.dur, 0, 1) : 1,
     u = (1.05 * k * k) / (k + 0.05),
     e = r.fled ? 1 - (1 - u) * (1 - u) : k * k * (3 - 2 * k),
-    at = r.home.map((h, n) => lerp(r.from[n], h, e))
+    at = r.home.map((h, n) => lerp(r.from[n], h, e)) as Point
   at[1] += sin(PI * e) * (r.arch || 0)
   return at
 }
-export const settle = claims => claims.reduce((a, b) => (b.t < a.t || (b.t === a.t && b.id < a.id) ? b : a))
+export const settle = <C extends Bid>(claims: C[]): C =>
+  claims.reduce((a, b) => (b.t < a.t || (b.t === a.t && b.id < a.id) ? b : a))
 export const SOON = 9000,
   LATE = 1500,
   NEXT_TO = 0.12,
@@ -99,9 +314,9 @@ const SLAM = 75,
   STAY = 500,
   SPOKEN = 5200,
   PEEK = 200
-const pace = ms => round(lerp(0.72, 1.6, clamp(ms / 110_000, 0, 1)) * 100) / 100,
-  offTable = p => abs(p[0]) > 0.9 || abs(p[2]) > 0.5
-export const swatTimes = speed => ({hover: 1350 / speed, lock: 300 + 140 / speed, rest: 1175})
+const pace = (ms: number) => round(lerp(0.72, 1.6, clamp(ms / 110_000, 0, 1)) * 100) / 100,
+  offTable = (p: Point) => abs(p[0]) > 0.9 || abs(p[2]) > 0.5
+export const swatTimes = (speed: number) => ({hover: 1350 / speed, lock: 300 + 140 / speed, rest: 1175})
 
 export function createTable({
   seat,
@@ -114,8 +329,15 @@ export function createTable({
   random = Math.random,
   won = () => {},
   lost = () => {},
-}) {
-  const s = {me: 1, host: 1, term: 0, round: {n: 0, start: 0}, flies: Array(COUNT).fill(null), strike: null}
+}: TableSetup) {
+  const s: Kitchen = {
+    me: 1,
+    host: 1,
+    term: 0,
+    round: {n: 0, start: 0},
+    flies: Array<FlyRecord | null>(COUNT).fill(null),
+    strike: null,
+  }
   let heard = 0,
     last = 0,
     flushed = 0,
@@ -124,41 +346,42 @@ export function createTable({
     ready = 0,
     blows = 0,
     vacant = 0
-  let people = []
-  const changed = new Set(),
-    bites = new Map(),
-    claims = new Map(),
-    verdicts = new Map(),
-    nests = new Map(),
-    guides = new Map(),
-    fed = new Map(),
-    needy = new Set(),
-    old = new Set()
-  const care = Array.from({length: COUNT}, () => ({alarm: 0, stay: 0, wait: 0}))
+  let people: Hunter[] = []
+  const changed = new Set<number>(),
+    bites = new Map<number, Bite>(),
+    claims = new Map<number, {at: number; all: Bid[]}>(),
+    verdicts = new Map<string, number>(),
+    nests = new Map<number, Nest>(),
+    guides = new Map<number, Guide>(),
+    fed = new Map<number, Meal>(),
+    needy = new Set<number>(),
+    old = new Set<number>()
+  const care = Array.from({length: COUNT}, (): Care => ({alarm: 0, stay: 0, wait: 0}))
 
-  let catches = [],
-    blowsDue = []
-  const sent = i => catches.some(c => c.i === i && !c.done),
-    recorded = id => people.some(p => p.id === id && p.recorded)
+  let catches: DueCatch[] = [],
+    blowsDue: DueBlow[] = []
+  const sent = (i: number) => catches.some(c => c.i === i && !c.done),
+    recorded = (id: number) => people.some(p => p.id === id && p.recorded)
 
   const hosting = () => s.host === s.me,
-    running = t => s.round.n > 0 && t >= s.round.start
-  function put(i, r) {
+    running = (t: number) => s.round.n > 0 && t >= s.round.start
+  function put(i: number, r: FlyRecord) {
     s.flies[i] = r
     changed.add(i)
     Object.assign(care[i], {alarm: 0, stay: 7000 + random() * 9000, wait: 2300 + random() * 1200})
   }
-  const calm = p => (needy.has(p.id) ? 0.4 : 1)
-  const tell = (to, e) => (to === s.me ? hear(s.me, e, last) : recorded(to) || send(e))
+  const calm = (p: Hunter) => (needy.has(p.id) ? 0.4 : 1)
+  const tell = (to: number, e: VerdictEvent): boolean | void =>
+    to === s.me ? hear(s.me, e, last) : recorded(to) || send(e)
 
-  const drops = Array(4).fill(null),
-    waiting = Array(4).fill(null)
-  const index = (i, slot) => i + (slot % 2) * 2
+  const drops = Array<PackedDrop | null>(4).fill(null),
+    waiting = Array<Contest | null>(4).fill(null)
+  const index = (i: number, slot: number) => i + (slot % 2) * 2
   let shared = false
-  function supplies(now, hunters, slot) {
+  function supplies(now: number, hunters: Hunter[], slot: number) {
     for (let i = 0; i < 2; i++) {
       const key = index(i, slot)
-      if (drops[key]?.[0] >= slot) continue
+      if ((drops[key]?.[0] as number) >= slot) continue
       let pending = waiting[key]
       if (pending && pending.slot !== slot) pending = waiting[key] = null
       if (pending) for (const c of pending.all.values()) c.seen = false
@@ -172,7 +395,7 @@ export function createTable({
           continue
         }
         const a = p.earlier
-        let stamp = p.id === s.me ? now : p.t
+        let stamp = p.id === s.me ? now : p.t!
         if (
           a &&
           a.run === p.life &&
@@ -202,11 +425,11 @@ export function createTable({
       flushed = beaten = 0
     }
   }
-  function contact(i, slot, pos, stamp, now) {
+  function contact(i: number, slot: number, pos: Point, stamp: number, now: number) {
     const at = stamp - s.round.start
-    return abs(now - stamp) <= FRESH_POSE && floor(at / SUPPLY_MS) === slot && touches(i, pos, at)
+    return abs(now - stamp) <= FRESH_POSE && floor(at / SUPPLY_MS) === slot && touches!(i, pos, at)
   }
-  function suppliesIn(records, at) {
+  function suppliesIn(records: PackedDrops, at: number) {
     if (!Array.isArray(records) || records.length !== 2) return
     shared = true
     for (const [i, d] of records.entries()) {
@@ -219,10 +442,10 @@ export function createTable({
       )
         continue
       const key = index(i, d[0])
-      if (!drops[key] || drops[key][0] < d[0]) drops[key] = d.slice()
+      if (!drops[key] || drops[key][0] < d[0]) drops[key] = d.slice() as PackedDrop
     }
   }
-  function drop(i, now, life, previous = false) {
+  function drop(i: number, now: number, life: number, previous = false) {
     if (!s.host || (!hosting() && !shared)) return 'taken'
     const at = now - s.round.start,
       slot = floor(at / SUPPLY_MS) - Number(previous)
@@ -232,7 +455,7 @@ export function createTable({
     return d[0] === slot && d[1] === s.me && d[2] === life ? 'won' : 'taken'
   }
 
-  function arrive(me, others, t) {
+  function arrive(me: number, others: number[], t: number) {
     const alone = !others.length
     waiting.fill(null)
     shared = false
@@ -248,9 +471,9 @@ export function createTable({
   }
   const renumber = () =>
     s.flies.forEach((r, i) => {
-      if (r?.v > TOP / 2) s.flies[i] = {...r, v: 1}
+      if ((r?.v as number) > TOP / 2) s.flies[i] = {...r!, v: 1}
     })
-  function take(t) {
+  function take(t: number) {
     s.host = s.me
     s.term = min(TOP, s.term + 1)
     heard = t
@@ -269,7 +492,7 @@ export function createTable({
       care[i].stay ||= 7000 + random() * 9000
     }
   }
-  function elect(t, awake, slept) {
+  function elect(t: number, awake: Hunter[], slept: boolean) {
     const here = awake.some(p => p.id === s.me),
       gone = s.host && !awake.some(p => p.id === s.host)
     if (hosting()) {
@@ -286,7 +509,7 @@ export function createTable({
     else if (gone) s.host = 0
   }
 
-  function begin(t, alone, fresh) {
+  function begin(t: number, alone: boolean, fresh: Hunter | undefined) {
     drops.fill(null)
     waiting.fill(null)
     s.round = {n: next(s.round.n), start: round(t)}
@@ -302,7 +525,7 @@ export function createTable({
     for (let i = 0; i < COUNT; i++) s.flies[i] = null
     if (alone) invite(0)
     else vacant = VACANT
-    const first = [],
+    const first: DueCatch[] = [],
       guide = fresh && ahead(fresh.at)
     for (const c of [...catches].sort((a, b) => a.need - b.need))
       if (!c.air && c.need < SOON && first.length < COUNT / 2 && !first.some(o => gap(o.goal.home, c.goal.home) < 0.05))
@@ -310,21 +533,21 @@ export function createTable({
     const last = COUNT - 1
     for (let i = 0; i < COUNT; i++) {
       const c = first[i],
-        {home, up} = seat(i, 'place', null, null, (i === last && guide) || c?.goal),
-        h = home.map(tidy)
+        {home, up} = seat(i, 'place', null, null, (i === last && guide) || c?.goal)!,
+        h = home.map(tidy) as Point
       if (c) {
         c.i = i
         c.v = 1
       }
       put(i, {v: 1, kind: PUT, t: 0, dur: 0, by: 0, from: h, home: h, up})
-      if (i === last && guide) lead(fresh, i, 0)
+      if (i === last && guide) lead(fresh!, i, 0)
     }
   }
-  function invite(at) {
+  function invite(at: number) {
     vacant = at + VACANT
     const {catches: all = [], blows: due = []} = cast(at) || {}
     blowsDue = due.map(b => ({...b, age: b.t, t: b.t + at, done: false}))
-    catches = all.map(c => {
+    catches = all.map((c): DueCatch => {
       const air = !c.sits && offTable(c.from),
         need = at + (c.sits ? c.t : c.t - c.trip * c.dur)
       return {
@@ -342,10 +565,10 @@ export function createTable({
       }
     })
   }
-  function fly(i, t, how, away, by, goal) {
-    const was = s.flies[i] || {v: 0},
+  function fly(i: number, t: number, how: Errand, away: Point | null, by: number, goal?: Goal) {
+    const was: Partial<FlyRecord> & Pick<FlyRecord, 'v'> = s.flies[i] || {v: 0},
       c = care[i],
-      way = seat(i, how, away, was, goal)
+      way = seat(i, how, away, was as FlyRecord, goal)
     if (!way) {
       if (!goal) {
         c.alarm = 0
@@ -354,8 +577,8 @@ export function createTable({
       }
       return false
     }
-    const from = (way.from || was.home || way.home).map(tidy),
-      home = way.home.map(tidy)
+    const from = (way.from || was.home || way.home).map(tidy) as Point,
+      home = way.home.map(tidy) as Point
     put(i, {
       v: was.v + 1,
       kind: FLY,
@@ -370,29 +593,33 @@ export function createTable({
     })
     return true
   }
-  function hungry(t, hunters) {
+  function hungry(t: number, hunters: Hunter[]) {
     needy.clear()
     for (const p of hunters)
       if (!p.recorded) {
         const f = fed.get(p.id)
         if (whole(p.caught, 0, LONGEST) && (!f || f.life !== p.life || f.caught !== p.caught))
           fed.set(p.id, {life: p.life, caught: p.caught, since: t})
-        if (p.learning || p.novice || t - fed.get(p.id)?.since > DRY) needy.add(p.id)
+        if (p.learning || p.novice || t - (fed.get(p.id)?.since as number) > DRY) needy.add(p.id)
       }
     for (const id of fed.keys()) if (!people.some(p => p.id === id)) fed.delete(id)
   }
-  function lead(p, i, t) {
+  function lead(p: Hunter, i: number, t: number) {
     guides.set(p.id, {life: p.life, i, v: s.flies[i]?.v, next: t + 2500})
     if (i >= 0) care[i].stay = 45_000
   }
-  const guided = i => [...guides.values()].some(g => g.i === i && g.v === s.flies[i].v)
-  function guide(t, hunters) {
+  const guided = (i: number) => [...guides.values()].some(g => g.i === i && g.v === s.flies[i]!.v)
+  function guide(t: number, hunters: Hunter[]) {
     hungry(t, hunters)
     for (const p of hunters)
       if (needy.has(p.id) && !p.air && p.level > 0.9) {
         const g = guides.get(p.id),
           r = g && s.flies[g.i]
-        if (g && g.life === p.life && (t < g.next || (r && r.v === g.v && !claims.has(g.i) && gap(r.home, p.at) < 0.4)))
+        if (
+          g &&
+          g.life === p.life &&
+          (t < g.next! || (r && r.v === g.v && !claims.has(g.i) && gap(r.home, p.at) < 0.4))
+        )
           continue
         const goal = ahead(p.at, p.way)
         lead(p, -1, t)
@@ -405,16 +632,16 @@ export function createTable({
       }
     for (const id of guides.keys()) if (!needy.has(id)) guides.delete(id)
   }
-  const webs = new WeakMap()
-  function belongs(r, p) {
+  const webs = new WeakMap<Goal, number>()
+  function belongs(r: FlyRecord | null, p: Hunter) {
     return r?.web && r.web[0] === p.id && r.web[1] === p.life && p.web && gap(r.home, p.web.home) < 0.001
   }
-  function snare(t, hunters) {
+  function snare(t: number, hunters: Hunter[]) {
     for (const p of hunters) {
       const web = p.web
       if (!web || p.recorded || !whole(p.life, 1, TOP) || !whole(p.id, 1, 36 ** 8 - 1)) continue
       if (!webs.has(web)) webs.set(web, t + 1000)
-      if (t < webs.get(web)) continue
+      if (t < webs.get(web)!) continue
       if (s.flies.some(r => belongs(r, p))) {
         webs.set(web, Infinity)
         continue
@@ -422,14 +649,15 @@ export function createTable({
       webs.set(web, t + 1500)
       for (const i of spare(web, t, hunters))
         if (go(i, t, web)) {
-          s.flies[i].web = [p.id, p.life]
+          s.flies[i]!.web = [p.id, p.life]
           webs.set(web, Infinity)
           break
         }
     }
   }
-  const stuck = (r, t, hunters) => r.web && t < r.t + r.dur + SNARED && hunters.some(p => belongs(r, p))
-  function tend(dt, t, hunters) {
+  const stuck = (r: FlyRecord, t: number, hunters: Hunter[]) =>
+    r.web && t < r.t + r.dur + SNARED && hunters.some(p => belongs(r, p))
+  function tend(dt: number, t: number, hunters: Hunter[]) {
     for (let i = 0; i < COUNT; i++) {
       const r = s.flies[i],
         c = care[i],
@@ -453,7 +681,7 @@ export function createTable({
         continue
       }
       let rate = -0.8,
-        who = null
+        who: Hunter | null = null
       const kept = held || guided(i)
       for (const p of hunters)
         if (!p.air && !(p.level < -0.3) && !(kept && p.recorded)) {
@@ -465,10 +693,10 @@ export function createTable({
           }
         }
       c.alarm = max(0, c.alarm + dt * rate)
-      if (c.alarm > 1) fly(i, t, 'flee', who.at, who.id)
+      if (c.alarm > 1) fly(i, t, 'flee', who!.at, who!.id)
     }
   }
-  function lure(c, t, hunters) {
+  function lure(c: DueCatch, t: number, hunters: Hunter[]) {
     if (
       near(c.goal.home, NEXT_TO, hunters) ||
       catches.some(o => o !== c && o.i >= 0 && !o.done && gap(o.goal.home, c.goal.home) < 0.04)
@@ -477,14 +705,15 @@ export function createTable({
     for (const i of spare(c.goal, t, hunters))
       if (go(i, t, c.goal)) {
         c.i = i
-        c.v = s.flies[i].v
+        c.v = s.flies[i]!.v
         return
       }
   }
-  const near = (at, far, hunters) => hunters.some(p => !p.recorded && gap(p.at, at) < far),
-    go = (i, t, goal) => fly(i, t, s.flies[i].kind === CAUGHT ? 'arrive' : 'leave', null, 0, goal)
-  function spare(goal, t, hunters) {
-    const free = []
+  const near = (at: Point, far: number, hunters: Hunter[]) => hunters.some(p => !p.recorded && gap(p.at, at) < far),
+    go = (i: number, t: number, goal: Goal) =>
+      fly(i, t, s.flies[i]!.kind === CAUGHT ? 'arrive' : 'leave', null, 0, goal)
+  function spare(goal: Goal, t: number, hunters: Hunter[]) {
+    const free: {i: number; far: number}[] = []
     s.flies.forEach((r, i) => {
       if (!r || claims.has(i) || sent(i) || guided(i)) return
       const gone = r.kind === CAUGHT
@@ -496,7 +725,7 @@ export function createTable({
       .slice(0, 3)
       .map(f => f.i)
   }
-  function replay(t, now, hunters) {
+  function replay(t: number, now: number, hunters: Hunter[]) {
     for (const c of catches) {
       if (c.done) continue
       const r = c.i < 0 ? null : s.flies[c.i]
@@ -515,7 +744,7 @@ export function createTable({
             continue
           }
           c.i = i
-          c.v = s.flies[i].v
+          c.v = s.flies[i]!.v
         } else {
           if (!c.air && t > c.need - SOON && t > c.next) {
             c.next = t + 350
@@ -532,8 +761,8 @@ export function createTable({
           t: round(c.need),
           dur: round(c.dur),
           by: 0,
-          from: c.from.map(tidy),
-          home: c.home.map(tidy),
+          from: c.from.map(tidy) as Point,
+          home: c.home.map(tidy) as Point,
           up: c.up,
           arch: c.arch,
           fled: c.fled,
@@ -542,26 +771,26 @@ export function createTable({
       if (t < c.t) continue
       c.done = true
       const p = people.find(p => p.id === c.by)
-      if (p?.hunting && gap(p.at, spot(s.flies[c.i], t)) < OFF) claim(c.by, c.i, c.v, t, now, people)
+      if (p?.hunting && gap(p.at, spot(s.flies[c.i]!, t)) < OFF) claim(c.by, c.i, c.v, t, now, people)
     }
   }
-  function claim(id, i, v, bite, now, people) {
+  function claim(id: number, i: number, v: number, bite: number, now: number, people: Hunter[]): boolean | void {
     const r = s.flies[i],
       t = now - s.round.start,
       key = i + '.' + v
     if (!r) return
-    if (verdicts.has(key)) return tell(id, {k: 'v', to: id, i, v, by: verdicts.get(key)})
+    if (verdicts.has(key)) return tell(id, {k: 'v', to: id, i, v, by: verdicts.get(key)!})
     const known = r.kind !== CAUGHT && (r.v === v || (r.v === v + 1 && r.kind === FLY && bite <= r.t)),
       p = people.find(p => p.id === id)
     if (!known || bite < 0 || bite > LONGEST || !p?.at || gap(p.at, spot(r, bite)) > FAR)
       return tell(id, {k: 'v', to: id, i, v, by: r.kind === CAUGHT ? r.by : 0})
     if (!claims.has(i)) claims.set(i, {at: t, all: []})
-    const {all} = claims.get(i)
+    const {all} = claims.get(i)!
     if (!all.some(c => c.id === id)) all.push({id, t: clamp(bite, t - 800, t)})
   }
-  function judge(t, hunters) {
+  function judge(t: number, hunters: Hunter[]) {
     for (const [i, {at, all}] of claims) {
-      const r = s.flies[i],
+      const r = s.flies[i]!,
         first = settle(all),
         by = first.id,
         place = spot(r, first.t)
@@ -572,17 +801,17 @@ export function createTable({
         continue
       verdicts.set(i + '.' + r.v, by)
       if (r.kind === FLY) verdicts.set(i + '.' + (r.v - 1), by)
-      if (verdicts.size > 128) verdicts.delete(verdicts.keys().next().value)
+      if (verdicts.size > 128) verdicts.delete(verdicts.keys().next().value!)
       const c = catches.find(c => c.by === by && c.i === i && c.v === r.v)
       if (c) c.got = true
       const silk = stuck(r, first.t, hunters) && gap(place, r.home) <= 0.014 && !recorded(by)
-      const home = silk ? r.home : place.map(tidy)
+      const home = silk ? r.home : (place.map(tidy) as Point)
       claims.delete(i)
       put(i, {v: r.v + 1, kind: CAUGHT, t: round(t), dur: 0, by, from: home, home, up: r.up})
-      if (silk) s.flies[i].web = r.web
+      if (silk) s.flies[i]!.web = r.web
     }
   }
-  function hunt(now, hunters) {
+  function hunt(now: number, hunters: Hunter[]) {
     for (const b of blowsDue)
       if (!b.done) {
         const t = now - s.round.start,
@@ -600,17 +829,17 @@ export function createTable({
           t: round(max(start, t)),
           speed,
           yaw: round((random() - 0.5) * 90) / 100,
-          at: b.at.map(tidy),
+          at: b.at.map(tidy) as Point,
           locked: null,
         }
         ready = now + AHEAD + hover + lock + rest + 3000
         beaten = 0
         return
       }
-    let worst = null,
+    let worst: Hunter | null = null,
       most = 1,
       age = 0,
-      blind = null
+      blind: (Swing & {id: number}) | null = null
     for (const p of hunters)
       if (!p.recorded) {
         let n = nests.get(p.id)
@@ -658,7 +887,7 @@ export function createTable({
     if (blind) {
       const {id, x, z, top, yaw, speed} = blind,
         {hover, lock} = swatTimes(speed),
-        at = [x, top, z].map(tidy)
+        at = [x, top, z].map(tidy) as Point
       s.strike = {
         n: (blows = next(blows)),
         who: id,
@@ -681,18 +910,19 @@ export function createTable({
       t: round(now - s.round.start + AHEAD),
       speed,
       yaw: round((random() - 0.5) * 90) / 100,
-      at: worst.at.map(tidy),
+      at: worst.at.map(tidy) as Point,
       locked: null,
     }
     ready = now + AHEAD + hover + lock + rest + lerp(6000, 3000, clamp(age / 90_000, 0, 1))
-    nests.get(worst.id).since = now
+    nests.get(worst.id)!.since = now
     beaten = 0
   }
 
   const strikeOut = () => {
     const k = s.strike
     return (
-      k && [
+      k &&
+      ([
         k.n,
         k.who,
         k.t,
@@ -700,10 +930,10 @@ export function createTable({
         round(k.yaw * 100),
         ...k.at.map(v => round(v * 1e4)),
         ...(k.locked || []).map(v => round(v * 1e4)),
-      ]
+      ] as PackedBlow)
     )
   }
-  function strikeIn(a, at) {
+  function strikeIn(a: PackedBlow, at: number) {
     if (
       !Array.isArray(a) ||
       (a.length !== 8 && a.length !== 11) ||
@@ -715,7 +945,7 @@ export function createTable({
     )
       return
     blows = max(blows, a[0])
-    const locked = a.length === 11 ? a.slice(8).map(v => v / 1e4) : null
+    const locked = a.length === 11 ? (a.slice(8).map(v => v / 1e4) as Point) : null
     if (s.strike?.n === a[0]) s.strike.locked ||= locked
     else
       s.strike = {
@@ -724,37 +954,37 @@ export function createTable({
         t: a[2],
         speed: a[3] / 100,
         yaw: a[4] / 100,
-        at: a.slice(5, 8).map(v => v / 1e4),
+        at: a.slice(5, 8).map(v => v / 1e4) as Point,
         locked,
       }
   }
-  function flush(t) {
+  function flush(t: number) {
     if (t - flushed < FLUSH || (!changed.size && t - beaten < BEAT)) return
-    const e = {k: 'b', h: s.term, n: s.round.n, s: s.round.start, f: []},
+    const e: BeatEvent = {k: 'b', h: s.term, n: s.round.n, s: s.round.start, f: []},
       k = strikeOut()
     if (k) e.w = k
     if (touches) {
       const at = t - s.round.start,
         slot = floor(at / SUPPLY_MS)
-      const pair = n =>
+      const pair = (n: number) =>
         [0, 1].map(i => {
           const d = drops[index(i, n)]
           return d?.[0] === n ? d : null
-        })
+        }) as PackedDrops
       e.d = pair(slot)
       if (slot > 0 && at % SUPPLY_MS <= GIVE_UP) {
         const previous = pair(slot - 1)
         if (previous.some(Boolean)) e.p = previous
       }
     }
-    const g = [...guides].filter(([, g]) => g.i >= 0).map(([id, g]) => [id, g.i])
+    const g = [...guides].filter(([, g]) => g.i >= 0).map(([id, g]): PackedGuide => [id, g.i])
     if (g.length) e.g = g
     let size = JSON.stringify(e).length
-    const add = i => {
+    const add = (i: number) => {
       const r = s.flies[i]
       if (!r) return true
       const a = pack(i, r),
-        y = r.web && [i, ...r.web]
+        y: PackedWeb | undefined = r.web && [i, ...r.web]
       const n = JSON.stringify(a).length + 1 + (y ? JSON.stringify(y).length + (e.y ? 1 : 7) : 0)
       if (size + n > BYTES) return false
       size += n
@@ -762,7 +992,7 @@ export function createTable({
       if (y) (e.y ||= []).push(y)
       return true
     }
-    const sent = new Set()
+    const sent = new Set<number>()
     for (const i of [...changed].sort((a, b) => a - b)) {
       if (!add(i)) break
       changed.delete(i)
@@ -778,7 +1008,7 @@ export function createTable({
     beaten = t
     send(e)
   }
-  function hear(from, e, t) {
+  function hear(from: number, e: GameEvent, t: number): void {
     if (e.k === 'b') {
       if (
         !whole(e.h, 0, TOP) ||
@@ -812,10 +1042,10 @@ export function createTable({
         s.round = {n: e.n, start: e.s}
       }
       if (touches) {
-        suppliesIn(e.d, t - e.s)
+        suppliesIn(e.d!, t - e.s)
         if (e.p) suppliesIn(e.p, t - e.s)
       }
-      const websIn = new Map()
+      const websIn = new Map<number, Weaver>()
       if (Array.isArray(e.y))
         for (const y of e.y.slice(0, COUNT))
           if (
@@ -825,7 +1055,7 @@ export function createTable({
             whole(y[1], 1, 36 ** 8 - 1) &&
             whole(y[2], 1, TOP)
           )
-            websIn.set(y[0], y.slice(1))
+            websIn.set(y[0], y.slice(1) as Weaver)
       for (const a of e.f.slice(0, COUNT)) {
         const got = unpack(a)
         if (
@@ -833,12 +1063,12 @@ export function createTable({
           got.r.v <= TOP &&
           got.r.dur <= EARLY &&
           got.r.t <= t - e.s + EARLY &&
-          (old.delete(got.i) || !s.flies[got.i] || got.r.v > s.flies[got.i].v)
+          (old.delete(got.i) || !s.flies[got.i] || got.r.v > s.flies[got.i]!.v)
         ) {
           if (got.r.kind !== PUT && websIn.has(got.i)) {
             got.r.web = websIn.get(got.i)
             const owner = people.find(p => belongs(got.r, p))
-            if (owner) webs.set(owner.web, Infinity)
+            if (owner) webs.set(owner.web as Goal, Infinity)
           }
           s.flies[got.i] = got.r
           care[got.i].wait = care[got.i].stay = 0
@@ -864,25 +1094,26 @@ export function createTable({
     } else if (
       e.k === 'l' &&
       s.strike?.n === e.n &&
-      from === s.strike.who &&
+      from === s.strike!.who &&
       Array.isArray(e.at) &&
       e.at.length === 3 &&
       e.at.every(v => whole(v, -WIDE, WIDE))
     )
-      s.strike.locked ||= e.at.map(v => v / 1e4)
+      s.strike!.locked ||= e.at.map(v => v / 1e4) as Point
   }
 
-  function end(i, b, by) {
+  function end(i: number, b: Bite, by: number) {
     bites.delete(i)
-    by === s.me ? won(i, b) : lost(i, by)
+    if (by === s.me) won(i, b)
+    else lost(i, by)
   }
-  function bite(i, t, extra) {
+  function bite(i: number, t: number, extra?: Swoop) {
     const r = s.flies[i]
     if (!r || bites.has(i)) return false
-    bites.set(i, {v: r.v, t: round(t - s.round.start), n: s.round.n, first: t, sent: -1e15, extra})
+    bites.set(i, {v: r.v, t: round(t - s.round.start), n: s.round.n, first: t, sent: -1e15, extra: extra!})
     return true
   }
-  function chase(t) {
+  function chase(t: number) {
     for (const [i, b] of bites) {
       const r = s.flies[i]
       if (b.n !== s.round.n) end(i, b, 0)
@@ -891,19 +1122,20 @@ export function createTable({
       else if (t - b.first > GIVE_UP) end(i, b, 0)
       else if (t - b.sent > RETRY && s.host) {
         b.sent = t
-        const e = {k: 'c', n: b.n, i, v: b.v, t: b.t}
-        hosting() ? claim(s.me, i, b.v, b.t, t, people) : send(e)
+        const e: ClaimEvent = {k: 'c', n: b.n, i, v: b.v, t: b.t}
+        if (hosting()) claim(s.me, i, b.v, b.t, t, people)
+        else send(e)
       }
     }
   }
-  function lock(n, at) {
+  function lock(n: number, at: Point) {
     if (s.strike?.n !== n || (s.strike.who !== s.me && !recorded(s.strike.who)) || s.strike.locked) return
-    const w = at.map(v => round(v * 1e4))
-    s.strike.locked = w.map(v => v / 1e4)
+    const w = at.map(v => round(v * 1e4)) as Point
+    s.strike.locked = w.map(v => v / 1e4) as Point
     send({k: 'l', n, at: w})
   }
 
-  function step(t, crowd) {
+  function step(t: number, crowd: Hunter[]) {
     const dt = clamp(t - last, 0, 100) / 1000,
       slept = t - last > 1000
     if (slept) heard = max(heard, t)
@@ -954,21 +1186,21 @@ export function createTable({
     drop,
     hosting,
     running,
-    biting: i => bites.has(i),
-    guiding: id => guides.get(id)?.i ?? -1,
-    earned: id =>
+    biting: (i: number) => bites.has(i),
+    guiding: (id: number) => guides.get(id)?.i ?? -1,
+    earned: (id: number) =>
       catches.reduce((a, c) => (c.by === id && c.got ? {score: a.score + c.points, caught: a.caught + 1} : a), {
         score: 0,
         caught: 0,
       }),
-    dismiss(id) {
+    dismiss(id: number) {
       for (const c of catches) if (c.by === id && !c.done) c.done = true
       blowsDue = blowsDue.filter(b => b.by !== id)
     },
     greet() {
       for (let i = 0; i < COUNT; i++) changed.add(i)
     },
-    shift(ms) {
+    shift(ms: number) {
       if (hosting() && s.round.n) s.round.start = round(s.round.start + ms)
       last += ms
       heard += ms
@@ -987,3 +1219,5 @@ export function createTable({
     },
   })
 }
+
+export type Table = ReturnType<typeof createTable>

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
@@ -8,14 +7,13 @@ import {getPieces, piece, pieces, PIECE} from '../src/fetch.ts'
 import {cut, part} from '../tools/pieces.ts'
 console.info = () => {}
 const FILE = new Uint8Array(PIECE * 2 + 12345).map((_, i) => i * 7 + (i >> 9)),
-  folder = mkdtempSync(join(tmpdir(), 'pieces-')),
-  name = i => piece('a/kitchen.glb', i)
+  folder = mkdtempSync(join(tmpdir(), 'pieces-'))
 test.after(() => rmSync(folder, {recursive: true}))
-const slice = i => FILE.slice(i * PIECE, (i + 1) * PIECE)
-function serve(drop) {
-  const asked = {}
+const slice = (i: number) => FILE.slice(i * PIECE, (i + 1) * PIECE)
+function serve(drop: (i: number, n: number) => number | void) {
+  const asked: Record<number, number> = {}
   globalThis.fetch = async url => {
-    const i = Number(url.match(/\.(\d+)\.glb$/)[1]),
+    const i = Number((url as string).match(/\.(\d+)\.glb$/)![1]),
       n = (asked[i] = (asked[i] || 0) + 1),
       all = slice(i),
       end = drop(i, n) ?? all.length
@@ -34,7 +32,8 @@ function serve(drop) {
   }
   return asked
 }
-const same = (a, b) => assert.ok(Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0)
+const same = (a: ArrayBuffer | Uint8Array, b: Uint8Array) =>
+  assert.ok(Buffer.compare(Buffer.from(a as Uint8Array), Buffer.from(b)) === 0)
 
 test('the build cuts a file up, and dev hands out the same pieces', () => {
   const path = join(folder, 'kitchen.glb')
@@ -47,7 +46,7 @@ test('the build cuts a file up, and dev hands out the same pieces', () => {
   assert.equal(pieces(FILE.length), 3)
   for (let i = 0; i < 3; i++) {
     same(readFileSync(piece(path, i)), slice(i))
-    same(dev[i], slice(i))
+    same(dev[i]!, slice(i))
   }
 })
 test('the pieces come together as the file, and every byte counts once', async () => {
@@ -59,7 +58,7 @@ test('the pieces come together as the file, and every byte counts once', async (
 })
 test('a lost connection costs one piece, and the player is told until all of them go on', async () => {
   const asked = serve((i, n) => (i === 1 && n < 3 ? PIECE * 0.7 : undefined)),
-    waits = []
+    waits: boolean[] = []
   let bytes = 0
   same(
     await getPieces('a/kitchen.glb', {

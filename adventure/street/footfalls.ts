@@ -1,12 +1,70 @@
-// @ts-nocheck
 import {travel, wrap, pathZ, strides} from './traffic.ts'
+import type {Route} from './traffic.ts'
+import type {Place} from '../raiders.ts'
 
-function ease(t) {
+export type SolePose = [
+  across: number,
+  height: number,
+  along: number,
+  width: number,
+  length: number,
+  near: number,
+  far: number,
+  inner: number,
+  outer: number,
+]
+
+export interface Footprint {
+  lift: number
+  along: number
+  across: number
+  x: number
+  z: number
+  length: number
+  width: number
+  centerX: number
+  centerZ: number
+}
+
+export interface WalkerSample {
+  distance: number
+  step: number
+  cycle: number
+  x: number
+  z: number
+  floor: number
+  feet: Footprint[]
+}
+
+export interface WalkerShape {
+  walker: number
+  style: number
+  size: number
+  route: Route
+  poses: SolePose[][]
+}
+
+export interface Footfall {
+  sign: number
+  lane: number
+  walker: number
+  foot: number
+  style: number
+  impactTime: number
+  x: number
+  z: number
+  length: number
+  width: number
+  lift: number
+  contactId: string
+}
+
+function ease(t: number) {
   const x = Math.max(0, Math.min(t, 1))
   return x * x * (3 - 2 * x)
 }
 
-export function sampleWalker(out, actor, time) {
+export function sampleWalker(out: WalkerSample, actor: Pick<WalkerShape, 'route' | 'poses' | 'size'>, time: number) {
   const {route, poses, size} = actor
   const distance = (out.distance = travel(route, time))
   const step = (out.step = strides(route, distance))
@@ -44,17 +102,17 @@ export function sampleWalker(out, actor, time) {
   }
 }
 
-export function footfalls(actors) {
+export function footfalls(actors: (WalkerShape & WalkerSample)[]) {
   const hazards = actors.filter(a => a.route.lane < 2)
-  const sample = {feet: [{}, {}]}
+  const sample = {feet: [{}, {}]} as WalkerSample
   const previous = {x: 0, y: 0, z: 0}
-  const last = new Map()
+  const last = new Map<number, number>()
   let before = NaN
   function resetContacts() {
     before = NaN
     last.clear()
   }
-  function advance(time, p) {
+  function advance(time: number, p: Place) {
     const dt = time - before
     const dx = p.x - previous.x,
       dy = p.y - previous.y,
@@ -62,7 +120,7 @@ export function footfalls(actors) {
     const distance = Math.hypot(dx, dy, dz)
     const sweep = dt > 0 && dt <= 0.4 && distance <= Math.min(0.28, 0.02 + dt * 2)
     const count = sweep ? Math.max(1, Math.ceil(dt * 240), Math.ceil(distance / 0.004)) : 1
-    let first = false
+    let first: Footfall | false = false
     for (const a of hazards) {
       const {route, style, walker} = a
       if (Math.abs(p.z - route.z) > 0.24 + (sweep ? Math.abs(dz) : 0)) continue

@@ -1,12 +1,25 @@
-// @ts-nocheck
 import * as T from 'three'
-globalThis.document ??= {baseURI: 'http://x/'}
+import type {Phase} from '../../src/swatter.ts'
+
+interface Span {
+  y0: number
+  y1: number
+  at?: number[]
+}
+interface Row {
+  x: number
+  z: number
+  yaw: number
+  by: Partial<Record<Phase, Span>>
+}
+
+;(globalThis as {document?: Pick<Document, 'baseURI'>}).document ??= {baseURI: 'http://x/'}
 const {createSwatter} = await import('../../src/swatter.ts')
 const flat = {
-  raycastFirst: ray => {
+  raycastFirst: (ray: {origin: T.Vector3Like}) => {
     const {x, z} = ray.origin
     const on = Math.abs(x) <= 0.86 && Math.abs(z) <= 0.48
-    return {point: new T.Vector3(x, on ? 0 : -0.76, z)}
+    return {point: new T.Vector3(x, on ? 0 : -0.76, z)} as T.Intersection
   },
 }
 const none = {lock() {}, swing() {}, hit() {}},
@@ -14,7 +27,7 @@ const none = {lock() {}, swing() {}, hit() {}},
   end = new T.Vector3(),
   grip = new T.Vector3(),
   all = new T.Box3(),
-  rows = []
+  rows: Row[] = []
 const GRIP = 0.56
 for (const x of [-0.84, 0, 0.84])
   for (const z of [-0.46, -0.2, 0, 0.46])
@@ -23,10 +36,10 @@ for (const x of [-0.84, 0, 0.84])
         p = new T.Vector3(x, 0.003, z)
       s.start(p, 1)
       s.yaw = yaw
-      const by = {}
+      const by: Row['by'] = {}
       for (let i = 0; i < 400 && s.phase !== 'away'; i++) {
         s.update(1 / 120, p, vel, true, none)
-        if (s.phase === 'away') break
+        if ((s.phase as Phase) === 'away') break
         s.g.updateMatrixWorld(true)
         end.set(0, 0.002, 0.68).applyMatrix4(s.g.matrixWorld)
         grip.set(0, 0.002, GRIP + 0.06).applyMatrix4(s.g.matrixWorld)
@@ -45,11 +58,11 @@ console.log(
 )
 let bad = 0
 for (const {x, z, yaw, by} of rows) {
-  const [gx, gy, gz] = by.stay.at,
+  const [gx, gy, gz] = by.stay!.at!,
     over = Math.abs(gx) < 0.86 && gz < 0.48 + 0.045
   if (over) bad++
   console.log(
-    `head x ${x} z ${z} yaw ${yaw}: at rest grip ${by.stay.at} ${over ? 'OVER THE TABLE, fist ' + ((0.042 - gy) * 1000).toFixed(0) + ' mm into it' : 'clear of the edge'} | ` +
+    `head x ${x} z ${z} yaw ${yaw}: at rest grip ${by.stay!.at!} ${over ? 'OVER THE TABLE, fist ' + ((0.042 - gy) * 1000).toFixed(0) + ' mm into it' : 'clear of the edge'} | ` +
       Object.entries(by)
         .map(([k, v]) => `${k} ${v.y0.toFixed(2)}..${v.y1.toFixed(2)}`)
         .join(' '),

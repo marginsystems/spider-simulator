@@ -1,13 +1,12 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {existsSync, readFileSync} from 'node:fs'
 import {REMIX} from '../src/remix.config.ts'
 import {COUNT} from '../src/net/table.ts'
 
-const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8'),
+const read = (f: string) => readFileSync(new URL('../' + f, import.meta.url), 'utf8'),
   guide = read('REMIX.md'),
-  there = f => existsSync(new URL('../' + f, import.meta.url))
+  there = (f: string) => existsSync(new URL('../' + f, import.meta.url))
 const MADE = ['src/cat.ts']
 const values = Object.entries(REMIX).flatMap(([k, v]) =>
   typeof v === 'object' ? Object.keys(v).map(n => k + '.' + n) : k,
@@ -35,7 +34,7 @@ test('the lines the guide changes are still in the code, or the ones it puts the
     code = ['flies', 'swatter', 'world'].map(n => read(`src/${n}.ts`).split('\n'))
   assert.equal(steps.length, code.length)
   steps.forEach((lines, i) => {
-    const all = sign => lines.filter(l => sign.includes(l[0])).every(l => code[i].includes(l.slice(1)))
+    const all = (sign: string) => lines.filter(l => sign.includes(l[0])).every(l => code[i].includes(l.slice(1)))
     assert.ok(all('- ') || all('+ '), 'no longer there:\n' + lines.join('\n'))
   })
   assert.ok(read('src/audio.ts').includes('snap: k => {'))

@@ -1,16 +1,18 @@
-// @ts-nocheck
 import * as T from 'three'
 import {ORIGIN} from './world.ts'
 import {puddles} from './street/remix.config.ts'
+import type {Lens} from '../src/lens.ts'
 
-export function smoothing(look, color, depth) {
-  const common = n => color.includes(n) && depth.includes(n)
+type Counts = Pick<Int32Array, 'includes'>
+
+export function smoothing(look: {samples: number; phone: boolean}, color: Counts, depth: Counts) {
+  const common = (n: number) => color.includes(n) && depth.includes(n)
   if (common(look.samples)) return {samples: look.samples, scale: 1, fxaa: false}
   if (look.phone) return {samples: common(2) ? 2 : 0, scale: 1, fxaa: true}
   return {samples: 0, scale: 2, fxaa: false}
 }
 
-export function reflectCamera(camera, mirror, dir, height = 0) {
+export function reflectCamera(camera: T.PerspectiveCamera, mirror: T.PerspectiveCamera, dir: T.Vector3, height = 0) {
   mirror.copy(camera)
   mirror.position.y = 2 * height - camera.position.y
   camera.getWorldDirection(dir)
@@ -21,10 +23,15 @@ export function reflectCamera(camera, mirror, dir, height = 0) {
   mirror.lookAt(dir.add(mirror.position))
 }
 
-export function waterView(lens, scene, camera, phone) {
+export function waterView(
+  lens: Pick<Lens, 'renderer' | 'size'>,
+  scene: T.Scene,
+  camera: T.PerspectiveCamera,
+  phone: boolean,
+) {
   const {renderer} = lens,
-    gl = renderer.getContext()
-  const counts = format => gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES)
+    gl = renderer.getContext() as WebGL2RenderingContext
+  const counts = (format: number) => gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) as Int32Array
   const {samples, scale} = smoothing({samples: 4, phone}, counts(gl.RGBA16F), counts(gl.DEPTH_COMPONENT24))
   const mirror = camera.clone(),
     dir = new T.Vector3()
@@ -43,7 +50,7 @@ export function waterView(lens, scene, camera, phone) {
   )
   const frustum = new T.Frustum(),
     matrix = new T.Matrix4()
-  function reflect(hidden, surfaces, road) {
+  function reflect(hidden: T.Object3D[], surfaces: T.Object3D[], road: boolean) {
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     const nearby = surfaces.some(o => o.visible && frustum.intersectsObject(o))
     if (!nearby && (!road || !patches.some(b => frustum.intersectsBox(b)))) return

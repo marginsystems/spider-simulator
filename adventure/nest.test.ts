@@ -1,13 +1,13 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Vector3} from 'three'
 import {createScuttle} from './pip.ts'
 import {NEST, DEN, resolveNest} from './nest.ts'
 import {ORIGIN} from './world.ts'
+import type {Ray} from 'three'
 
 const plane = {
-  raycastFirst(ray) {
+  raycastFirst(ray: Ray) {
     return {point: new Vector3(ray.origin.x, ORIGIN.y, ray.origin.z)}
   },
 }

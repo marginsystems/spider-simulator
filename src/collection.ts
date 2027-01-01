@@ -1,13 +1,26 @@
-// @ts-nocheck
 import {$, swap, SPRING} from './hud.ts'
 import {coat} from './coats.ts'
 import {createTrials, queueRewards, trialFor, trials} from './trials.ts'
 import {swatch} from './swatch.ts'
 import {REMIX} from './remix.config.ts'
 import {mastery} from './journal.ts'
+import type {Game, Screen} from './round.ts'
+import type {Route, Trial} from './trials.ts'
 
-const name = n => (n ? coat(n).name : 'Original coat')
-const progress = (t, v) =>
+interface CollectionOptions {
+  game: Pick<Game, 'screen' | 'coat' | 'over' | 'lesson' | 'nickname' | 'mastery' | 'wave'>
+  screen: (name: Screen) => void
+  pause: () => void
+  notes: ReadonlySet<string>
+  best: number
+  spare?: () => boolean
+  equipped?: () => void
+  offerName?: () => void
+  busy?: () => boolean
+}
+
+const name = (n: number) => (n ? coat(n).name : 'Original coat')
+const progress = (t: Route, v: number) =>
   (['combo', 'score', 'haul', 'jump', 'height'].includes(t.key) ? 'Best ' : '') + v + ' / ' + t.goal
 const touch = matchMedia('(pointer:coarse)').matches
 
@@ -21,20 +34,20 @@ export function createCollection({
   equipped,
   offerName,
   busy = () => false,
-}) {
-  const button = $('#collection'),
+}: CollectionOptions) {
+  const button = $('#collection') as HTMLButtonElement,
     rack = $('#swatches'),
-    action = $('#choose'),
+    action = $('#choose') as HTMLButtonElement,
     tracker = $('#tracker')
   const book = createTrials({notes, best, changed})
-  const rewards = []
+  const rewards: Trial[] = []
   const quick = $('#quickWear')
   let naming = 0
-  let from,
-    preview,
-    latest,
+  let from: Screen,
+    preview: number,
+    latest: number | undefined,
     remaining = 0
-  const buttons = trials.map(({coat: n}) => {
+  const buttons: HTMLButtonElement[] = trials.map(({coat: n}) => {
     const b = document.createElement('button')
     b.innerHTML = swatch(n)
     if (!coat(n).latin) {
@@ -52,7 +65,7 @@ export function createCollection({
     game.coat = book.worn || REMIX.spider.coat
   }
   count()
-  function select(n) {
+  function select(n: number) {
     preview = n
     const t = trialFor(n),
       earned = book.earned(n),
@@ -63,16 +76,16 @@ export function createCollection({
     $('#coatCount').textContent = 'Coats  ·  ' + book.total + ' of ' + trials.length + ' earned'
     $('#species').textContent = name(n)
     $('#latin').textContent = n ? coat(n).latin || 'Special coat' : 'Your first spider'
-    $('#task').textContent = earned ? (worn ? 'Wearing now' : 'Ready to wear') : route.task
-    $('#progress').textContent = earned ? '✓' : progress(route, book.value(route))
-    $('#threadBar i').style.transform = 'scaleX(' + (earned ? 1 : book.value(route) / route.goal) + ')'
+    $('#task').textContent = earned ? (worn ? 'Wearing now' : 'Ready to wear') : route!.task
+    $('#progress').textContent = earned ? '✓' : progress(route!, book.value(route!))
+    $('#threadBar i').style.transform = 'scaleX(' + (earned ? 1 : book.value(route!) / route!.goal) + ')'
     if (!n) $('#tip').textContent = 'Your own markings, just as you started.'
     else if (earned)
-      $('#tip').textContent = 'Earned · ' + (t.key === 'score' ? '1,500 points or a duel win' : route.task)
+      $('#tip').textContent = 'Earned · ' + (t!.key === 'score' ? '1,500 points or a duel win' : route!.task)
     else
       $('#tip').textContent = other
         ? 'Or ' + other.task.toLowerCase() + ' · ' + progress(other, book.value(other))
-        : t.tip
+        : t!.tip
     action.textContent = earned ? (worn ? 'Wearing' : 'Wear coat') : t === active ? 'Tracking' : 'Track goal'
     action.disabled = earned ? worn : t === active
     buttons.forEach((b, i) => {
@@ -125,7 +138,7 @@ export function createCollection({
     select(preview)
     $('#return').focus({preventScroll: true})
   }
-  function browse(by) {
+  function browse(by: number) {
     const i = trials.findIndex(t => t.coat === preview)
     let next = i < 0 ? (by < 0 ? trials.length - 1 : 0) : (i + by + trials.length) % trials.length
     if (i >= 0 && Math.abs(by) === 6) {
@@ -137,7 +150,7 @@ export function createCollection({
     buttons[next].focus({preventScroll: true})
   }
 
-  let showing
+  let showing: string | undefined
   function useReward() {
     if (game.screen !== 'play' || game.over || tracker.hidden) return
     if (naming) {
@@ -166,7 +179,7 @@ export function createCollection({
   quick.onclick = e => {
     if (!e.detail || e.pointerType === 'mouse' || (!e.pointerType && !touch)) useReward()
   }
-  function changed(unlocked) {
+  function changed(unlocked: Trial[]) {
     if (!unlocked.length) return
     const first = rewards[0]
     queueRewards(rewards, unlocked)
@@ -176,7 +189,7 @@ export function createCollection({
     showing = undefined
     if (game.screen === 'coats') select(preview)
   }
-  function update(dt) {
+  function update(dt: number) {
     if (game.nickname) naming = 0
     if (
       (naming || rewards.length) &&
@@ -197,8 +210,8 @@ export function createCollection({
         tracker.hidden = false
         quick.hidden = !touch
         quick.textContent = 'Name'
-        tracker.querySelector('strong').textContent = 'Your spider'
-        tracker.querySelector('small').textContent = touch ? 'Stripes on!' : 'Press V to name it'
+        tracker.querySelector('strong')!.textContent = 'Your spider'
+        tracker.querySelector('small')!.textContent = touch ? 'Stripes on!' : 'Press V to name it'
         return
       }
       showing = undefined
@@ -226,15 +239,15 @@ export function createCollection({
     if (showing === id) return
     showing = id
     tracker.classList.toggle('won', won)
-    const icon = tracker.querySelector('span')
+    const icon = tracker.querySelector('span')!
     if (icon.dataset.coat !== '' + t.coat) {
-      icon.dataset.coat = t.coat
+      ;(icon.dataset as Record<string, string | number | undefined>).coat = t.coat
       icon.innerHTML = swatch(t.coat)
       icon.animate?.([{opacity: 0, scale: 0.6}, {}], {duration: 520, easing: SPRING})
     }
-    swap(tracker.querySelector('strong'), won ? (touch ? '' : 'New coat · ') + name(t.coat) : route.task)
+    swap(tracker.querySelector('strong')!, won ? (touch ? '' : 'New coat · ') + name(t.coat) : route.task)
     swap(
-      tracker.querySelector('small'),
+      tracker.querySelector('small')!,
       won ? (touch ? 'New coat' : 'V to wear · C to browse') : name(t.coat) + '  ·  ' + progress(route, value),
     )
   }
@@ -249,3 +262,5 @@ export function createCollection({
     },
   }
 }
+
+export type Collection = ReturnType<typeof createCollection>

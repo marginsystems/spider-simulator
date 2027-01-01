@@ -1,11 +1,14 @@
-// @ts-nocheck
 import * as T from 'three'
+import type {MeshBVH} from 'three-mesh-bvh'
 import {pose, clear, REACH, HANG} from './line-path.ts'
+import type {PathPose, SilkPath} from './line-path.ts'
+import type {Sway} from './sway.ts'
+import type {Neighbour} from './walkover.ts'
 
 const V = T.Vector3,
   Q = T.Quaternion,
   {lerp, smoothstep, clamp} = T.MathUtils,
-  {PI, abs, sign, min, max, exp, sqrt} = Math,
+  {PI, abs, sign, min, max, exp} = Math,
   UP = new V(0, 1, 0),
   Y = UP,
   NONE = new Q()
@@ -13,9 +16,54 @@ export const GRAB = 0.024
 const HAUL = 0.19,
   ZIP = 0.42
 export const PACE = 0.0244
-const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
 
-const at = {pos: new V(), q: new Q(), hang: 0, out: 0, home: 0},
+type HeldKey = {x: number; y: number; dir: number}
+type Push = {t: number; from: T.Vector3; dir: T.Vector3; acc: number; give: T.Vector3}
+export type Ride = {
+  path: SilkPath
+  line: Sway
+  at: number
+  v: number
+  way: number
+  face: number
+  spin: number
+  swing: number
+  rock: number
+  give: T.Vector3
+  jerk: T.Vector3
+  arm: number
+  lag: T.Vector3
+  turn: T.Quaternion
+  key: HeldKey | null
+  back: number
+  heads: number
+  fresh: number
+  push: Push | null
+  shoved?: number
+  time: number
+  flying: boolean
+  hang: number
+  grip: T.Vector3
+  distance: number
+  t: number
+  blend: number
+  zip: number
+  charge: number
+  load: number
+}
+export type Body = {pos: T.Vector3; vel: T.Vector3; orientation: T.Quaternion}
+export type Rider = Body & {
+  riding: Ride | null
+  charging: boolean
+  ready: number
+  leap: T.Vector3
+  crowd?: Neighbour[]
+}
+export type Closest = (from: T.Vector3, out: T.Vector3) => T.Vector3
+
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+
+const at: PathPose = {pos: new V(), q: new Q(), hang: 0, out: 0, home: 0},
   u = new V(),
   knot = new V(),
   arm = new V(),
@@ -27,9 +75,9 @@ const at = {pos: new V(), q: new Q(), hang: 0, out: 0, home: 0},
   base = new Q(),
   before = new V(),
   dorsal = new V()
-const spot = r => clamp(r.at, 0, r.line.length),
-  hold = r => smoothstep(min(r.at, r.line.length - r.at), 0, 0.012)
-function place(r, out) {
+const spot = (r: Ride) => clamp(r.at, 0, r.line.length),
+  hold = (r: Ride) => smoothstep(min(r.at, r.line.length - r.at), 0, 0.012)
+function place(r: Ride, out: T.Vector3) {
   const a = spot(r)
   pose(r.path, r.at, at)
   r.hang = at.hang
@@ -49,14 +97,20 @@ function place(r, out) {
   return out.copy(knot).addScaledVector(r.give, on).add(arm)
 }
 
-export function mount(bvh, player, path, radius, flying = false) {
+export function mount(
+  bvh: Pick<MeshBVH, 'raycastFirst' | 'shapecast'>,
+  player: Body,
+  path: SilkPath | null | undefined,
+  radius: number,
+  flying = false,
+): Ride | null {
   if (!path?.at) return null
   const {pos, vel, orientation} = player,
     line = path.sway,
     {length} = line,
     near = line.reach(pos, pos)
   if (near.d > (flying ? GRAB : REACH) + 1e-6) return null
-  const r = {
+  const r: Ride = {
     path,
     line,
     at: near.a,
@@ -129,7 +183,7 @@ export function mount(bvh, player, path, radius, flying = false) {
   return r
 }
 
-function wish(r, input, yaw) {
+function wish(r: Ride, input: T.Vector2, yaw: number) {
   const size = min(1, input.length())
   if (size < 0.12) {
     r.key = null
@@ -138,7 +192,7 @@ function wish(r, input, yaw) {
   if (!r.key || (r.key.x * input.x + r.key.y * input.y) / size < 0.55) {
     const {points} = r.line,
       steep = abs(r.path.rise) > 0.3
-    tmp.subVectors(points.at(-1), points[0]).normalize()
+    tmp.subVectors(points.at(-1)!, points[0]).normalize()
     const ahead = steep ? sign(r.path.rise) : -tmp.x * Math.sin(yaw) - tmp.z * Math.cos(yaw),
       aside = tmp.x * Math.cos(yaw) - tmp.z * Math.sin(yaw),
       d = (input.y * ahead + input.x * aside) / size
@@ -154,7 +208,7 @@ function wish(r, input, yaw) {
   }
   return r.key.dir * size
 }
-function tell(r) {
+function tell(r: Ride) {
   const a = spot(r)
   r.distance = a
   r.t = a / r.line.length
@@ -163,8 +217,8 @@ function tell(r) {
   r.line.at(a, r.grip)
 }
 
-export function climb(player, dt, input, yaw, radius, closest) {
-  const r = player.riding,
+export function climb(player: Rider, dt: number, input: T.Vector2, yaw: number, radius: number, closest: Closest) {
+  const r = player.riding!,
     {path, line} = r,
     {length} = line
   r.time += dt
@@ -193,7 +247,7 @@ export function climb(player, dt, input, yaw, radius, closest) {
   for (const other of player.crowd || []) {
     if (other.riding?.line !== line) continue
     const gap = other.riding.at - r.at
-    const ahead = abs(gap) < 0.001 ? -other.side : sign(gap)
+    const ahead = abs(gap) < 0.001 ? -other.side! : sign(gap)
     if (ahead * r.v > 0) r.v = sign(r.v) * min(abs(r.v), max(0, abs(gap) - 0.021) * 18)
   }
   r.at += r.v * dt
@@ -244,8 +298,7 @@ export function climb(player, dt, input, yaw, radius, closest) {
   const a = spot(r),
     t = a / length,
     slack = 4 * t * (1 - t),
-    k = lerp(70, 27, slack),
-    on = hold(r)
+    k = lerp(70, 27, slack)
   tmp
     .copy(u)
     .multiplyScalar(u.y)
@@ -275,9 +328,9 @@ export function climb(player, dt, input, yaw, radius, closest) {
   settle(player, dt, radius, closest)
   return 0
 }
-const sin2 = r => Math.sin((4 * PI * r.at) / PACE) * min(1, abs(r.v) / 0.1)
+const sin2 = (r: Ride) => Math.sin((4 * PI * r.at) / PACE) * min(1, abs(r.v) / 0.1)
 
-function keepOff(pos, radius, closest) {
+function keepOff(pos: T.Vector3, radius: number, closest: Closest) {
   closest(pos, tmp)
   tmp2.subVectors(pos, tmp)
   const d = tmp2.length(),
@@ -287,8 +340,8 @@ function keepOff(pos, radius, closest) {
   pos.add(tmp2)
   return true
 }
-function settle(player, dt, radius, closest) {
-  const r = player.riding,
+function settle(player: Rider, dt: number, radius: number, closest: Closest) {
+  const r = player.riding!,
     {pos} = player
   place(r, pos).add(r.lag)
   if (keepOff(pos, radius, closest)) {
@@ -306,8 +359,15 @@ function settle(player, dt, radius, closest) {
   tell(r)
 }
 
-export function shove(player, dt, stroke, guard, radius, closest) {
-  const r = player.riding,
+export function shove(
+  player: Rider,
+  dt: number,
+  stroke: number,
+  guard: (from: T.Vector3) => void,
+  radius: number,
+  closest: Closest,
+) {
+  const r = player.riding!,
     k = (r.push ||= {
       t: 0,
       from: player.pos.clone(),
@@ -329,8 +389,8 @@ export function shove(player, dt, stroke, guard, radius, closest) {
   player.vel.copy(k.dir).multiplyScalar(k.acc * k.t)
   return gone >= stroke
 }
-export function leave(player, kick = 0) {
-  const r = player.riding
+export function leave(player: Pick<Rider, 'vel' | 'riding'>, kick = 0) {
+  const r = player.riding!
   r.line.free(tmp.copy(player.vel).multiplyScalar(-kick))
   player.riding = null
   return r

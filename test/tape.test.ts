@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
@@ -19,11 +18,28 @@ import {
 } from '../src/net/tape.ts'
 import {createTable, COUNT, CAUGHT, FLY, VACANT, swatTimes} from '../src/net/table.ts'
 import {shape} from '../tools/table.ts'
+import type {Errand} from '../src/net/seats.ts'
+import type {Blow, FlyRecord, Goal, Hunter, TableSetup} from '../src/net/table.ts'
+import type {Bitten, Filmed, Recording, Shelf} from '../src/net/tape.ts'
+import type {Point} from '../src/net/track.ts'
+import type {TableEvent} from '../src/net/wire.ts'
+
+interface Plan {
+  long?: number
+  catches?: [at: number, where: Point][]
+  swatted?: boolean
+  flights?: Record<number, Partial<Bitten>>
+}
 
 const V = T.Vector3,
   still = {airTime: 0, flight: 0.1, landing: 0, charging: false, ready: 0}
-const spider = () => ({mode: 'ground', pos: new V(-0.245, 0.004, 0.335), orientation: new T.Quaternion(), ...still})
-const fly = (at, more = {}) => ({
+const spider = (): Filmed => ({
+  mode: 'ground',
+  pos: new V(-0.245, 0.004, 0.335),
+  orientation: new T.Quaternion(),
+  ...still,
+})
+const fly = (at: Point, more: Partial<Bitten> = {}): Bitten => ({
   trip: 1,
   home: new V(...at),
   up: new V(0, 1, 0),
@@ -43,7 +59,7 @@ function played({
   ],
   swatted = false,
   flights = {},
-} = {}) {
+}: Plan = {}) {
   const p = spider(),
     tape = createTape(p, () => 0.5)
   tape.start()
@@ -66,9 +82,9 @@ test('a round fits in a small text and comes out the same', () => {
       flights: {
         2: {trip: 0.5, from: new V(0.1, 0.004, -0.1), home: new V(0.5, 0.004, -0.1), time: 0.9, arch: 0, fled: true},
       },
-    }),
+    })!,
     text = encode(was),
-    got = decode(text)
+    got = decode(text)!
   assert.ok(text.length < 40_000, text.length + ' characters')
   assert.match(text, /^[A-Za-z0-9_-]+$/)
   assert.notEqual(text.length % 4, 1)
@@ -106,20 +122,20 @@ test('only a real round is kept', () => {
   )
   assert.equal(played({long: 15}), null, 'left at once')
   assert.equal(played({long: 15, swatted: true}), null, 'swatted at once')
-  const left = played({long: 50})
+  const left = played({long: 50})!
   assert.ok(!left.swatted)
-  assert.equal(decode(encode(left)).catches.length, 4, 'who leaves early hunted all the same')
-  const flat = played({long: 50, swatted: true})
+  assert.equal(decode(encode(left))!.catches.length, 4, 'who leaves early hunted all the same')
+  const flat = played({long: 50, swatted: true})!
   assert.ok(flat.swatted)
-  assert.ok(decode(encode(flat)).swatted)
-  const long = played({long: 200, swatted: true})
+  assert.ok(decode(encode(flat))!.swatted)
+  const long = played({long: 200, swatted: true})!
   assert.ok(!long.swatted, 'the swatter came after what is on the recording')
-  assert.ok(long.steps.at(-1).t <= LONG)
+  assert.ok(long.steps.at(-1)!.t <= LONG)
 })
 test('a recording with anything off is not used', () => {
-  const text = encode(played()),
+  const text = encode(played()!),
     raw = Buffer.from(text, 'base64url'),
-    broken = (at, v) => {
+    broken = (at: number, v: number) => {
       const b = Buffer.from(raw)
       b[at] = v
       return b.toString('base64url')
@@ -158,17 +174,17 @@ test('a recording with anything off is not used', () => {
   }
 })
 test('it moves the way it did, and stays where it ended', () => {
-  const {steps, catches} = played(),
+  const {steps, catches} = played()!,
     reel = createReel(steps, () => 5000)
   assert.deepEqual(reel.at(4000).at, steps[0].at)
   for (const c of catches) assert.ok(new V(...reel.at(5000 + c.t).at).distanceTo(new V(...c.home)) < 0.012)
   const end = reel.at(5000 + 90_000)
-  assert.deepEqual(end.at, steps.at(-1).at)
+  assert.deepEqual(end.at, steps.at(-1)!.at)
   assert.equal(end.speed, 0)
   assert.ok(new V(...reel.at(5000 + 5000).at).distanceTo(new V(0, 0.004, 0.2)) < 0.012, 'and back again')
 })
 test('one that has to begin elsewhere is on its own way before its first fly', () => {
-  const {steps, catches} = played(),
+  const {steps, catches} = played()!,
     moved = aside(steps, [0.04, 0.01], catches[0].t)
   assert.ok(Math.abs(moved[0].at[0] - steps[0].at[0] - 0.04) < 1e-9)
   moved.forEach((m, i) => {
@@ -189,7 +205,7 @@ test('who leaves is only written down once there is something to keep', () => {
     tape = createTape(p)
   assert.equal(tape.enough, false)
   tape.start()
-  const wait = s => {
+  const wait = (s: number) => {
       for (let t = 0; t < s; t += 1 / 60) tape.step(1 / 60)
     },
     eat = () => tape.caught(tape.bite(fly([0, 0.004, 0.2])), 100)
@@ -200,19 +216,19 @@ test('who leaves is only written down once there is something to keep', () => {
   assert.equal(tape.enough, false, 'two flies')
   eat()
   assert.equal(tape.enough, true)
-  assert.ok(decode(encode(tape.end())))
+  assert.ok(decode(encode(tape.end()!)))
   assert.equal(tape.enough, false, 'it is over')
   assert.equal(tape.end(), null)
 })
 test('bots hunt along where nobody has been recorded, first those about as good as the player', async () => {
   const all = await bots(0),
     many = await bots(30),
-    flies = b => b.catches.length
+    flies = (b: Recording) => b.catches.length
   assert.equal(all.length, 6)
   assert.equal(new Set(all.map(b => b.name)).size, 6)
   assert.equal(new Set(all.map(b => b.id)).size, 6)
   assert.ok(
-    all.every(b => b.bot && b.steps.at(-1).t >= SHORT),
+    all.every(b => b.bot && b.steps.at(-1)!.t >= SHORT),
     'each can be read',
   )
   assert.equal(flies(all[0]), Math.min(...all.map(flies)))
@@ -227,17 +243,20 @@ test('bots hunt along where nobody has been recorded, first those about as good 
 })
 
 const GUEST = 900_000_001
-function empty(tape, {seat = null, random = null} = {}) {
+function empty(
+  tape: Recording,
+  {seat = null, random = null}: {seat?: TableSetup['seat'] | null; random?: (() => number) | null} = {},
+) {
   let n = 3,
     t = 1_000_000
   const dice = () => (n = (n * 16807) % 2147483647) / 2147483647,
-    sent = [],
-    won = [],
-    lost = [],
-    asked = []
+    sent: TableEvent[] = [],
+    won: number[] = [],
+    lost: [i: number, by: number][] = [],
+    asked: [how: Errand, goal: Goal | null | undefined][] = []
   const cast = () => ({
     catches: tape.catches.map(c => ({...c, by: GUEST})),
-    blows: tape.swatted ? [{by: GUEST, t: tape.steps.at(-1).t, at: tape.steps.at(-1).at}] : [],
+    blows: tape.swatted ? [{by: GUEST, t: tape.steps.at(-1)!.t, at: tape.steps.at(-1)!.at}] : [],
   })
   const table = createTable({
     random: random || dice,
@@ -258,7 +277,7 @@ function empty(tape, {seat = null, random = null} = {}) {
         }
       }),
   })
-  const me = {id: 1, life: 1, away: false, hunting: true, at: [9, 0, 9], speed: 0, air: false, level: 1},
+  const me: Hunter = {id: 1, life: 1, away: false, hunting: true, at: [9, 0, 9], speed: 0, air: false, level: 1},
     reel = createReel(tape.steps, () => table.round.start),
     k = {
       table,
@@ -267,7 +286,7 @@ function empty(tape, {seat = null, random = null} = {}) {
       won,
       lost,
       asked,
-      others: [],
+      others: [] as Hunter[],
       guest: true,
       get t() {
         return t
@@ -275,7 +294,7 @@ function empty(tape, {seat = null, random = null} = {}) {
       get time() {
         return t - table.round.start
       },
-      run(ms, each = () => {}) {
+      run(ms: number, each: (t: number) => void = () => {}): void {
         for (const end = t + ms; t < end;) {
           t += 16
           const p = reel.at(t)
@@ -299,7 +318,7 @@ function empty(tape, {seat = null, random = null} = {}) {
           each(t)
         }
       },
-      until(ms, each) {
+      until(ms: number, each?: (t: number) => void): void {
         k.run(ms - k.time, each)
       },
     }
@@ -312,12 +331,12 @@ test('a recorded rival catches real flies, where and when it did', () => {
       encode(
         played({
           flights: {2: {trip: 0.5, from: new V(0.1, 0.004, -0.1), home: new V(0.5, 0.004, -0.1), time: 0.9, arch: 0}},
-        }),
+        })!,
       ),
-    ),
+    )!,
     k = empty(tape),
-    seen = []
-  let was = []
+    seen: [t: number, r: FlyRecord][] = []
+  const was: (FlyRecord | null)[] = []
   k.until(40_000, () =>
     k.table.flies.forEach((r, i) => {
       if (r?.kind === CAUGHT && was[i] !== r) seen.push([k.time, r])
@@ -338,7 +357,7 @@ test('a recorded rival catches real flies, where and when it did', () => {
   assert.equal(k.table.host, 1)
 })
 test('the player can be first, and then the rival gets nothing for it', () => {
-  const tape = decode(encode(played())),
+  const tape = decode(encode(played()!))!,
     k = empty(tape),
     at = tape.catches[1].home
   k.until(9000)
@@ -356,7 +375,7 @@ test('the player can be first, and then the rival gets nothing for it', () => {
   )
 })
 test('a fly the player scares away is not caught, and one that is bitten at the same moment goes to the earlier bite', () => {
-  const tape = decode(encode(played())),
+  const tape = decode(encode(played()!))!,
     k = empty(tape),
     at = tape.catches[1].home
   k.until(9800)
@@ -381,7 +400,7 @@ test('a fly the player scares away is not caught, and one that is bitten at the 
   }
 })
 test('no way to where it caught one: it leaps at nothing', () => {
-  const k = empty(decode(encode(played())), {
+  const k = empty(decode(encode(played()!))!, {
     seat: (i, how, away, was, goal) =>
       goal && how !== 'place'
         ? null
@@ -391,10 +410,10 @@ test('no way to where it caught one: it leaps at nothing', () => {
   assert.equal(k.table.earned(GUEST).caught, 1, 'only the one that sat there from the start')
 })
 test('a round that ended under the swatter ends under it again, and it goes for the player alone otherwise', () => {
-  const tape = decode(encode(played({long: 50, swatted: true}))),
+  const tape = decode(encode(played({long: 50, swatted: true})!))!,
     k = empty(tape),
-    end = tape.steps.at(-1),
-    strikes = []
+    end = tape.steps.at(-1)!,
+    strikes: Blow[] = []
   k.me.at = [0.1, 0.004, 0.1]
   k.until(60_000, () => {
     const s = k.table.strike
@@ -406,15 +425,15 @@ test('a round that ended under the swatter ends under it again, and it goes for 
   assert.ok(Math.abs(mine.t + hover + lock + 75 - end.t) < 40)
   assert.ok(strikes.some(s => s.who === 1))
   for (const s of strikes) if (s !== mine) assert.ok(Math.abs(s.t - mine.t) > 3400, 'one at a time')
-  const calm = empty(decode(encode(played()))),
-    who = new Set()
+  const calm = empty(decode(encode(played()!))!),
+    who = new Set<number>()
   calm.until(74_000, () => {
     if (calm.table.strike) who.add(calm.table.strike.who)
   })
   assert.ok(!who.has(GUEST))
 })
 test('someone comes in: the recording is out of it, and the flies go on for both', () => {
-  const tape = decode(encode(played())),
+  const tape = decode(encode(played()!))!,
     k = empty(tape)
   k.until(6000)
   k.table.dismiss(GUEST)
@@ -425,12 +444,12 @@ test('someone comes in: the recording is out of it, and the flies go on for both
   assert.equal(k.table.host, 1)
   assert.equal(k.table.flies.filter(Boolean).length, COUNT)
   assert.ok(
-    k.table.flies.some(r => r.kind === FLY && r.t > 20_000),
+    k.table.flies.some(r => r!.kind === FLY && r!.t > 20_000),
     'none waits for the recording for ever',
   )
 })
 test('the next recording starts from now, and catches its flies as well', () => {
-  const tape = decode(encode(played())),
+  const tape = decode(encode(played()!))!,
     k = empty(tape)
   k.until(LONG)
   assert.equal(k.table.earned(GUEST).caught, tape.catches.length)
@@ -440,7 +459,7 @@ test('the next recording starts from now, and catches its flies as well', () => 
   assert.equal(k.table.earned(GUEST).caught, 0)
   const reel = createReel(tape.steps, () => k.table.round.start + from)
   let t = k.t
-  const last = tape.catches.at(-1).t
+  const last = tape.catches.at(-1)!.t
   for (const end = t + last + 1000; t < end;) {
     t += 16
     const p = reel.at(t)
@@ -455,7 +474,7 @@ test('the next recording starts from now, and catches its flies as well', () => 
   )
 })
 test('a recording never hosts, and nothing starts anew with it', () => {
-  const k = empty(decode(encode(played())))
+  const k = empty(decode(encode(played()!))!)
   k.until(LONG + 9000)
   assert.equal(k.table.round.n, 1)
   k.me.away = true
@@ -474,8 +493,8 @@ test('the newest round comes first, and only those of others come back', async (
   )
   const first = Date.UTC(2026, 11, 23, 20)
   assert.ok(stamp(first + 60_000) < stamp(first), 'from the first day on')
-  const saved = [],
-    round = played()
+  const saved: Parameters<ArcadeGhosts['save']>[] = [],
+    round = played()!
   assert.equal(
     keep(
       {
@@ -494,7 +513,7 @@ test('the newest round comes first, and only those of others come back', async (
   assert.equal(board, `hunt-${REV}-few`)
   assert.match(board, /^[a-z0-9-]{1,32}$/)
   for (let i = 0; i < 5; i++)
-    keep(
+    void keep(
       {
         save: (...a) => {
           saved.push(a)
@@ -505,8 +524,8 @@ test('the newest round comes first, and only those of others come back', async (
       now,
     )
   assert.equal(saved.length, 3, 'three a visit')
-  const asked = [],
-    shelf = {
+  const asked: string[] = [],
+    shelf: Shelf = {
       list: async o => {
         asked.push(o.board)
         return o.board === board
@@ -542,7 +561,7 @@ test('without the arcade, or when it fails, there are simply no recordings', asy
     },
     {list: async () => null},
     {list: async () => [null, {}]},
-  ])
+  ] as (Shelf | null | undefined)[])
     assert.deepEqual(await borrow(shelf), [])
   assert.equal(keep(undefined, played()), false)
   assert.equal(
@@ -556,7 +575,7 @@ test('without the arcade, or when it fails, there are simply no recordings', asy
     ),
     false,
   )
-  assert.equal(keep({save() {}}, null), false)
+  assert.equal(keep({save() {}} as Shelf & {save(): void}, null), false)
 })
 test('the table is still the one that recordings were made on', async () => {
   const look = createHash('sha256')

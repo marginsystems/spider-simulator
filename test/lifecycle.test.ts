@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -11,38 +10,72 @@ import {createRoom} from '../src/room.ts'
 import {createSky} from '../src/sky.ts'
 import {createWorldDisposer} from '../src/world.ts'
 import {createAudio} from '../src/audio.ts'
+import type {Mirror, Mirrored} from '../src/mirror.ts'
+import type {Shot} from '../src/room.ts'
+
+type Frame = {ms: number; t: number}
+type Listen = Parameters<EventTarget['addEventListener']>
+type Unlisten = Parameters<EventTarget['removeEventListener']>
+type Filmer = Parameters<typeof createMirror>[0]
+type Ticker = {setInterval: (step: () => void, ms?: number) => ReturnType<typeof setTimeout>}
+type Speaker = {window: {AudioContext: new () => object}}
+type Settle = () => void
+type Timer = ReturnType<typeof setTimeout> | number
+type Boned = {skeleton?: {boneTexture: T.Texture}}
+type Uniforms = T.ShaderMaterial['uniforms']
+type Cube = {texture: T.Texture; fromEquirectangularTexture(): void; dispose(): void}
+type Param = {
+  value: number
+  setValueAtTime(): void
+  linearRampToValueAtTime(): void
+  exponentialRampToValueAtTime(): void
+  setTargetAtTime(): void
+}
+type Wire = {[knob in 'gain' | 'frequency' | 'Q' | 'pan' | 'threshold' | 'ratio']?: Param} & {
+  connect(to: Wire): Wire
+  disconnect(): void
+  start(): void
+  stop(): void
+}
+type Panorama = {width: number; height: number; close(): void}
+type Sheet = {
+  width?: number
+  height?: number
+  drawn?: [from: HTMLCanvasElement, x: number, y: number]
+  getContext: () => {drawImage(from: HTMLCanvasElement, x: number, y: number): void}
+}
 
 function createHarness({hidden = false, startNow = 1000} = {}) {
   const doc = Object.assign(new EventTarget(), {hidden})
   const win = new EventTarget()
   const canvas = new EventTarget()
-  const pendingRaf = new Map()
-  const pendingTimers = new Map()
+  const pendingRaf = new Map<number, FrameRequestCallback>()
+  const pendingTimers = new Map<number, {fn: () => void; at: number}>()
   let nextRaf = 1
   let nextTimer = 1
   let clock = startNow
   let rafScheduledCount = 0
   let rafCancelledCount = 0
 
-  const raf = fn => {
+  const raf = (fn: FrameRequestCallback) => {
     const id = nextRaf++
     rafScheduledCount++
     pendingRaf.set(id, fn)
     return id
   }
-  const caf = id => {
+  const caf = (id: number) => {
     if (pendingRaf.delete(id)) rafCancelledCount++
   }
-  const setTimer = (fn, ms) => {
+  const setTimer = (fn: () => void, ms: number) => {
     const id = nextTimer++
     pendingTimers.set(id, {fn, at: clock + ms})
     return id
   }
-  const clearTimer = id => {
-    pendingTimers.delete(id)
+  const clearTimer = (id: Timer) => {
+    pendingTimers.delete(id as number)
   }
   const now = () => clock
-  const setHidden = value => {
+  const setHidden = (value: boolean) => {
     doc.hidden = value
     doc.dispatchEvent(new Event('visibilitychange'))
   }
@@ -52,7 +85,7 @@ function createHarness({hidden = false, startNow = 1000} = {}) {
     pendingRaf.clear()
     for (const [, fn] of entries) fn(timestamp)
   }
-  const advanceTimers = ms => {
+  const advanceTimers = (ms: number) => {
     clock += ms
     for (const [id, entry] of [...pendingTimers.entries()]) {
       if (entry.at <= clock) {
@@ -61,12 +94,12 @@ function createHarness({hidden = false, startNow = 1000} = {}) {
       }
     }
   }
-  const pageHide = persisted => {
+  const pageHide = (persisted: boolean) => {
     const ev = new Event('pagehide')
     Object.defineProperty(ev, 'persisted', {value: persisted})
     win.dispatchEvent(ev)
   }
-  const pageShow = persisted => {
+  const pageShow = (persisted: boolean) => {
     const ev = new Event('pageshow')
     Object.defineProperty(ev, 'persisted', {value: persisted})
     win.dispatchEvent(ev)
@@ -88,7 +121,7 @@ function createHarness({hidden = false, startNow = 1000} = {}) {
     advanceTimers,
     pageHide,
     pageShow,
-    setClock(v) {
+    setClock(v: number) {
       clock = v
     },
     get clock() {
@@ -105,7 +138,7 @@ function createHarness({hidden = false, startNow = 1000} = {}) {
 
 test('single stored rafId prevents duplicate RAF chains across hide/show cycles and resets dt on resume', () => {
   const h = createHarness({hidden: false, startNow: 1000})
-  const frames = []
+  const frames: Frame[] = []
   let hides = 0
   let shows = 0
   const lc = createLifecycle({
@@ -155,13 +188,13 @@ test('single stored rafId prevents duplicate RAF chains across hide/show cycles 
   assert.equal(shows, 12)
 
   h.stepFrame(h.clock + 12)
-  assert.equal(frames.at(-1).ms, 12)
+  assert.equal(frames.at(-1)!.ms, 12)
 
   h.setHidden(true)
   h.setClock(500_000)
   h.setHidden(false)
   h.stepFrame(499_995)
-  assert.equal(frames.at(-1).ms, 0)
+  assert.equal(frames.at(-1)!.ms, 0)
 
   lc.dispose()
   assert.equal(h.pendingRaf.size, 0)
@@ -169,7 +202,7 @@ test('single stored rafId prevents duplicate RAF chains across hide/show cycles 
 
 test('hidden initial start defers scheduling until the tab becomes visible', () => {
   const h = createHarness({hidden: true, startNow: 2000})
-  const frames = []
+  const frames: Frame[] = []
   const lc = createLifecycle({
     onFrame(ms, t) {
       frames.push({ms, t})
@@ -200,8 +233,8 @@ test('webglcontextlost calls preventDefault, pauses RAF, guards timeout, and res
   const h = createHarness({hidden: false, startNow: 1000})
   let frames = 0
   let restoredCalls = 0
-  let stuckWhy = null
-  let resolveRestore
+  let stuckWhy: string | null = null
+  let resolveRestore: Settle | undefined
   const lc = createLifecycle({
     onFrame() {
       frames++
@@ -216,7 +249,7 @@ test('webglcontextlost calls preventDefault, pauses RAF, guards timeout, and res
   })
   lc.watchContext(h.canvas, {
     restore: () =>
-      new Promise(r => {
+      new Promise<void>(r => {
         resolveRestore = r
       }),
     onRestored() {
@@ -256,7 +289,7 @@ test('webglcontextlost calls preventDefault, pauses RAF, guards timeout, and res
   assert.equal(stuckWhy, null)
 
   h.setClock(9000)
-  resolveRestore()
+  resolveRestore!()
   await Promise.resolve()
   await Promise.resolve()
 
@@ -276,8 +309,8 @@ test('webglcontextlost calls preventDefault, pauses RAF, guards timeout, and res
 test('hung async restore fires onStuck after timeoutMs and ignores late resolution', async () => {
   const h = createHarness({hidden: false, startNow: 1000})
   let restoredCalls = 0
-  let stuckWhy = null
-  let resolveRestore
+  let stuckWhy: string | null = null
+  let resolveRestore: Settle | undefined
   const lc = createLifecycle({
     onFrame() {},
     doc: h.doc,
@@ -290,7 +323,7 @@ test('hung async restore fires onStuck after timeoutMs and ignores late resoluti
   })
   lc.watchContext(h.canvas, {
     restore: () =>
-      new Promise(r => {
+      new Promise<void>(r => {
         resolveRestore = r
       }),
     onRestored() {
@@ -312,7 +345,7 @@ test('hung async restore fires onStuck after timeoutMs and ignores late resoluti
   assert.equal(lc.lost, true)
   assert.equal(h.pendingRaf.size, 0)
 
-  resolveRestore()
+  resolveRestore!()
   await Promise.resolve()
   await Promise.resolve()
   assert.equal(restoredCalls, 0)
@@ -324,9 +357,9 @@ test('hung async restore fires onStuck after timeoutMs and ignores late resoluti
 test('webglcontextlost timeout fires onStuck if never restored and superseded restores are ignored', async t => {
   t.mock.method(console, 'error', () => {})
   const h = createHarness({hidden: false, startNow: 1000})
-  const calls = []
-  const resolvers = []
-  const rejecters = []
+  const calls: string[] = []
+  const resolvers: Settle[] = []
+  const rejecters: ((why: Error) => void)[] = []
   const lc = createLifecycle({
     onFrame() {},
     doc: h.doc,
@@ -339,7 +372,7 @@ test('webglcontextlost timeout fires onStuck if never restored and superseded re
   })
   lc.watchContext(h.canvas, {
     restore: () =>
-      new Promise((res, rej) => {
+      new Promise<void>((res, rej) => {
         resolvers.push(res)
         rejecters.push(rej)
       }),
@@ -399,7 +432,7 @@ test('bfcache pagehide(persisted: true) preserves state while non-persisted page
   let disposeCount = 0
   let restoredCalls = 0
   let stuckCalls = 0
-  let resolveRestore
+  let resolveRestore: Settle | undefined
   const lc = createLifecycle({
     onFrame() {},
     onDispose() {
@@ -415,7 +448,7 @@ test('bfcache pagehide(persisted: true) preserves state while non-persisted page
   })
   lc.watchContext(h.canvas, {
     restore: () =>
-      new Promise(r => {
+      new Promise<void>(r => {
         resolveRestore = r
       }),
     onRestored() {
@@ -453,7 +486,7 @@ test('bfcache pagehide(persisted: true) preserves state while non-persisted page
   lc.dispose()
   assert.equal(disposeCount, 1)
 
-  resolveRestore()
+  resolveRestore!()
   await Promise.resolve()
   await Promise.resolve()
   assert.equal(restoredCalls, 0)
@@ -477,8 +510,8 @@ test('source files do not register unconditional beforeunload teardown', () => {
 })
 
 test('disposeScene deduplicates shared geometries, materials, textures, uniform textures, boneTextures, and shadows', () => {
-  const counts = new Map()
-  const spy = (obj, label) => {
+  const counts = new Map<string, number>()
+  const spy = <Thing extends {dispose?(): void}>(obj: Thing, label: string) => {
     const orig = obj.dispose?.bind(obj)
     obj.dispose = () => {
       counts.set(label, (counts.get(label) || 0) + 1)
@@ -508,9 +541,9 @@ test('disposeScene deduplicates shared geometries, materials, textures, uniform 
   const m2 = new T.Mesh(sharedGeo, [sharedMat, shaderMat])
   m2.customDepthMaterial = depthMat
   const m3 = new T.Mesh(sharedGeo, sharedMat)
-  m3.skeleton = {boneTexture: boneTex}
+  ;(m3 as Boned).skeleton = {boneTexture: boneTex}
   const m4 = new T.Mesh(sharedGeo, shaderMat)
-  m4.skeleton = {boneTexture: boneTex}
+  ;(m4 as Boned).skeleton = {boneTexture: boneTex}
 
   scene.environment = envTex
   scene.background = bgTex
@@ -542,12 +575,12 @@ test('disposeScene deduplicates shared geometries, materials, textures, uniform 
 })
 
 test('releaseRenderer disposes renderer and invokes WEBGL_lose_context safely', () => {
-  const order = []
+  const order: string[] = []
   const renderer = {
     getContext() {
       return {
         isContextLost: () => false,
-        getExtension(name) {
+        getExtension(name: string) {
           assert.equal(name, 'WEBGL_lose_context')
           return {
             loseContext() {
@@ -614,8 +647,8 @@ test('releaseRenderer disposes renderer and invokes WEBGL_lose_context safely', 
 })
 
 test('createSteady dispose frees render targets and material idempotently', () => {
-  const createdMaterials = []
-  const pass = (uniforms, fragmentShader) => {
+  const createdMaterials: T.ShaderMaterial[] = []
+  const pass = (uniforms: Uniforms, fragmentShader: string) => {
     const m = new T.ShaderMaterial({uniforms, vertexShader: 'void main(){}', fragmentShader})
     createdMaterials.push(m)
     return m
@@ -657,7 +690,7 @@ test('createSteady dispose frees render targets and material idempotently', () =
     })
   } finally {
     T.WebGLRenderTarget.prototype.dispose = origRtDispose
-    frame.depthTexture.dispose()
+    frame.depthTexture!.dispose()
     frame.dispose()
   }
 })
@@ -672,18 +705,18 @@ test('createLens dispose removes resize listener and frees all targets, depthTex
   let resizeListeners = 0
   const origAdd = win.addEventListener.bind(win)
   const origRemove = win.removeEventListener.bind(win)
-  win.addEventListener = (type, fn, opts) => {
+  win.addEventListener = (type: string, fn: Listen[1], opts?: Listen[2]) => {
     if (type === 'resize') resizeListeners++
     return origAdd(type, fn, opts)
   }
-  win.removeEventListener = (type, fn, opts) => {
+  win.removeEventListener = (type: string, fn: Unlisten[1], opts?: Unlisten[2]) => {
     if (type === 'resize') resizeListeners--
     return origRemove(type, fn, opts)
   }
 
   let setSizeCalls = 0
   const mockRenderer = {
-    shadowMap: {enabled: false, type: 0},
+    shadowMap: {enabled: false, type: 0 as const},
     toneMapping: 0,
     debug: {checkShaderErrors: true},
     info: {autoReset: true, programs: [], reset() {}},
@@ -753,9 +786,9 @@ test('createLens dispose removes resize listener and frees all targets, depthTex
 })
 
 test("a photo is drawn at its own size, and the next frame has the window's size again", t => {
-  const sheets = [],
-    canvas = {},
-    sizes = []
+  const sheets: Sheet[] = [],
+    canvas = {} as HTMLCanvasElement,
+    sizes: [width: number, height: number, style?: boolean][] = []
   const win = Object.assign(new EventTarget(), {
     innerWidth: 640,
     innerHeight: 360,
@@ -763,7 +796,7 @@ test("a photo is drawn at its own size, and the next frame has the window's size
     location: {search: ''},
     document: {
       createElement: () => {
-        const s = {
+        const s: Sheet = {
           getContext: () => ({
             drawImage: (from, x, y) => {
               s.drawn = [from, x, y]
@@ -780,7 +813,7 @@ test("a photo is drawn at its own size, and the next frame has the window's size
     shadowMap: {},
     debug: {},
     info: {programs: [], reset() {}},
-    setSize(w, h, style) {
+    setSize(w: number, h: number, style?: boolean) {
       sizes.push([w, h, style])
     },
     getRenderTarget: () => null,
@@ -791,13 +824,13 @@ test("a photo is drawn at its own size, and the next frame has the window's size
   const camera = new T.PerspectiveCamera(58, 1, 0.0035, 14),
     lens = createLens(null, new T.Scene(), camera, new T.DirectionalLight(), {renderer, win})
   t.after(lens.dispose)
-  let seen
+  let seen: number[] | undefined
   const sheet = lens.still(1200, 1500, (w, h) => {
     seen = [w, h, camera.aspect, ...lens.size()]
   })
   assert.deepEqual(seen, [1200, 1500, 0.8, 1200, 1500])
   assert.equal(sheet, sheets[0])
-  assert.deepEqual([sheet.width, sheet.height, ...sheet.drawn], [1200, 1500, canvas, 0, 0])
+  assert.deepEqual([sheet.width, sheet.height, ...(sheet as Sheet).drawn!], [1200, 1500, canvas, 0, 0])
   assert.deepEqual(lens.size(), [640, 360])
   assert.equal(camera.aspect, 640 / 360)
   assert.throws(
@@ -832,7 +865,14 @@ test('createMirror dispose removes CubeCamera, clears mirror uniform when owned,
     return origCube.call(this)
   }
   try {
-    const m = createMirror(renderer, scene, spider, sun)
+    const m = (
+      createMirror as (
+        renderer: Filmer,
+        scene: T.Scene,
+        spider: Omit<Mirrored, 'gear'>,
+        sun: Pick<T.Light, 'intensity'>,
+      ) => Mirror
+    )(renderer, scene, spider, sun)
     assert.equal(scene.children.length, 1)
     assert.ok(mirror.scenery.value)
 
@@ -860,17 +900,17 @@ test('createRoom dispose clears scene.environment only when still owned and is i
     }
     return shot
   }
-  const shots = []
+  const shots: (Shot & {disposes: number})[] = []
   const shoot = () => {
     const s = makeShot()
     shots.push(s)
     return s
   }
 
-  const roomA = createRoom(null, scene, sun, shoot)
+  const roomA = createRoom(null!, scene, sun, shoot)
   assert.equal(scene.environment, shots[0].texture)
 
-  const roomB = createRoom(null, scene, sun, shoot)
+  const roomB = createRoom(null!, scene, sun, shoot)
   assert.equal(scene.environment, shots[1].texture)
   roomA.dispose()
   roomA.dispose()
@@ -890,17 +930,17 @@ test('createSky dispose removes contextrestored listener, disposes cubemap once,
   let listeners = 0
   const origAdd = domElement.addEventListener.bind(domElement)
   const origRemove = domElement.removeEventListener.bind(domElement)
-  domElement.addEventListener = (t, f, o) => {
+  domElement.addEventListener = (t: string, f: Listen[1], o?: Listen[2]) => {
     if (t === 'webglcontextrestored') listeners++
     return origAdd(t, f, o)
   }
-  domElement.removeEventListener = (t, f, o) => {
+  domElement.removeEventListener = (t: string, f: Unlisten[1], o?: Unlisten[2]) => {
     if (t === 'webglcontextrestored') listeners--
     return origRemove(t, f, o)
   }
 
   let cubeDisposes = 0
-  let fakeCube = null
+  let fakeCube = null as Cube | null
   const makeCube = () => {
     fakeCube = {
       texture: new T.Texture(),
@@ -926,7 +966,7 @@ test('createSky dispose removes contextrestored listener, disposes cubemap once,
   })
   assert.equal(listeners, 1)
   await Promise.all([sky.fill(), sky.fill()])
-  assert.equal(sky.texture, fakeCube.texture)
+  assert.equal(sky.texture, fakeCube!.texture)
   assert.equal(closed, 1, 'the two startup paths share one panorama decode')
   domElement.dispatchEvent(new Event('webglcontextrestored'))
   await sky.fill()
@@ -938,7 +978,7 @@ test('createSky dispose removes contextrestored listener, disposes cubemap once,
   assert.equal(cubeDisposes, 1)
   assert.equal(sky.texture, null)
 
-  let resolveDecode
+  let resolveDecode: ((picture: Panorama) => void) | undefined
   let midClosed = 0
   let allocated = 0
   const sky2 = createSky({domElement}, null, {
@@ -954,7 +994,7 @@ test('createSky dispose removes contextrestored listener, disposes cubemap once,
   })
   const pending = sky2.fill()
   sky2.dispose()
-  resolveDecode({
+  resolveDecode!({
     width: 64,
     height: 32,
     close() {
@@ -967,7 +1007,7 @@ test('createSky dispose removes contextrestored listener, disposes cubemap once,
 })
 
 test('createWorldDisposer frees KTX2, Meshopt workers, sky, atlas, pictures, BVH geometry, and probes idempotently', () => {
-  const events = []
+  const events: string[] = []
   const texA = {
     dispose() {
       events.push('texA')
@@ -1000,7 +1040,7 @@ test('createWorldDisposer frees KTX2, Meshopt workers, sky, atlas, pictures, BVH
       },
     },
     meshopt: {
-      useWorkers(n) {
+      useWorkers(n: number) {
         events.push('meshopt:' + n)
       },
     },
@@ -1046,17 +1086,17 @@ test('createAudio dispose clears timers, removes visibility listener, stops voic
   let visListeners = 0
   const origAdd = doc.addEventListener.bind(doc)
   const origRemove = doc.removeEventListener.bind(doc)
-  doc.addEventListener = (t, f, o) => {
+  doc.addEventListener = (t: string, f: Listen[1], o?: Listen[2]) => {
     if (t === 'visibilitychange') visListeners++
     return origAdd(t, f, o)
   }
-  doc.removeEventListener = (t, f, o) => {
+  doc.removeEventListener = (t: string, f: Unlisten[1], o?: Unlisten[2]) => {
     if (t === 'visibilitychange') visListeners--
     return origRemove(t, f, o)
   }
 
   let activeIntervals = 0
-  globalThis.setInterval = (...a) => {
+  ;(globalThis as Ticker).setInterval = (...a) => {
     activeIntervals++
     const t = prevSetInterval(...a)
     t.unref?.()
@@ -1069,7 +1109,7 @@ test('createAudio dispose clears timers, removes visibility listener, stops voic
 
   let stoppedOscs = 0
   let closedCtx = 0
-  const param = () => ({
+  const param = (): Param => ({
     value: 0,
     setValueAtTime() {},
     linearRampToValueAtTime() {},
@@ -1092,7 +1132,7 @@ test('createAudio dispose clears timers, removes visibility listener, stops voic
       this.state = 'closed'
       return Promise.resolve()
     }
-    createBuffer(c, n) {
+    createBuffer(c: number, n: number): {getChannelData(channel: number): Float32Array} {
       return {getChannelData: () => new Float32Array(n)}
     }
   }
@@ -1105,8 +1145,8 @@ test('createAudio dispose clears timers, removes visibility listener, stops voic
     'StereoPanner',
     'BufferSource',
   ]) {
-    MockAudioContext.prototype['create' + kind] = function () {
-      const n = {
+    ;(MockAudioContext.prototype as MockAudioContext & Record<string, () => Wire>)['create' + kind] = function () {
+      const n: Wire = {
         connect(m) {
           return m
         },
@@ -1116,12 +1156,12 @@ test('createAudio dispose clears timers, removes visibility listener, stops voic
           if (kind === 'Oscillator') stoppedOscs++
         },
       }
-      for (const k of ['gain', 'frequency', 'Q', 'pan', 'threshold', 'ratio']) n[k] = param()
+      for (const k of ['gain', 'frequency', 'Q', 'pan', 'threshold', 'ratio'] as const) n[k] = param()
       return n
     }
   }
-  globalThis.document = doc
-  globalThis.window = {AudioContext: MockAudioContext}
+  globalThis.document = doc as Document
+  ;(globalThis as Speaker).window = {AudioContext: MockAudioContext}
 
   try {
     const audio = createAudio()

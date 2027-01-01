@@ -1,11 +1,15 @@
-// @ts-nocheck
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {beyond, edge, stack} from '../src/net/pins.ts'
 import {distance} from '../src/net/bearing.ts'
+import type {Edge, Pin} from '../src/net/pins.ts'
+import type {Point} from '../src/net/track.ts'
+
+type Screen = [w: number, h: number, coarse?: boolean]
+type Side = 'below' | 'above' | 'right' | 'left'
 const V = T.Vector3
-function lens(w, h) {
+function lens(w: number, h: number) {
   const c = new T.PerspectiveCamera(58, w / h, 0.001, 8)
   c.position.set(0.3, 0.04, -0.2)
   c.lookAt(0.3, 0.006, -0.28)
@@ -29,19 +33,19 @@ test('a name points the right way, stays on every screen and never jumps while t
     [390, 844, true],
     [844, 390, true],
     [366, 229, true],
-  ]) {
+  ] as Screen[]) {
     const cam = lens(w, h),
       at = new V(),
-      out = {},
-      was = {}
+      out = {} as Edge,
+      was = {} as Edge
     for (const [p, side] of [
       [[0.3, -0.6, -0.4], 'below'],
       [[1.4, 0.0, -0.3], 'right'],
       [[-0.9, 0, -0.3], 'left'],
       [[0.3, 0.9, -0.35], 'above'],
       [[0.3, -0.5, 0.3], 'below'],
-    ]) {
-      edge(cam, at.fromArray(p), w, h, coarse, out)
+    ] as [p: Point, side: Side][]) {
+      edge(cam, at.fromArray(p), w, h, coarse!, out)
       assert.ok(out.held)
       const x = out.x - w / 2,
         y = out.y - h / 2
@@ -57,7 +61,7 @@ test('a name points the right way, stays on every screen and never jumps while t
     }
     for (let i = 0; i <= 2000; i++) {
       const a = (i / 2000) * 2 * Math.PI
-      edge(cam, at.set(0.3 + Math.sin(a) * 0.5, -0.35, -0.2 + Math.cos(a) * 0.5), w, h, coarse, out)
+      edge(cam, at.set(0.3 + Math.sin(a) * 0.5, -0.35, -0.2 + Math.cos(a) * 0.5), w, h, coarse!, out)
       assert.ok(
         out.x > w * 0.15 && out.x < w * 0.85 + 60 && out.y > h * 0.1 && out.y < h - 21,
         `${w}x${h}: ${out.x}, ${out.y}`,
@@ -73,7 +77,7 @@ test('a name points the right way, stays on every screen and never jumps while t
     }
     let inside = 0
     for (let i = 0; i <= 2000; i++) {
-      edge(cam, at.set(0.3 - 0.4 + i * 0.0004, -0.02, -0.5), w, h, coarse, out)
+      edge(cam, at.set(0.3 - 0.4 + i * 0.0004, -0.02, -0.5), w, h, coarse!, out)
       if (!out.held) inside++
       if (i) assert.ok(Math.hypot(out.x - was.x, out.y - was.y) < w * 0.01)
       Object.assign(was, out)
@@ -82,7 +86,7 @@ test('a name points the right way, stays on every screen and never jumps while t
   }
 })
 test('three names at most, one above the other, and they ease into place', () => {
-  const held = [0.9, 0.3, 0.5, 1.4].map((far, id) => ({
+  const held = [0.9, 0.3, 0.5, 1.4].map((far, id): {id: number; pin: Pin} => ({
     id,
     pin: {x: 600 + id * 9, y: 600, held: true, low: true, far, up: 0, to: 0, fresh: true},
   }))
@@ -107,7 +111,9 @@ test('three names at most, one above the other, and they ease into place', () =>
   assert.ok(second.up > 25 && second.up < 44, 'on its way: ' + second.up)
   for (let i = 0; i < 60; i++) stack(held, 1 / 60)
   assert.ok(second.up < 0.1)
-  const top = [0.3, 0.5].map(far => ({pin: {x: 600, y: 110, held: true, low: false, far, up: 0, to: 0, fresh: true}}))
+  const top = [0.3, 0.5].map((far): {pin: Pin} => ({
+    pin: {x: 600, y: 110, held: true, low: false, far, up: 0, to: 0, fresh: true},
+  }))
   stack(top, 1 / 60)
   assert.deepEqual(
     top.map(r => r.pin.y - r.pin.up),

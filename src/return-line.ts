@@ -1,6 +1,12 @@
-// @ts-nocheck
 import {REACH} from './line-path.ts'
 import {GRAB} from './silk-ride.ts'
+import type {Vector3} from 'three'
+import type {SilkPath} from './line-path.ts'
+import type {LineOwner, SharedLine, VisibleLine} from './net/lines.ts'
+import type {Player} from './player.ts'
+import type {Ride} from './silk-ride.ts'
+import type {Feel} from './spider.ts'
+import type {Sway} from './sway.ts'
 export const WEAVE_LEVEL = 3,
   LIFE = 45,
   COOLDOWN = 10
@@ -16,6 +22,58 @@ export const SAY = {
   grab: ['Hold F in the air to catch any silk line', 'Hold Grab in the air to catch any silk line'],
 }
 
+export type WovenLine = {
+  local: boolean
+  sway: Sway
+  points: Vector3[]
+  normals?: Vector3[] | null
+  grip?: Vector3 | null
+  glow: number
+  at: Vector3
+  age: number
+  left: number
+}
+export type BorrowedLine = VisibleLine & Pick<WovenLine, 'normals'>
+type Hit = {route: SilkPath; line: WovenLine; a: number; d: number}
+export type LineRoom = {
+  lines?: SharedLine[]
+  rivals?: {values(): Iterable<Pick<LineOwner, 'body'>>}
+  showLine(path: SilkPath | null, seconds: number): void
+}
+export type Weaver = Pick<
+  Player,
+  | 'pos'
+  | 'mode'
+  | 'charging'
+  | 'fire'
+  | 'climb'
+  | 'down'
+  | 'leaping'
+  | 'riding'
+  | 'line'
+  | 'lineClosing'
+  | 'shared'
+  | 'weave'
+  | 'tie'
+  | 'tether'
+  | 'tetherLine'
+  | 'grab'
+  | 'drop'
+  | 'reach'
+  | 'ride'
+  | 'route'
+>
+export type ReturnLineParts = {
+  player: Weaver
+  skills: {level: number}
+  button: HTMLButtonElement
+  toast(text: string): void
+  sound(name: string, strength?: number): void
+  hint?(text: string, ms?: number): void
+  touch?: boolean
+  now?(): number
+}
+
 export function createReturnLine({
   player,
   skills,
@@ -25,13 +83,13 @@ export function createReturnLine({
   hint = () => {},
   touch = false,
   now = () => performance.now() / 1000,
-}) {
-  const label = button.querySelector('strong'),
-    timer = button.querySelector('small'),
+}: ReturnLineParts) {
+  const label = button.querySelector('strong')!,
+    timer = button.querySelector('small')!,
     key = button.querySelector('kbd')
-  const feel = {at: null, k: 0}
-  let path = null,
-    drawn = null,
+  const feel: {at: Vector3 | null; k: number} = {at: null, k: 0}
+  let path: SilkPath | null = null,
+    drawn: WovenLine | null = null,
     end = 0,
     replace = 0,
     last = '',
@@ -39,14 +97,14 @@ export function createReturnLine({
     held = false,
     taught = 0,
     told = 0,
-    was = null,
+    was: Ride | null = null,
     warned = 0
   const unlocked = () => skills.level >= WEAVE_LEVEL
-  const set = value => {
+  const set = (value: boolean) => {
     player.weave = armed = value
   }
-  const routes = new WeakMap()
-  let shared = []
+  const routes = new WeakMap<WovenLine, SilkPath | null>()
+  let shared: BorrowedLine[] = []
   function snap() {
     if (player.drop()) sound('snapped')
   }
@@ -66,14 +124,14 @@ export function createReturnLine({
     player.reach(false)
     button.hidden = true
   }
-  function expire(t) {
+  function expire(t: number) {
     if (!path || t < end) return
     player.lineClosing = true
-    if (t >= end + GRACE || !(path.sway.loaded || player.riding?.path === path || drawn.grip)) gone()
+    if (t >= end + GRACE || !(path.sway.loaded || player.riding?.path === path || drawn!.grip)) gone()
   }
-  function sync(net) {
+  function sync(net?: Pick<LineRoom, 'lines'> | null) {
     expire(now())
-    shared = net?.lines || []
+    shared = (net?.lines as BorrowedLine[] | undefined) || []
     player.shared.length = 0
     const ride = player.riding
     if (ride && ride.path !== path && !shared.some(line => line.sway === ride.line)) snap()
@@ -92,19 +150,19 @@ export function createReturnLine({
   }
   function targets() {
     const air = player.mode === 'air',
-      hits = []
+      hits: Hit[] = []
     if (
       !unlocked() ||
       player.down ||
       (!air && (player.mode !== 'ground' || player.charging || player.fire || player.climb))
     )
       return hits
-    function check(route, line) {
+    function check(route: SilkPath, line: WovenLine) {
       const {d, a} = route.sway.reach(player.pos, player.pos)
       if (d <= (air ? near : REACH)) hits.push({route, line, a, d})
     }
-    if (player.line && !player.lineClosing) check(player.line, drawn)
-    for (const line of shared) if (line.left > 0 && routes.get(line)) check(routes.get(line), line)
+    if (player.line && !player.lineClosing) check(player.line, drawn!)
+    for (const line of shared) if (line.left > 0 && routes.get(line)) check(routes.get(line)!, line)
     return hits.sort((a, b) => a.d - b.d)
   }
   function press() {
@@ -138,7 +196,7 @@ export function createReturnLine({
     held = false
     player.reach(false)
   }
-  function woven(route) {
+  function woven(route: SilkPath | null) {
     const t = now()
     if (!route) {
       toast('No clear path · Try a longer jump')
@@ -166,7 +224,7 @@ export function createReturnLine({
     toast(touch ? 'Line set · Tap to climb' : 'Line set · F to climb')
     return true
   }
-  function display(name, seconds, active, disabled) {
+  function display(name: string, seconds: number, active: boolean, disabled: boolean) {
     const shown = !button.hidden
     button.hidden = false
     const state = name + seconds + active + disabled + armed
@@ -175,7 +233,7 @@ export function createReturnLine({
     const other = label.textContent !== name,
       size = shown &&
         other &&
-        button.animate &&
+        (button.animate as HTMLElement['animate'] | undefined) &&
         !matchMedia('(prefers-reduced-motion:reduce)').matches && [button.offsetWidth, button.offsetHeight]
     label.textContent = name
     timer.hidden = !seconds
@@ -203,7 +261,7 @@ export function createReturnLine({
       )
     }
   }
-  function frame(net, playing, dt = 0) {
+  function frame(net: LineRoom | null | undefined, playing: boolean, dt = 0) {
     const t = now()
     expire(t)
     if (!playing && (armed || held)) {
@@ -222,7 +280,7 @@ export function createReturnLine({
       drawn.age = LIFE + t - end
       drawn.sway.step(dt)
     }
-    function light(line) {
+    function light(line: WovenLine) {
       let k = 0
       line.grip = riding?.line === line.sway ? riding.grip : null
       if (!line.grip && line.sway.loaded) {
@@ -302,7 +360,9 @@ export function createReturnLine({
       return path
     },
     get feel() {
-      return feel.at && feel.k > 0.02 && !player.riding ? feel : null
+      return feel.at && feel.k > 0.02 && !player.riding ? (feel as Feel) : null
     },
   }
 }
+
+export type ReturnLine = ReturnType<typeof createReturnLine>

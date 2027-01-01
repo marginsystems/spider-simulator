@@ -1,5 +1,11 @@
-// @ts-nocheck
-const pipes = [
+import type {Vector3, Vector3Like, Vector3Tuple} from 'three'
+
+export type Point = {x: number; y: number; z: number}
+export type Push = (p: Point, x: number, z: number, halfWidth: number, halfDepth: number, radius: number) => void
+type Pipe = [x: number, y: number, radius: number]
+type Seam = [z: number, rise: number]
+
+const pipes: Pipe[] = [
   [-0.116, 0.072, 0.016],
   [-0.167, 0.116, 0.025],
   [-0.185, 0.039, 0.012],
@@ -7,7 +13,7 @@ const pipes = [
 const brackets = [0.65, 0.978, 1.355, 1.573]
 const start = 0.455,
   end = 1.658
-const profile = [[start, 0]]
+const profile: Seam[] = [[start, 0]]
 for (const z of brackets) {
   for (const [offset, rise] of [
     [-0.03, 0],
@@ -23,24 +29,28 @@ for (const z of brackets) {
 }
 profile.push([end, 0])
 
-export function pipeSurfaces(pts) {
-  function quad(a, b, c, d) {
+export function pipeSurfaces(pts: number[]) {
+  function quad(a: Vector3Tuple, b: Vector3Tuple, c: Vector3Tuple, d: Vector3Tuple) {
     pts.push(...a, ...b, ...c, ...a, ...c, ...d)
   }
   for (const [x, y, r] of pipes) {
     const steps = 48
-    let prev
+    let prev: Vector3Tuple[] | undefined
     for (let i = 0; i <= steps; i++) {
       const angle = (i * 2 * Math.PI) / steps
-      const row = profile.map(([z, h]) => [x + (r + h) * Math.cos(angle), y + (r + h) * Math.sin(angle), z])
+      const row = profile.map(([z, h]): Vector3Tuple => [
+        x + (r + h) * Math.cos(angle),
+        y + (r + h) * Math.sin(angle),
+        z,
+      ])
       if (prev) {
         for (let j = 1; j < row.length; j++) quad(prev[j - 1], row[j - 1], row[j], prev[j])
-        pts.push(x, y, start, ...row[0], ...prev[0], x, y, end, ...prev.at(-1), ...row.at(-1))
+        pts.push(x, y, start, ...row[0], ...prev[0], x, y, end, ...prev.at(-1)!, ...row.at(-1)!)
       }
       prev = row
     }
     for (const z of brackets) {
-      const ring = (h, w, d) => [
+      const ring = (h: number, w: number, d: number): Vector3Tuple[] => [
         [x + w, h, z - d],
         [x + w, h, z + d],
         [x - w, h, z + d],
@@ -53,7 +63,7 @@ export function pipeSurfaces(pts) {
   }
 }
 
-export function avoidPipes(p, clearance, box) {
+export function avoidPipes(p: Point, clearance: number, box: Push) {
   const {abs, hypot} = Math
   if (p.z > 0.51 && p.z < 1.65) p.y = Math.min(0.198 - clearance, p.y)
   if (p.z < start - clearance || p.z > end + clearance || p.x > -0.083) return
@@ -74,7 +84,7 @@ export function avoidPipes(p, clearance, box) {
   }
 }
 
-function obstructed(p, dx, dy, dz) {
+function obstructed(p: Vector3Like, dx: number, dy: number, dz: number) {
   for (let i = 1; i <= 28; i++) {
     const t = i / 28,
       x = p.x + dx * t,
@@ -91,7 +101,7 @@ function obstructed(p, dx, dy, dz) {
   }
   return false
 }
-function clearView(p, eye, origin) {
+function clearView(p: Vector3Like, eye: Vector3, origin: Vector3Like) {
   const dx = eye.x - origin.x - p.x,
     dy = eye.y - origin.y - p.y,
     dz = eye.z - origin.z - p.z
@@ -110,8 +120,8 @@ function clearView(p, eye, origin) {
   }
 }
 
-const lastEye = new WeakMap()
-export function pipeView(p, eye, origin, dt = 1 / 60) {
+const lastEye = new WeakMap<Vector3, Vector3>()
+export function pipeView(p: Vector3Like, eye: Vector3, origin: Vector3Like, dt = 1 / 60) {
   if (p.z < 0.49 || p.z > 1.655 || p.x > -0.01) {
     lastEye.delete(eye)
     return

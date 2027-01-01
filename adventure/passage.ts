@@ -1,4 +1,3 @@
-// @ts-nocheck
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshBVH} from 'three-mesh-bvh'
@@ -9,8 +8,20 @@ import {aside} from './aside.ts'
 import {jobs} from './heavy.ts'
 import {picture} from './picture.ts'
 import {dressPassage, wetEdge, waterSurfaces} from './details.ts'
+import type {SerializedBVH} from 'three-mesh-bvh'
+import type {ProbeGrid} from '../src/light.ts'
+import type {Maps, Scan, Scans} from './details.ts'
+import type {Bare, Patch, Piece} from './garden.ts'
+import type {Floor, Part, Terrain} from './heavy.ts'
+import type {Rest, Tally} from './picture.ts'
+
+type Stuff = 'floor' | 'leg' | 'beam' | 'sill' | 'copper' | 'band' | 'steel' | 'brass' | 'wall' | 'soil' | 'sage'
+type Paint = [tint: number, roughness: number, strength: number, metalness?: number]
+type Grids = [a: T.Data3DTexture, b: T.Data3DTexture]
+export type Level = {grid: ProbeGrid; span: number; samples: number}
+type Attribute = T.BufferAttribute | T.InterleavedBufferAttribute
 const V = T.Vector3
-const floorMaps = {
+const floorMaps: Record<Stuff, Scan> = {
   floor: 'oak_wood_planks',
   leg: 'oak_wood_planks',
   beam: 'rough_wood',
@@ -23,7 +34,7 @@ const floorMaps = {
   soil: 'forest_floor',
   sage: 'wood_peeling_paint_weathered',
 }
-const paint = {
+const paint: Record<Stuff, Paint> = {
   floor: [0xa89686, 0.74, 0.72],
   leg: [0x966a49, 0.54, 0.76],
   beam: [0xb6977f, 0.94, 1.42],
@@ -36,24 +47,30 @@ const paint = {
   soil: [0xb5a77f, 0.92, 1],
   sage: [0x8ba087, 0.62, 0.16],
 }
-function corners(attr) {
-  if (!attr.isInterleavedBufferAttribute && !attr.normalized && attr.itemSize === 3) return attr.array
+function corners(attr: Attribute): Part[0] {
+  if (!(attr as T.InterleavedBufferAttribute).isInterleavedBufferAttribute && !attr.normalized && attr.itemSize === 3)
+    return attr.array
   const out = new Float32Array(attr.count * 3),
     v = new V()
   for (let i = 0; i < attr.count; i++) v.fromBufferAttribute(attr, i).toArray(out, i * 3)
   return out
 }
-function underfoot(spoon, offset = null, garden = null, crumbs = null) {
-  const stones = [],
+function underfoot(
+  spoon: T.Mesh,
+  offset: T.Vector3 | null = null,
+  garden: T.Object3D | null = null,
+  crumbs: T.Mesh | null = null,
+): Terrain {
+  const stones: Part[] = [],
     matrix = new T.Matrix4(),
-    flat = new Map()
-  garden?.traverse(o => {
+    flat = new Map<Attribute, Part[0]>()
+  garden?.traverse((o: Bare | Piece | Patch) => {
     if (o.isInstancedMesh && /rock/i.test(o.name + ' ' + o.material.name)) {
       const at = o.geometry.attributes.position
       if (!flat.has(at)) flat.set(at, corners(at))
       for (let i = 0; i < o.count; i++) {
         o.getMatrixAt(i, matrix)
-        stones.push([flat.get(at), matrix.toArray()])
+        stones.push([flat.get(at)!, matrix.toArray()])
       }
     }
   })
@@ -64,14 +81,15 @@ function underfoot(spoon, offset = null, garden = null, crumbs = null) {
     crumbs: crumbs && [corners(crumbs.geometry.attributes.position), new T.Matrix4().toArray()],
   }
 }
-function walkable({corners, index, roots}) {
+function walkable({corners, index, roots}: Floor) {
   const geom = new T.BufferGeometry()
   geom.setAttribute('position', new T.BufferAttribute(corners, 3))
-  return MeshBVH.deserialize({version: 1, roots, index, indirectBuffer: null}, geom)
+  return MeshBVH.deserialize({version: 1, roots, index, indirectBuffer: null} as SerializedBVH, geom)
 }
-export const walkway = (...parts) => walkable(jobs.ground(underfoot(...parts))[0])
-const walkwayAside = async (...parts) => walkable(await aside('ground', underfoot(...parts)))
-function gridTextures(data, {counts: [x, y, z]}) {
+export const walkway = (...parts: Parameters<typeof underfoot>) => walkable(jobs.ground(underfoot(...parts))[0])
+const walkwayAside = async (...parts: Parameters<typeof underfoot>) =>
+  walkable(await aside('ground', underfoot(...parts)))
+function gridTextures(data: ArrayBuffer, {counts: [x, y, z]}: ProbeGrid) {
   const n = x * y * z * 4
   if (data.byteLength !== n * 2) throw Error('Unexpected crawlspace light probe count')
   return [0, n].map(start => {
@@ -79,9 +97,16 @@ function gridTextures(data, {counts: [x, y, z]}) {
     tex.minFilter = tex.magFilter = T.LinearFilter
     tex.needsUpdate = true
     return tex
-  })
+  }) as Grids
 }
-export function illuminate(a, b, origin, spacing, counts, range) {
+export function illuminate(
+  a: T.Data3DTexture,
+  b: T.Data3DTexture,
+  origin: number[],
+  spacing: number[],
+  counts: number[],
+  range: number,
+) {
   field.probeA.value = a
   field.probeB.value = b
   field.probeOrigin.value.fromArray(origin)
@@ -90,7 +115,7 @@ export function illuminate(a, b, origin, spacing, counts, range) {
   field.probeRange.value = range
 }
 
-function silk(scene, points, radius = 0.00014, color = 0xffe8c4) {
+function silk(scene: T.Object3D, points: T.Vector3Tuple[], radius = 0.00014, color = 0xffe8c4) {
   const strand = new T.Mesh(
     new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p => new V(...p))), 96, radius, 8),
     new T.MeshStandardMaterial({color, emissive: color, emissiveIntensity: 0.19, roughness: 0.41}),
@@ -98,24 +123,29 @@ function silk(scene, points, radius = 0.00014, color = 0xffe8c4) {
   scene.add(strand)
   return strand
 }
-export async function createPassage(scene, renderer, reflection, {rest = () => {}, tally} = {}) {
-  const asset = n => new URL('path/' + n, document.baseURI).href
-  const get = async n => {
+export async function createPassage(
+  scene: T.Object3D,
+  renderer: Pick<T.WebGLRenderer, 'capabilities'>,
+  reflection: {texture: T.Texture},
+  {rest = () => {}, tally}: {rest?: Rest; tally?: Tally} = {},
+) {
+  const asset = (n: string) => new URL('path/' + n, document.baseURI).href
+  const get = async (n: string) => {
     const r = await fetch(asset(n))
     if (!r.ok) throw Error('Missing ' + n)
     return r
   }
-  const load = n => picture(asset(n), {tally})
-  const textures = {}
+  const load = (n: string) => picture(asset(n), {tally})
+  const textures = {} as Scans
   const [model, atlas, probes, level] = await Promise.all([
     new GLTFLoader().loadAsync(asset('route.glb'), tally?.('route.glb')),
     load('light.webp'),
     get('probes.bin').then(r => r.arrayBuffer()),
-    get('route.json').then(r => r.json()),
+    get('route.json').then(r => r.json() as Promise<Level>),
     ...Array.from(new Set(Object.values(floorMaps)), async name => {
-      const maps = (textures[name] = await Promise.all(
+      const maps = (textures[name] = (await Promise.all(
         ['Diffuse', 'nor_gl', 'arm'].map(k => load(name + '/' + k + '.avif')),
-      ))
+      )) as Maps)
       maps[0].colorSpace = T.SRGBColorSpace
       for (const t of maps) {
         t.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy())
@@ -128,13 +158,13 @@ export async function createPassage(scene, renderer, reflection, {rest = () => {
   const grids = gridTextures(probes, level.grid)
   Object.assign(atlas, {flipY: false, colorSpace: T.SRGBColorSpace, channel: 1, anisotropy: 8})
   const structure = model.scene,
-    hidden = []
+    hidden: T.Object3D[] = []
   structure.updateMatrixWorld(true)
-  let spoon
-  structure.traverse(o => {
+  let spoon: Piece | undefined
+  structure.traverse((o: Bare | Piece) => {
     if (!o.isMesh) return
     const m = o.material,
-      id = m.name
+      id = m.name as Stuff
     if (id === 'steel') spoon = o
     if (['floor', 'beam', 'soil'].includes(id)) hidden.push(o)
     const [albedo, normal, arm] = textures[floorMaps[id]]
@@ -199,7 +229,7 @@ export async function createPassage(scene, renderer, reflection, {rest = () => {
       m.customProgramCacheKey = () => key + id
     }
   })
-  let ground
+  let ground!: MeshBVH
   await rest()
   scene.add(structure)
   const water = waterSurfaces(scene, reflection, textures)
@@ -265,19 +295,24 @@ export async function createPassage(scene, renderer, reflection, {rest = () => {
     surfaces: water.surfaces,
     structure,
     grids,
-    async decorate(kitchen, garden) {
+    async decorate(kitchen: T.Object3D, garden: T.Object3D) {
       const shadows = await dressPassage(scene, kitchen, garden, textures, rest)
       hidden.push(shadows)
       await rest()
-      ground = await walkwayAside(spoon, ORIGIN, garden, scene.getObjectByName('Torn croissant crumbs'))
+      ground = await walkwayAside(
+        spoon!,
+        ORIGIN,
+        garden,
+        scene.getObjectByName('Torn croissant crumbs') as T.Mesh | undefined,
+      )
     },
-    installed(visible) {
+    installed(visible: boolean) {
       passageOpening.value.set(ORIGIN.x, ORIGIN.y, ORIGIN.z, visible ? 1 : 0)
     },
     activate() {
       illuminate(...grids, probeOrigin, spacing, counts, range)
     },
-    update(t, p, camera) {
+    update(t: number, p: T.Vector3Like, camera: T.Camera) {
       beam.position.y = 0.006 * Math.sin(t * 0.47)
       water.update(t, p)
       const {x, y, z} = viewPoint.copy(p).add(ORIGIN).applyMatrix4(camera.matrixWorldInverse)
@@ -285,3 +320,5 @@ export async function createPassage(scene, renderer, reflection, {rest = () => {
     },
   }
 }
+
+export type Passage = Awaited<ReturnType<typeof createPassage>>

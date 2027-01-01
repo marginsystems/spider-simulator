@@ -1,10 +1,26 @@
-// @ts-nocheck
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {field, lit, noise, probeGLSL} from '../src/light.ts'
 import {ORIGIN} from './world.ts'
 import {filmY, leaks, pipeLeaks, stain, waterMotion} from './leaks.ts'
+import type {Bare, Patch, Piece} from './garden.ts'
+import type {Pool} from './leaks.ts'
+import type {Rest} from './picture.ts'
+
+export type Scan =
+  | 'oak_wood_planks'
+  | 'rough_wood'
+  | 'wood_peeling_paint_weathered'
+  | 'rusty_metal_02'
+  | 'rustic_stone_wall'
+  | 'forest_floor'
+export type Maps = [albedo: T.Texture, normal: T.Texture, arm: T.Texture]
+export type Scans = Record<Scan, Maps>
+type Mark = [x: number, y: number, z: number, width: number, depth: number, yaw: number, weight: number]
+type Turned = [radius: number, along: number]
+type Crust = {area: number; x: number; y: number; dx: number; dy: number; ex: number; ey: number}
+type Road = T.Mesh<T.PlaneGeometry, T.Material>
 
 const V = T.Vector3,
   {sin, cos, PI} = Math
@@ -16,7 +32,7 @@ const pool = `
     return edge+.09*sin(p.x*103.+sin(z*162.))+.035*sin(p.x*332.+z*119.);
   }`
 
-export function wetEdge(shader, id) {
+export function wetEdge(shader: {fragmentShader: string}, id: string) {
   const wood = id === 'floor' || id === 'beam'
   shader.fragmentShader =
     pool +
@@ -186,15 +202,19 @@ const fragment = `
     #endif
   }`
 
-export function waterSurfaces(scene, reflection, textures) {
+export function waterSurfaces(
+  scene: T.Object3D,
+  reflection: {texture: T.Texture},
+  textures: {rustic_stone_wall: T.Texture[]},
+) {
   const motion = waterMotion()
   const rings = leaks.map(() => new T.Vector4(0, 0, 5, 0))
   const drips = pipeLeaks(scene, rings)
   const [bed, normal] = textures.rustic_stone_wall
   const clock = {value: 0}
-  function place(name, geometry) {
+  function place(name: Pool, geometry: T.BufferGeometry) {
     const spill = name !== 'channel'
-    const defines = {WAVE_CAPACITY: motion.limit}
+    const defines: {WAVE_CAPACITY: number; SPILL?: number; SEEP?: number} = {WAVE_CAPACITY: motion.limit}
     if (spill) defines.SPILL = 1
     if (name === 'seep') defines.SEEP = 1
     const material = new T.ShaderMaterial({
@@ -219,11 +239,12 @@ export function waterSurfaces(scene, reflection, textures) {
     scene.add(plane)
     return plane
   }
-  const sheet = (w, d, x, y, z) => new T.PlaneGeometry(w, d).rotateX(-PI / 2).translate(x, y, z)
+  const sheet = (w: number, d: number, x: number, y: number, z: number) =>
+    new T.PlaneGeometry(w, d).rotateX(-PI / 2).translate(x, y, z)
   const seep = place('seep', mergeGeometries(leaks.map(({x, z}) => sheet(0.078, 0.108, x - 0.018, filmY, z + 0.018))))
   const spill = place('spill', sheet(0.65, 0.42, 0, 0.00016, 1.984))
   const channel = place('channel', sheet(0.129, 1.15, 0.161, -0.00055, 1.09))
-  function update(t, p) {
+  function update(t: number, p: T.Vector3Like) {
     clock.value = t
     motion.update(t, p)
     drips.update(t, p)
@@ -232,7 +253,7 @@ export function waterSurfaces(scene, reflection, textures) {
   return {update, surfaces: [spill, channel, seep]}
 }
 
-function contactShadows(scene, marks) {
+function contactShadows(scene: T.Object3D, marks: Mark[]) {
   const base = new T.PlaneGeometry(2, 2).rotateX(-PI / 2)
   base.setAttribute(
     'weight',
@@ -279,7 +300,7 @@ function contactShadows(scene, marks) {
   return shadow
 }
 
-function add(scene, name, geometry, material) {
+function add(scene: T.Object3D, name: string, geometry: T.BufferGeometry, material: T.Material) {
   const object = new T.Mesh(geometry, material)
   object.name = name
   object.castShadow = object.receiveShadow = true
@@ -287,10 +308,11 @@ function add(scene, name, geometry, material) {
   return object
 }
 
-function pastry(kitchen) {
-  let food
-  kitchen.traverse(obj => {
-    if (!food && obj.isMesh && /croissant/i.test(obj.material.name + ' ' + obj.name + ' ' + obj.parent.name)) food = obj
+function pastry(kitchen: T.Object3D) {
+  let food: Piece | undefined
+  kitchen.traverse((obj: Bare | Piece) => {
+    if (!food && obj.isMesh && /croissant/i.test(obj.material.name + ' ' + obj.name + ' ' + obj.parent!.name))
+      food = obj
   })
   if (!food) return null
   const {map, normalMap, roughnessMap} = food.material
@@ -298,7 +320,7 @@ function pastry(kitchen) {
     index,
     attributes: {uv},
   } = food.geometry
-  const patches = []
+  const patches: Crust[] = []
   for (let i = 0; i < (index?.count ?? uv.count); i += 3) {
     const a = index ? index.getX(i) : i,
       b = index ? index.getX(i + 1) : i + 1,
@@ -363,10 +385,10 @@ function pastry(kitchen) {
   return {material, patches: patches.slice(0, 28)}
 }
 
-async function scatter(scene, kitchen, marks, rest) {
+async function scatter(scene: T.Object3D, kitchen: T.Object3D, marks: Mark[], rest: Rest) {
   const source = pastry(kitchen)
   if (!source) return
-  const pieces = []
+  const pieces: T.BufferGeometry[] = []
   let seed = 15143
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   const piles = [
@@ -399,7 +421,7 @@ async function scatter(scene, kitchen, marks, rest) {
       const geo = new T.SphereGeometry(1, n, Math.ceil(n * 0.62))
       const {position: p, uv} = geo.attributes
       const patch = source.patches[Math.floor(rnd() * source.patches.length)]
-      const rgb = [],
+      const rgb: number[] = [],
         key = 6 * rnd(),
         torn = 0.24 + rnd() * 0.5
       for (let i = 0; i < p.count; i++) {
@@ -421,7 +443,7 @@ async function scatter(scene, kitchen, marks, rest) {
       geo.computeVertexNormals()
       geo.computeBoundingBox()
       geo.rotateY(yaw)
-      geo.translate(x, -geo.boundingBox.min.y - 0.00002, z)
+      geo.translate(x, -geo.boundingBox!.min.y - 0.00002, z)
       pieces.push(geo)
       marks.push([x, 0.00018, z, w * 1.87, d * 2.16, yaw, 0.86])
     }
@@ -429,7 +451,7 @@ async function scatter(scene, kitchen, marks, rest) {
   add(scene, 'Torn croissant crumbs', mergeGeometries(pieces), source.material)
 }
 
-function bobbin(scene, textures, marks) {
+function bobbin(scene: T.Object3D, textures: Scans, marks: Mark[]) {
   const spool = new T.Group()
   spool.position.set(0.036, 0.00596, 1.214)
   spool.rotation.y = 0.23
@@ -447,7 +469,7 @@ function bobbin(scene, textures, marks) {
     }),
     {still: true},
   )
-  const profile = [
+  const profile: Turned[] = [
     [1.08, -5.89],
     [1.19, -6],
     [4.85, -6],
@@ -467,17 +489,17 @@ function bobbin(scene, textures, marks) {
     ...profile
       .slice(0, -1)
       .reverse()
-      .map(([x, y]) => [x, -y]),
+      .map(([x, y]): Turned => [x, -y]),
     profile[0],
   ]
-  const turn = pairs =>
+  const turn = (pairs: Turned[]) =>
     new T.LatheGeometry(
       pairs.map(([r, y]) => new T.Vector2(r * 0.001, y * 0.001)),
       72,
     )
   const rim = turn(section)
   const {position: p, uv, normal: n} = rim.attributes
-  const colors = []
+  const colors: number[] = []
   for (let i = 0; i < p.count; i++) {
     const radius = Math.hypot(p.getX(i), p.getZ(i))
     if (Math.abs(n.getY(i)) > 0.5) uv.setXY(i, 0.313 + p.getX(i) * 8, 0.63 + p.getZ(i) * 8)
@@ -511,7 +533,7 @@ function bobbin(scene, textures, marks) {
     [2.3, 4.4],
   ])
   add(spool, 'Silk core', coil, satin).rotation.z = -PI / 2
-  const line = []
+  const line: T.Vector3[] = []
   for (let j = 0; j <= 52 * 20; j++) {
     const t = j / (52 * 20),
       theta = t * 52 * PI * 2
@@ -535,13 +557,13 @@ function bobbin(scene, textures, marks) {
   marks.push([0.036, 0.00006, 1.214, 0.011, 0.008, 0.23, 0.51])
 }
 
-function riverbank(garden, marks) {
-  const changed = new Set(),
+function riverbank(garden: T.Object3D, marks: Mark[]) {
+  const changed = new Set<T.Material>(),
     matrix = new T.Matrix4(),
     box = new T.Box3(),
     size = new V(),
     at = new V()
-  garden.traverse(o => {
+  garden.traverse((o: Bare | Piece | Patch) => {
     if (!o.isInstancedMesh || !/rock/i.test(o.name + ' ' + o.material.name)) return
     const m = o.material
     if (!changed.has(m)) {
@@ -582,7 +604,7 @@ function riverbank(garden, marks) {
     if (!o.geometry.boundingBox) o.geometry.computeBoundingBox()
     for (let i = 0; i < o.count; i++) {
       o.getMatrixAt(i, matrix)
-      box.copy(o.geometry.boundingBox).applyMatrix4(matrix)
+      box.copy(o.geometry.boundingBox!).applyMatrix4(matrix)
       box.getCenter(at)
       box.getSize(size)
       if (at.z < 0.52 || at.z > 1.68 || at.x < 0.11 || box.max.y < -0.00055) continue
@@ -591,8 +613,8 @@ function riverbank(garden, marks) {
   })
 }
 
-function gutters(scene, textures) {
-  const road = scene.getObjectByName('Street').children.find(o => o.userData.road)
+function gutters(scene: T.Object3D, textures: Scans) {
+  const road = scene.getObjectByName('Street')!.children.find((o): o is Road => (o.userData as {road: boolean}).road)!
   const {width, height} = road.geometry.parameters
   const pavement = new T.PlaneGeometry(width, height, 5, 2)
   const {position, uv} = pavement.attributes
@@ -604,7 +626,7 @@ function gutters(scene, textures) {
     position.setXY(i, x, y)
     uv.setXY(i, 0.5 + x / width, 0.5 + y / height)
   }
-  const ids = pavement.index.array
+  const ids = pavement.index!.array
   pavement.setIndex([...ids.slice(0, 36), ...ids.slice(42, 48), ...ids.slice(54)])
   road.geometry.dispose()
   road.geometry = pavement
@@ -635,12 +657,12 @@ function gutters(scene, textures) {
     )
   }
   steel.customProgramCacheKey = () => 'slotted-drain'
-  const parts = []
-  function grate(geometry, x, y, z) {
+  const parts: T.BufferGeometry[] = []
+  function grate(geometry: T.BufferGeometry, x: number, y: number, z: number) {
     if (geometry.index) geometry = geometry.toNonIndexed()
     geometry.translate(x, y, z)
     const {position: p, normal: n, uv} = geometry.attributes,
-      shade = []
+      shade: number[] = []
     for (let i = 0; i < p.count; i++) {
       const a = p.getX(i),
         b = p.getY(i),
@@ -669,19 +691,25 @@ function gutters(scene, textures) {
   grate(new RoundedBoxGeometry(0.098, 0.013, 0.008, 1, 0.00084), 0, -0.0069, -2.116)
   const grille = mergeGeometries(parts),
     well = new T.BoxGeometry(0.109, 0.071, 2.25)
-  well.setIndex(Array.from(well.index.array).filter((_, i) => i < 12 || i >= 18))
+  well.setIndex(Array.from(well.index!.array).filter((_, i) => i < 12 || i >= 18))
   const inside = new T.MeshBasicMaterial({side: T.BackSide, color: 0x101619})
   for (const side of [-1, 1]) {
     const at = 1.6 * side
-    add(road.parent, 'Galvanized slot grille', grille, steel).position.x = at
-    const pit = add(road.parent, 'Storm drain shaft', well, inside)
+    add(road.parent!, 'Galvanized slot grille', grille, steel).position.x = at
+    const pit = add(road.parent!, 'Storm drain shaft', well, inside)
     pit.position.set(at, -0.0365, -0.995)
     pit.castShadow = false
   }
 }
 
-export async function dressPassage(scene, kitchen, garden, textures, rest = () => {}) {
-  const marks = []
+export async function dressPassage(
+  scene: T.Object3D,
+  kitchen: T.Object3D,
+  garden: T.Object3D,
+  textures: Scans,
+  rest: Rest = () => {},
+) {
+  const marks: Mark[] = []
   await scatter(scene, kitchen, marks, rest)
   await rest()
   bobbin(scene, textures, marks)

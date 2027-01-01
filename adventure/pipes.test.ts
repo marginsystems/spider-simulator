@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
@@ -10,6 +9,9 @@ import {walkway} from './passage.ts'
 import {constrain} from './travel.ts'
 import {pipeView} from './pipes.ts'
 import {ORIGIN} from './world.ts'
+import type {Bare, Piece} from './garden.ts'
+
+type Crawler = ReturnType<typeof crawler>
 
 const bytes = await readFile(new URL('./static/path/route.glb', import.meta.url))
 const {scene} = await new GLTFLoader().parseAsync(
@@ -18,12 +20,12 @@ const {scene} = await new GLTFLoader().parseAsync(
 )
 scene.updateMatrixWorld(true)
 const V = T.Vector3,
-  rendered = []
-let spoon
-scene.traverse(o => {
-  if (o.material?.name === 'steel') spoon = o
-  if (['copper', 'band'].includes(o.material?.name))
-    rendered.push(new MeshBVH(o.geometry.clone().applyMatrix4(o.matrixWorld)))
+  rendered: MeshBVH[] = []
+let spoon!: Piece
+scene.traverse((o: Bare | Piece) => {
+  if (o.material?.name === 'steel') spoon = o as Piece
+  if (['copper', 'band'].includes(o.material?.name as string))
+    rendered.push(new MeshBVH(o.geometry!.clone().applyMatrix4(o.matrixWorld)))
 })
 const floor = walkway(spoon, ORIGIN)
 function crawler(x = -0.065, z = 1.355) {
@@ -32,7 +34,7 @@ function crawler(x = -0.065, z = 1.355) {
     input = new T.Vector2()
   player.relocate(floor, p.clone().add(ORIGIN), new V(-1, 0, 0))
   player.outside = true
-  function move(x, z, steps = 1) {
+  function move(x: number, z: number, steps = 1) {
     input.set(x, z)
     for (let tick = 0; tick < steps; tick++) {
       const last = p.z
@@ -101,7 +103,7 @@ test('an orbit along a support keeps the actual painted copper clear of the lens
   for (const [spider, dir, steps] of [
     [crawler(), -1, 226],
     [crawler(-0.21, 0.978), 1, 114],
-  ]) {
+  ] as [Crawler, number, number][]) {
     const {p, move} = spider
     const eyes = [0, 0.85, -0.85, Math.PI].map(yaw => ({yaw, eye: new V()}))
     for (let i = 0; i < steps; i++) {
@@ -109,7 +111,7 @@ test('an orbit along a support keeps the actual painted copper clear of the lens
       check(p, eyes)
     }
   }
-  function check(p, eyes) {
+  function check(p: T.Vector3, eyes: {yaw: number; eye: T.Vector3}[]) {
     for (const {eye, yaw} of eyes) {
       eye.set(0.082 * Math.sin(yaw), 0.051, 0.082 * Math.cos(yaw)).add(p)
       constrain(eye, p.z, [], true)

@@ -56,7 +56,7 @@ The browser checks need a build first and take the installed Chrome. `CHROME=/pa
 ## Rules
 
 - **Strict TypeScript only.** No new `.js`, `.mjs`, `.cjs` or `.jsx`. Vendored files and built output keep their language.
-- No `any`, no `@ts-ignore`, no `@ts-nocheck`, no `eslint-disable`. Give the game's own things named types instead of casts.
+- No `any`, no `@ts-ignore`, no `@ts-nocheck`, no `eslint-disable`, no cast through `unknown`. Give the game's own things named types instead of casts. What comes from `JSON.parse`, `fetch` or the relay gets its type where it enters.
 - Node.js and the build only erase types. So no enums, no namespaces, no parameter properties, and class fields that exist only for the type checker are written `declare name: T`. A bare `name: T` adds a field at run time.
 - Imports carry the `.ts` ending. Types come in with a separate `import type` line, because an emptied `import {type X}` still loads the file.
 - **No comments.** Names, types and tests carry the meaning. A measured number, a reason or a trap that they cannot carry goes into `docs/notes/`. Licence notices are the exception.

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import * as T from 'three'
 import {createSpider, RIDE} from '../spider.ts'
 import {createPlayer, CATCH} from '../player.ts'
@@ -10,27 +9,83 @@ import {createSeat} from './seat.ts'
 import {fuse, LAYER} from './fused.ts'
 import {COATS, coat, dye} from '../coats.ts'
 import {lift} from '../../adventure/towel.ts'
+import type {MeshBVH} from 'three-mesh-bvh'
+import type {Coat} from '../coats.ts'
+import type {FurGeometry} from '../hair.ts'
+import type {Player, PlayerEvents} from '../player.ts'
+import type {Spider} from '../spider.ts'
+import type {Neighbour, StackBase} from '../walkover.ts'
+import type {Detail, Mould} from './fused.ts'
+import type {SharedLine} from './lines.ts'
+import type {SeatedRider} from './seat.ts'
+import type {Flag, Motion, Point, Pose, Riding, Sample, Snapshot} from './track.ts'
+
+export type Look = Omit<Pose & Partial<Snapshot>, 'riding'> & Motion & {riding?: Riding | null}
+export interface Footage {
+  list: Sample[]
+  at(now: number): Look | null
+  push?(p: Snapshot, now: number): void
+}
+export interface RivalSetup {
+  scene: T.Object3D
+  bvh: MeshBVH | null
+  id: number
+  name?: string
+  colour?: number
+  thrift?: Flag
+}
+export interface RivalBody {
+  id: number
+  name?: string
+  colour: number
+  kind: Coat
+  spider: Spider
+  drawn: T.Group
+  hairs: FurGeometry[]
+  track: Footage
+  pose: Look | null
+  pos: T.Vector3
+  display: T.Vector3
+  mouth: T.Vector3
+  facing: T.Quaternion
+  shown: boolean
+  worn: number
+  eating: boolean
+  climb: number
+  hung: number
+  size: number
+  riding: SeatedRider | null
+  flat?: boolean
+  beaten?: boolean
+}
+interface SharedMould extends Mould {
+  hairs: T.BufferGeometry[]
+  tints: T.TypedArray[]
+}
 
 const V = T.Vector3,
   {smoothstep, clamp} = T.MathUtils,
-  still = new Proxy({}, {get: () => () => {}})
+  still: Partial<PlayerEvents> = new Proxy({}, {get: () => () => {}})
 export const COLOURS = COATS.map(c => c.ring),
-  shade = n => coat(n).ring
+  shade = (n: number) => coat(n).ring
 export {LAYER}
 const UP = new V(0, 1, 0),
   R = RIDE * 0.001
 const NEAR = 0.16,
   WIDE = 0.62
 
-function coats(root) {
-  const all = new Set()
+function coats(root: T.Object3D) {
+  const all = new Set<FurGeometry>()
   root.traverse(o => {
-    if (o.geometry?.isInstancedBufferGeometry) all.add(o.geometry)
+    if ((o as Partial<T.Mesh<FurGeometry>>).geometry?.isInstancedBufferGeometry)
+      all.add((o as T.Mesh<FurGeometry>).geometry)
   })
   return [...all]
 }
-function shuffle(g, random) {
-  const list = Object.values(g.attributes).filter(a => a.isInstancedBufferAttribute),
+function shuffle(g: FurGeometry, random: () => number) {
+  const list = Object.values(g.attributes).filter(
+      a => (a as Partial<T.InstancedBufferAttribute>).isInstancedBufferAttribute,
+    ),
     swap = new Float32Array(3)
   for (let i = g.instanceCount - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1))
@@ -42,27 +97,27 @@ function shuffle(g, random) {
   }
 }
 
-export function detail(far, dots, space = 1) {
+export function detail(far: number, dots: number, space = 1): Detail {
   const afar = 1 - 0.8 * smoothstep(far, NEAR, WIDE),
     share = Math.max(0.12, afar * space ** (0.2 + smoothstep(far, 0.1, 0.25)))
   return {share, thick: afar ** -0.3 * (share / afar) ** -0.55, simple: dots / far < 9000}
 }
-export function createSpace(most) {
+export function createSpace(most: number) {
   let space = 1
-  return hairs =>
+  return (hairs: number) =>
     (space = clamp(space * (hairs > most ? Math.max(0.96, most / hairs) : hairs < most * 0.85 ? 1.01 : 1), 0.02, 1))
 }
 export const HAIRS = {full: 130_000, thrift: 60_000}
 
-const moulds = new Map()
+const moulds = new Map<number, SharedMould>()
 
-export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) {
+export function createRival({scene, bvh, id, name, colour = 0, thrift = false}: RivalSetup) {
   const density = thrift ? 0.09 : 0.16,
     close = NEAR * (thrift ? 0.7 : 1.6)
   const known = moulds.get(density),
-    mould = known || {hairs: [], tints: []},
+    mould: SharedMould = known || {hairs: [], tints: []},
     spider = alike(mould.hairs, () => createSpider({density, seed: 7 + id})),
-    ghost = createPlayer(bvh, still),
+    ghost = createPlayer(bvh!, still),
     hairs = coats(spider.root),
     first = mould.tints
   let s = id * 7919 + 1
@@ -85,7 +140,7 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
   const start = new V(),
     end = new V(),
     offset = new V()
-  const open = (a, b) => ghost.open(start.fromArray(a), end.fromArray(b))
+  const open = (a: Point, b: Point) => ghost.open(start.fromArray(a), end.fromArray(b))
   const me = {
       id,
       name,
@@ -93,7 +148,7 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
       spider,
       drawn: drawn.group,
       hairs,
-      track: createTrack(open),
+      track: createTrack(open) as Footage,
       pose: null,
       pos: ghost.pos,
       mouth: new V(),
@@ -104,9 +159,9 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
       climb: 0,
       hung: 0,
       size: 1,
-    },
+    } as RivalBody,
     whole = spider.root.scale.x
-  function paint(n) {
+  function paint(n: number) {
     if (n === me.colour) return
     me.colour = n
     const kind = (me.kind = coat(n)),
@@ -133,22 +188,22 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
     was = false
   const adjusted = (me.display = new V())
   const lean = new T.Quaternion()
-  let footing = null,
+  let footing: StackBase | null = null,
     height = 0,
     laid = 0
   function update(
-    dt,
-    now,
-    frustum,
-    eye,
+    dt: number,
+    now: number,
+    frustum: Pick<T.Frustum, 'intersectsSphere'>,
+    eye: T.Vector3,
     dots = 1100,
     space = 1,
-    lines = [],
+    lines: Iterable<Pick<SharedLine, 'sway'>> = [],
     carrying = false,
-    local = null,
+    local: Pick<Player, 'mode' | 'backStep' | 'down' | 'pos'> | null = null,
     sample = me.track.at(now),
-    member = null,
-  ) {
+    member: Neighbour | null = null,
+  ): void {
     const p = (me.pose = sample),
       {root} = spider
     if (!p?.here) return hide()
@@ -159,7 +214,7 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
     laid = fresh ? more : laid + (more - laid) * (1 - Math.exp(-dt * 18))
     adjusted.y += laid
     if (member?.slot && member.tower) {
-      const base = member.tower[0]
+      const base = member.tower[0] as StackBase
       const goal = RISE * member.slot
       height = footing === base ? height + clamp(goal - height, -0.19 * dt, 0.25 * dt) : goal
       footing = base
@@ -190,8 +245,8 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
         carrying || (p.mode === 'ground' && p.flight > 0)
           ? 1
           : p.riding
-            ? 1 + (far > NEAR)
-            : 1 + thrift + (far > NEAR) + (far > WIDE),
+            ? 1 + Number(far > NEAR)
+            : 1 + (thrift as number) + Number(far > NEAR) + Number(far > WIDE),
       back = root.visible && !was
     was = root.visible
     if (!fresh && !p.cut && !back && (!root.visible || ++turn % every)) {
@@ -290,3 +345,6 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}) 
   hide()
   return Object.assign(me, {paint, update, hide, rest})
 }
+
+export type Space = ReturnType<typeof createSpace>
+export type Rival = ReturnType<typeof createRival>

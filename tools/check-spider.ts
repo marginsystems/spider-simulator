@@ -1,9 +1,10 @@
-// @ts-nocheck
 import assert from 'node:assert/strict'
+import type {Page} from 'playwright-core'
+import type {Screen} from '../src/round.ts'
 
-export async function checkSpider(page, url) {
-  const at = screen => page.waitForSelector('body[data-screen=' + screen + ']')
-  const focus = () => page.evaluate(() => document.activeElement.id)
+export async function checkSpider(page: Page, url: string) {
+  const at = (screen: Screen) => page.waitForSelector('body[data-screen=' + screen + ']')
+  const focus = () => page.evaluate(() => document.activeElement!.id)
   await page.addInitScript(() => {
     if (localStorage.getItem('spider-journal-v1')) return
     const day = Math.floor(Date.now() / 86400000)
@@ -22,14 +23,17 @@ export async function checkSpider(page, url) {
   await page.goto(url, {waitUntil: 'commit'})
   await page.waitForSelector('#mySpider:enabled', {timeout: 120000})
   assert.equal(
-    await page.evaluate(() => document.querySelector('#journal').inert),
+    await page.evaluate(() => document.querySelector<HTMLElement>('#journal')!.inert),
     true,
     'closed, nothing in it takes the focus',
   )
   await page.click('#mySpider')
   await at('spider')
   assert.deepEqual(
-    await page.evaluate(() => [document.querySelector('#journal').inert, document.querySelector('#menu').inert]),
+    await page.evaluate(() => [
+      document.querySelector<HTMLElement>('#journal')!.inert,
+      document.querySelector<HTMLElement>('#menu')!.inert,
+    ]),
     [false, true],
   )
   assert.equal(await focus(), 'journalBack')
@@ -44,7 +48,7 @@ export async function checkSpider(page, url) {
   assert.equal(await page.locator('.nestList strong').count(), 3)
   await page.click('.nestTray button[aria-label=Dewdrop]')
   await page.click('.nestWeb button:first-of-type')
-  await page.waitForFunction(() => document.querySelector('.nestHelp').textContent.includes('Dewdrop hung'))
+  await page.waitForFunction(() => document.querySelector('.nestHelp')!.textContent.includes('Dewdrop hung'))
   await page.keyboard.press('Escape')
   await page.waitForSelector('#silkNest', {state: 'hidden'})
   await at('spider')
@@ -52,7 +56,7 @@ export async function checkSpider(page, url) {
     await page.keyboard.press('Tab')
     assert.ok(
       await page.evaluate(() => {
-        const at = document.activeElement
+        const at = document.activeElement!
         return at === document.body || !!at.closest('#journal,#corner')
       }),
       'Tab went to #' + (await focus()),
@@ -60,38 +64,38 @@ export async function checkSpider(page, url) {
   }
   await page.focus('#journalBack')
   await page.evaluate(() => {
-    document.querySelector('#guestSave').hidden = false
+    document.querySelector<HTMLElement>('#guestSave')!.hidden = false
   })
   await page.waitForFunction(
-    () => getComputedStyle(document.querySelector('#guestSave')).visibility === 'hidden',
+    () => getComputedStyle(document.querySelector('#guestSave')!).visibility === 'hidden',
     null,
     {timeout: 5000},
   )
   await page.evaluate(() => {
-    document.querySelector('#guestSave').hidden = true
+    document.querySelector<HTMLElement>('#guestSave')!.hidden = true
   })
   assert.equal(await page.textContent('#records div:nth-child(1)'), '56Catches')
   assert.equal(await page.textContent('#records div:nth-child(3)'), '1Win')
   assert.equal(await page.textContent('#titleCount'), '3 of 8')
   assert.match(
-    await page.textContent('#prize'),
+    (await page.textContent('#prize'))!,
     /Regular title at 3 daily hunts\. Next hunt in (\d+ h( \d+ min)?|\d+ min)\./,
   )
   assert.deepEqual(
     await page.evaluate(() => [
-      ...['#dayName', '#dayGift', '#week li.done'].map(k => document.querySelector(k).textContent),
+      ...['#dayName', '#dayGift', '#week li.done'].map(k => document.querySelector(k)!.textContent),
       document.querySelectorAll('#week li.next').length,
     ]),
     ['Day 1', 'Today ✓', '1Start', 0],
   )
-  assert.match(await page.textContent('#dayHint'), /^Tomorrow: the Moonveil coat and \+50\u00a0XP\. Every day/)
+  assert.match((await page.textContent('#dayHint'))!, /^Tomorrow: the Moonveil coat and \+50\u00a0XP\. Every day/)
   await page.evaluate(() => {
-    document.querySelector('#journalAccount').textContent = 'Playing as Pip'
+    document.querySelector('#journalAccount')!.textContent = 'Playing as Pip'
   })
   await page.waitForSelector('#nameplate.on')
   assert.equal(await page.textContent('#nameplate>span:not(.supporter)'), 'Pip')
   assert.equal(
-    await page.evaluate(() => getComputedStyle(document.querySelector('#nameplate .supporter')).opacity),
+    await page.evaluate(() => getComputedStyle(document.querySelector('#nameplate .supporter')!).opacity),
     '0',
     'no badge without buying or trying one',
   )
@@ -99,7 +103,7 @@ export async function checkSpider(page, url) {
   await page.waitForSelector('#nameplate[data-title=Pouncer]')
   await page.waitForFunction(
     () =>
-      getComputedStyle(document.querySelector('#titles button:first-child:hover')).backgroundColor ===
+      getComputedStyle(document.querySelector('#titles button:first-child:hover')!).backgroundColor ===
       'rgb(255, 246, 230)',
     null,
     {timeout: 5000},
@@ -112,17 +116,17 @@ export async function checkSpider(page, url) {
   assert.equal(await page.getAttribute('#print', 'alt'), 'Pip, Pouncer, Original coat  ·  Level 1')
   assert.deepEqual(
     await page.evaluate(() => [
-      document.querySelector('#print').naturalWidth,
-      document.querySelector('#print').naturalHeight,
+      document.querySelector<HTMLImageElement>('#print')!.naturalWidth,
+      document.querySelector<HTMLImageElement>('#print')!.naturalHeight,
     ]),
     [1200, 1500],
   )
   assert.equal(await page.isVisible('#printShare'), false, 'a computer saves it')
   const [file] = await Promise.all([page.waitForEvent('download'), page.click('#printSave')])
   assert.equal(file.suggestedFilename(), 'my-spider.jpg')
-  await page.waitForFunction(() => document.querySelector('#photo p').textContent === 'Saved to your downloads.')
+  await page.waitForFunction(() => document.querySelector('#photo p')!.textContent === 'Saved to your downloads.')
   await page.keyboard.press('KeyJ')
-  assert.equal(await page.evaluate(() => document.querySelector('#photo').open), true)
+  assert.equal(await page.evaluate(() => document.querySelector<HTMLDialogElement>('#photo')!.open), true)
   await page.keyboard.press('Escape')
   await page.waitForSelector('#photo:not([open])', {state: 'attached'})
   await at('spider')
@@ -178,33 +182,33 @@ export async function checkSpider(page, url) {
   await page.keyboard.press('KeyN')
   await page.waitForSelector('#silkNest[open]')
   const selected = '.nestTray button[aria-pressed=true]'
-  assert.match(await page.getAttribute(selected, 'aria-label'), /Sugar crystal, new/)
+  assert.match((await page.getAttribute(selected, 'aria-label'))!, /Sugar crystal, new/)
   await page.click('.nestEdit')
   await page.fill('#petName', 'Hazel')
   await page.click('#nameSave')
-  await page.waitForFunction(() => document.querySelector('#nestTitle span').textContent === 'Hazel’s')
-  assert.match(await page.getAttribute(selected, 'aria-label'), /Sugar crystal, new/)
+  await page.waitForFunction(() => document.querySelector('#nestTitle span')!.textContent === 'Hazel’s')
+  assert.match((await page.getAttribute(selected, 'aria-label'))!, /Sugar crystal, new/)
   const knots = page.locator('.nestKnot')
   await page.locator(selected).dragTo(knots.nth(1))
-  await page.waitForFunction(() => document.querySelector('.nestHelp').textContent.includes('Sugar crystal hung'))
+  await page.waitForFunction(() => document.querySelector('.nestHelp')!.textContent.includes('Sugar crystal hung'))
   assert.equal(await page.locator('.nestTray .new').count(), 1)
   await knots.first().dragTo(knots.nth(1))
-  await page.waitForFunction(() => document.querySelector('.nestHelp').textContent.includes('swapped'))
-  assert.match(await knots.first().getAttribute('aria-label'), /Put away Sugar crystal/)
-  assert.match(await knots.nth(1).getAttribute('aria-label'), /Put away Dewdrop/)
+  await page.waitForFunction(() => document.querySelector('.nestHelp')!.textContent.includes('swapped'))
+  assert.match((await knots.first().getAttribute('aria-label'))!, /Put away Sugar crystal/)
+  assert.match((await knots.nth(1).getAttribute('aria-label'))!, /Put away Dewdrop/)
   await knots.nth(1).dragTo(page.locator('.nestHost'))
-  assert.match(await knots.nth(1).getAttribute('aria-label'), /Put away Dewdrop/)
+  assert.match((await knots.nth(1).getAttribute('aria-label'))!, /Put away Dewdrop/)
   await page.click('.nestHost')
   assert.equal(await page.textContent('.nestHelp'), 'Hazel waves back!')
   await page.press('.nestTray .new', 'Enter')
   await knots.nth(2).press('Enter')
   await page.waitForSelector('.nestTray .new', {state: 'detached'})
-  assert.match(await knots.nth(2).getAttribute('aria-label'), /Put away Blue feather/)
+  assert.match((await knots.nth(2).getAttribute('aria-label'))!, /Put away Blue feather/)
   await page.click('#silkNest .nestBack')
   await page.close()
 }
 
-export async function checkBadge(page, url) {
+export async function checkBadge(page: Page, url: string) {
   await page.addInitScript(() => {
     if (window !== parent) window.OWA = {realtime: {session: () => new Promise(() => {})}}
   })
@@ -219,14 +223,14 @@ export async function checkBadge(page, url) {
     }),
   )
   await page.goto(new URL('/arcade-frame', url).href, {waitUntil: 'commit'})
-  const game = await (await page.waitForSelector('iframe')).contentFrame()
+  const game = (await (await page.waitForSelector('iframe')).contentFrame())!
   await game.waitForSelector('#mySpider:enabled', {timeout: 120000})
   await game.evaluate(() => {
-    document.querySelector('#journalAccount').textContent = 'Playing as Pip'
+    document.querySelector('#journalAccount')!.textContent = 'Playing as Pip'
   })
   await game.click('#mySpider')
   await game.waitForSelector('#nameplate.on')
-  const glow = want =>
+  const glow = (want: '0' | '1') =>
     game.waitForFunction(
       want => {
         const badge = document.querySelector('#nameplate.on .supporter')
@@ -239,7 +243,7 @@ export async function checkBadge(page, url) {
   await game.click('#tryBadge')
   await glow('1')
   assert.equal(await game.getAttribute('#tryBadge', 'aria-pressed'), 'true')
-  assert.match(await says(), /^Only you can see this preview/)
+  assert.match((await says())!, /^Only you can see this preview/)
   await game.click('#journalCoats')
   await game.waitForSelector('body[data-screen=coats]')
   await game.click('#return')
@@ -259,24 +263,24 @@ export async function checkBadge(page, url) {
   await game.click('#getBadge')
   await glow('1')
   await game.waitForFunction(
-    () => ['#tryBadge', '#getBadge'].every(b => getComputedStyle(document.querySelector(b)).visibility === 'hidden'),
+    () => ['#tryBadge', '#getBadge'].every(b => getComputedStyle(document.querySelector(b)!).visibility === 'hidden'),
     null,
     {timeout: 5000},
   )
-  assert.match(await says(), /^Badge active/)
+  assert.match((await says())!, /^Badge active/)
   await game.click('#journalBack')
   await page.evaluate(() => {
     window.awake = true
   })
   await game.evaluate(() => {
-    document.querySelector('#mySpider').click()
-    document.querySelector('#snap').click()
+    document.querySelector<HTMLElement>('#mySpider')!.click()
+    document.querySelector<HTMLElement>('#snap')!.click()
   })
   await game.waitForSelector('#photo[open]')
-  assert.match(await game.getAttribute('#print', 'alt'), /^Pip, .*Supporter$/)
+  assert.match((await game.getAttribute('#print', 'alt'))!, /^Pip, .*Supporter$/)
   await game.click('#printSave')
   await game.waitForFunction(
-    () => document.querySelector('#photo p').textContent === 'Saved to your downloads.',
+    () => document.querySelector('#photo p')!.textContent === 'Saved to your downloads.',
     null,
     {timeout: 5000},
   )
@@ -284,7 +288,7 @@ export async function checkBadge(page, url) {
   await page.close()
 }
 
-export async function fitSpider(page) {
+export async function fitSpider(page: Page) {
   await page.tap('#mySpider')
   await page.waitForSelector('#journal:not([inert])')
   await page.tap('#petEdit')
@@ -298,7 +302,7 @@ export async function fitSpider(page) {
   const hand = await page.context().newCDPSession(page)
   const [drop, knot] = await page.evaluate(() =>
     ['.nestTray button', '.nestKnot'].map(selector => {
-      const r = document.querySelector(selector).getBoundingClientRect()
+      const r = document.querySelector(selector)!.getBoundingClientRect()
       return {x: r.x + r.width / 2, y: r.y + r.height / 2, id: 1}
     }),
   )
@@ -311,18 +315,18 @@ export async function fitSpider(page) {
   assert.equal(await page.locator('.nestKnot.filled,.nestKnot.target,.nestTray [aria-pressed=true]').count(), 0)
   await page.tap('.nestTray button[aria-label=Dewdrop]')
   await page.tap('.nestWeb button:first-of-type')
-  await page.waitForFunction(() => document.querySelector('.nestHelp').textContent.includes('Dewdrop hung'))
+  await page.waitForFunction(() => document.querySelector('.nestHelp')!.textContent.includes('Dewdrop hung'))
   await page.tap('#silkNest .nestBack')
   await page.tap('#petEdit')
   await page.fill('#petName', '')
   await page.tap('#nameSave')
-  await page.evaluate(() => document.querySelector('#titles button:enabled')?.click())
+  await page.evaluate(() => document.querySelector<HTMLButtonElement>('#titles button:enabled')?.click())
   await page.addStyleTag({content: '#journal,#support,#photo,#snap{transition:none!important}'})
   await page.evaluate(() => {
-    document.querySelector('#journalAccount').textContent = 'Playing as WWWWWWWWWWWWWWWWWWWWWWWW'
-    document.querySelector('#standing').textContent = 'Level 10 ★12  ·  500 XP to ★13'
-    document.querySelector('#identity').textContent = 'Hairy-legged jumper'
-    for (const b of ['#support', '#tryBadge', '#getBadge']) document.querySelector(b).hidden = false
+    document.querySelector('#journalAccount')!.textContent = 'Playing as WWWWWWWWWWWWWWWWWWWWWWWW'
+    document.querySelector('#standing')!.textContent = 'Level 10 ★12  ·  500 XP to ★13'
+    document.querySelector('#identity')!.textContent = 'Hairy-legged jumper'
+    for (const b of ['#support', '#tryBadge', '#getBadge']) document.querySelector<HTMLElement>(b)!.hidden = false
   })
   for (const [width, height] of [
     [390, 844],
@@ -340,9 +344,9 @@ export async function fitSpider(page) {
   ]) {
     await page.setViewportSize({width, height})
     const bad = await page.evaluate(() => {
-      const $ = s => document.querySelector(s),
-        box = s => $(s).getBoundingClientRect(),
-        out = [],
+      const $ = (s: string) => document.querySelector<HTMLElement>(s)!,
+        box = (s: string) => $(s).getBoundingClientRect(),
+        out: string[] = [],
         panel = box('#journal'),
         ledger = $('#ledger')
       for (const id of ['#journal', '#journalBack', '#journalCoats', '#journalHeading']) {
@@ -386,18 +390,18 @@ export async function fitSpider(page) {
       .waitForFunction(
         () => {
           const a = document.querySelector('#nameplate.on')?.getBoundingClientRect(),
-            p = document.querySelector('#journal'),
+            p = document.querySelector<HTMLElement>('#journal')!,
             upright = innerWidth < innerHeight
           const free = upright ? p.offsetTop / innerHeight : 1 - (p.offsetLeft + p.offsetWidth) / innerWidth,
             x = a && (a.left + a.right) / 2 / innerWidth
-          const still = Math.abs(x - window.plate?.x) < 2e-4
-          window.plate = {x, bottom: a?.bottom / innerHeight, free}
+          const still = Math.abs(x! - (window.plate?.x as number)) < 2e-4
+          window.plate = {x, bottom: (a?.bottom as number) / innerHeight, free}
           return (
             a &&
             still &&
             (upright
-              ? Math.abs(x - 0.5) < 0.05 && a.bottom / innerHeight < free * 0.75
-              : x > 1 - free * 0.85 && x < 1 - free * 0.15)
+              ? Math.abs(x! - 0.5) < 0.05 && a.bottom / innerHeight < free * 0.75
+              : x! > 1 - free * 0.85 && x! < 1 - free * 0.15)
           )
         },
         null,
@@ -414,10 +418,10 @@ export async function fitSpider(page) {
         ),
       )
     const badge = await page.evaluate(() => {
-      const plate = document.querySelector('#nameplate').getBoundingClientRect(),
-        b = document.querySelector('#nameplate .supporter'),
+      const plate = document.querySelector('#nameplate')!.getBoundingClientRect(),
+        b = document.querySelector<HTMLElement>('#nameplate .supporter')!,
         buttons = ['#snap', '#sound'].map(k => {
-          const r = document.querySelector(k).getBoundingClientRect()
+          const r = document.querySelector(k)!.getBoundingClientRect()
           return [r.left, r.bottom]
         })
       const middle = (plate.left + plate.right) / 2,
@@ -429,9 +433,9 @@ export async function fitSpider(page) {
       'the badge is in the way at ' + width + ' by ' + height + ': ' + JSON.stringify(badge),
     )
     const print = await page.evaluate(() => {
-      const $ = s => document.querySelector(s),
-        out = [],
-        panel = $('#photo')
+      const $ = (s: string) => document.querySelector<HTMLElement>(s)!,
+        out: string[] = [],
+        panel = $('#photo') as HTMLDialogElement
       $('#printSave').hidden = $('#printShare').hidden = false
       $('#photo p').textContent = 'That did not work. Hold a finger on the picture to save it.'
       panel.showModal()

@@ -1,15 +1,31 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createPictures, owner, packed, plain} from '../src/pictures.ts'
+import type {Emptiable} from '../src/fetch.ts'
+import type {Pictured, Pixels, Unpacked} from '../src/pictures.ts'
 
-const tick = () => new Promise(r => setTimeout(r, 1)),
-  slowly = () => new Promise(r => setTimeout(r, 15))
-function table(n, slow = tick) {
-  const card = new Map(),
+interface Card extends Pictured {
+  name?: string
+  format?: number
+  needsUpdate?: boolean
+}
+interface Worn extends Pictured {
+  name: string
+  gone: number
+}
+interface Sketch {
+  from: Blob
+  close(): void
+}
+type Scrap = string & Pixels
+
+const tick = () => new Promise<void>(r => setTimeout(r, 1)),
+  slowly = () => new Promise<void>(r => setTimeout(r, 15))
+function table(n: number, slow: (i: number) => Promise<void> = tick) {
+  const card = new Map<string, string>(),
     live = {now: 0, most: 0},
     list = Array.from({length: n}, (_, i) => {
-      const texture = {name: 'p' + i, mipmaps: []},
+      const texture: Card = {name: 'p' + i, mipmaps: []},
         p = packed(
           texture,
           {
@@ -19,7 +35,7 @@ function table(n, slow = tick) {
               return i
             },
           },
-          async k => ({format: 7, mipmaps: [{data: `p${k}.0`}, {data: `p${k}.1`}]}),
+          async k => ({format: 7, mipmaps: [{data: `p${k}.0` as Scrap}, {data: `p${k}.1` as Scrap}]}),
         )
       return {
         ...p,
@@ -32,10 +48,10 @@ function table(n, slow = tick) {
         },
       }
     })
-  const send = t => {
+  const send = (t: Card) => {
     const data = t.mipmaps.map(m => m.data)
     assert.ok(data.length && data.every(Boolean) && t.format === 7 && t.needsUpdate, t.name + ' was sent empty')
-    card.set(t.name, data.join())
+    card.set(t.name!, data.join())
   }
   return {
     card,
@@ -45,7 +61,7 @@ function table(n, slow = tick) {
     kept: () => list.filter(p => p.texture.mipmaps.some(m => m.data)).length,
   }
 }
-const full = (t, n) => {
+const full = (t: ReturnType<typeof table>, n: number) => {
   assert.equal(t.card.size, n)
   for (const [k, v] of t.card) assert.equal(v, `${k}.0,${k}.1`)
   assert.equal(t.kept(), 0)
@@ -54,7 +70,7 @@ const full = (t, n) => {
 
 test('every picture is sent, one per pause, and then nothing of it stays', async () => {
   const t = table(9),
-    told = []
+    told: number[] = []
   let pauses = 0,
     busy = 0
   assert.equal(
@@ -78,7 +94,7 @@ test('every picture is sent, one per pause, and then nothing of it stays', async
 })
 test('only a few are ever unpacked at once, also when the card is slow', async () => {
   const t = table(20)
-  await t.send(() => new Promise(r => setTimeout(r, 4)))
+  await t.send(() => new Promise<void>(r => setTimeout(r, 4)))
   full(t, 20)
   assert.ok(t.live.most <= 4, t.live.most + ' at once')
 })
@@ -103,7 +119,7 @@ test('a second reset halfway starts anew, and only that one gets to the end', as
   full(t, 20)
 })
 test('also right after a reset only a few are unpacked at once, and one goes per pause', async () => {
-  const t = table(20, () => new Promise(r => setTimeout(r, 5)))
+  const t = table(20, () => new Promise<void>(r => setTimeout(r, 5)))
   let busy = 0
   const pause = async () => {
     assert.equal(++busy, 1)
@@ -122,7 +138,7 @@ test('also right after a reset only a few are unpacked at once, and one goes per
 test('a reset while they are sent for the first time leaves the rest to that reset', async () => {
   const t = table(20)
   let n = 0,
-    back
+    back: Promise<boolean> | undefined
   assert.equal(
     await t.send(async () => {
       if (++n === 5) {
@@ -140,10 +156,10 @@ test('a reset while they are sent for the first time leaves the rest to that res
 test('a bitmap is closed once it is sent, and also when it comes too late', async () => {
   let open = 0,
     made = 0
-  const texture = {},
+  const texture: {image?: Sketch} = {},
     send = createPictures(
       [
-        plain(texture, 'file', async from => {
+        plain(texture, 'file' as string & Blob, async from => {
           await slowly()
           open++
           made++
@@ -155,7 +171,7 @@ test('a bitmap is closed once it is sent, and also when it comes too late', asyn
           }
         }),
       ],
-      t => assert.equal(t.image.from, 'file'),
+      t => assert.equal(t.image!.from, 'file'),
     )
   await send()
   assert.equal(open, 0)
@@ -198,10 +214,10 @@ test('once a picture cannot be read, the rest is left alone', async () => {
 })
 test(
   'the memory of a picture is given back at once, sent or too late',
-  {skip: !ArrayBuffer.prototype.transfer},
+  {skip: !(ArrayBuffer.prototype as Emptiable).transfer},
   async () => {
-    const made = [],
-      texture = {mipmaps: []},
+    const made: Uint8Array[] = [],
+      texture: Pictured = {mipmaps: []},
       decode = async () => {
         await slowly()
         const mipmaps = [64, 16].map(n => ({data: new Uint8Array(n)}))
@@ -210,7 +226,7 @@ test(
       }
     const send = createPictures([packed(texture, {arrayBuffer: async () => 0}, decode)], t =>
       assert.deepEqual(
-        t.mipmaps.map(m => m.data.length),
+        t.mipmaps.map(m => (m.data as Uint8Array).length),
         [64, 16],
       ),
     )
@@ -223,8 +239,8 @@ test(
   },
 )
 test('a texture keeps the colours the kitchen gave it, and otherwise takes those of its file', async () => {
-  const put = async colorSpace => {
-    const texture = {colorSpace, mipmaps: []},
+  const put = async (colorSpace: string) => {
+    const texture: Pictured = {colorSpace, mipmaps: []},
       p = packed(texture, {arrayBuffer: async () => 0}, async () => ({colorSpace: 'linear', mipmaps: []}))
     p.place(await p.read())
     return texture.colorSpace
@@ -238,7 +254,7 @@ test('every texture knows its picture, and so does a copy of it', () => {
     b = {isCompressedTexture: true, source: {}}
   const whose = owner({
     json,
-    associations: new Map([
+    associations: new Map<object, {textures?: number; meshes?: number}>([
       [a, {textures: 0}],
       [b, {textures: 1}],
       [{isMesh: true}, {meshes: 0}],
@@ -247,9 +263,9 @@ test('every texture knows its picture, and so does a copy of it', () => {
   assert.deepEqual([whose(a), whose(b), whose({source: a.source})], [1, 0, 1])
 })
 test('larger pictures take the place of small ones, and a reset brings back the larger ones', async () => {
-  const sent = [],
+  const sent: string[] = [],
     made = ['a', 'b'].map(name => {
-      const t = {
+      const t: Worn = {
         name,
         mipmaps: [],
         gone: 0,
@@ -257,15 +273,15 @@ test('larger pictures take the place of small ones, and a reset brings back the 
           this.gone++
         },
       }
-      return packed(t, {arrayBuffer: async () => 512}, async width => ({
+      return packed(t, {arrayBuffer: async () => 512}, async (width): Promise<Unpacked> => ({
         image: {width},
         mipmaps: [{data: new Uint8Array(4)}],
       }))
     })
-  const send = createPictures(made, t => sent.push(t.name + t.image.width))
+  const send = createPictures(made, t => sent.push(t.name + t.image!.width))
   await send()
   assert.deepEqual(sent.splice(0).sort(), ['a512', 'b512'])
-  const told = []
+  const told: number[] = []
   made[1].file = {arrayBuffer: async () => 1024}
   await send(undefined, n => told.push(n), [made[1]])
   assert.deepEqual(sent.splice(0), ['b1024'])

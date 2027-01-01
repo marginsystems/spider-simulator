@@ -1,17 +1,19 @@
-// @ts-nocheck
 import {chromium} from 'playwright-core'
+import type {Browser} from 'playwright-core'
 import {createServer} from 'vite'
 import assert from 'node:assert/strict'
 import {mkdir} from 'node:fs/promises'
+type DrawCall = (this: WebGL2RenderingContext, ...numbers: number[]) => void
+
 const server = await createServer({
   server: {port: 5274, host: '127.0.0.1', strictPort: true, hmr: false},
   logLevel: 'warn',
 })
-let browser
-const errors = []
+let browser: Browser | undefined
+const errors: string[] = []
 try {
   await server.listen()
-  const url = server.resolvedUrls.local[0] + '?test&phone=' + (process.env.DESKTOP ? '0' : '1')
+  const url = server.resolvedUrls!.local[0] + '?test&phone=' + (process.env.DESKTOP ? '0' : '1')
   const gpu = process.platform === 'win32'
   browser = await chromium.launch(
     gpu
@@ -51,34 +53,34 @@ try {
   if (gpu)
     assert.match(
       await page.evaluate(() => {
-        const gl = document.createElement('canvas').getContext('webgl2')
-        return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)
+        const gl = document.createElement('canvas').getContext('webgl2')!
+        return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')!.UNMASKED_RENDERER_WEBGL) as string
       }),
       /NVIDIA/i,
     )
   await page.addInitScript(gpu => {
     localStorage.setItem('spider-taught', '1')
     localStorage.setItem('spider-tips', 'on')
-    for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
-      const draw = WebGL2RenderingContext.prototype[k]
-      WebGL2RenderingContext.prototype[k] = function (...a) {
+    for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced'] as const) {
+      const draw: DrawCall = WebGL2RenderingContext.prototype[k]
+      WebGL2RenderingContext.prototype[k] = function (...a: number[]) {
         if (gpu || window.paint) return draw.apply(this, a)
       }
     }
   }, gpu)
   await page.goto(url, {waitUntil: 'domcontentloaded'})
-  await page.waitForFunction(() => window.journey && net?.status === 'online')
-  await page.evaluate(() => journey.prepare())
+  await page.waitForFunction(() => window.journey && window.net?.status === 'online')
+  await page.evaluate(() => window.journey.prepare())
   console.log('Ready on the table')
   await page.click('#play')
   await page.evaluate(() => {
     window.__manual = 1
-    window.originScene = scene
-    window.originCamera = camera
-    window.parentSpider = spider.root.parent
-    window.z0 = journey.path.root.position.z
+    window.originScene = window.scene
+    window.originCamera = window.camera
+    window.parentSpider = window.spider.root.parent
+    window.z0 = window.journey.path!.root.position.z
     window.netRequests = performance.getEntriesByType('resource').length
-    const renderer = lens.renderer,
+    const renderer = window.lens.renderer,
       original = renderer.render.bind(renderer)
     window.samples = new Set()
     renderer.render = (s, c) => {
@@ -87,53 +89,53 @@ try {
         c.updateMatrixWorld()
         return
       }
-      if (s === scene) samples.add(renderer.getRenderTarget()?.samples)
+      if (s === window.scene) window.samples.add(renderer.getRenderTarget()?.samples)
       return original(s, c)
     }
-    caught(player.pos.clone(), false, 0)
-    caught(player.pos.clone(), false, 0)
-    player.pos.set(0.44, 0.0052, -0.353)
-    player.vel.set(0, 0, 0)
-    player.forward.set(0, 0, -1)
-    player.safe.copy(player.pos)
-    cam.yaw = cam.hold = 0
-    cam.pitch = 0.24
-    cam.set = false
-    cam.free = 2
-    game.lesson = 0
-    for (let i = 0; i < 18; i++) tick(0.033)
+    window.caught(window.player.pos.clone(), false, 0)
+    window.caught(window.player.pos.clone(), false, 0)
+    window.player.pos.set(0.44, 0.0052, -0.353)
+    window.player.vel.set(0, 0, 0)
+    window.player.forward.set(0, 0, -1)
+    window.player.safe.copy(window.player.pos)
+    window.cam.yaw = window.cam.hold = 0
+    window.cam.pitch = 0.24
+    window.cam.set = false
+    window.cam.free = 2
+    window.game.lesson = 0
+    for (let i = 0; i < 18; i++) window.tick(0.033)
   })
   await mkdir('captures', {recursive: true})
-  async function shot(name) {
+  async function shot(name: string) {
     if (process.env.FRAMES && !process.env.FRAMES.split(',').includes(name)) return
     console.log('Drawing', name)
     const status = await page.evaluate(async () => {
       window.paint = true
-      lens.forget()
+      window.lens.forget()
       for (let i = 0; i < (navigator.platform.includes('Win') ? 4 : 1); i++) {
         await new Promise(requestAnimationFrame)
-        tick(0.016)
+        window.tick(0.016)
       }
       window.paint = false
-      const rect = document.querySelector('#hint').getBoundingClientRect()
+      const rect = document.querySelector('#hint')!.getBoundingClientRect()
       if (
-        scene !== originScene ||
-        camera !== originCamera ||
-        spider.root.parent !== parentSpider ||
-        journey.path.scene !== scene ||
-        journey.path.camera !== camera
+        window.scene !== window.originScene ||
+        window.camera !== window.originCamera ||
+        window.spider.root.parent !== window.parentSpider ||
+        window.journey.path!.scene !== window.scene ||
+        window.journey.path!.camera !== window.camera
       )
         throw Error('World changed')
-      if (net.street && document.querySelector('#hint.on')) throw Error('Unexpected navigation hint')
+      if (window.net.street && document.querySelector('#hint.on')) throw Error('Unexpected navigation hint')
       if (rect.height > 92) throw Error('Oversized hint ' + rect.height)
       return [
-        game.screen,
-        net.me,
-        player.pos.toArray(),
-        journey.path.stage,
-        [...samples],
-        journey.path.reflection.samples,
-        lens.renderer.info.render.triangles,
+        window.game.screen,
+        window.net.me,
+        window.player.pos.toArray(),
+        window.journey.path!.stage,
+        [...window.samples],
+        window.journey.path!.reflection.samples,
+        window.lens.renderer.info.render.triangles,
         rect.height,
       ]
     })
@@ -141,7 +143,7 @@ try {
     await page.evaluate(() =>
       Promise.all(
         document
-          .querySelector('#hint')
+          .querySelector('#hint')!
           .getAnimations()
           .map(a => a.finished),
       ),
@@ -150,16 +152,16 @@ try {
   }
   await shot('breakfast')
   await page.keyboard.down('w')
-  async function walk(name, z, y = null) {
+  async function walk(name: string, z: number, y: number | null = null) {
     await page.evaluate(
       ([z, y]) => {
         for (let i = 0; i < 410; i++) {
-          tick(0.033)
-          if (y !== null ? player.pos.y < y : net.street && player.pos.z - z0 <= z) return
+          window.tick(0.033)
+          if (y !== null ? window.player.pos.y < y : window.net.street && window.player.pos.z - window.z0 <= z) return
         }
-        throw Error('Stopped at ' + player.pos.toArray() + ' ' + game.trail + ' trying ' + [z, y])
+        throw Error('Stopped at ' + window.player.pos.toArray() + ' ' + window.game.trail + ' trying ' + [z, y])
       },
-      [z, y],
+      [z, y] as const,
     )
     await shot(name)
   }
@@ -168,9 +170,9 @@ try {
   await page.keyboard.up('w')
   assert(
     await page.evaluate(() => {
-      const p = player.pos.clone()
-      for (let i = 0; i < 36; i++) tick(0.033)
-      return player.pos.equals(p)
+      const p = window.player.pos.clone()
+      for (let i = 0; i < 36; i++) window.tick(0.033)
+      return window.player.pos.equals(p)
     }),
   )
   await page.keyboard.down('w')
@@ -185,25 +187,25 @@ try {
     ['vent', 0.655],
     ['leaves', 0.39],
     ['curb', 0.006],
-  ])
+  ] as const)
     await walk(name, z)
   await page.keyboard.up('w')
   console.log(
     'Reached street',
     await page.evaluate(() => [
-      net.me,
-      net.run.life,
-      game.caught,
-      journey.path.stage,
+      window.net.me,
+      window.net.run.life,
+      window.game.caught,
+      window.journey.path!.stage,
       performance
         .getEntriesByType('resource')
-        .slice(netRequests)
+        .slice(window.netRequests)
         .map(e => e.name)
         .filter(n => /street|path/.test(n)).length,
     ]),
   )
   if (process.env.SIDES) {
-    const views = [
+    const views: [name: string, x: number, z: number, yaw: number, pitch: number][] = [
       ['hunt', 0.139, -0.039, -0.28, 0.33],
       ['bites', 0.211, -0.178, -0.15, 0.24],
       ['home', 0.138, -1.786, 0, 0.26],
@@ -231,22 +233,22 @@ try {
     for (const [name, x, z, yaw, pitch] of views) {
       await page.evaluate(
         ([x, z, yaw, pitch]) => {
-          const ground = journey.path.ground,
-            origin = journey.path.root.position
-          const ray = new T.Ray(new T.Vector3(x, 0.18, z).add(origin), new T.Vector3(0, -1, 0))
-          const at = ground.raycastFirst(ray, T.DoubleSide).point
+          const ground = window.journey.path!.ground,
+            origin = window.journey.path!.root.position
+          const ray = new window.T.Ray(new window.T.Vector3(x, 0.18, z).add(origin), new window.T.Vector3(0, -1, 0))
+          const at = ground.raycastFirst(ray, window.T.DoubleSide)!.point
           at.y += 0.0052
-          player.relocate(ground, at, new T.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)))
-          cam.yaw = yaw
-          cam.pitch = pitch
-          for (let j = 0; j < 35; j++) tick(0.021)
+          window.player.relocate(ground, at, new window.T.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)))
+          window.cam.yaw = yaw
+          window.cam.pitch = pitch
+          for (let j = 0; j < 35; j++) window.tick(0.021)
         },
         [x, z, yaw, pitch],
       )
       if (name === 'green') {
         await page.keyboard.down('w')
         await page.evaluate(() => {
-          for (let i = 0; i < 12; i++) tick(0.023)
+          for (let i = 0; i < 12; i++) window.tick(0.023)
         })
         await page.keyboard.up('w')
       }

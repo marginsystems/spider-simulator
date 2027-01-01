@@ -1,27 +1,63 @@
-// @ts-nocheck
 import * as T from 'three'
 import {createBody} from './body.ts'
 import {TILT, clearance, createFeet, ease, heed, hold, home, stance} from './plan.ts'
+import type {Phase, Swatter} from '../swatter.ts'
+import type {Body, CookFile, Placed} from './body.ts'
+import type {Feet, Heights, Place} from './plan.ts'
+
+export type Tool = Pick<Swatter, 'phase' | 't' | 'at' | 'yaw' | 'g' | 'speed'> & {top?: number}
+export interface ActorOptions {
+  random?: () => number
+  high?: Heights
+  roll?: number
+}
+interface ActorState {
+  hold: number
+  rise: number
+  bent: number
+  clock: number
+  sip: number
+  sipping: number
+  nextSip: number
+  blinkAt: number
+  blink: number
+  startle: number
+  heed: number
+  phase: Phase
+  t: number
+  body: Body
+  ground: Feet
+  prop: Placed
+  real: Placed
+  gap: number
+  glance: number
+  glanceAt: number
+  smile: number
+  effort: number
+  doubt: number
+  strikes: number
+  late?: number
+}
 const V = T.Vector3,
   Q = T.Quaternion,
   {clamp, lerp} = T.MathUtils
-const ACTIVE = {hover: 1, lock: 2, slam: 3, stay: 4, leave: 5},
-  SIPS = [7, 13]
-export function createActor(gltf, swatter, {random = Math.random, high, roll} = {}) {
+const ACTIVE: Partial<Record<Phase, number>> = {hover: 1, lock: 2, slam: 3, stay: 4, leave: 5},
+  SIPS: [soonest: number, latest: number] = [7, 13]
+export function createActor(gltf: CookFile, swatter: Tool, {random = Math.random, high, roll}: ActorOptions = {}) {
   const body = createBody(gltf, {roll}),
     ground = createFeet(),
     {clips} = body
-  const real = {at: new V(), turn: new Q()},
+  const real: Placed = {at: new V(), turn: new Q()},
     carried = {at: new V(), turn: new Q()},
     prop = {at: new V(), turn: new Q()},
     size = new V(),
-    goal = {x: 0, z: 0.93, yaw: 0.1},
-    last = {x: 0, z: 0.93, yaw: 0},
+    goal: Place = {x: 0, z: 0.93, yaw: 0.1},
+    last: Place = {x: 0, z: 0.93, yaw: 0},
     lay = new T.Euler(),
     watch = new V(0, 0, 0),
     spot = new V(),
     seen = new V()
-  const st = {
+  const st: ActorState = {
     hold: 0,
     rise: 0.068,
     bent: 0.068,
@@ -48,12 +84,12 @@ export function createActor(gltf, swatter, {random = Math.random, high, roll} = 
     strikes: 0,
   }
   home(last, goal)
-  function update(dt) {
+  function update(dt: number) {
     dt = Number.isFinite(dt) ? Math.max(0, dt) : 0
     const {phase, t, at, yaw, g} = swatter,
       on = !!ACTIVE[phase],
       was = st.phase
-    const begun = on && (was === 'away' || ACTIVE[phase] < ACTIVE[was] || (phase === was && t < st.t - 1e-6)),
+    const begun = on && (was === 'away' || ACTIVE[phase]! < ACTIVE[was]! || (phase === was && t < st.t - 1e-6)),
       jumped = dt > 0.3 || (begun && (phase !== 'hover' || t > dt + 0.35))
     if (on) {
       g.updateMatrixWorld(true)
@@ -155,3 +191,5 @@ export function createActor(gltf, swatter, {random = Math.random, high, roll} = 
   }
   return Object.assign(st, {update})
 }
+
+export type Actor = ReturnType<typeof createActor>

@@ -1,40 +1,47 @@
-// @ts-nocheck
 import * as T from 'three'
 
+export interface NameplateView {
+  camera: T.Camera
+  player: {pos: T.Vector3}
+  title: string
+  badge: string
+  on: boolean
+}
+
 const top = new T.Vector3()
-export function createNameplate(account) {
+export function createNameplate(account: Pick<Node, 'textContent'>) {
   const plate = document.createElement('div'),
     name = document.createElement('span')
   plate.id = 'nameplate'
   plate.className = 'tag'
   plate.setAttribute('aria-hidden', 'true')
   plate.append(name)
-  plate.append(document.querySelector('#support .supporter').cloneNode(true))
+  plate.append(document.querySelector('#support .supporter')!.cloneNode(true))
   let owned = false,
     tried = false,
-    gone = 0
-  const own = () => account.textContent.replace(/^(Playing as|Guest ·) /, '')
+    gone: ReturnType<typeof setTimeout> | 0 = 0
+  const own = () => account.textContent!.replace(/^(Playing as|Guest ·) /, '')
   const wear = () => plate.classList.toggle('badged', owned || tried)
   return {
     get name() {
       return own()
     },
-    supporter(on) {
+    supporter(on: boolean) {
       owned = on
       wear()
     },
-    preview(on) {
+    preview(on: boolean) {
       tried = on
       wear()
     },
-    update({camera, player, title, badge, on}) {
+    update({camera, player, title, badge, on}: NameplateView) {
       const text = own()
       if (text) name.textContent = text
       const show = on && !!text
       if (show) {
         clearTimeout(gone)
         gone = 0
-        if (!plate.isConnected) document.querySelector('#shade').after(plate)
+        if (!plate.isConnected) document.querySelector('#shade')!.after(plate)
       } else if (plate.isConnected && !gone)
         gone = setTimeout(() => {
           plate.remove()
@@ -57,3 +64,5 @@ export function createNameplate(account) {
     },
   }
 }
+
+export type Nameplate = ReturnType<typeof createNameplate>

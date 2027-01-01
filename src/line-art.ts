@@ -1,9 +1,9 @@
-// @ts-nocheck
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {lit} from './light.ts'
 import {marked, threadGLSL, threadUniforms} from './thread.ts'
 import {DRAWN} from './sway.ts'
+import type {Sway} from './sway.ts'
 
 const V = T.Vector3,
   {smoothstep} = T.MathUtils,
@@ -15,6 +15,18 @@ const LINES = 16,
 const radius = 0.00018,
   WIDEST = 0.0038,
   up = new V(0, 1, 0)
+
+export type DrawnLine = {
+  sway?: Pick<Sway, 'drawn'>
+  points?: T.Vector3[]
+  normals?: T.Vector3[] | null
+  age: number
+  left: number
+  local?: boolean
+  grip?: T.Vector3 | null
+  glow?: number
+  at?: T.Vector3
+}
 
 function silkMaterial() {
   const m = lit(new T.MeshStandardMaterial({roughness: 0.32, ...marked, alphaTest: 0.025}))
@@ -68,8 +80,8 @@ function silkMaterial() {
 }
 
 function anchors() {
-  const spiral = new T.Curve()
-  spiral.getPoint = (t, p = new V()) => {
+  const spiral = new (T.Curve as new () => T.Curve<T.Vector3>)()
+  spiral.getPoint = (t: number, p = new V()) => {
     const a = t * TAU * 2,
       r = (0.00084 - 0.00036 * Math.cos(a * 7)) * (1 - 0.77 * t)
     return p.set(r * Math.cos(a), 0.000065 + 0.00021 * t * t, r * Math.sin(a))
@@ -88,9 +100,9 @@ function anchors() {
   return pins
 }
 
-export function createLines(scene) {
+export function createLines(scene: T.Object3D) {
   const g = new T.BufferGeometry()
-  const field = (name, size) => {
+  const field = (name: string, size: number) => {
     const a = new T.BufferAttribute(new Float32Array(LINES * POINTS * RING * size), size).setUsage(T.DynamicDrawUsage)
     g.setAttribute(name, a)
     return a
@@ -119,7 +131,7 @@ export function createLines(scene) {
     {length: RING},
     (_, i) => new T.Vector2(Math.cos((TAU * i) / SIDES), Math.sin((TAU * i) / SIDES)),
   )
-  function pin(at, toward, surface, fade) {
+  function pin(at: T.Vector3, toward: T.Vector3, surface: T.Vector3 | null | undefined, fade: number) {
     if (surface) n.copy(surface)
     else n.subVectors(toward, at)
     frame.quaternion.setFromUnitVectors(up, n.normalize())
@@ -130,18 +142,18 @@ export function createLines(scene) {
     pins.setMatrixAt(pins.count++, frame.matrix)
   }
 
-  function upload(a, count) {
+  function upload(a: T.BufferAttribute, count: number) {
     a.clearUpdateRanges()
     a.addUpdateRange(0, count * a.itemSize)
     a.needsUpdate = true
   }
-  return function lines(list) {
+  return function lines(list: DrawnLine[]) {
     let vertices = 0,
       indices = 0
     pins.count = 0
     for (const {sway, normals, age, left, local, grip, glow = 0, at, ...one} of list) {
       if (pins.count >= LINES * 2) break
-      const points = sway?.drawn() || one.points,
+      const points = sway?.drawn() || one.points!,
         last = points.length - 1,
         fade = smoothstep(age, 0, 0.13) * (grip ? 1 : smoothstep(left, 0, 1.15))
       if (last < 1 || last >= POINTS || !fade) continue
@@ -161,7 +173,7 @@ export function createLines(scene) {
         x.crossVectors(y, tangent)
         const load = Math.max(
           grip ? 0.55 * (1 - smoothstep(grip.distanceTo(p), 0, 0.021)) : 0,
-          glow > 0.01 ? glow * (1 - smoothstep(at.distanceTo(p), 0.004, 0.03)) : 0,
+          glow > 0.01 ? glow * (1 - smoothstep(at!.distanceTo(p), 0.004, 0.03)) : 0,
         )
         for (let k = 0; k < RING; k++) {
           const j = vertices++,
@@ -193,3 +205,5 @@ export function createLines(scene) {
     }
   }
 }
+
+export type Lines = ReturnType<typeof createLines>

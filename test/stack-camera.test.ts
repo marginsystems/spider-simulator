@@ -1,25 +1,38 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {createCamera} from '../src/camera.ts'
+import type {FilmedGame, FilmedPlayer, Seen} from '../src/camera.ts'
 import {createView} from '../src/view.ts'
 import {createOrbit} from '../src/orbit.ts'
 import {RIDE} from '../src/spider.ts'
 
 const V = T.Vector3,
   floor = new MeshBVH(new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2))
-function scene(aspect, bvh = floor) {
+function scene(aspect: number, bvh = floor) {
   const camera = new T.PerspectiveCamera(60, aspect, 0.0035, 14)
   const cam = createCamera(camera, createOrbit()),
     view = createView(bvh)
-  const game = {screen: 'play', over: 0, facing: true, look: 0}
-  const player = {pos: new V(0, RIDE * 0.001, 0), up: new V(0, 1, 0), mode: 'ground', vel: new V()}
-  const spider = {root: new T.Group()}
+  const game: FilmedGame = {screen: 'play', note: 0, over: 0, reason: '', facing: true, look: 0, shake: 0}
+  const player: FilmedPlayer = {
+    pos: new V(0, RIDE * 0.001, 0),
+    vel: new V(),
+    up: new V(0, 1, 0),
+    forward: new V(0, 0, 1),
+    mode: 'ground',
+    charging: false,
+    leaping: false,
+    rope: null,
+    climb: null,
+    onBack: null,
+    towerBase: null,
+    towerTop: null,
+  }
+  const spider: Seen['spider'] = {root: new T.Group(), head: new T.Group()}
   spider.root.scale.setScalar(0.001)
   cam.blend = 1
-  function stack(count, level) {
+  function stack(count: number, level: number) {
     player.towerBase = new V(0, RIDE * 0.001, 0)
     player.towerTop = player.towerBase.clone().addScaledVector(new V(0.002, 0.011, -0.001), count - 1)
     player.pos.lerpVectors(player.towerBase, player.towerTop, level / (count - 1))
@@ -27,10 +40,10 @@ function scene(aspect, bvh = floor) {
   function frame(dt = 1 / 60) {
     spider.root.position.copy(player.pos)
     spider.root.updateMatrixWorld(true)
-    cam.frame(dt, dt, {game, player, spider, view, bvh})
+    cam.frame(dt, dt, {game, player, spider, view, bvh, clock: 0})
   }
   function inFrame() {
-    for (const point of [player.pos, player.towerTop, player.towerBase]) {
+    for (const point of [player.pos, player.towerTop!, player.towerBase!]) {
       const p = point.clone().project(camera),
         d = -point.clone().applyMatrix4(camera.matrixWorldInverse).z
       assert.ok(
@@ -52,7 +65,7 @@ for (const aspect of [16 / 9, 9 / 19])
         for (let i = 0; i < 90; i++) s.frame()
         s.inFrame()
         for (let i = 0; i < 60; i++) {
-          for (const point of [s.player.pos, s.player.towerBase, s.player.towerTop]) point.x += 0.0006
+          for (const point of [s.player.pos, s.player.towerBase!, s.player.towerTop!]) point.x += 0.0006
           s.cam.turn(5, 2, 0.002)
           s.frame()
           s.inFrame()

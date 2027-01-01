@@ -1,21 +1,36 @@
-// @ts-nocheck
 import {BufferAttribute, BufferGeometry, Matrix4, Vector3} from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {pipeSurfaces} from './pipes.ts'
+import type {Vector3Tuple} from 'three'
+import type {SerializedBVH} from 'three-mesh-bvh'
 
-const clamp01 = x => Math.max(0, Math.min(1, x))
+export type Part = [corners: ArrayLike<number>, matrix: number[]]
+type Placed = [corners: ArrayLike<number>, matrix: Matrix4]
+type Shaped = (x: number, z: number) => number
+export type Terrain = {spoon: Part; stones: Part[]; crumbs?: Part | null; offset?: Vector3Tuple}
+export type Floor = {corners: Float32Array<ArrayBuffer>; index: SerializedBVH['index']; roots: ArrayBuffer[]}
+export type Ids = Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>
+export type Foliage = {data: Int16Array; stride: number; offset: number; ids: Ids; divisions: number}
+type Box = {start: number; count: number; low: Vector3Tuple; high: Vector3Tuple}
+export type Crown = {sorted: Ids; boxes: Box[]}
+export type Asks = {ground: Terrain; crown: Foliage}
+export type Gives = {ground: Floor; crown: Crown}
+export type Job = keyof Asks
+type Jobs = {[J in Job]: (parts: Asks[J]) => [done: Gives[J], give: ArrayBuffer[]]}
 
-function lay({spoon, stones, crumbs, offset}) {
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x))
+
+function lay({spoon, stones, crumbs, offset}: Terrain) {
   const v = new Vector3(),
-    pts = []
+    pts: number[] = []
   const left = -2.24,
     right = 1.68
-  function flat(l, r, a, b) {
+  function flat(l: number, r: number, a: number, b: number) {
     pts.push(l, 0, a, l, 0, b, r, 0, b, l, 0, a, r, 0, b, r, 0, a)
   }
-  const placed = ([corners, elements]) => [corners, new Matrix4().fromArray(elements)]
+  const placed = ([corners, elements]: Part): Placed => [corners, new Matrix4().fromArray(elements)]
   const rocks = stones.map(placed)
-  function region(l, r, a, b, d, parts, base) {
+  function region(l: number, r: number, a: number, b: number, d: number, parts: Placed[], base?: Shaped) {
     const w = Math.round((r - l) / d) + 1,
       h = Math.round((b - a) / d) + 1
     const dx = (r - l) / (w - 1),
@@ -102,7 +117,7 @@ function lay({spoon, stones, crumbs, offset}) {
   return geom
 }
 
-function crown({data, stride, offset, ids, divisions}) {
+function crown({data, stride, offset, ids, divisions}: Foliage): Crown {
   const cell = new Uint8Array(ids.length / 3)
   const counts = new Uint32Array(divisions ** 3)
   const factor = divisions / 65536
@@ -117,7 +132,7 @@ function crown({data, stride, offset, ids, divisions}) {
   }
   const cursor = new Uint32Array(counts.length)
   for (let i = 1; i < cursor.length; i++) cursor[i] = cursor[i - 1] + counts[i - 1]
-  const sorted = new ids.constructor(ids.length)
+  const sorted: Ids = new (ids.constructor as Uint32ArrayConstructor)(ids.length)
   for (let i = 0; i < ids.length; i += 3) {
     const key = cell[i / 3],
       j = cursor[key]
@@ -126,13 +141,13 @@ function crown({data, stride, offset, ids, divisions}) {
     sorted[j + 2] = ids[i + 2]
     cursor[key] += 3
   }
-  const boxes = []
+  const boxes: Box[] = []
   for (let i = 0; i < counts.length; i++) {
     if (!counts[i]) continue
     const end = cursor[i],
       start = end - counts[i]
-    const low = [32767, 32767, 32767],
-      high = [-32768, -32768, -32768]
+    const low: Vector3Tuple = [32767, 32767, 32767],
+      high: Vector3Tuple = [-32768, -32768, -32768]
     for (let j = start; j < end; j++) {
       const v = sorted[j] * stride + offset
       for (let k = 0; k < 3; k++) {
@@ -146,13 +161,13 @@ function crown({data, stride, offset, ids, divisions}) {
   return {sorted, boxes}
 }
 
-export const jobs = {
+export const jobs: Jobs = {
   ground(parts) {
     const geom = lay(parts),
       bvh = new MeshBVH(geom)
     const {roots, index} = MeshBVH.serialize(bvh, {cloneBuffers: false})
-    const corners = geom.attributes.position.array
-    return [{corners, index, roots}, [corners.buffer, index.buffer, ...roots]]
+    const corners = geom.attributes.position.array as Float32Array<ArrayBuffer>
+    return [{corners, index, roots}, [corners.buffer, index!.buffer as ArrayBuffer, ...roots]]
   },
   crown(tree) {
     const out = crown(tree)

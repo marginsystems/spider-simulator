@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -8,11 +7,13 @@ import {levelGround} from '../src/stage.ts'
 import {createPlayer} from '../src/player.ts'
 import {constrain, letter, record} from '../adventure/travel.ts'
 import {walkway} from '../adventure/passage.ts'
+import type {Bare, Piece} from '../adventure/garden.ts'
+import type {Level} from '../adventure/passage.ts'
 
 test('The way down is open from the start, and the reunion is remembered', () => {
-  let v
-  const saved = {setItem: (k, s) => (v = s), getItem: () => v}
-  let b = record(saved)
+  let v!: string
+  const saved = {setItem: (k: string, s: string) => (v = s), getItem: () => v}
+  const b = record(saved)
   assert.equal(b.far, 0)
   assert.ok(!('caught' in b) && !('feed' in b), 'no number of flies opens it')
   b.reach(7)
@@ -36,9 +37,9 @@ test('A beginner can walk from the hem to the curb over the real spoon without j
     '',
   )
   scene.updateMatrixWorld(true)
-  let spoon
-  scene.traverse(o => {
-    if (o.material?.name === 'steel') spoon = o
+  let spoon!: Piece
+  scene.traverse((o: Bare | Piece) => {
+    if (o.material?.name === 'steel') spoon = o as Piece
   })
   assert.ok(spoon)
   const floor = walkway(spoon)
@@ -51,7 +52,7 @@ test('A beginner can walk from the hem to the curb over the real spoon without j
   player.outside = true
   player.relocate(floor, new Vector3(0, 0.0052, 2.22), new Vector3(0, 0, -1))
   const move = new Vector2(0, 1),
-    places = new Set()
+    places = new Set<string>()
   let high = 0
   for (let i = 0; i < 3600 && player.pos.z > -0.38; i++) {
     const z = player.pos.z
@@ -59,7 +60,7 @@ test('A beginner can walk from the hem to the curb over the real spoon without j
     player.update(1 / 120, move, 0)
     constrain(player.pos, z)
     high = Math.max(high, player.pos.y)
-    places.add(letter(player.pos, false, false, false)[0])
+    places.add(letter(player.pos, false, false)[0])
   }
   console.log([...places], player.pos.toArray(), high)
   assert(player.pos.z <= -0.38, 'Stopped at ' + player.pos.toArray())
@@ -68,7 +69,7 @@ test('A beginner can walk from the hem to the curb over the real spoon without j
     assert(places.has(place), place)
 })
 test('Cycles probe data spans the entire walk and includes both four-channel fields', () => {
-  const {grid, samples} = JSON.parse(readFileSync('adventure/static/path/route.json'))
+  const {grid, samples} = JSON.parse(readFileSync('adventure/static/path/route.json', 'utf8')) as Level
   assert.equal(samples, 48)
   assert(grid.origin[2] + (grid.counts[2] - 1) * grid.spacing[2] > 2.26)
   const data = readFileSync('adventure/static/path/probes.bin')

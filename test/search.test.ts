@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -8,11 +7,17 @@ import {blank, look, places, BLOWS, BLIND} from '../src/search.ts'
 import {blank as round, held, spotted, hunted, NERVE} from '../src/round.ts'
 import {tall} from '../src/cook/plan.ts'
 import {shape} from '../tools/table.ts'
+import type {Search, Spot} from '../src/search.ts'
+import type {Blow, Hideout} from '../src/swatter.ts'
 const V = T.Vector3,
   DT = 0.1,
   spots = () => Array.from({length: BLOWS}, (_, i) => ({x: i, z: 0, yaw: 0}))
-function hide(s, seconds, {covered = () => true, from = 0} = {}) {
-  const at = []
+function hide(
+  s: Search,
+  seconds: number,
+  {covered = () => true, from = 0}: {covered?: (t: number) => boolean; from?: number} = {},
+) {
+  const at: [after: number, blow: number][] = []
   let busy = 0,
     seen = 0
   for (let t = from; t < from + seconds; t += DT) {
@@ -82,10 +87,11 @@ const dice =
   (n = 7) =>
   () =>
     (n = (n * 16807) % 2147483647) / 2147483647
-function blow(bvh, spot, p, sight) {
+type Landing = Blow & {top: number; at: T.Vector3}
+function blow(bvh: MeshBVH, spot: Spot, p: T.Vector3, sight: Hideout | null): Landing {
   const s = createSwatter(new T.Scene(), bvh),
     still = new V()
-  let out = null
+  let out: Landing | null = null
   s.start(new V(spot.x, 0, spot.z), BLIND, {yaw: spot.yaw, blind: true})
   for (let i = 0; i < 600 && !out; i++)
     s.update(
@@ -102,7 +108,7 @@ function blow(bvh, spot, p, sight) {
       },
       sight,
     )
-  return out
+  return out!
 }
 test('in the real kitchen the cover holds wherever it hides, and the blows beside it would hit whoever runs into them', async () => {
   const bvh = await kitchen(),
@@ -116,7 +122,7 @@ test('in the real kitchen the cover holds wherever it hides, and the blows besid
       const p = new V(x, 0.0052, z)
       ray.origin.copy(p)
       const h = bvh.raycastFirst(ray, T.DoubleSide, 0, 0.3)
-      if (!h || h.distance < 0.006 || h.face.normal.y > 0) continue
+      if (!h || h.distance < 0.006 || h.face!.normal.y > 0) continue
       hidden++
       const all = places(p.toArray(), p.toArray(), {random})
       assert.equal(all.length, BLOWS)
@@ -176,7 +182,7 @@ test('from one blow to the next the net goes over in one movement', () => {
     p = new V(),
     quiet = {lock() {}, swing() {}, hit() {}},
     was = new V(),
-    far = []
+    far: number[] = []
   s.start(p, BLIND, {yaw: 0.3, blind: true})
   while (!(s.phase === 'leave' && s.t > 0.3)) s.update(1 / 60, p, p, true, quiet)
   was.copy(s.g.position)

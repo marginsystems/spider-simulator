@@ -1,10 +1,55 @@
-// @ts-nocheck
 import {Vector3 as V, Quaternion, MathUtils} from 'three'
+import type {Sway} from './sway.ts'
 import {CAPACITY, RISE} from './net/tower.ts'
 const {clamp, smoothstep} = MathUtils
 const SHOULDER = 0.002
 
-export function createWalkover(s, up, open, sight) {
+export type TowerMember = {
+  id: number
+  pos: V
+  stackLevel?: number
+  sampled?: number | null
+}
+export type Neighbour = Partial<TowerMember> & {
+  pos: V
+  forward: V
+  up?: V
+  vel?: V
+  side?: number
+  life?: number
+  walkable?: boolean
+  live?: boolean
+  recorded?: boolean
+  present?: boolean
+  fresh?: boolean
+  latest?: number[] | null
+  backStep?: number
+  stackKey?: number | null
+  tower?: TowerMember[] | null
+  slot?: number
+  riding?: {line?: Pick<Sway, 'length'>; at: number} | null
+}
+export type StackBase = Neighbour & TowerMember & Required<Pick<Neighbour, 'up' | 'vel'>>
+export type Walker = {
+  pos: V
+  vel: V
+  up: V
+  orientation: Quaternion
+  charging: boolean
+  crowd: Neighbour[]
+  tower: TowerMember[] | null
+  slot: number
+  stackBase: StackBase | null
+  onBack: TowerMember | null
+  stackLevel: number
+  stackClaim: number
+  backStep: number
+  carried: V
+}
+export type Open = (from: V, to: V) => boolean
+export type Sight = (from: V, dir: V, far: number, normal?: V) => number
+
+export function createWalkover(s: Walker, up: V, open: Open, sight: Sight) {
   const rise = new V(),
     tilt = new V(),
     normal = new V(),
@@ -15,7 +60,7 @@ export function createWalkover(s, up, open, sight) {
     radial = new V(),
     top = new V()
   const carried = (s.carried = new V())
-  let life,
+  let life: number | undefined,
     fraction = 1,
     height = 0,
     width = 0,
@@ -39,7 +84,7 @@ export function createWalkover(s, up, open, sight) {
   }
   clear()
 
-  function frame(dt) {
+  function frame(dt: number) {
     duration = dt
     carried.set(0, 0, 0)
     delta.set(0, 0, 0)
@@ -49,7 +94,7 @@ export function createWalkover(s, up, open, sight) {
       !s.crowd.includes(o) ||
       !o.walkable ||
       o.life !== life ||
-      (o.backStep && o.side > 0) ||
+      (o.backStep && o.side! > 0) ||
       (o.live && (!s.slot || s.tower?.[0] !== o)) ||
       o.pos.distanceTo(last) > Math.min(0.035, dt * 0.5 + 0.003)
     ) {
@@ -62,21 +107,21 @@ export function createWalkover(s, up, open, sight) {
         pause = 0
       }
       s.stackLevel = s.slot + 1
-      s.onBack = s.tower[s.slot - 1]
-      if (s.slot === 1 || s.onBack.stackLevel <= s.slot) s.stackClaim = s.stackLevel
+      s.onBack = s.tower![s.slot - 1]
+      if (s.slot === 1 || s.onBack.stackLevel! <= s.slot) s.stackClaim = s.stackLevel
       crest = RISE * s.slot
     }
     delta.subVectors(o.pos, last)
     last.copy(o.pos)
   }
-  function lower(t) {
+  function lower(t: number) {
     fraction = t
     s.pos.sub(rise)
     rise.set(0, 0, 0)
   }
-  function carry(stride, dt, walking) {
+  function carry(stride: V, dt: number, walking: boolean) {
     if (s.stackBase && duration) {
-      if (ascending || (!walking && s.tower?.length > 2)) {
+      if (ascending || (!walking && (s.tower?.length as number) > 2)) {
         center.copy(s.stackBase.pos).addScaledVector(delta, fraction - 1 - dt / duration)
         radial.subVectors(center, s.pos).projectOnPlane(up)
         stride
@@ -101,26 +146,26 @@ export function createWalkover(s, up, open, sight) {
     }
   }
 
-  function pass(o, away, gap, span, advance, dt) {
+  function pass(o: Neighbour, away: V, gap: number, span: number, advance: number, dt: number) {
     if (o === s.stackBase) {
       width = span + SHOULDER
       return true
     }
     if (o.backStep || o.stackKey != null || o.walkable === false || (s.backStep && !s.stackBase)) return true
-    if (!o.walkable || o.up.dot(up) < 0.8) return false
+    if (!o.walkable || o.up!.dot(up) < 0.8) return false
     if (gap > SHOULDER + Math.max(0, advance * dt)) return true
-    const incoming = o.vel.dot(away)
+    const incoming = o.vel!.dot(away)
     if (advance <= 0.005) return true
-    if (incoming > 0.005 && o.side > 0 && !o.tower) return true
+    if (incoming > 0.005 && o.side! > 0 && !o.tower) return true
     if (s.tower && !s.slot) return true
     if (s.onBack || s.charging || advance + incoming <= 0 || !open(s.pos, o.pos)) return false
     const offset = radial.subVectors(o.pos, s.pos).dot(up)
     const levels = o.tower?.length || 1
     const need = RISE * levels + 0.005
     if (levels >= CAPACITY || Math.abs(offset) > 0.004 || sight(o.pos, up, need) < need) return false
-    s.stackBase = o
+    s.stackBase = o as StackBase
     s.stackLevel = s.stackClaim = levels + 1
-    s.onBack = o.tower?.at(-1) || o
+    s.onBack = o.tower?.at(-1) || (o as StackBase)
     life = o.life
     width = span + SHOULDER
     crest = RISE * levels
@@ -130,7 +175,7 @@ export function createWalkover(s, up, open, sight) {
     return true
   }
 
-  function raise(dt) {
+  function raise(dt: number) {
     const o = s.stackBase
     if (!o && !height && !tilt.lengthSq()) return
     let goal = 0
@@ -166,3 +211,5 @@ export function createWalkover(s, up, open, sight) {
   }
   return {frame, lower, carry, pass, raise, clear}
 }
+
+export type Walkover = ReturnType<typeof createWalkover>

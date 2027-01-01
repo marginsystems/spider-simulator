@@ -1,11 +1,12 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {shape} from '../tools/table.ts'
 import {createPlayer} from '../src/player.ts'
+import type {Mode, Player} from '../src/player.ts'
 import {weavePath} from '../src/line-path.ts'
+import type {SilkPath} from '../src/line-path.ts'
 import {GRAB} from '../src/silk-ride.ts'
 import {sighted} from '../src/hunt.ts'
 import {dip} from '../src/view.ts'
@@ -20,8 +21,11 @@ const geometry = new T.BufferGeometry()
 geometry.setAttribute('position', new T.BufferAttribute(await shape(), 3))
 const kitchen = new MeshBVH(geometry)
 
+type Happened = (string | SilkPath | null)[]
+type Woven = {p: Player; events: Happened; path: SilkPath}
+
 function spider(bvh = plane) {
-  const events = []
+  const events: Happened = []
   const p = createPlayer(bvh, {
     jump() {
       events.push('jump')
@@ -41,7 +45,7 @@ function spider(bvh = plane) {
   return {p, events}
 }
 
-function jump(p, yaw = 0, interrupt) {
+function jump(p: Player, yaw = 0, interrupt?: (() => void) | null) {
   p.weave = true
   p.press()
   for (let i = 0; i < 36; i++) {
@@ -63,21 +67,21 @@ function jump(p, yaw = 0, interrupt) {
 }
 
 function clock() {
-  const it = spider(kitchen),
+  const it = spider(kitchen) as Woven,
     {p} = it,
     yaw = (-3 * Math.PI) / 4,
-    top = kitchen.raycastFirst(new T.Ray(new V(-0.6, 0.42, -0.21), up.clone().negate()), T.DoubleSide)
-  p.pos.copy(top.point).addScaledVector(top.face.normal, 0.0052)
+    top = kitchen.raycastFirst(new T.Ray(new V(-0.6, 0.42, -0.21), up.clone().negate()), T.DoubleSide)!
+  p.pos.copy(top.point).addScaledVector(top.face!.normal, 0.0052)
   p.forward.set(-Math.sin(yaw), 0, -Math.cos(yaw))
   for (let i = 0; i < 50; i++) p.update(1 / 60, idle, yaw)
   jump(p, yaw)
-  it.path = it.events[1]
+  it.path = it.events[1] as SilkPath
   return it
 }
-const still = (p, s, input = idle, hz = 60) => {
+const still = (p: Player, s: number, input = idle, hz = 60) => {
   for (let i = 0; i < s * hz && p.riding; i++) step(p, 1 / hz, input)
 }
-function step(p, dt, input) {
+function step(p: Player, dt: number, input: T.Vector2) {
   const q = p.orientation.clone(),
     before = p.pos.clone()
   p.update(dt, input, 0)
@@ -91,12 +95,12 @@ function step(p, dt, input) {
     'clear of solid surfaces: ' + p.pos.distanceTo(p.closest(p.pos, new V())),
   )
 }
-function travel(p, input, hz) {
+function travel(p: Player, input: T.Vector2, hz: number) {
   assert.ok(p.ride(p.line))
   assert.equal(p.mode, 'silk')
   let time = 0,
     hanging = 0
-  const {length} = p.line
+  const {length} = p.line!
   while (p.riding && time < 6) {
     step(p, 1 / hz, input)
     time += 1 / hz
@@ -121,9 +125,9 @@ test('the clock rim blocks a shortcut but the actual jump supports safe rides in
   assert.ok(p.pos.y < 0.006)
   assert.equal(events.at(-1), 'land')
   assert.ok(path && path.points.length <= 48 && path.length < 0.8)
-  assert.equal(p.open(path.points[0], path.points.at(-1)), false, 'a taut line would go through the rim')
+  assert.equal(p.open(path.points[0], path.points.at(-1)!), false, 'a taut line would go through the rim')
   for (let i = 1; i < path.points.length; i++) assert.ok(p.open(path.points[i - 1], path.points[i]))
-  const seen = []
+  const seen: number[][] = []
   for (const hz of [30, 60, 144]) {
     const climb = travel(p, ahead, hz)
     assert.ok(p.pos.y > 0.3, 'up is up')
@@ -146,20 +150,20 @@ test('it stops wherever the keys are let go, hangs there, turns back at once, an
   const {p} = clock()
   assert.ok(p.ride(p.line))
   still(p, 1.4, ahead)
-  const at = p.riding.at,
+  const at = p.riding!.at,
     high = p.pos.y
   still(p, 0.4)
-  const rest = p.riding.at
+  const rest = p.riding!.at
   assert.ok(Math.abs(rest - at) < 0.012, 'it stops within a body length')
   still(p, 8)
   assert.ok(
-    Math.abs(p.riding.at - rest) < 1e-4 && Math.abs(p.pos.y - high) < 0.02 && p.vel.length() < 0.02,
+    Math.abs(p.riding!.at - rest) < 1e-4 && Math.abs(p.pos.y - high) < 0.02 && p.vel.length() < 0.02,
     'and stays',
   )
   still(p, 0.3, back)
   assert.ok(p.pos.y < high - 0.012, 'down')
   still(p, 0.5, ahead)
-  assert.ok(p.riding.v * p.line.rise > 0, 'and up again')
+  assert.ok(p.riding!.v * p.line!.rise > 0, 'and up again')
   for (let i = 0; i < 24; i++) still(p, 0.08, i % 2 ? ahead : back)
   assert.equal(p.mode, 'silk')
 })
@@ -167,11 +171,11 @@ test('it stops wherever the keys are let go, hangs there, turns back at once, an
 test('flat silk is ridden along the view, from either knot', () => {
   const {p} = spider()
   jump(p, 0.57)
-  const {points} = p.line
+  const {points} = p.line!
   for (const hz of [30, 60, 144])
     for (const end of [1, 0]) {
-      const from = end ? points.at(-1) : points[0],
-        to = end ? points[0] : points.at(-1),
+      const from = end ? points.at(-1)! : points[0],
+        to = end ? points[0] : points.at(-1)!,
         yaw = Math.atan2(from.x - to.x, from.z - to.z)
       assert.ok(p.ride(p.line))
       let time = 0
@@ -220,7 +224,7 @@ test('it leaps from anywhere on the silk, where the view aims, also straight dow
 
 test('holding the key in the air catches the strand anywhere, however fast it falls and at any frame rate', () => {
   const {p} = clock(),
-    {sway, length} = p.line
+    {sway, length} = p.line!
   let tried = 0
   for (const hz of [30, 60, 144])
     for (const v of [0.5, 1.5, 3, 4.5])
@@ -242,12 +246,12 @@ test('holding the key in the air catches the strand anywhere, however fast it fa
           tried++
           while (p.mode === 'air' && n++ < hz) p.update(1 / hz, idle, 0)
           assert.equal(p.mode, 'silk', `${hz} Hz, ${v} m/s, ${miss} m aside`)
-          assert.ok(Math.abs(p.riding.at - length * part) < 0.03)
+          assert.ok(Math.abs(p.riding!.at - length * part) < 0.03)
           for (let i = 0; i < hz; i++) step(p, 1 / hz, idle)
           assert.ok(p.riding && p.vel.length() < 0.12, 'the silk takes the fall')
         }
   assert.ok(tried > 90)
-  const fall = (rise, v) => {
+  const fall = (rise: number, v: number) => {
     p.reset()
     p.mode = 'air'
     p.airTime = 0.3
@@ -284,7 +288,7 @@ test('off the silk it is free: the leap does not stick to the strand, a new pres
     p.update(1 / 144, idle, 0)
     assert.equal(p.mode, 'air')
   }
-  p.line.sway.rest(p.line.length * 0.5, p.pos).y += 0.03
+  p.line!.sway.rest(p.line!.length * 0.5, p.pos).y += 0.03
   p.vel.set(0, -0.6, 0)
   p.reach(true)
   for (let i = 0; i < 40 && p.mode === 'air'; i++) p.update(1 / 144, idle, 0)
@@ -311,7 +315,7 @@ test('a press during the push of a leap does not wind up a second one', () => {
   p.release()
   assert.ok(!p.charging && !p.fire)
   n = 0
-  while (p.mode !== 'ground' && n++ < 2000) p.update(1 / 240, idle, 0)
+  while ((p.mode as Mode) !== 'ground' && n++ < 2000) p.update(1 / 240, idle, 0)
   for (let i = 0; i < 60; i++) {
     p.update(1 / 60, idle, 0)
     assert.equal(p.mode, 'ground', 'it stays where it landed')
@@ -324,7 +328,11 @@ test('what it can leap at from the silk is what is in the middle of the view, fr
   for (const pitch of [-0.3, 0.2, 0.7, 1.1])
     for (const first of [0, 1]) {
       const down = dip(pitch, first),
-        fly = a => ({alive: true, trip: 1, pos: new V(0, -Math.sin(a), -Math.cos(a)).multiplyScalar(0.07).add(pos)})
+        fly = (a: number) => ({
+          alive: true,
+          trip: 1,
+          pos: new V(0, -Math.sin(a), -Math.cos(a)).multiplyScalar(0.07).add(pos),
+        })
       if (first) assert.ok(new V(0, -Math.sin(Math.max(-0.6, pitch - 0.2)), -1).angleTo(fly(down).pos.sub(pos)) < 1e-6)
       const middle = fly(down),
         beside = fly(down + 0.3),
@@ -340,13 +348,13 @@ test('a failed pounce creates no silk and a hit detaches a rider into free fall'
   const it = clock().p
   assert.ok(it.ride(it.line))
   still(it, 1.2, ahead)
-  assert.equal(it.riding.hang, 1)
+  assert.equal(it.riding!.hang, 1)
   const at = it.pos.clone()
   assert.ok(it.knock(new V(0.18, 0.5, 0)))
   assert.equal(it.mode, 'air')
   assert.equal(it.riding, null)
   assert.ok(at.equals(it.pos))
-  assert.equal(it.line.sway.loaded, false)
+  assert.equal(it.line!.sway.loaded, false)
   for (let i = 0; i < 90; i++) it.update(1 / 60, idle, 0)
   assert.equal(it.mode, 'ground')
   assert.ok(it.up.y > 0.99)

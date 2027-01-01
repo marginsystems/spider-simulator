@@ -1,4 +1,3 @@
-// @ts-nocheck
 import {createLamps} from '../adventure/lamps.ts'
 import {createJourney} from '../adventure/journey.ts'
 import {ended} from './together.ts'
@@ -74,18 +73,86 @@ import {software} from './pace.ts'
 import {createBreaks} from './breaks.ts'
 import {LIGHT_MENU, PORTAL, createPortal} from './portal.ts'
 import {REMIX} from './remix.config.ts'
+import type {Journey} from '../adventure/journey.ts'
+import type {Towel} from '../adventure/towel.ts'
+import type {SoundArgs, SoundName} from './audio.ts'
+import type {Breaks} from './breaks.ts'
+import type {Camera} from './camera.ts'
+import type {Wardrobe} from './coats.ts'
+import type {Collection} from './collection.ts'
+import type {Cook} from './cook/index.ts'
+import type {Remains} from './crushed.ts'
+import type {Arc, Crumbs, Dust, Tufts} from './effects.ts'
+import type {Flies, Fly} from './flies.ts'
+import type {Tally} from './hud.ts'
+import type {Prey, Side} from './hunt.ts'
+import type {Deed} from './journal.ts'
+import type {Keepsakes} from './keepsakes.ts'
+import type {Lens} from './lens.ts'
+import type {DrawnLine} from './line-art.ts'
+import type {Mirror} from './mirror.ts'
+import type {Nest} from './nest.ts'
+import type {Double} from './net/fused.ts'
+import type {Net} from './net/join.ts'
+import type {Catch, Tape} from './net/tape.ts'
+import type {Note} from './notes.ts'
+import type {Player, PlayerEvents} from './player.ts'
+import type {Profile} from './profile.ts'
+import type {ReturnLine} from './return-line.ts'
+import type {Room} from './room.ts'
+import type {Ending, Game, Screen} from './round.ts'
+import type {Tubes} from './show.ts'
+import type {Silk} from './silk.ts'
+import type {Sky} from './sky.ts'
+import type {Spider} from './spider.ts'
+import type {Dawn} from './stage.ts'
+import type {Blow, Swatter, SwatterEvents} from './swatter.ts'
+import type {Together} from './together.ts'
+import type {Training} from './training.ts'
+import type {View} from './view.ts'
+import type {Drawable} from './warmup.ts'
+import type {Looks, World} from './world.ts'
+
+type Kitchen = World & Looks
+type Hang = Awaited<ReturnType<Towel['fetch']>>
+type Timer = ReturnType<typeof setTimeout> | 0
+type Bite = Omit<Catch, 'points'> | null
+type Hunt = {near: Prey | null; nearest: number}
+type Line = [name: string, value: string | number]
+type Ordered = {resolve(sheet: HTMLCanvasElement): void; reject(why: unknown): void}
+type Dashed = {strokeDashoffset: string | number}
+type Solid = T.Object3D & {isMesh?: boolean; isLine?: boolean; isPoints?: boolean}
+interface Parts {
+  flies: Flies
+  remains: Remains
+  silk: Silk
+  swatter: Swatter
+  crumbs: Crumbs
+  tufts: Tufts
+  arc: Arc
+}
+interface Best {
+  v?: number
+  get(): number
+  set(v: number): void
+}
+interface Lessons {
+  v?: boolean
+  done(): boolean | undefined
+  pass(): void
+}
 
 const V = T.Vector3,
-  {clamp, lerp, smoothstep, damp} = T.MathUtils,
+  {clamp, smoothstep, damp} = T.MathUtils,
   {texts} = REMIX
 const query = new URLSearchParams(location.search),
   TEST = import.meta.env.DEV && query.has('test'),
   coarse = matchMedia('(pointer:coarse)').matches
 if (TEST) {
   window.errs = []
-  for (const k of ['error', 'warn']) {
+  for (const k of ['error', 'warn'] as const) {
     const f = console[k]
-    console[k] = (...a) => {
+    console[k] = (...a: unknown[]) => {
       errs.push(a.map(String).join(' ').slice(0, 1500))
       f(...a)
     }
@@ -95,37 +162,37 @@ const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(58, 1, 0.0035, 14)
 const audio = createAudio(),
   orbit = createOrbit(),
-  cam = createCamera(camera, orbit)
+  cam: Camera & {dusk?: number; dawn?: number; grey?: number} = createCamera(camera, orbit)
 const daylight = createSun(),
   {sun, close} = daylight,
   lamps = REMIX.openKitchen ? createLamps() : null,
   lights = [...daylight.lights, ...(lamps?.all ?? [])],
   wait = createWait()
-let journey,
-  eyesight,
-  lens,
-  world,
-  sky,
-  coming,
-  ground,
-  spider,
-  wardrobe,
-  player,
-  silk,
-  flies,
-  swatter,
-  view,
-  remains,
-  dust,
-  crumbs,
-  tufts,
-  arc,
-  tape,
-  double = null,
-  cook = null,
-  net = null
+let journey: Journey | undefined,
+  eyesight: Mirror | null,
+  lens!: Lens,
+  world!: Kitchen,
+  sky: Sky | null,
+  coming: ReturnType<typeof loadWorld> | undefined,
+  ground: ReturnType<typeof levelGround> | null,
+  spider!: Spider,
+  wardrobe!: Wardrobe,
+  player!: Player,
+  silk!: Silk,
+  flies!: Flies,
+  swatter!: Swatter,
+  view!: View,
+  remains!: Remains,
+  dust!: Dust,
+  crumbs!: Crumbs,
+  tufts!: Tufts,
+  arc!: Arc,
+  tape!: Tape,
+  double: Double | null | undefined = null,
+  cook: Cook | null = null,
+  net: Net | null = null
 
-const best = key => ({
+const best = (key: string): Best => ({
     get() {
       try {
         return Number(localStorage.getItem(key)) || 0
@@ -143,8 +210,8 @@ const best = key => ({
   store = best('spider-best'),
   life = best('spider-life')
 
-const game = {screen: 'loading', note: 0, nest: new V(), ...blank()}
-const collection = createCollection({
+const game = {screen: 'loading', note: 0, nest: new V(), ...blank()} as Game
+const collection: Collection = createCollection({
   game,
   screen: shown,
   pause,
@@ -159,10 +226,10 @@ const collection = createCollection({
   },
 })
 const trials = collection.book
-const training = createTraining({game, pause, catches: trials.catches, audio}),
+const training: Training = createTraining({game, pause, catches: trials.catches, audio}),
   {skills} = training
-let ordered = null
-const profile = createProfile({
+let ordered: Ordered | null = null
+const profile: Profile = createProfile({
   game,
   screen: shown,
   pause,
@@ -178,9 +245,9 @@ const profile = createProfile({
   chime: () => audio.play('star'),
   turn: () => morning(),
 })
-const keepsakes = createKeepsakes({game, onEvent: milestone, openNest}),
+const keepsakes: Keepsakes = createKeepsakes({game, onEvent: milestone, openNest}),
   {pet} = keepsakes
-const nest = createNest({
+const nest: Nest = createNest({
   name: () => pet.name,
   portrait: () => petSwatch(game.coat, pet.mark, true),
   onEvent: milestone,
@@ -188,7 +255,7 @@ const nest = createNest({
   edit: keepsakes.open,
   chime: () => audio.play('star'),
 })
-function milestone(kind, treasure) {
+function milestone(kind: string, treasure?: string) {
   pet.remember(kind)
   visit.event(kind)
   if (kind === 'mission') {
@@ -209,15 +276,15 @@ function openNest() {
       : null,
   )
 }
-function record(kind, live) {
+function record(kind: Deed, live?: boolean) {
   profile.record(kind, live)
   if (kind === 'air') pet.remember('fly')
   pet.remember(kind)
-  nest.record(kind)
+  void nest.record(kind)
 }
-function onWeb(kind) {
+function onWeb(kind: string) {
   milestone(kind)
-  nest.record(kind)
+  void nest.record(kind)
 }
 function home() {
   nest.refresh()
@@ -240,7 +307,7 @@ const goals = createGoals({
 const aims = () => {
   if (game.screen === 'pause') swap($('#story'), goals.draw())
 }
-let originalStory
+let originalStory: string | undefined
 function morning() {
   home()
   if (game.screen === 'pause') flow($('#menu'), aims)
@@ -252,7 +319,7 @@ function morning() {
     if (message) flow($('#menu'), () => swap($('#story'), message))
   }
 }
-function shown(name) {
+function shown(name: Screen) {
   setScreen(name)
   aims()
   if (name === 'spider') keepsakes.draw()
@@ -269,19 +336,18 @@ const watch = new T.Vector2(),
 const input = new T.Vector2()
 let clock = 0,
   wasStep = 0,
-  strand,
+  strand!: ReturnLine,
   tied = false
-const strands = []
+const strands: DrawnLine[] = []
 const tmp = new V(),
   tmp2 = new V(),
-  spin = new V(),
   at = new V()
 
 const portal = createPortal(window, yes => {
   audio.hush(yes)
   soundButton()
 })
-function setScreen(name) {
+function setScreen(name: Screen) {
   portal(name)
   if (name !== game.screen && game.screen !== 'loading') {
     orbit.home()
@@ -303,7 +369,7 @@ function begin() {
   }
   if (!flies || game.screen === 'play') return
   if (ended(net)) {
-    if (net.status === 'none') location.assign(HOME)
+    if (net!.status === 'none') location.assign(HOME)
     else location.reload()
     return
   }
@@ -321,10 +387,10 @@ function begin() {
   hands.lock()
   audio.play('go')
 }
-function shelve(swatted) {
+function shelve(swatted?: boolean) {
   if (game.kept) return
   game.kept = true
-  keep(window.OWA?.ghosts, tape.end(swatted))
+  void keep(window.OWA?.ghosts, tape.end(swatted))
 }
 const leaving = () => {
   if (tape?.enough && !game.over) shelve()
@@ -367,7 +433,7 @@ function restart() {
   setScreen('menu')
   begin()
 }
-const lessons = {
+const lessons: Lessons = {
   done() {
     try {
       return this.v || localStorage.getItem('spider-taught') === '1'
@@ -382,7 +448,7 @@ const lessons = {
     } catch {}
   },
 }
-function coach(real, nearest) {
+function coach(real: number, nearest: number) {
   if (!game.lesson || game.over) return
   game.lesson += real
   if (game.caught) {
@@ -417,14 +483,14 @@ function coach(real, nearest) {
       0,
     )
 }
-function onward(real, guide) {
+function onward(real: number, guide: Fly | null | undefined) {
   if (game.caught !== 1 || !skills.novice || game.over || game.next < 0) return
   if ((game.next += real) > 4.6 && guide?.alive && guide.trip >= 1 && player.mode === 'ground' && !player.charging) {
     game.next = -1
     hint('Follow the arrow to the next one', 3600)
   }
 }
-function below(real) {
+function below(real: number) {
   if (!hanging(player) || !skills.novice || game.over) {
     game.under = 0
     return
@@ -433,22 +499,22 @@ function below(real) {
   game.under += real
   if (was < 1.6 && game.under >= 1.6) hint(`The ${texts.prey[1]} are on top. Crawl over the edge`, 4500)
 }
-function lead(real, {near, nearest}) {
+function lead(real: number, {near, nearest}: Hunt) {
   if (cam.free || game.walked > 0.02) game.led = true
   const off =
-    net && game.lesson && !game.led && near?.trip >= 1 && nearest < 0.25
-      ? wrap(Math.atan2(player.pos.x - near.pos.x, player.pos.z - near.pos.z) - cam.yaw)
+    net && game.lesson && !game.led && (near?.trip as number) >= 1 && nearest < 0.25
+      ? wrap(Math.atan2(player.pos.x - near!.pos.x, player.pos.z - near!.pos.z) - cam.yaw)
       : 0
   cam.swing = damp(cam.swing || 0, clamp(off * 1.6, -0.9, 0.9), 3, real)
   cam.yaw += cam.swing * real
 }
-function pause(cause) {
+function pause(cause?: 'auto' | MouseEvent) {
   if (game.screen !== 'play' || game.over) return
   menu('pause', 'Holding', 'still', goals.line, 'Keep going')
   home()
   visit.event(cause === 'auto' ? 'auto' : 'manual')
 }
-function menu(kind, a, b, text, label, results) {
+function menu(kind: Screen, a: string, b: string, text: string, label: string, results?: Line[]) {
   setScreen(kind)
   hands.clear()
   game.look = 0
@@ -471,7 +537,7 @@ function menu(kind, a, b, text, label, results) {
       r.innerHTML = results.map(([k, v], i) => `<div style="--i:${i}"><dt>${k}</dt><dd>${v}</dd></div>`).join('')
   })
 }
-function finish(reason, by = '') {
+function finish(reason: Ending, by = '') {
   if (game.over || journey?.descending || journey?.active) return
   strand.clear()
   net?.died()
@@ -498,7 +564,7 @@ function finish(reason, by = '') {
     )
   }
 }
-const report = checkpoint => {
+const report = (checkpoint?: boolean) => {
   if (game.score && !net) window.OWA?.score?.(game.score, checkpoint ? {unit: 'pts', checkpoint} : {unit: 'pts'})
 }
 function results() {
@@ -509,17 +575,17 @@ function results() {
   const swat = game.reason === 'swat'
   menu(
     'over',
-    ...(swat
+    ...((swat
       ? texts.swatted
       : game.reason === 'fight'
         ? ['Beaten', 'fairly', 'Three pounces were too many. Keep moving, and be the one who leaps first.']
-        : texts.morning),
+        : texts.morning) as [title: string, still: string, story: string]),
     'Go again',
     [
       [top ? 'New best' : 'Score', game.score.toLocaleString('en')],
-      ...(top || !store.get() ? [] : [['Best', store.get().toLocaleString('en')]]),
+      ...((top || !store.get() ? [] : [['Best', store.get().toLocaleString('en')]]) as Line[]),
       [texts.prey[1][0].toUpperCase() + texts.prey[1].slice(1), game.caught],
-      ...(found().size > game.had ? [['New facts', found().size - game.had]] : []),
+      ...((found().size > game.had ? [['New facts', found().size - game.had]] : []) as Line[]),
       ['Longest', (game.longest * 100).toFixed(1) + ' cm'],
     ],
   )
@@ -531,7 +597,7 @@ function results() {
 const treasure = () => {
   if (net && game.score > life.get()) life.set(game.score)
 }
-function earn(points, p) {
+function earn(points: number, p?: T.Vector3 | null) {
   if (game.over) return
   game.score += points
   treasure()
@@ -540,7 +606,7 @@ function earn(points, p) {
   bump($('#points'))
   if (p) floater(p, '+' + points, camera)
 }
-function caught(p, air, bite, healed = false) {
+function caught(p: T.Vector3, air: boolean, bite: Bite, healed = false) {
   const far = Math.hypot(p.x - player.launch.x, p.z - player.launch.z),
     {points, record: longest} = take(game, air, far)
   tape.caught(bite, points)
@@ -584,11 +650,11 @@ const visit = tellVisit({
 const count = () => {
   $('#have').textContent = found().size + '/' + NOTES.length
 }
-const cards = []
-let up = null,
-  cardTimer = 0,
+const cards: Note[] = []
+let up: Note | null = null,
+  cardTimer: Timer = 0,
   readAt = 0
-const tips = $('#tips')
+const tips = $('#tips') as HTMLButtonElement
 game.tips = true
 try {
   game.tips = localStorage.getItem('spider-tips') !== 'off'
@@ -612,14 +678,14 @@ tips.onclick = () => {
     localStorage.setItem('spider-tips', game.tips ? 'on' : 'off')
   } catch {}
 }
-function hint(text, ms) {
+function hint(text: string, ms?: number) {
   if (game.tips || !text) showHint(text, ms)
 }
 const PAUSE = 12000
 const quiet = () =>
   performance.now() > readAt && !player.charging && player.mode === 'ground' && swatter.phase === 'away' && !game.over
 const reading = () => game.lesson && game.walked < 0.05 && !game.longest && !game.over
-function learn(id) {
+function learn(id: string) {
   const n = !reading() && find(id)
   if (!n) return
   count()
@@ -652,7 +718,7 @@ function nextCard() {
   game.calm = 0
   $('#card').classList.add('on')
   audio.play('note')
-  const text = $('#cardText'),
+  const text = $<Parameters<typeof roll>[0]>('#cardText'),
     bare = getComputedStyle(text).display === 'none'
   let time = bare ? 6 : n.text.length / 15 + 4
   roll(text, false)
@@ -678,8 +744,8 @@ function shut() {
   clearTimeout(cardTimer)
   cardTimer = setTimeout(nextCard, 450)
 }
-const again = new Set()
-function chat(dt, nearest) {
+const again = new Set<string>()
+function chat(dt: number, nearest: number) {
   if (
     game.lesson ||
     up ||
@@ -721,7 +787,7 @@ function openNotes() {
 function closeNotes() {
   if (game.screen === 'notes') setScreen(game.from === 'pause' ? 'pause' : game.from || 'menu')
 }
-function page(i) {
+function page(i: number) {
   orbit.home()
   cam.settle = cam.side = 0
   game.note = i = (i + NOTES.length) % NOTES.length
@@ -758,7 +824,7 @@ $('#next').onclick = () => page(game.note + 1)
 count()
 document.body.classList.toggle('arcade', !!window.OWA)
 const able = REMIX.openKitchen
-async function enter(room) {
+async function enter(room: string) {
   if (net) return
   const {join} = await import('./net/join.ts')
   if (net || lifecycle.disposed) return
@@ -800,11 +866,11 @@ morning()
 if (!PORTAL && window.OWA?.open)
   $('#maker').onclick = e => {
     e.preventDefault()
-    OWA.open($('#maker').href)
+    OWA.open!(($('#maker') as HTMLAnchorElement).href)
   }
 else if (window.OWA) $('#maker').removeAttribute('href')
 
-function leap(down) {
+function leap(down: boolean) {
   if (down && journey?.path?.crossing) return
   $('#leap').classList.toggle('down', down)
   if (
@@ -839,7 +905,7 @@ const hands = createInput({
       ? 'home'
       : training.open
         ? 'skills'
-        : together.openDialog
+        : (together as Together & {openDialog?: boolean}).openDialog
           ? 'rooms'
           : profile.photo.open
             ? 'photo'
@@ -897,7 +963,7 @@ function slacken() {
     room = Math.min(room, player.closest(tmp.lerpVectors(player.tie, b, t), tmp2).distanceTo(tmp) * 0.6 - 0.0002)
   silk.leave(player.tie, b, Math.max(0, room), 3)
 }
-const events = {
+const events: PlayerEvents = {
   flight: (before, pos) => {
     if (!journey?.active) net?.flight(before, pos)
   },
@@ -907,12 +973,12 @@ const events = {
   caught: speed => {
     audio.play('caught', clamp(speed / 1.4, 0, 1))
     tied = true
-    if (player.tie.distanceTo(player.riding.grip) > 0.01 && !player.tether)
-      silk.leave(player.tie, player.riding.grip, 0, 1.2)
+    if (player.tie.distanceTo(player.riding!.grip) > 0.01 && !player.tether)
+      silk.leave(player.tie, player.riding!.grip, 0, 1.2)
   },
   jump: () => {
     if (journey?.active) {
-      net.streetJump()
+      net!.streetJump()
       audio.play('jump')
       return
     }
@@ -956,7 +1022,7 @@ let filmed = FILM
 const swat = {
   lock: () => audio.play('lock'),
   swing: () => audio.play('swing'),
-  hit({hit, saved, close}, p, floor) {
+  hit({hit, saved, close}: Partial<Blow>, p: T.Vector3, floor: number) {
     const d = p.distanceTo(player.pos),
       roofed = sight.roof && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 0.06
     audio.play(roofed ? 'thud' : 'slam')
@@ -1000,7 +1066,7 @@ const swat = {
       game.score += DODGE
       treasure()
       trials.dodge(game.score)
-      nest.record('dodge')
+      void nest.record('dodge')
       pet.remember('dodge')
       $('#points').textContent = game.score.toLocaleString('en')
       bump($('#points'))
@@ -1009,8 +1075,8 @@ const swat = {
     }
   },
 }
-const swatOnCloth = {...swat, hit: (blow, ...at) => swat.hit(journey.level ? blow : {}, ...at)}
-function control(dt) {
+const swatOnCloth: SwatterEvents = {...swat, hit: (blow, ...at) => swat.hit(journey!.level ? blow : {}, ...at)}
+function control(dt: number) {
   hands.way(input)
   if (game.over || game.screen !== 'play') input.set(0, 0)
   if (input.length() < 0.1) {
@@ -1023,7 +1089,7 @@ function control(dt) {
   if (player.mode === 'ground') player.plan(input, cam.heading(), player.charging ? target() : null)
   else if (player.mode === 'silk' && player.charging) player.plan(still, cam.yaw, target(), cam.pitch)
 }
-function rules(dt, real) {
+function rules(dt: number, real: number) {
   watched(dt)
   if (game.over) {
     const done = fade(game, real, dt),
@@ -1044,11 +1110,11 @@ function rules(dt, real) {
   if (lapsed) $('#combo').classList.remove('on')
   if (game.combo) $('#combo').style.setProperty('--left', (game.comboTime / REMIX.round.comboSeconds).toFixed(2))
   if (ticked) {
-    $('#time').textContent = shown
+    $<Tally>('#time').textContent = shown
     if (late) audio.play('tick')
     $('#clock').classList.toggle('late', late)
   }
-  $('#ring').style.strokeDashoffset = 1 - Math.max(0, game.time / ROUND)
+  ;($('#ring').style as Dashed).strokeDashoffset = 1 - Math.max(0, game.time / ROUND)
   if (out) {
     learn('sleep')
     finish('time')
@@ -1115,14 +1181,14 @@ function target() {
   game.prey = best || (player.leaping ? game.prey : null)
   return best && at.copy(best.pos)
 }
-const above = at => {
+const above = (at: T.Vector3) => {
   ray.origin.copy(at)
   ray.direction.set(0, 1, 0)
   return world.bvh.raycastFirst(ray, T.DoubleSide, 0, 0.3)?.distance ?? Infinity
 }
 const exposed = (at = player.pos) => above(at) === Infinity
 const sight = {covered: false, roof: false, high: 0, at: new V(), out: 0}
-function watched(dt) {
+function watched(dt: number) {
   const {pos, mode, up} = player,
     near =
       game.screen === 'play' &&
@@ -1142,16 +1208,16 @@ function watched(dt) {
     if ((sight.out += dt) > 0.3) game.held = 0
   }
 }
-function lostYou(first) {
+function lostYou(first: boolean) {
   audio.play('warn')
   if (first) toast('They lost you · Hold still', false, 2200)
 }
 const ray = new T.Ray(),
   UP = new V(0, 1, 0),
-  wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
+  wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 let ticked = 0,
   slid = 0
-function silkSounds(real) {
+function silkSounds(real: number) {
   const claws = spider.gait.taken(),
     r = player.riding
   ticked += real
@@ -1169,7 +1235,7 @@ function silkSounds(real) {
 }
 function shadeGround() {
   const b = blockers.value,
-    set = (i, p, r) => b[i].set(p.x, p.y, p.z, r)
+    set = (i: number, p: T.Vector3, r: number) => b[i].set(p.x, p.y, p.z, r)
   set(0, tmp.set(0, 0.2, 3.6).applyMatrix4(spider.root.matrixWorld), 0.0043)
   set(1, tmp.set(0, 0.2, -7.4).applyMatrix4(spider.root.matrixWorld), 0.0046)
   spider.legs.forEach((l, i) =>
@@ -1187,15 +1253,17 @@ function shadeGround() {
     : flies.flies
         .filter(f => f.g.visible && f.held <= 0)
         .sort((p, q) => p.pos.distanceToSquared(player.pos) - q.pos.distanceToSquared(player.pos))
-  for (let i = 0; i < 4; i++) close[i] ? set(10 + i, close[i].pos, 0.0024) : b[10 + i].set(0, -9, 0, 0)
+  for (let i = 0; i < 4; i++)
+    if (close[i]) set(10 + i, close[i].pos, 0.0024)
+    else b[10 + i].set(0, -9, 0, 0)
 }
 const nerve = createNerve(),
   marks = createMarks(camera),
   reticle = $('#reticle')
-const wayUp = {pos: new V(), side: null}
-function interfaceMarks(near) {
+const wayUp: {pos: T.Vector3; side: Side | null} = {pos: new V(), side: null}
+function interfaceMarks(near: Prey | null) {
   const playing = game.screen === 'play' && !game.over
-  const ready = playing && player.mode === 'ground' && !player.charging && !!target() && !game.prey.foe
+  const ready = playing && player.mode === 'ground' && !player.charging && !!target() && !game.prey!.foe
   const locked = playing && player.charging && player.prey && game.prey?.alive
   const duel = game.prey?.foe && (player.charging || player.leaping)
   if (coarse) {
@@ -1211,14 +1279,14 @@ function interfaceMarks(near) {
   marks(ready || locked || duel ? game.prey : under ? wayUp : near, player, playing, ready)
 }
 const quat = new T.Quaternion()
-let tubes = null
+let tubes: Tubes | null = null
 const still = new T.Vector2(),
   spinner = new V(),
   idleLook = new T.Vector2(),
   idle = new T.Vector2(),
   idle0 = new T.Vector2()
 const seen = () => ({game, player, spider, view, bvh: world.bvh, clock})
-function tick(real) {
+function tick(real: number) {
   measure()
   signals.update()
   net?.step(real)
@@ -1274,7 +1342,7 @@ function tick(real) {
       journey.move(real)
       spider.root.updateMatrixWorld(true)
       if (game.trail && before !== game.trail && game.screen === 'play') {
-        nest.record(game.trail)
+        void nest.record(game.trail)
         pet.remember(game.trail)
         if (['floor', 'pipes', 'garden', 'reunion'].includes(game.trail)) visit.event(game.trail)
       }
@@ -1286,9 +1354,9 @@ function tick(real) {
     cam.open = damp(cam.open, 0.19, 12, real)
     hairScreen.value.set(...lens.size())
     daylight.follow(player.pos, 0.132)
-    net.afterFrame(real)
+    net!.afterFrame(real)
     shadeGround()
-    eyesight.update(false)
+    eyesight!.update(false)
     profile.update(camera, player)
     journey.reflect()
     expose(real, game.screen === 'play')
@@ -1299,7 +1367,7 @@ function tick(real) {
         const sheet = document.createElement('canvas')
         sheet.width = lens.renderer.domElement.width
         sheet.height = lens.renderer.domElement.height
-        sheet.getContext('2d').drawImage(lens.renderer.domElement, 0, 0)
+        sheet.getContext('2d')!.drawImage(lens.renderer.domElement, 0, 0)
         shot.resolve(sheet)
       } catch (e) {
         shot.reject(e)
@@ -1314,7 +1382,7 @@ function tick(real) {
     audio.update({})
     if ((game.still += real) < 2.5) {
       cam.frame(0, real, seen())
-      arc?.(real, player, game.screen === 'play')
+      arc?.(real, player, (game.screen as Screen) === 'play')
       interfaceMarks(null)
       expose(real, false)
     }
@@ -1326,7 +1394,7 @@ function tick(real) {
     game.film = Math.min(1, game.film + real * 2.2 * (0.15 + game.film))
   const dt = game.screen === 'spider' ? real : real * Math.min(game.slow, game.film)
   clock += dt
-  if (game.cheer > 0) game.cheer -= real
+  if (game.cheer! > 0) game.cheer! -= real
   const playing = game.screen === 'play'
   control(dt)
   if (playing) {
@@ -1345,7 +1413,7 @@ function tick(real) {
     if (turn > 0.06) {
       if (turn > 3) tmp.addScaledVector(tmp2.crossVectors(player.up, player.forward), 0.3)
       player.forward.lerp(tmp, 1 - Math.exp(-dt * 3.4)).normalize()
-      player.up && player.update(0, input, cam.yaw)
+      if (player.up) player.update(0, input, cam.yaw)
     }
   }
   const book = game.screen === 'notes',
@@ -1359,7 +1427,7 @@ function tick(real) {
       leaf === 'wave'
         ? tale.wave
         : intro
-          ? Math.sin(clock * 0.7) > 0.55 || game.cheer > 0
+          ? Math.sin(clock * 0.7) > 0.55 || game.cheer! > 0
             ? 1
             : 0
           : hello || (curious && game.idle > 4.6 && game.idle % 6 < 2.6)
@@ -1437,7 +1505,7 @@ function tick(real) {
     ready: Math.max(game.pose, tale.ready, player.charging ? smoothstep(player.ready, 0, 0.16) : 0),
     squash: flat,
     beaten: lost ? 1 : 0,
-    hurt: game.hurt > 0 ? 1 : 0,
+    hurt: game.hurt! > 0 ? 1 : 0,
     threat: (playing && !game.over && !player.charging && game.threat) || 0,
     since: game.over,
     hold: flies ? flies.holding() : 0,
@@ -1456,7 +1524,7 @@ function tick(real) {
     audio.play('step', clamp(player.vel.length() / 0.19, 0, 1))
   }
   spider.root.updateMatrixWorld(true)
-  let hunt = {near: null, nearest: 9}
+  let hunt: Hunt = {near: null, nearest: 9}
   if (flies && (net || !['coats', 'notes', 'spider'].includes(game.screen))) {
     hunt = flies.update(
       dt,
@@ -1476,7 +1544,7 @@ function tick(real) {
           hint(`Running scares ${texts.prey[1]}. ` + (coarse ? 'Push gently' : 'Hold Shift to creep closer'))
       },
     )
-    const guide = playing && net?.guide
+    const guide = (playing && net?.guide) as Fly | null | undefined
     if (guide?.alive && guide.trip >= 1 && hunt.nearest > 0.1)
       hunt = {near: guide, nearest: guide.pos.distanceTo(player.pos)}
     if (playing) {
@@ -1509,7 +1577,7 @@ function tick(real) {
   net?.afterFrame(real)
   arc?.(real, player, game.screen === 'play')
   lab(real, player, playing && !game.over && game.tips && !(coarse && skills.novice))
-  if (cam.first > 0.002) {
+  if (cam.first! > 0.002) {
     gazeTo.set(Math.sin(clock * 1.3) * 0.22, Math.sin(clock * 2.1) * 0.07)
     if (hunt.near) {
       tmp.copy(hunt.near.pos).applyMatrix4(camera.matrixWorldInverse)
@@ -1540,10 +1608,10 @@ function tick(real) {
   daylight.follow(tmp, playing || game.screen === 'over' ? 0.13 : 0.055)
   dust.time.value = clock
   dust.open.value = field.settled.value
-  dust.map.value = sun.shadow.map?.texture
+  dust.map.value = sun.shadow.map?.texture as T.Texture
   dust.matrix.value.copy(sun.shadow.matrix)
   tmp.subVectors(camera.position, player.pos).normalize()
-  eyesight.update(tmp.dot(player.forward) > -0.35, coarse && game.screen === 'play' ? 3 : 1)
+  eyesight!.update(tmp.dot(player.forward) > -0.35, coarse && game.screen === 'play' ? 3 : 1)
   shadeGround()
   interfaceMarks(hunt.near)
   audio.update({fly: hunt.nearest, level: playing ? clamp(game.combo / 5 + (player.charging ? 0.3 : 0), 0.15, 1) : 0})
@@ -1552,7 +1620,7 @@ function tick(real) {
   expose(real, playing)
 }
 function develop() {
-  const {resolve, reject} = ordered
+  const {resolve, reject} = ordered!
   ordered = null
   try {
     resolve(
@@ -1570,7 +1638,7 @@ function develop() {
     reject(e)
   }
 }
-function expose(real, playing) {
+function expose(real: number, playing: boolean) {
   const speed = player.leaping ? 0 : clamp((player.vel.length() - 0.7) * 0.9, 0, 1)
   close.shadow.radius = turn.value = (turn.value + 1) % 32
   const below = smoothstep(-player.pos.y, 0.08, 0.57)
@@ -1596,7 +1664,7 @@ const SHADE = 2.5,
   ROOF = 3.8,
   HANG = 9
 let iris = 1
-function adapt(real) {
+function adapt(real: number) {
   ray.origin.copy(player.pos).addScaledVector(player.up, 0.003)
   ray.direction.copy(world.sunDir)
   const shade = world.bvh.raycastFirst(ray, T.DoubleSide) ? 1 : 0
@@ -1606,20 +1674,21 @@ function adapt(real) {
   iris = damp(iris, open, shade ? 1.6 : 3, real)
   return EXPOSURE * iris
 }
-let room = null,
+let room: Room | null = null,
   tornDown = false,
-  sharpenTimer = 0,
-  breaks = null
+  sharpenTimer: Timer = 0,
+  breaks: Breaks | null = null
 const lifecycle = createLifecycle({
   onFrame: loop,
   onHide: leaving,
   onDispose: disposeAll,
 })
-const frame = () => (lifecycle.disposed ? Promise.resolve() : new Promise(r => requestAnimationFrame(r)))
+const frame = (): Promise<number | void> =>
+  lifecycle.disposed ? Promise.resolve() : new Promise<number | void>(r => requestAnimationFrame(r))
 const steady = async () => {
   while (lifecycle.lost && !lifecycle.disposed) await frame()
 }
-function survive(canvas) {
+function survive(canvas: HTMLCanvasElement) {
   lifecycle.watchContext(canvas, {
     restore: () => world?.send?.(),
     onRestored() {
@@ -1706,7 +1775,7 @@ function disposeAll() {
 }
 let faults = 0,
   awake = false
-function loop(ms) {
+function loop(ms: number) {
   if (window.__manual || lifecycle.lost || lifecycle.disposed || faults > 30) return
   try {
     if (game.screen === 'loading') wait.step(Math.min(0.1, ms / 1000))
@@ -1722,7 +1791,7 @@ function loop(ms) {
     if (++faults > 30) stuck('Something went wrong in the kitchen.')
   }
 }
-function stuck(why) {
+function stuck(why: string) {
   if (wait.failed || lifecycle.disposed) return
   if (game.screen !== 'over') {
     report()
@@ -1733,11 +1802,11 @@ function stuck(why) {
   menu('over', 'Stuck', 'still', why + ' Your best score is safe.', 'Load again')
 }
 
-let dawn = null
-const mark = step => performance.mark?.('boot: ' + step)
+let dawn: Dawn | null = null
+const mark = (step: string) => performance.mark?.('boot: ' + step)
 async function start() {
-  lens = createLens($('#world'), scene, camera, sun)
-  survive($('#world'))
+  lens = createLens($('#world') as HTMLCanvasElement, scene, camera, sun)
+  survive($('#world') as HTMLCanvasElement)
   soft = software(lens.renderer.getContext())
   if (soft && !TEST)
     flow($('#menu'), () => {
@@ -1750,7 +1819,7 @@ async function start() {
     total = files(LOOK).reduce((sum, f) => sum + __SIZES__[f], 0)
   if (lifecycle.disposed) return
   ground = levelGround()
-  world = {bvh: ground, sunDir: new V(...level.sun).normalize()}
+  world = {bvh: ground, sunDir: new V(...level.sun).normalize()} as Kitchen
   daylight.rise(world.sunDir, level.sunEnergy, LOOK)
   const stage = createStage(scene, START.at)
   scene.add(...lights)
@@ -1766,7 +1835,7 @@ async function start() {
     able ? clothShape : null,
   )
   const towel = able ? createTowel() : null
-  let cloth = null
+  let cloth: Hang | null | undefined = null
   const woven = coming.looks
     .then(() => towel?.fetch())
     .then(put => {
@@ -1775,7 +1844,7 @@ async function start() {
   woven.catch(() => {})
   const others = able ? import('./net/join.ts').catch(() => null) : null
   room = createRoom(renderer, scene, sun)
-  const fur = [],
+  const fur: T.BufferGeometry[] = [],
     density = Number(query.get('fur')) || (coarse ? 0.45 : 1) * REMIX.spider.fur,
     twin = () => alike(fur, () => createSpider({density}))
   spider = twin()
@@ -1812,7 +1881,7 @@ async function start() {
   const joining = await others,
     few = coarse ? await import('./net/fused.ts').catch(() => null) : null
   if (lifecycle.disposed) return
-  const parts = {flies: createFlies(scene, bvh)}
+  const parts = {flies: createFlies(scene, bvh)} as Parts
   if (towel) scene.add(towel)
   const soon = new Set(scene.children)
   Object.assign(parts, {
@@ -1827,7 +1896,7 @@ async function start() {
   const stand = few?.stand(spider)
   if (stand) {
     scene.add(stand.group)
-    camera.layers.enable(few.LAYER)
+    camera.layers.enable(few!.LAYER)
   }
   const late = scene.children.filter(o => !soon.has(o))
   scene.remove(...late)
@@ -1858,11 +1927,11 @@ async function start() {
       await frame()
       await steady()
     },
-    drawn = roots => {
-      const list = []
+    drawn = (roots: T.Object3D[]) => {
+      const list: Drawable[] = []
       for (const r of roots)
-        r.traverse(o => {
-          if (o.isMesh || o.isLine || o.isPoints) list.push(o)
+        r.traverse((o: Solid) => {
+          if (o.isMesh || o.isLine || o.isPoints) list.push(o as Drawable)
         })
       return list
     }
@@ -1901,7 +1970,7 @@ async function start() {
   mark('drawn')
   await looks
   mark('pictures')
-  const early = cloth
+  const early = cloth as Hang | null | undefined
   await early?.(renderer, pause)
   await steady()
   if (lifecycle.disposed) return
@@ -1926,9 +1995,9 @@ async function start() {
   strand = createReturnLine({
     player,
     skills,
-    button: $('#weave'),
+    button: $('#weave') as HTMLButtonElement,
     toast,
-    sound: (name, ...a) => audio.play(name, ...a),
+    sound: (name: SoundName, ...a: SoundArgs) => audio.play(name, ...a),
     hint: (text, ms) => hint(text, ms),
     touch: coarse,
   })
@@ -1939,11 +2008,11 @@ async function start() {
   if (able)
     journey = createJourney({
       pause,
-      calm: hurried => breaks?.before(15_000, hurried),
+      calm: (hurried: () => boolean) => breaks?.before(15_000, hurried),
       nerve,
       struckFrom,
       towel,
-      lamps,
+      lamps: lamps!,
       twin,
       say: showHint,
       kitchen: world.scene,
@@ -1952,7 +2021,7 @@ async function start() {
       camera,
       player,
       bvh,
-      net,
+      net: net!,
       cam,
       lens,
       spider,
@@ -1984,7 +2053,7 @@ async function start() {
         lab(0, player, false)
         hint('')
       },
-      resume(look) {
+      resume(look: T.Vector3) {
         cam.blend = 0
         cam.fov = camera.fov
         cam.aim.subVectors(look, player.pos)
@@ -1997,27 +2066,27 @@ async function start() {
   wait.done()
   together.draw()
   profile.refresh()
-  $('#dailyHint').disabled =
-    $('#nestShortcut').disabled =
-    $('#mySpider').disabled =
-    $('#skills').disabled =
-    $('#collection').disabled =
+  ;($('#dailyHint') as HTMLButtonElement).disabled =
+    ($('#nestShortcut') as HTMLButtonElement).disabled =
+    ($('#mySpider') as HTMLButtonElement).disabled =
+    ($('#skills') as HTMLButtonElement).disabled =
+    ($('#collection') as HTMLButtonElement).disabled =
     tips.disabled =
       false
   if (pet.name) game.cheer = 2.2
   morning()
   const behind = lens
     .warm(compileView(drawn(late)), () => {}, pause)
-    .catch(e => console.info('Some shaders come later:', e.message))
+    .catch((e: Error) => console.info('Some shaders come later:', e.message))
     .then(() => {
       if (lifecycle.disposed) return
       scene.add(...late)
-      return lens.rehearse(drawn(late), lights, sky.texture, pause, {shadows: true})
+      return lens.rehearse(drawn(late), lights, sky!.texture, pause, {shadows: true})
     })
-    .catch(e => {
+    .catch((e: Error) => {
       if (!lifecycle.disposed) console.info('Some shaders come later:', e.message)
     })
-  behind.then(() => {
+  void behind.then(() => {
     mark('others')
     if (!lifecycle.disposed) double = stand
   })
@@ -2027,11 +2096,11 @@ async function start() {
       .then(() => {
         if (!lifecycle.disposed) return cloth?.(renderer, pause, true)
       })
-      .catch(e => {
+      .catch((e: Error) => {
         if (!lifecycle.disposed) console.info('The towel stays plain:', e.message)
       })
-  const rest = ms =>
-    new Promise(r => {
+  const rest = (ms: number) =>
+    new Promise<void>(r => {
       if (lifecycle.disposed) return r()
       sharpenTimer = setTimeout(() => {
         sharpenTimer = 0
@@ -2044,21 +2113,21 @@ async function start() {
   breaks = createBreaks({rest, playing: () => game.screen === 'play', gone: () => lifecycle.disposed})
   rest(1500)
     .then(begun)
-    .then(() => breaks.before(45_000))
+    .then(() => breaks!.before(45_000))
     .then(() => {
       if (!lifecycle.disposed)
         return world.sharpen(async () => {
-          await rest(game.screen !== 'play' ? 30 : breaks.strained ? 900 : 120)
+          await rest(game.screen !== 'play' ? 30 : breaks!.strained ? 900 : 120)
           if (!lifecycle.disposed) await frame()
         })
     })
-    .catch(e => {
+    .catch((e: Error) => {
       if (!lifecycle.disposed) console.info('It stays a little softer:', e.message)
     })
-  behind
+  void behind
     .then(() => rest(2500))
     .then(begun)
-    .then(() => breaks.before(60_000))
+    .then(() => breaks!.before(60_000))
     .then(() => (lifecycle.disposed ? null : import('./cook/index.ts')))
     .then(m => {
       if (!m || lifecycle.disposed) return
@@ -2067,15 +2136,15 @@ async function start() {
         room: world.scene,
         renderer: lens.renderer,
         swatter: parts.swatter,
-        lean: () => PHONE || breaks.strained,
+        lean: () => PHONE || breaks!.strained,
       })
       if (TEST) window.cook = cook
       return cook.ready
     })
-    .catch(e => {
+    .catch((e: Error) => {
       if (!lifecycle.disposed) console.info('Nobody is at breakfast:', e.message)
     })
-    .then(() => (PHONE ? null : breaks.before(180_000)))
+    .then(() => (PHONE ? null : breaks!.before(180_000)))
     .then(() => {
       if (!lifecycle.disposed && !PHONE) return journey?.prepare()
     })

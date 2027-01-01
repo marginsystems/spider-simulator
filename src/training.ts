@@ -1,16 +1,25 @@
-// @ts-nocheck
 import {createSkills, levels, starXP, traits} from './skills.ts'
 import {$} from './hud.ts'
+import type {Audio} from './audio.ts'
+import type {Game} from './round.ts'
+import type {Trait} from './skills.ts'
 
-const labels = {
+interface TrainingOptions {
+  game: Pick<Game, 'screen'>
+  pause: () => void
+  catches: number
+  audio?: Pick<Audio, 'play'>
+}
+
+const labels: Record<Trait, [label: string, description: string, path: string]> = {
   spring: ['Pounce', 'Push rivals 8% harder per rank', 'M3 19c1-8 6-13 15-13M14 2l5 4-4 5M4 21h16'],
   grip: ['Grip', 'Take 10% less push per rank', 'M12 2 3 6v5q1 7 9 11 8-4 9-11V6zM8 12l3 3 5-6'],
   mend: ['Mend', 'Heal 1s sooner per rank', 'M4 8a9 9 0 1 1 0 8M4 3v5h5M9 12h6m-3-3v6'],
 }
 
-export function createTraining({game, pause, catches, audio}) {
-  const panel = $('#training'),
-    opener = $('#skills'),
+export function createTraining({game, pause, catches, audio}: TrainingOptions) {
+  const panel = $('#training') as HTMLDialogElement,
+    opener = $('#skills') as HTMLButtonElement,
     meter = $('#level')
   const skills = createSkills({catches, changed: draw})
   const buttons = traits.map(k => {
@@ -25,7 +34,7 @@ export function createTraining({game, pause, catches, audio}) {
     $('#traits').append(b)
     return b
   })
-  function draw(up, star) {
+  function draw(up?: number, star?: boolean) {
     const {xp, level, free, peace, ranks, stars, toStar} = skills,
       next = levels[level],
       start = levels[level - 1]
@@ -54,13 +63,13 @@ export function createTraining({game, pause, catches, audio}) {
     $('#unused').textContent = free + ' skill point' + (free === 1 ? '' : 's')
     $('#peace').textContent = peace ? 'On' : 'Off'
     $('#peace').setAttribute('aria-pressed', peace)
-    $('#refund').disabled = level - 1 === free
+    ;($('#refund') as HTMLButtonElement).disabled = level - 1 === free
     document.body.classList.toggle('peaceful', peace)
     for (const [i, b] of buttons.entries()) {
       const k = traits[i],
         n = ranks[k]
-      b.querySelector('span').textContent = n + '/3'
-      b.querySelector('b').textContent = n === 3 ? '✓' : '+'
+      b.querySelector('span')!.textContent = n + '/3'
+      b.querySelector('b')!.textContent = n === 3 ? '✓' : '+'
       b.disabled = !free || n === 3
       b.setAttribute('aria-label', labels[k][0] + ', rank ' + n + ' of 3. ' + labels[k][1])
     }
@@ -68,7 +77,7 @@ export function createTraining({game, pause, catches, audio}) {
       audio?.play(star ? 'star' : 'level')
       const flash = document.createElement('span')
       if (star) flash.textContent = '★ Star ' + stars + ' earned!'
-      else flash.innerHTML = `<b>Level ${+level} · </b>+${+up} skill point${up > 1 ? 's' : ''}`
+      else flash.innerHTML = `<b>Level ${+level} · </b>+${+up!} skill point${up! > 1 ? 's' : ''}`
       flash.setAttribute('role', 'status')
       meter.querySelector('span')?.remove()
       meter.append(flash)
@@ -99,3 +108,5 @@ export function createTraining({game, pause, catches, audio}) {
     },
   }
 }
+
+export type Training = ReturnType<typeof createTraining>

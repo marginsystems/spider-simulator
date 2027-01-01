@@ -1,12 +1,17 @@
-// @ts-nocheck
 import * as T from 'three'
 
+export type Leak = {x: number; z: number; period: number; offset: number; r: number}
+export type Pool = 'seep' | 'channel' | 'spill'
+export type Ripples = {waves: T.IUniform<T.Vector4[]>; activeWaves: T.IUniform<number>}
+type Tap = {point: T.Vector4; born: number; pool: Pool | null}
+export type Bead = {age: number; y: number; radius: number; height: number}
+
 export const filmY = -0.0018
-export const leaks = [
+export const leaks: Leak[] = [
   {x: -0.116, z: 1.378, period: 1.64, offset: 0.38, r: 0.00265},
   {x: -0.116, z: 1.001, period: 2.32, offset: 1.75, r: 0.00215},
 ]
-const {min, max, sin, cos, hypot, sqrt} = Math
+const {min, sin, cos, hypot, sqrt} = Math
 const g = 9.81
 const capillary = 0.053
 const limit = 12
@@ -22,7 +27,7 @@ export const stain = `
     return r+.055*sin(d.y*361.+sin(d.x*223.))+.028*sin(d.x*717.+d.y*224.);
   }`
 
-export function footprint(x, y, z) {
+export function footprint(x: number, y: number, z: number): Pool | null {
   if (y > 0.0095) return null
   if (z > 0.515 && z < 1.665) {
     if (x > 0.093 && x < 0.229) return 'channel'
@@ -49,25 +54,25 @@ export function footprint(x, y, z) {
 }
 
 export function waterMotion() {
-  const pools = {}
-  for (const name of ['seep', 'channel', 'spill']) {
+  const pools = {} as Record<Pool, Ripples>
+  for (const name of ['seep', 'channel', 'spill'] as const) {
     pools[name] = {waves: {value: Array.from({length: limit}, () => new T.Vector4())}, activeWaves: {value: 0}}
   }
-  const taps = Array.from({length: limit}, () => ({point: new T.Vector4(), born: 0, pool: null}))
+  const taps = Array.from({length: limit}, (): Tap => ({point: new T.Vector4(), born: 0, pool: null}))
   let slot = 0,
     lastTime = -1,
-    wet = null,
+    wet: Pool | null = null,
     lastX = 0,
     lastZ = 0,
     remaining = 0
-  function strike(pool, x, z, t, strength) {
+  function strike(pool: Pool, x: number, z: number, t: number, strength: number) {
     const tap = taps[slot]
     tap.pool = pool
     tap.born = t
     tap.point.set(pool === 'channel' ? T.MathUtils.clamp(x, 0.099, 0.223) : x, z, 0, strength)
     slot = (slot + 1) % limit
   }
-  function update(t, {x, y, z}) {
+  function update(t: number, {x, y, z}: T.Vector3Like) {
     const pool = footprint(x, y, z),
       dx = x - lastX,
       dz = z - lastZ,
@@ -97,7 +102,7 @@ export function waterMotion() {
     lastTime = t
     lastX = x
     lastZ = z
-    for (const name in pools) pools[name].activeWaves.value = 0
+    for (const name in pools) pools[name as Pool].activeWaves.value = 0
     for (const tap of taps) {
       if (!tap.pool || t - tap.born >= 0.63) continue
       const pass = pools[tap.pool]
@@ -108,7 +113,7 @@ export function waterMotion() {
   return {pools, update, limit}
 }
 
-export function bead(t, leak, out) {
+export function bead(t: number, leak: Leak, out: Partial<Bead>) {
   const {period, offset, r} = leak
   const age = (t + offset) % period
   const release = capillary - 1.46 * r
@@ -126,10 +131,10 @@ export function bead(t, leak, out) {
     out.height = radius * (1 + 0.46 * f ** 4)
     out.y = capillary - out.height + 0.00022 * (1 - f)
   }
-  return out
+  return out as Bead
 }
 
-export function pipeLeaks(scene, ring) {
+export function pipeLeaks(scene: T.Object3D, ring: T.Vector4[]) {
   const glass = new T.MeshPhysicalMaterial({
     color: 0xb1dce8,
     roughness: 0.065,
@@ -168,14 +173,14 @@ export function pipeLeaks(scene, ring) {
   drops.name = 'Leaking joints and spray'
   crown.name = 'Splash crowns'
   const pose = new T.Object3D(),
-    sample = {}
-  function place(o, x, y, z, w, h) {
+    sample: Partial<Bead> = {}
+  function place(o: T.InstancedMesh, x: number, y: number, z: number, w: number, h: number) {
     pose.position.set(x, y, z)
     pose.scale.set(w, h, w)
     pose.updateMatrix()
     o.setMatrixAt(o.count++, pose.matrix)
   }
-  function update(t, p) {
+  function update(t: number, p: T.Vector3Like) {
     drops.visible = crown.visible = p.z > 0.34 && p.z < 2.02
     drops.count = crown.count = 0
     if (!drops.visible) return

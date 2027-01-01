@@ -1,17 +1,20 @@
-// @ts-nocheck
 import * as T from 'three'
+import type {Part} from './skin.ts'
 
 const width = 33,
   height = 9,
   depth = 33
 const bytesPerGrid = width * height * depth * 4
 
-export async function loadProbes(url) {
+export type Probes = Awaited<ReturnType<typeof loadProbes>>
+type Sightline = T.IUniform<T.Vector4>
+
+export async function loadProbes(url: string) {
   const response = await fetch(url)
   if (!response.ok) throw new Error('Crossing probes unavailable')
   const data = await response.arrayBuffer()
   if (data.byteLength !== bytesPerGrid * 2) throw new Error('Unexpected crossing probe size')
-  function grid(offset) {
+  function grid(offset: number) {
     const texture = new T.Data3DTexture(new Uint8Array(data, offset, bytesPerGrid), width, height, depth)
     texture.minFilter = texture.magFilter = T.LinearFilter
     texture.needsUpdate = true
@@ -20,7 +23,7 @@ export async function loadProbes(url) {
   return {streetDirection: grid(0), streetColor: grid(bytesPerGrid)}
 }
 
-function clearView(shader, sightline) {
+function clearView(shader: T.WebGLProgramParametersWithUniforms, sightline: Sightline) {
   shader.uniforms.sightline = sightline
   shader.fragmentShader =
     'uniform vec4 sightline;\n' +
@@ -41,10 +44,10 @@ function clearView(shader, sightline) {
     )
 }
 
-export function lightActors(scene, probes, sightline) {
-  const configured = new Set()
+export function lightActors(scene: T.Object3D, probes: Probes, sightline?: Sightline) {
+  const configured = new Set<T.Material>()
   const streetFrame = {value: scene.matrixWorld}
-  scene.traverse(object => {
+  scene.traverse((object: Part) => {
     if (!object.isMesh || object.userData.road) return
     const material = object.material
     if (!material?.isMeshStandardMaterial || configured.has(material)) return

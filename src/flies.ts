@@ -1,15 +1,75 @@
-// @ts-nocheck
 import * as T from 'three'
 import {bottleFly, bottleSkin, bottleWing, UNIT} from './bottle.ts'
 import {rigid, jointed, bottleShadow, PARTS} from './bottle.ts'
 import {createMoves, doing, dice, start, WALK, STAND} from './fly-moves.ts'
 import {heard} from './audio.ts'
 import {REMIX} from './remix.config.ts'
+import type {MeshBVH} from 'three-mesh-bvh'
+import type {Prey} from './bottle.ts'
+import type {Ground, Motion} from './fly-moves.ts'
 const V = T.Vector3,
   own = REMIX.flies
 export const SEAT = UNIT * 2
-export function createFlies(scene, bvh, count = own.count) {
-  const model = bottleFly(),
+export interface Fly {
+  g: T.Group
+  bones: T.Skeleton
+  blur: T.SkinnedMesh
+  moves: Motion
+  flight: number
+  last: number
+  due: number
+  sat: number
+  spell: number
+  calm: boolean
+  step: T.Vector3
+  goal: T.Vector3
+  bank: number
+  spread: number
+  tilt: T.Quaternion
+  grabbed: T.Vector3
+  grip: T.Quaternion
+  grab?: number
+  up: T.Vector3
+  home: T.Vector3
+  from: T.Vector3
+  arch: number
+  time: number
+  fled: boolean
+  pos: T.Vector3
+  prev: T.Vector3
+  trip: number
+  stay: number
+  alarm: number
+  held: number
+  yaw: number
+  turn: number
+  pitch: number
+  phase: number
+  alive: boolean
+  wait: number
+  pop: number
+  size: number
+  index: number
+  open?: number
+}
+export interface Perch {
+  home: ArrayLike<number>
+  up: ArrayLike<number>
+}
+export interface View {
+  from: T.Vector3
+  look: T.Vector3
+}
+export interface Hunter {
+  airborne: boolean
+  speed: number
+  mouth: T.Vector3
+  quat: T.Quaternion
+}
+export type Kitchen = Pick<MeshBVH, 'raycastFirst' | 'closestPointToPoint'>
+
+export function createFlies(scene: T.Scene, bvh: Kitchen, count = own.count) {
+  const model: Prey = bottleFly(),
     skin = bottleSkin(),
     wing = bottleWing()
   const shape = model.jointed ? model : rigid(model),
@@ -19,7 +79,7 @@ export function createFlies(scene, bvh, count = own.count) {
     still = new T.Matrix4()
   let held = 0,
     met = 0
-  const flies = [],
+  const flies: Fly[] = [],
     a = new V(),
     b = new V(),
     back = new V(),
@@ -34,7 +94,7 @@ export function createFlies(scene, bvh, count = own.count) {
         Array(PARTS).fill(still),
       ).computeBoneTexture()
     bones.update = () => {}
-    const part = (geo, mat = hide) => {
+    const part = (geo: T.BufferGeometry, mat: T.Material = hide) => {
         const m = new T.SkinnedMesh(geo, mat)
         m.bind(bones, still)
         m.boundingSphere = around
@@ -45,13 +105,13 @@ export function createFlies(scene, bvh, count = own.count) {
         return m
       },
       all = {
-        onBeforeRender(r, s, eye) {
+        onBeforeRender(r: T.WebGLRenderer, s: T.Scene, eye: T.Camera) {
           stand(flies[i])
-          shape.body.setDrawRange(0, bristly(flies[i], eye) ? Infinity : shape.solid)
+          shape.body.setDrawRange(0, bristly(flies[i], eye) ? Infinity : shape.solid!)
         },
         onBeforeShadow() {
           stand(flies[i])
-          shape.body.setDrawRange(0, shape.solid)
+          shape.body.setDrawRange(0, shape.solid!)
         },
       }
     Object.assign(part(shape.body), shape.solid && all)
@@ -105,9 +165,9 @@ export function createFlies(scene, bvh, count = own.count) {
   scene.onBeforeRender = (renderer, scene, camera) => {
     if (!camera.parent) heard.ear.copy(camera.matrixWorld)
   }
-  let clear = null,
+  let clear: T.Vector3 | null = null,
     room = 0.13
-  function seat(f, away, goal) {
+  function seat(f: Fly, away: T.Vector3 | null, goal?: Perch | null) {
     if (goal) {
       f.home.fromArray(goal.home)
       f.up.fromArray(goal.up)
@@ -121,8 +181,8 @@ export function createFlies(scene, bvh, count = own.count) {
       ray.origin.set((Math.random() - 0.5) * 1.6, 0.32, (Math.random() - 0.5) * 0.86)
       ray.direction.copy(DOWN)
       const h = bvh.raycastFirst(ray, T.DoubleSide)
-      if (!h || h.distance < 0.03 || h.point.y < -0.01 || Math.abs(h.face.normal.y) < 0.55) continue
-      f.up.copy(h.face.normal)
+      if (!h || h.distance < 0.03 || h.point.y < -0.01 || Math.abs(h.face!.normal.y) < 0.55) continue
+      f.up.copy(h.face!.normal)
       if (f.up.y < 0) f.up.negate()
       a.copy(h.point).addScaledVector(f.up, SEAT)
       if (
@@ -138,7 +198,7 @@ export function createFlies(scene, bvh, count = own.count) {
     f.alarm = 0
   }
   let shy = own.shy
-  function ahead({from, look}, wide = false) {
+  function ahead({from, look}: View, wide = false) {
     const straight = Math.atan2(look.x, look.z)
     for (let n = 0; n < (wide ? 100 : 60); n++) {
       const more = n >= 60,
@@ -168,7 +228,7 @@ export function createFlies(scene, bvh, count = own.count) {
     }
     return null
   }
-  function greet(f, first) {
+  function greet(f: Fly, first: View) {
     if (!ahead(first)) return false
     f.home.copy(a)
     f.pos.copy(a)
@@ -182,7 +242,7 @@ export function createFlies(scene, bvh, count = own.count) {
   const face = new T.Quaternion(),
     UP = new V(0, 1, 0),
     ACROSS = new T.Quaternion().setFromEuler(new T.Euler(0.15, 1.45, 0, 'YXZ'))
-  function place(f, goal) {
+  function place(f: Fly, goal?: Perch | null) {
     seat(f, null, goal)
     f.pos.copy(f.home)
     f.prev.copy(f.home)
@@ -200,7 +260,7 @@ export function createFlies(scene, bvh, count = own.count) {
     f.moves.fresh = true
     f.g.visible = true
   }
-  function way(f, trip, out) {
+  function way(f: Fly, trip: number, out: T.Vector3) {
     const u = (1.05 * trip * trip) / (trip + 0.05),
       k = f.fled ? 1 - (1 - u) * (1 - u) : trip * trip * (3 - 2 * trip),
       w = Math.sin(Math.PI * k),
@@ -214,7 +274,7 @@ export function createFlies(scene, bvh, count = own.count) {
   const ARCHES = [0.07, 0.12, 0.19, 0.28, 0.4],
     STEEP = [...ARCHES, 0.6, 0.9],
     PIECES = 28
-  function open(f, shun) {
+  function open(f: Fly, shun?: T.Vector3 | null) {
     for (f.arch of shun ? STEEP : ARCHES) {
       f.time = 0.7 + (f.from.distanceTo(f.home) + f.arch - ARCHES[0]) * 1.1
       a.copy(f.from)
@@ -233,7 +293,7 @@ export function createFlies(scene, bvh, count = own.count) {
     }
     return false
   }
-  function leave(f, spider, fled = false, goal = null) {
+  function leave(f: Fly, spider: T.Vector3 | null, fled = false, goal: Perch | null = null) {
     const up = f.up.clone(),
       was = f.home.clone()
     f.step.add(f.home).sub(f.pos)
@@ -254,7 +314,7 @@ export function createFlies(scene, bvh, count = own.count) {
       f.stay = 1 + Math.random() * 2
     }
   }
-  function arrive(f, goal) {
+  function arrive(f: Fly, goal?: Perch | null) {
     place(f, goal)
     f.fled = false
     f.pop = f.trip = 0
@@ -272,7 +332,7 @@ export function createFlies(scene, bvh, count = own.count) {
       f.wait = 0.3
     }
   }
-  function stroll(f, n) {
+  function stroll(f: Fly, n: number) {
     const far = (1.7 + 2.3 * dice(f, n, 1)) * UNIT,
       w = dice(f, n, 2) * 6.283
     b.set(Math.cos(w) * far, 0, Math.sin(w) * far).applyQuaternion(face.setFromUnitVectors(UP, f.up))
@@ -281,7 +341,7 @@ export function createFlies(scene, bvh, count = own.count) {
       ray.origin.copy(f.home).addScaledVector(b, k).addScaledVector(f.up, SEAT)
       ray.direction.copy(f.up).negate()
       const h = bvh.raycastFirst(ray, T.DoubleSide)
-      if (!h || Math.abs(h.distance - SEAT * 2) > UNIT * 0.5 || Math.abs(h.face.normal.dot(f.up)) < 0.93) return
+      if (!h || Math.abs(h.distance - SEAT * 2) > UNIT * 0.5 || Math.abs(h.face!.normal.dot(f.up)) < 0.93) return
       high = SEAT * 2 - h.distance
     }
     here.copy(f.home).add(b)
@@ -294,7 +354,7 @@ export function createFlies(scene, bvh, count = own.count) {
   }
   const flat = new T.Quaternion(),
     ahead2 = new V()
-  function walk(f, dt, time, d) {
+  function walk(f: Fly, dt: number, time: number, d: number) {
     const {n, t, act} = doing(f, time),
       spell = n * 2 + (t > 1.35 ? 1 : 0)
     if (f.spell !== spell) {
@@ -319,25 +379,32 @@ export function createFlies(scene, bvh, count = own.count) {
         (left > UNIT * 0.3 ? 1 - T.MathUtils.smoothstep(off, 0.2, 0.8) : 1),
     )
   }
-  const ground = (p, up, unit) => {
+  const ground: Ground = (p, up, unit) => {
     ray.origin.copy(p).addScaledVector(up, unit * 1.5)
     ray.direction.copy(up).negate()
     const h = bvh.raycastFirst(ray, T.DoubleSide)
     if (h && h.distance < unit * 2.7) p.copy(h.point)
   }
   const eyes = new V(),
-    bristly = (f, eye) =>
+    bristly = (f: Fly, eye: T.Camera) =>
       eyes.setFromMatrixPosition(eye.matrixWorld).distanceTo(f.g.position) < 0.17 * eye.projectionMatrix.elements[5]
   const pose = createMoves(ground)
   let clock = 0
-  function stand(f) {
+  function stand(f: Fly) {
     if (!f.due) return
-    pose(f, f.due, clock, shape, f.bones.boneMatrices, f.open)
-    f.bones.boneTexture.needsUpdate = true
+    pose(f, f.due, clock, shape, f.bones.boneMatrices, f.open!)
+    f.bones.boneTexture!.needsUpdate = true
     f.due = 0
   }
-  function update(dt, time, spider, {airborne, speed, mouth, quat}, onCatch, onScare) {
-    let near = null,
+  function update(
+    dt: number,
+    time: number,
+    spider: T.Vector3,
+    {airborne, speed, mouth, quat}: Hunter,
+    onCatch: (pos: T.Vector3, fly: Fly) => void,
+    onScare: () => void,
+  ) {
+    let near: Fly | null = null,
       nearest = Infinity
     held = 0
     clock = time
@@ -350,7 +417,7 @@ export function createFlies(scene, bvh, count = own.count) {
       if (f.held > 0) {
         f.held -= dt
         f.g.visible = f.held > 0
-        f.grab = Math.min(1, f.grab + dt / 0.045)
+        f.grab = Math.min(1, f.grab! + dt / 0.045)
         const k = f.grab * f.grab * (3 - 2 * f.grab),
           last = Math.min(1, f.held / 0.18)
         face.copy(quat).multiply(ACROSS)
@@ -444,7 +511,7 @@ export function createFlies(scene, bvh, count = own.count) {
     arrive,
     ahead,
     holding: () => held,
-    reset(spot = null, first = null) {
+    reset(spot: T.Vector3 | null = null, first: (View & {shy?: number}) | null = null) {
       clear = first ? first.from : spot
       room = first ? 0.22 : 0.13
       shy = first?.shy ?? own.shy
@@ -465,3 +532,5 @@ export function createFlies(scene, bvh, count = own.count) {
     },
   }
 }
+
+export type Flies = ReturnType<typeof createFlies>

@@ -1,5 +1,16 @@
-// @ts-nocheck
 import * as T from 'three'
+import type {Solid} from './spider.ts'
+
+type Uniforms = T.ShaderMaterial['uniforms']
+export interface SharedUniforms {
+  frame: T.IUniform<T.Texture | null>
+  depth: T.IUniform<T.Texture | null>
+  pixel: T.IUniform<T.Vector2>
+}
+export interface Animal {
+  root: Pick<T.Object3D, 'matrixWorld'>
+  solid?: Solid[]
+}
 
 export const PARTS = 32
 const HALTON = Array.from({length: 16}, (_, i) =>
@@ -21,8 +32,15 @@ vec3 opened(vec3 c){c=max(c,0.);return c/max(1.-max(c.r,max(c.g,c.b)),.0154);}
 const float BLUR=50.,SILK=1.;
 const vec2 SOFT=vec2(.0009,.0028);`
 
-export function createSteady(pass, frame, common, camera, coc, zfn) {
-  const u = value => ({value}),
+export function createSteady<M extends {dispose(): void}>(
+  pass: (uniforms: Uniforms, fragmentShader: string) => M,
+  frame: {texture: T.Texture | null},
+  common: SharedUniforms,
+  camera: T.PerspectiveCamera,
+  coc: string,
+  zfn: string,
+) {
+  const u = <V>(value: V): {value: V} => ({value}),
     make = () =>
       new T.WebGLRenderTarget(4, 4, {
         type: T.HalfFloatType,
@@ -34,13 +52,13 @@ export function createSteady(pass, frame, common, camera, coc, zfn) {
     past = make(),
     count = 0,
     turn = 0
-  const list = make => Array.from({length: PARTS}, make),
+  const list = <V>(make: () => V) => Array.from({length: PARTS}, make),
     was = list(() => new T.Matrix4()),
     v = new T.Vector3(),
     m = new T.Matrix4()
   const uniforms = {
     ...common,
-    past: u(null),
+    past: u<T.Texture | null>(null),
     inverse: u(new T.Matrix4()),
     before: u(new T.Matrix4()),
     view: u(new T.Matrix4()),
@@ -118,13 +136,13 @@ export function createSteady(pass, frame, common, camera, coc, zfn) {
     forget() {
       count = 0
     },
-    resize(w, h) {
+    resize(w: number, h: number) {
       if (disposed) return
       now.setSize(w, h)
       past.setSize(w, h)
       count = 0
     },
-    nudge(w, h) {
+    nudge(w: number, h: number) {
       if (disposed) return
       const [x, y] = HALTON[(turn = (turn + 1) % 16)]
       clean.copy(camera.projectionMatrix)
@@ -134,7 +152,7 @@ export function createSteady(pass, frame, common, camera, coc, zfn) {
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
       uniforms.nudge.value.set(x, y)
     },
-    blend(draw, animal) {
+    blend(draw: (material: M, target: T.WebGLRenderTarget) => void, animal: Animal | null) {
       if (disposed) return
       uniforms.inverse.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
       uniforms.view.value.copy(plain)
@@ -175,3 +193,5 @@ export function createSteady(pass, frame, common, camera, coc, zfn) {
     },
   }
 }
+
+export type Steady = ReturnType<typeof createSteady>

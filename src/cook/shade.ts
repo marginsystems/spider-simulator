@@ -1,11 +1,19 @@
-// @ts-nocheck
 import * as T from 'three'
 import {field, probeGLSL} from '../light.ts'
 import {fourBones} from './bones.ts'
 import {FLOOR} from './plan.ts'
+import type {Drawn} from './bones.ts'
+import type {Foot} from './plan.ts'
+
+type Lamp = (T.Object3D & {isDirectionalLight?: undefined}) | T.DirectionalLight
+type Kitchen = Pick<
+  typeof field,
+  'probeA' | 'probeB' | 'probeOrigin' | 'probeStep' | 'probeCount' | 'probeRange' | 'settled'
+>
+
 const HALF = 0.95,
   FAR = 3.2
-export function createShade(renderer, toSun, size) {
+export function createShade(renderer: T.WebGLRenderer, toSun: T.Vector3, size: number) {
   const depth = new T.DepthTexture(size, size, T.UnsignedIntType)
   depth.compareFunction = T.LessEqualCompare
   depth.minFilter = depth.magFilter = T.LinearFilter
@@ -21,19 +29,20 @@ export function createShade(renderer, toSun, size) {
     up = new T.Vector3().crossVectors(toSun, side),
     at = new T.Vector3(),
     step = (2 * HALF) / size,
-    copies = []
+    copies: [copy: T.Mesh, mesh: T.Mesh][] = []
   dark.matrixWorldAutoUpdate = true
   return {
     uniforms: {selfMap: {value: depth}, selfMatrix: {value: matrix}, selfOn: on},
-    add(mesh) {
+    add(mesh: Drawn) {
       const o = mesh.isSkinnedMesh ? new T.SkinnedMesh(mesh.geometry, bent) : new T.Mesh(mesh.geometry, black)
-      if (mesh.isSkinnedMesh) o.bind(mesh.skeleton, mesh.bindMatrix)
+      if (mesh.isSkinnedMesh)
+        (o as T.SkinnedMesh<T.BufferGeometry, T.MeshBasicMaterial>).bind(mesh.skeleton, mesh.bindMatrix)
       o.frustumCulled = false
       o.matrixAutoUpdate = false
       dark.add(o)
       copies.push([o, mesh])
     },
-    shoot(centre) {
+    shoot(centre: T.Vector3) {
       at.copy(centre)
       for (const a of [side, up]) {
         const d = at.dot(a)
@@ -92,7 +101,7 @@ export function createSoles() {
     })
   return {
     group,
-    follow(feet, shown) {
+    follow(feet: Foot[], shown: number) {
       material.uniforms.shown.value = shown
       feet.forEach((f, i) => {
         const o = pair[i],
@@ -109,22 +118,22 @@ export function createSoles() {
     },
   }
 }
-export function createCast(scene, shade, taps) {
-  const lights = []
-  scene.traverse(o => {
+export function createCast(scene: T.Scene, shade: Pick<Shade, 'uniforms'>, taps: number) {
+  const lights: T.DirectionalLight[] = []
+  scene.traverse((o: Lamp) => {
     if (o.isDirectionalLight && o.castShadow) lights.push(o)
   })
-  const bright = l => l.color.r + l.color.g + l.color.b,
+  const bright = (l: T.Light) => l.color.r + l.color.g + l.color.b,
     sun = lights.find(l => bright(l) > 0),
     close = lights.find(l => bright(l) === 0)
   if (!sun) return {group: new T.Group(), follow() {}, dispose() {}}
   const uniforms = {
     ...shade.uniforms,
-    ...['probeA', 'probeB', 'probeOrigin', 'probeStep', 'probeCount', 'probeRange', 'settled'].reduce(
+    ...(['probeA', 'probeB', 'probeOrigin', 'probeStep', 'probeCount', 'probeRange', 'settled'] as const).reduce(
       (o, k) => ({...o, [k]: field[k]}),
-      {},
+      {} as Kitchen,
     ),
-    sunMap: {value: null},
+    sunMap: {value: null as T.Texture | null},
     sunMatrix: {value: sun.shadow.matrix},
     closeMatrix: {value: close?.shadow.matrix ?? new T.Matrix4()},
     near: {value: close ? 1 : 0},
@@ -166,7 +175,7 @@ export function createCast(scene, shade, taps) {
   group.add(o)
   return {
     group,
-    follow(shown) {
+    follow(shown: number) {
       const down = Math.max(0, up.copy(sun.position).sub(sun.target.position).normalize().y)
       uniforms.shown.value = shown
       uniforms.sunMap.value = sun.shadow.map?.texture ?? null
@@ -180,3 +189,7 @@ export function createCast(scene, shade, taps) {
   }
 }
 const up = new T.Vector3()
+
+export type Shade = ReturnType<typeof createShade>
+export type Soles = ReturnType<typeof createSoles>
+export type Cast = ReturnType<typeof createCast>
