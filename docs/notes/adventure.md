@@ -51,6 +51,22 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - `gutters`: the second and fourth quads of the pavement's second row are left out of the index. They are open to the drain shafts.
 - The slot grille has six bars per removable 225 mm section. Its 29 mm opening is wide enough to fall through. Each panel seats on two long rails.
 
+## `adventure/follow.ts`
+
+- The view below the table. It circles the spider as `src/view.ts` does up there, with the same range of tilt (`LOWEST`, `HIGHEST`), the same distance and the same lens. Before, the tilt stopped at 39 degrees down and the lens stayed at a fixed distance along the ground.
+- `seat`: the lens circles a point a little above the spider, so the animal sits in the lower half of the picture. Below that point the ground holds the lens up (`CLEAR` = 6 mm, the near plane is at 3.5 mm) and the view tips upward. `FRAME` keeps the spider in the picture.
+- Over the crossing the lens stands 30 % further off, to show the shoes that come.
+- In the maze the walls are 84 mm high and the ways between them 87 mm wide. There the same range of the hand tilts the view between 49 and 77 degrees.
+- `open` sweeps from the spider to the lens through the colliders and the ground. The arm retracts at once and eases out.
+- `RAISES`: where less than about half of the arm is free for 0.1 s, the view rises over what is in the way. It never turns by itself, because the yaw says where forward is. It comes back down once the way has been free for 0.6 s.
+- Beside the pipes the tilt stops short of straight overhead, where `pipeView` would take the lens aside.
+- `arrival`: whoever comes down the towel looking upward starts at the resting tilt of the table.
+- `reset(true)` takes over from where the lens is and makes up the difference on the way.
+
+## `adventure/follow.test.ts`
+
+- The places lie beside walls, pipes, the crack, the grille, a tree, the nest and inside the maze. At each the view is turned once round at four tilts.
+
 ## `adventure/garden.ts`
 
 - Placements in `beds` are in metres, in the order `[x, z, scale, yaw, ground height, vertical growth]`.
@@ -141,8 +157,7 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - `kitchenMap` is read again on the way out, because the room may have been filmed again since.
 - `surroundings`: the cabinet hides the trees from the table. Once the vent is in sight, the garden and the road are culled separately for each view.
 - `floorAt`: feet are requested in world coordinates, also when their rig is parented to the offset passage. It probes the same triangles as the player's spider.
-- `orbit` sweeps from the player to the desired eye. It retracts at once, to keep pillars, the back of the towel and low rails out of the shot, and eases out when an obstruction passes instead of popping to full distance.
-- Over the stone maze the camera rises smoothly over the partitions without losing the mouse yaw.
+- `follow` is the view, see `adventure/follow.ts`.
 - The pictures are uploaded and the main lens is prepared before anybody can get there, one picture at a time and out of sight.
 - The warm-up is the kitchen's own offscreen one. It includes the animated shoes, the insect rigs and both the shadow and the reflection material variants.
 - Whatever the graphics card has to build waits its turn, also what the game needs this very moment. So it never gets more than a few materials at a time (3, or 10 when `hurried`).
@@ -309,6 +324,7 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - The arch narrows as the body rises. Its cheek and rear face are separate from the recessed window wall and the cabinet side returns.
 - The towel's collider follows the bottom of the hanging fold. There is open floor behind it.
 - A spider standing on the pipe can keep pressing into the grille. It keeps its perch when the last step already touched the face.
+- The lens may pass over the far curb, which is 73 mm high.
 - `letter`: progress is recorded in the save and exposed to the test harness. It does not write navigation instructions into the player's view.
 
 ## `adventure/visual.ts`

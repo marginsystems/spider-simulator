@@ -133,7 +133,7 @@ export function constrain(p: Point, previous: number, shoes: Shoe[] = [], camera
       roundBox(p, 0.353, -1.936, 0.004, 0.003, r + 0.01)
     }
     enclose(p, r, roundBox)
-    if (p.z < -2.1155 + r) p.z = -2.1155 + r
+    if (p.z < -2.1155 + r && !(camera && y > 0.073 + r)) p.z = -2.1155 + r
   }
 }
 

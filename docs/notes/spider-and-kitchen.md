@@ -358,7 +358,7 @@ What the code of the animal, the flies, the camera, the light and the room does 
 - State fields: `line` is its own strand. `grab` is how much longer it reaches for that in the air, in s. `tether` is how far along the strand the thread of this leap is tied, in m. `crowd` is the other spiders around, `{pos, forward}`. `touch` is how hard it walks into one of them.
 - `shy`: it has just leapt off its strand and does not want it back yet.
 - `closest(p, out, most)`: `most` is how far off the surface should be. The whole kitchen is only searched where nothing is that near.
-- `useGround`: on a continuous seam only the BVH under the feet changes.
+- `useGround`: on a continuous seam only the BVH under the feet changes. A course held on the old ground is forgotten, so that forward is where the view looks.
 - `steer` gives "away from the camera" on a surface with a given normal. `pointed` does the same for the feet, which also walk upside down: under something, up on the stick is up in the picture, whichever edge the spider came over.
 - `course`: where one steering rule gives way to the other, the direction would jump. Whoever goes on holding the stick goes straight on until the stick is let go or turned. `course.over` is set after a climb over an edge, and `course.way` is where that led.
 - `guard`: nothing may pass through a surface, however thin.
