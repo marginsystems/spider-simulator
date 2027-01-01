@@ -140,7 +140,6 @@ export function createTrail({camera, player, swatter, input, cam, towel = null}:
     view.applyAxisAngle(b.set(0, 1, 0), swing * hang)
     const yaw = cam.yaw
     seat(yaw, arrival(cam.pitch), reachOf(camera.aspect), -EXIT.y, below)
-    below.eye.z = Math.min(below.eye.z, 0.078)
     view.lerp(below.eye, bottom)
     view.z = Math.min(view.z, -0.504 - player.pos.z)
     to.setFromVector3(view)
