@@ -614,7 +614,7 @@ function riverbank(garden: T.Object3D, marks: Mark[]) {
 }
 
 function gutters(scene: T.Object3D, textures: Scans) {
-  const road = scene.getObjectByName('Street')!.children.find(o => (o.userData as {road?: boolean}).road) as Road
+  const road = scene.getObjectByName('Street')!.children.find((o): o is Road => (o.userData as {road: boolean}).road)!
   const {width, height} = road.geometry.parameters
   const pavement = new T.PlaneGeometry(width, height, 5, 2)
   const {position, uv} = pavement.attributes

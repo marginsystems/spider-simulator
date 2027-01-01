@@ -14,9 +14,22 @@ function scene(aspect: number, bvh = floor) {
   const camera = new T.PerspectiveCamera(60, aspect, 0.0035, 14)
   const cam = createCamera(camera, createOrbit()),
     view = createView(bvh)
-  const game = {screen: 'play', over: 0, facing: true, look: 0} as FilmedGame
-  const player = {pos: new V(0, RIDE * 0.001, 0), up: new V(0, 1, 0), mode: 'ground', vel: new V()} as FilmedPlayer
-  const spider = {root: new T.Group()} as Seen['spider']
+  const game: FilmedGame = {screen: 'play', note: 0, over: 0, reason: '', facing: true, look: 0, shake: 0}
+  const player: FilmedPlayer = {
+    pos: new V(0, RIDE * 0.001, 0),
+    vel: new V(),
+    up: new V(0, 1, 0),
+    forward: new V(0, 0, 1),
+    mode: 'ground',
+    charging: false,
+    leaping: false,
+    rope: null,
+    climb: null,
+    onBack: null,
+    towerBase: null,
+    towerTop: null,
+  }
+  const spider: Seen['spider'] = {root: new T.Group(), head: new T.Group()}
   spider.root.scale.setScalar(0.001)
   cam.blend = 1
   function stack(count: number, level: number) {
@@ -27,7 +40,7 @@ function scene(aspect: number, bvh = floor) {
   function frame(dt = 1 / 60) {
     spider.root.position.copy(player.pos)
     spider.root.updateMatrixWorld(true)
-    cam.frame(dt, dt, {game, player, spider, view, bvh} as Seen)
+    cam.frame(dt, dt, {game, player, spider, view, bvh, clock: 0})
   }
   function inFrame() {
     for (const point of [player.pos, player.towerTop!, player.towerBase!]) {

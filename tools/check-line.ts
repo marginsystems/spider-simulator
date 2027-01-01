@@ -346,9 +346,9 @@ try {
       await page.waitForFunction(w => window.lens.size()[0] === w, width)
       const {wide, dotted, loose} = await sweep()
       console.log(
-        `${width}x${height}: silk 26 mm from the window.lens is ${wide.toFixed(1)} pixels wide, and ${dotted.toFixed(1)}% of it has a second line beside it as it sweeps by, with ${loose} loose dots in front of glints`,
+        `${width}x${height}: silk 26 mm from the lens is ${wide.toFixed(1)} pixels wide, and ${dotted.toFixed(1)}% of it has a second line beside it as it sweeps by, with ${loose} loose dots in front of glints`,
       )
-      assert.ok(wide > 1 && wide < 9, 'silk right in front of the window.lens stays a thread')
+      assert.ok(wide > 1 && wide < 9, 'silk right in front of the lens stays a thread')
       assert.ok(dotted >= 0 && dotted < 3, 'silk that sweeps by stays one thread')
       assert.ok(loose >= 0 && loose < 3, 'nothing behind the silk shows sharp at its edge')
     }
