@@ -1,21 +1,25 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {createSpider, RIDE} from '../src/spider.ts'
 import {createRival} from '../src/net/rivals.ts'
+import type {Footage} from '../src/net/rivals.ts'
+import type {Pose, Spider} from '../src/spider.ts'
+
+type Seen = NonNullable<ReturnType<Footage['at']>>
 
 const V = T.Vector3,
-  flat = (p, out) => out.copy(p).setY(0),
+  flat = (p: T.Vector3, out: T.Vector3) => out.copy(p).setY(0),
   still = new V()
 const s = createSpider({density: 0.01})
-const bones = s => [s.body, s.head, s.tail, ...s.legs.flatMap(l => l.bones), ...s.palps.flatMap(p => p.bones)]
-const tips = s =>
+const bones = (s: Spider) => [s.body, s.head, s.tail, ...s.legs.flatMap(l => l.bones), ...s.palps.flatMap(p => p.bones)]
+const tips = (s: Spider) =>
   s.legs.map(l => {
     s.body.updateMatrix()
     return new V(0, l.bone[2], 0).applyMatrix4(l.bones[2].matrix).applyMatrix4(s.body.matrix)
   })
-const sound = s => bones(s).every(b => [...b.position, ...b.quaternion.toArray(), ...b.scale].every(Number.isFinite))
+const sound = (s: Spider) =>
+  bones(s).every(b => [...b.position, ...b.quaternion.toArray(), ...b.scale].every(Number.isFinite))
 function stand() {
   s.whole()
   s.root.position.set(0, RIDE * 0.001, 0)
@@ -23,18 +27,18 @@ function stand() {
   s.plant(flat)
   go(60)
 }
-function go(frames, pose = {}, each = () => {}, dt = 1 / 60) {
+function go(frames: number, pose: Partial<Pose> = {}, each: (i: number) => void = () => {}, dt = 1 / 60) {
   for (let i = 0; i < frames; i++) {
     s.update(dt, {grounded: true, velocity: still, surface: flat, ...pose})
     each(i)
   }
 }
-const most = (a, b) => Math.max(...a.map((p, i) => p.distanceTo(b[i])))
+const most = (a: T.Vector3[], b: T.Vector3[]) => Math.max(...a.map((p, i) => p.distanceTo(b[i])))
 
 test('no mix of the poses breaks a bone', () => {
   const v = new V()
   for (let mix = 0; mix < 64; mix++) {
-    const on = n => (mix >> n) & 1,
+    const on = (n: number) => (mix >> n) & 1,
       pose = {
         threat: on(0),
         hurt: on(1),
@@ -93,7 +97,7 @@ test('the threat goes on while it walks', () => {
 test('a hit pulls the legs in once, and then it stands again though `hurt` is still held', () => {
   stand()
   const before = tips(s),
-    span = p => p.reduce((n, q) => n + Math.hypot(q.x, q.z), 0) / 8
+    span = (p: T.Vector3[]) => p.reduce((n, q) => n + Math.hypot(q.x, q.z), 0) / 8
   let least = 99,
     shaken = 0
   go(100, {hurt: 1}, i => {
@@ -140,7 +144,7 @@ test('nothing jumps when a pose is switched on or off, and after it the spider s
     ['threat', 3.4],
     ['hurt', 3.4],
     ['beaten', 3.4],
-  ]) {
+  ] as [name: 'threat' | 'hurt' | 'beaten', limit: number][]) {
     stand()
     const before = tips(s)
     let was = before,
@@ -159,7 +163,7 @@ test('nothing jumps when a pose is switched on or off, and after it the spider s
 })
 test('another spider shows what its pose says, and one that comes in fresh shows none of it', () => {
   const rival = createRival({scene: new T.Group(), bvh: null, id: 3}),
-    seen = [],
+    seen: (string | Pose)[] = [],
     real = rival.spider.update,
     eye = new V(0, 0.01, 0.05),
     frustum = {intersectsSphere: () => true}
@@ -168,21 +172,22 @@ test('another spider shows what its pose says, and one that comes in fresh shows
     seen.push(o)
     real(dt, {...o, surface: flat, open: null})
   }
-  const pose = more => ({
-      here: true,
-      at: [0, RIDE * 0.001, 0],
-      q: [0, 0, 0, 1],
-      mode: 'ground',
-      vel: [0, 0, 0],
-      flight: 0,
-      crouch: 0,
-      ready: 0,
-      ...more,
-    }),
-    show = (more, n = 1) => {
-      rival.track = {at: () => pose(more)}
+  const pose = (more: Partial<Seen>) =>
+      ({
+        here: true,
+        at: [0, RIDE * 0.001, 0],
+        q: [0, 0, 0, 1],
+        mode: 'ground',
+        vel: [0, 0, 0],
+        flight: 0,
+        crouch: 0,
+        ready: 0,
+        ...more,
+      }) as Seen,
+    show = (more: Partial<Seen>, n = 1) => {
+      ;(rival as {track: Pick<Footage, 'at'>}).track = {at: () => pose(more)}
       for (let i = 0; i < n; i++) rival.update(1 / 60, 0, frustum, eye)
-      return seen.at(-1)
+      return seen.at(-1) as Pose
     }
   assert.deepEqual((({wave, threat, hurt, beaten}) => [wave, threat, hurt, beaten])(show({})), [0, 0, 0, 0])
   assert.deepEqual(

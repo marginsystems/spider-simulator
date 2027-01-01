@@ -1,9 +1,10 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createVisit, tellVisit} from '../src/visit.ts'
+import type {PlayLog, VisitPage, VisitState} from '../src/visit.ts'
 
-const start = () => ({
+type Stand = VisitState & {player: {leaping: boolean}; skills: {level: number}}
+const start = (): Stand => ({
   game: {screen: 'loading', caught: 0, over: 0, walked: 0, hurt: 0},
   player: {leaping: false},
   net: null,
@@ -11,14 +12,14 @@ const start = () => ({
   dialog: false,
   failed: false,
 })
-function visit(known) {
+function visit(known?: boolean) {
   const v = createVisit({version: '1.0.0', known}),
     state = start()
   return {
     state,
     read: v.read,
     frame: v.frame,
-    wait(seconds, change = {}) {
+    wait(seconds: number, change: Partial<VisitState['game']> = {}) {
       Object.assign(state.game, change)
       for (let i = 0; i < seconds * 5; i++) v.look(0.2, state)
     },
@@ -109,7 +110,7 @@ test('the way to the others and the sharpness of the picture are written down', 
   v.state.net.alone = false
   v.wait(1)
   const {join} = v.read().n
-  assert.ok(join >= 7 && join <= 8, 'after ' + join)
+  assert.ok(join! >= 7 && join! <= 8, 'after ' + join)
   v.state.net.alone = true
   v.wait(2)
   v.state.net.alone = false
@@ -122,8 +123,8 @@ test('the way to the others and the sharpness of the picture are written down', 
 test('it tells the arcade once a second, not while hidden, and nobody on a page of its own', t => {
   t.mock.timers.enable({apis: ['setInterval']})
   let now = 0
-  const out = [],
-    win = {
+  const out: PlayLog[] = [],
+    win: VisitPage = {
       OWA: {},
       document: {hidden: false},
       performance: {now: () => now},
@@ -131,7 +132,7 @@ test('it tells the arcade once a second, not while hidden, and nobody on a page 
       clearInterval,
       parent: {postMessage: m => out.push(m)},
     }
-  const pass = seconds => {
+  const pass = (seconds: number) => {
     for (let i = 0; i < seconds * 5; i++) {
       now += 200
       t.mock.timers.tick(200)
@@ -147,11 +148,11 @@ test('it tells the arcade once a second, not while hidden, and nobody on a page 
   win.document.hidden = false
   assert.equal(out.length, 3)
   pass(1)
-  assert.equal(out.at(-1).log.s, 3)
+  assert.equal(out.at(-1)!.log.s, 3)
   told.dispose()
   pass(3)
   assert.equal(out.length, 4)
-  const alone = {...win}
+  const alone = {...win} as Required<VisitPage>
   alone.parent = alone
   alone.postMessage = () => assert.fail('told itself')
   tellVisit({win: alone, version: '1.0.0', state: start})

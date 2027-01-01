@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Vector3 as V} from 'three'
@@ -35,7 +34,7 @@ test('the strand bends under a weight where that is, stays tied at both ends, an
 })
 
 test('it moves the same at 30 frames a second and at 144', () => {
-  const at = hz => {
+  const at = (hz: number) => {
     const s = strand(),
       out = new V()
     s.bear(0.2, new V(0.002, -0.012, 0.003))

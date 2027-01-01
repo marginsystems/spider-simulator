@@ -1,4 +1,3 @@
-// @ts-nocheck
 import * as T from 'three'
 import {START} from '../player.ts'
 import {blow} from '../swatter.ts'
@@ -49,6 +48,150 @@ import {createShell} from './shell.ts'
 import {createLegs} from './legs.ts'
 import {createBrawler} from './brawler.ts'
 import {createLines} from './lines.ts'
+import type {MeshBVH} from 'three-mesh-bvh'
+import type {Audio} from '../audio.ts'
+import type {Tufts} from '../effects.ts'
+import type {Flies, Hunter as Pouncer} from '../flies.ts'
+import type {Badge} from '../hud.ts'
+import type {Prey} from '../hunt.ts'
+import type {Deed} from '../journal.ts'
+import type {Player} from '../player.ts'
+import type {Game} from '../round.ts'
+import type {Skills} from '../skills.ts'
+import type {Spider} from '../spider.ts'
+import type {Search} from '../search.ts'
+import type {Blow, Hideout, Swatter, SwatterEvents} from '../swatter.ts'
+import type {Neighbour, TowerMember} from '../walkover.ts'
+import type {Brawler} from './brawler.ts'
+import type {Passer, StreetPose} from './crossing.ts'
+import type {Nerve} from './fight.ts'
+import type {Legs} from './legs.ts'
+import type {LineOwner, SharedLine, VisibleLine} from './lines.ts'
+import type {Pin} from './pins.ts'
+import type {Look, Rival} from './rivals.ts'
+import type {Shell} from './shell.ts'
+import type {FlyRecord, Cast, Hunter, Swoop} from './table.ts'
+import type {NamedRecording, Tape} from './tape.ts'
+import type {Climber} from './tower.ts'
+import type {Mode, Point, Pose, Snapshot, Track, Turn} from './track.ts'
+import type {LineStatus, Peer, ServerMessage} from './wire.ts'
+
+export type Bitten = Swoop['bite']
+export interface JoinOptions {
+  room?: string | null
+  spider: Spider
+  dev: boolean
+  game: Game
+  scene: T.Scene
+  camera: T.Camera
+  bvh: MeshBVH
+  player: Player
+  skills: Skills
+  flies: Flies
+  swatter: Swatter
+  caught(at: T.Vector3, air: boolean, bite: Bitten, healed: boolean): void
+  beaten(by: string): void
+  earn(points: number, at: T.Vector3 | null): void
+  onBeat?(): void
+  onWeb?(deed: 'web' | 'helped'): void
+  record(deed: Deed, live: boolean): void
+  tufts: Pick<Tufts, 'burst'>
+  struckFrom(angle: number): void
+  dressTag(tag: HTMLElement, badge: Badge): void
+  toast(text: string, bad?: boolean, ms?: number): void
+  hint(text: string, ms: number): void
+  audio: Audio
+  exposed(at: T.Vector3): boolean
+  sight: Hideout
+  lostYou(first: boolean): void
+  coarse: boolean
+  tape?: Tape | null
+  shelf?: ArcadeGhosts
+}
+
+type Timer = ReturnType<typeof setTimeout> | 0
+type Spot = [x: number, z: number]
+type Notice = [text: string, bad: boolean]
+type Worn = {id?: number; colour: number; state?: {chosen?: boolean} | null}
+type Tag = HTMLDivElement & {far: HTMLSpanElement}
+type HeldPin = Pin & {k: number; other: boolean; plain: boolean; px: number; py: number}
+type Fading = {opacity: string | number}
+type RoomLine = SharedLine | NonNullable<Player['line']>
+type Base = TowerMember & {up: T.Vector3}
+type Aim = Prey & {foe: number}
+type Solid = Climber & Neighbour & Required<Pick<Neighbour, 'up' | 'vel'>> & {turn: T.Quaternion}
+type Condition = Pick<Snapshot, 'here' | 'away' | 'over' | 'flat' | 'at' | 'q' | 'score' | 'caught'> &
+  Partial<Snapshot> & {speed?: number}
+interface Tenant {
+  id: number
+  name: string
+  colour: number
+  body: Rival | null
+  tag: Tag | null
+  grown: number
+  fell: number
+  lastSig?: number
+  here?: boolean
+  supporter?: boolean
+  street?: Track<StreetPose> | null
+  place?: T.Vector3 | null
+  silk?: SharedLine | null
+  silkStamp?: number
+  earlier?: Snapshot | null
+  mode?: Mode | null
+  pin?: HeldPin | null
+  shell?: Shell | null
+  legs?: Legs | null
+  aim?: Aim
+  solid?: Solid
+  sample?: Look | null
+  tick?: number
+  pace?: number
+}
+export interface Visitor extends Tenant {
+  recorded?: undefined
+  here: boolean
+  state: Snapshot | null
+}
+export interface Guest extends Tenant {
+  recorded: true
+  bot: boolean
+  state: Condition
+  flat: Look | null
+  out: boolean
+  nerve: Nerve
+  brawl: Brawler | null
+  calm: number
+  hurt: number
+  end: number
+  won?: boolean
+  near?: boolean
+}
+export type Other = Visitor | Guest
+type Bodied = Other & {body: Rival; state: Condition}
+type Pinned = Other & {pin: HeldPin}
+type Round = NamedRecording & {used: number}
+export interface StreetSpider {
+  name: string
+  colour: number
+  pos: T.Vector3
+  q: T.Quaternion
+  vel: T.Vector3
+  flight: number
+  charge: number
+  riding: Pose['riding']
+}
+type Win = {n: number; v: number; life: number}
+type Row = {
+  id: number
+  me?: boolean
+  name: string
+  recorded?: boolean
+  level: number
+  note?: string
+  colour: number
+  score: number
+}
 
 const V = T.Vector3,
   UP = new V(0, 1, 0),
@@ -59,7 +202,7 @@ const SEND = 66,
 const GUEST = 900_000_001,
   APART = 0.035,
   MEET = 0.07
-const PLACES = [
+const PLACES: Spot[] = [
   [0, 0],
   [-0.04, 0.01],
   [0.04, 0.01],
@@ -74,7 +217,7 @@ const PLACES = [
   [-0.1, 0.05],
   [0.11, 0.05],
 ]
-const AHEAD = [-0.024, -0.032]
+const AHEAD: Spot = [-0.024, -0.032]
 const REACH = 0.3,
   THREAT = 0.075,
   CALM = 15_000,
@@ -86,12 +229,13 @@ const LIE = 2600,
   GROW = 0.45,
   BETWEEN = 0.15,
   ROWS = 6
-const pool = [],
+const pool: Rival[] = [],
   rack = new T.Group()
 let made = 0,
-  seed = null
-const make = (scene, bvh, coarse) => createRival({scene, bvh, id: 40 + made++, thrift: coarse})
-export function first(scene, bvh, coarse) {
+  seed: Rival | null = null
+const make = (scene: T.Scene, bvh: MeshBVH, coarse: boolean) =>
+  createRival({scene, bvh, id: 40 + made++, thrift: coarse})
+export function first(scene: T.Scene, bvh: MeshBVH, coarse: boolean) {
   if (!made) {
     const b = (seed = make(scene, bvh, coarse))
     b.rest()
@@ -105,18 +249,18 @@ export function first(scene, bvh, coarse) {
   }
 }
 
-function pick(worn, fits = () => true) {
+function pick(worn: number[], fits: (n: number) => boolean = () => true) {
   const free = SPECIES.map((_, i) => i + 1).filter(n => !worn.includes(n) && fits(n))
   return free[Math.floor(Math.random() * free.length)]
 }
-export function roomColour(me, chosen, colour, all) {
+export function roomColour(me: number, chosen: number, colour: number, all: Worn[]) {
   if (chosen) return chosen
-  if (colour && !all.some(r => r.colour === colour && (r.state?.chosen || r.id < me))) return colour
+  if (colour && !all.some(r => r.colour === colour && (r.state?.chosen || r.id! < me))) return colour
   return pick(all.map(r => r.colour)) || colour || 1
 }
-export function guestColour(colour, all, notes) {
+export function guestColour(colour: number, all: Worn[], notes: Set<string>) {
   const worn = all.map(r => r.colour),
-    unseen = n => !notes.has(coat(n).id)
+    unseen = (n: number) => !notes.has(coat(n).id)
   return pick([colour, ...worn], unseen) || pick(worn, unseen) || pick([colour, ...worn]) || 1
 }
 
@@ -150,61 +294,65 @@ export function join({
   coarse,
   tape,
   shelf,
-}) {
-  const rivals = new Map(),
-    leaving = new Set(),
-    names = new Map(),
-    people = [],
+}: JoinOptions) {
+  const rivals = new Map<number, Other>(),
+    leaving = new Set<Other>(),
+    names = new Map<number, string>(),
+    people: Hunter[] = [],
     frustum = new T.Frustum(),
     m4 = new T.Matrix4(),
     v = new V(),
     list = document.createElement('ul'),
-    css = n => '#' + shade(n).toString(16).padStart(6, '0')
+    css = (n: number) => '#' + shade(n).toString(16).padStart(6, '0')
   list.id = 'rivals'
   document.body.append(list)
   camera.layers.enable(LAYER)
   const run = {life: 0, entered: false, away: document.hidden}
   const seat = new V(9, 9, 9)
   const history = createSupportHistory()
-  const self = {pos: player.pos, up: player.up},
+  const self = {pos: player.pos, up: player.up} as Climber & {up: T.Vector3},
     summit = new V()
   const start = new V(),
     end = new V()
   const kitchenRay = new T.Ray()
-  function kitchenOpen(a, b) {
+  function kitchenOpen(a: T.Vector3, b: T.Vector3) {
     kitchenRay.origin.copy(a)
     const d = kitchenRay.direction.subVectors(b, a).length()
     if (d < 0.0004) return true
     kitchenRay.direction.divideScalar(d)
     return !bvh.raycastFirst(kitchenRay, T.DoubleSide, 0, d - 0.0004)
   }
-  const open = (a, b) => kitchenOpen(start.fromArray(a), end.fromArray(b))
+  const open = (a: Point, b: Point) => kitchenOpen(start.fromArray(a), end.fromArray(b))
   const ends = new AbortController()
   const equipped = () => (Number.isInteger(game.coat) && game.coat > 0 && game.coat <= COLOURS.length ? game.coat : 0)
   let me = 1,
     chosen = equipped(),
     colour = chosen || 1,
     sent = 0,
-    status = 'connecting',
+    status: LineStatus = 'connecting',
     board = '',
     seated = false,
-    moving = 0,
-    clearing = 0,
+    moving: Timer = 0,
+    clearing: Timer = 0,
     shown = 0,
     now = 0,
     due = 0
   const clock = createClock(Date.now() - performance.now()),
     here = () => clock.at(performance.now())
-  const roomLines = []
-  let visibleLines = []
+  const roomLines: RoomLine[] = []
+  let visibleLines: VisibleLine[] = []
   let street = false,
     leap = 0
-  const silk = createLines(rivals, e => wire.event(e))
+  const silk = createLines(rivals as Map<number, LineOwner>, e => wire.event(e))
   const snares = createSnares(bvh, SEAT),
-    wins = []
+    wins: (Win | null)[] = []
   const myWeb = () => !street && !player.lineClosing && snares.get(player.line, true)
-  const theirWeb = r =>
-    r?.silk && r.silk.run === r.state.run && now < r.silk.until && now - r.silkStamp < PRESENT_MS && snares.get(r.silk)
+  const theirWeb = (r?: Other) =>
+    r?.silk &&
+    r.silk.run === r.state!.run &&
+    now < r.silk.until &&
+    now - r.silkStamp! < PRESENT_MS &&
+    snares.get(r.silk)
   const suppliesReady = () => status === 'online' && clock.set
 
   const table = createTable({
@@ -214,7 +362,9 @@ export function join({
     send: e => wire.event(e),
     exposed: at => exposed(v.fromArray(at)),
     search(s, dt, covered, ready, at, seen, free) {
-      const next = look(s.left ? s : Object.assign(s, untried()), dt, covered, ready, () => places(at, seen, {free}))
+      const next = look((s.left ? s : Object.assign(s, untried())) as Search, dt, covered, ready, () =>
+        places(at, seen, {free}),
+      )
       return next && {...next, top: tool.lands(next.x, next.z, next.yaw), speed: BLIND}
     },
     won(i, {n, v, extra: {at, air, bite, life}}) {
@@ -236,13 +386,13 @@ export function join({
   const build = () => make(scene, bvh, coarse),
     fit = createSpace(coarse ? HAIRS.thrift : HAIRS.full)
   let space = 1
-  function lend(colour) {
+  function lend(colour: number) {
     const b = pool.pop() || build()
     b.rest()
     b.paint(colour)
     return b
   }
-  function meet({id, name, state, supporter}, known) {
+  function meet({id, name, state, supporter}: Peer, known?: boolean) {
     names.set(id, name)
     part(id, true)
     rivals.set(id, {
@@ -260,16 +410,16 @@ export function join({
     })
     hear(id, state, known)
   }
-  function showSupporter(r, supporter) {
+  function showSupporter(r: Other | undefined, supporter: boolean) {
     if (!r || r.recorded) return
     r.supporter = supporter
     if (!r.tag) return
     const shown = r.tag.querySelector('.supporter')
     if (!supporter) shown?.remove()
-    else if (!shown) r.tag.append(document.querySelector('#support .supporter').cloneNode(true))
+    else if (!shown) r.tag.append(document.querySelector('#support .supporter')!.cloneNode(true))
   }
-  function label(name, colour, note = '') {
-    const tag = document.createElement('div')
+  function label(name: string, colour: number, note = '') {
+    const tag = document.createElement('div') as Tag
     tag.className = 'tag'
     tag.append(document.createElement('i'), name)
     if (note) {
@@ -282,18 +432,18 @@ export function join({
     tag.far = document.createElement('span')
     tag.far.className = 'far'
     tag.append(tag.far)
-    document.querySelector('#shade').after(tag)
+    document.querySelector('#shade')!.after(tag)
     return tag
   }
-  function withdraw(r) {
+  function withdraw(r: Other) {
     r.here = false
     r.grown = r.fell = r.lastSig = 0
     r.mode = r.silk = r.street = null
     drop(r)
   }
-  function hear(id, state, known) {
+  function hear(id: number, state: number[], known?: boolean) {
     const t = here(),
-      r = rivals.get(id),
+      r = rivals.get(id) as Visitor | undefined,
       p = unpack(state, t)
     if (!r || !p) return
     history.receive(p, run.life)
@@ -339,9 +489,9 @@ export function join({
     }
     if (route || p.beaten || p.flat || p.over || p.run !== was?.run) r.silk = null
     r.here = true
-    r.body?.track.push(p, t)
+    r.body?.track.push!(p, t)
   }
-  function part(id, instantly) {
+  function part(id: number, instantly?: boolean) {
     const r = rivals.get(id)
     if (!r) return
     rivals.delete(id)
@@ -349,7 +499,7 @@ export function join({
     if (r.body && !instantly) leaving.add(r)
     else drop(r)
   }
-  function drop(r) {
+  function drop(r: Other) {
     r.shell?.dispose()
     r.legs?.dispose()
     r.legs = r.shell = null
@@ -361,32 +511,32 @@ export function join({
     r.tag = r.body = null
     leaving.delete(r)
   }
-  const live = () => [...rivals.values()].filter(r => !r.recorded),
+  const live = () => [...rivals.values()].filter((r): r is Visitor => !r.recorded),
     others = () => live().filter(r => r.here),
     clear = () => {
       for (const r of live()) part(r.id, true)
     }
-  function nametag(r) {
+  function nametag(r: Other) {
     r.tag = label(r.name, r.colour)
     if (r.supporter) showSupporter(r, true)
   }
-  function dressBody(r) {
+  function dressBody(r: Other) {
     r.body = lend(r.colour)
     if (!r.tag) nametag(r)
   }
-  function embody(real) {
+  function embody(real: number) {
     if ((due -= real) > 0) return
     const r = others().find(r => !r.body && !r.street)
     if (!r) return
     due = BETWEEN
     dressBody(r)
-    r.body.track.push(r.state, here())
+    r.body!.track.push!(r.state!, here())
   }
-  const more = (r, real) => (!seed || seed.drawn.parent ? real / GROW : r.grown ? 0 : 1e-6)
-  function grow(real, t) {
+  const more = (r: Other, real: number) => (!seed || seed.drawn.parent ? real / GROW : r.grown ? 0 : 1e-6)
+  function grow(real: number, t: number) {
     for (const r of live())
       if (r.body) {
-        const p = r.state
+        const p = r.state!
         if (p.flat || p.beaten) r.fell ||= t
         else if (r.fell) r.fell = r.grown = 0
         const out =
@@ -397,7 +547,7 @@ export function join({
     for (const r of leaving) {
       r.grown -= real / SHRINK
       if (r.grown <= 0) drop(r)
-      else r.body.size = smoothstep(r.grown, 0, 1)
+      else r.body!.size = smoothstep(r.grown, 0, 1)
     }
   }
   function dress() {
@@ -409,11 +559,11 @@ export function join({
       sent = 0
     }
   }
-  function arrive(ids, t) {
+  function arrive(ids: number[], t: number) {
     table.arrive(me, ids, t)
     if (document.hidden) table.step(t, crowd())
   }
-  function message(m, at) {
+  function message(m: ServerMessage, at: number) {
     const t = clock.at(at)
     if (m.t === 'welcome' || m.jump) {
       silk.reset()
@@ -469,12 +619,12 @@ export function join({
       }
     }
   }
-  const guests = [],
-    tapes = [],
+  const guests: Guest[] = [],
+    tapes: Round[] = [],
     most = coarse ? 1 : 2
   let rest = 0,
     waited = false
-  const add = (found, used) => {
+  const add = (found: NamedRecording[], used: (i: number) => number) => {
     if (!ends.signal.aborted) tapes.push(...found.map((t, i) => ({...t, used: used(i)})))
   }
   borrow(shelf)
@@ -486,46 +636,48 @@ export function join({
     .catch(() => {})
   const quiet = () =>
     game.screen !== 'play' || game.over || (player.mode === 'ground' && player.vel.length() < 0.01 && !player.charging)
-  function prepare(real) {
+  function prepare(real: number) {
     if (made > most || !quiet() || (rest += real) < 0.4) return
     rest = 0
     const b = build()
     b.rest()
     pool.push(b)
   }
-  const note = r => (r.bot ? 'bot' : 'recorded')
-  function invite(from) {
+  const note = (r: {bot?: boolean}) => (r.bot ? 'bot' : 'recorded')
+  function invite(from: number) {
     if (street || guests.length || others().length || !tapes.length) return null
     if (pool.length < most && made <= most && !waited) {
       waited = true
       return null
     }
-    const cast = {catches: [], blows: []},
+    const cast: Required<Cast> = {catches: [], blows: []},
       at = [[player.pos.x, player.pos.z]],
-      taken = [],
-      used = []
+      taken: string[] = [],
+      used: Round[] = []
     while (guests.length < most && pool.length) {
       const round = tapes
-        .filter(r => !used.includes(r) && !(r.swatted && cast.blows.some(b => Math.abs(b.t - r.steps.at(-1).t) < 6000)))
-        .sort((a, b) => taken.includes(a.name) - taken.includes(b.name) || a.used - b.used)[0]
+        .filter(
+          r => !used.includes(r) && !(r.swatted && cast.blows.some(b => Math.abs(b.t - r.steps.at(-1)!.t) < 6000)),
+        )
+        .sort((a, b) => (taken.includes(a.name) as never) - (taken.includes(b.name) as never) || a.used - b.used)[0]
       if (!round) break
       const id = GUEST + guests.length,
-        last = round.steps.at(-1)
+        last = round.steps.at(-1)!
       round.used = 1 + now
       used.push(round)
       taken.push(round.name)
       names.set(id, round.name)
       const [x, , z] = round.steps[0].at,
-        clash = (x, z) => at.some(p => Math.hypot(p[0] - x, p[1] - z) < APART),
+        clash = (x: number, z: number) => at.some(p => Math.hypot(p[0] - x, p[1] - z) < APART),
         place =
           clash(x, z) &&
           (coarse ? [AHEAD, ...PLACES] : PLACES)
-            .map(p => [START.at.x + p[0], START.at.z + p[1]])
+            .map((p): Spot => [START.at.x + p[0], START.at.z + p[1]])
             .find(p => !clash(...p)),
         steps = place ? aside(round.steps, [place[0] - x, place[1] - z], round.catches[0].t) : round.steps
       at.push([steps[0].at[0], steps[0].at[2]])
       const hue = guestColour(colour, [...rivals.values()], found())
-      const g = {
+      const g: Guest = {
         id,
         recorded: true,
         bot: !!round.bot,
@@ -544,7 +696,7 @@ export function join({
         end: from + last.t,
         state: {here: true, away: false, over: false, flat: false, at: steps[0].at, q: steps[0].q, score: 0, caught: 0},
       }
-      g.body.track = createReel(steps, () => table.round.start + from, open)
+      g.body!.track = createReel(steps, () => table.round.start + from, open)
       guests.push(g)
       rivals.set(id, g)
       cast.catches.push(...round.catches.map(c => ({...c, by: id})))
@@ -552,7 +704,7 @@ export function join({
     }
     return cast
   }
-  function act(real, t) {
+  function act(real: number, t: number) {
     prepare(real)
     const company = others().length > 0
     for (const g of [...guests]) {
@@ -571,8 +723,8 @@ export function join({
         continue
       }
       g.nerve.heal(t)
-      g.body.size = smoothstep(g.grown, 0, 1)
-      const p = g.flat || g.body.track.at(t)
+      g.body!.size = smoothstep(g.grown, 0, 1)
+      const p = (g.flat || g.body!.track.at(t))!
       Object.assign(g.state, table.earned(g.id), {
         at: p.at,
         q: p.q,
@@ -586,11 +738,11 @@ export function join({
       })
     }
   }
-  function flatten(tool) {
+  function flatten(tool: Swatter) {
     for (const g of guests)
       if (!g.fell && !g.out && blow(v.fromArray(g.state.at), tool.at, tool.yaw, tool.top).hit) {
-        const p = (g.flat = {
-          ...g.body.track.at(now),
+        const p: Look = (g.flat = {
+          ...g.body!.track.at(now)!,
           flat: true,
           vel: [0, 0, 0],
           speed: 0,
@@ -600,27 +752,27 @@ export function join({
           ready: 0,
         })
         g.fell = now
-        g.body.track = {list: [], at: () => p}
+        g.body!.track = {list: [], at: () => p}
         g.state.flat = g.state.over = true
         g.brawl = null
         table.dismiss(g.id)
       }
   }
 
-  const SAY = {
+  const SAY: Partial<Record<LineStatus, Notice>> = {
       none: ['The shared kitchen is only on Open Web Arcade', true],
       full: ['The kitchen is full', true],
       elsewhere: ['You are in the kitchen in another tab', true],
       refused: ['The kitchen could not be reached', true],
       offline: ['Connection lost. Reconnecting…', true],
     },
-    ALONE = ['No connection · You hunt alone for now', true]
-  const menu = document.querySelector('#menu')
-  function identity(text) {
-    document.querySelector('#journalAccount').textContent = text
+    ALONE: Notice = ['No connection · You hunt alone for now', true]
+  const menu = document.querySelector<HTMLElement>('#menu')!
+  function identity(text: string) {
+    document.querySelector('#journalAccount')!.textContent = text
   }
   let solo = false,
-    news = 0,
+    news: Timer = 0,
     spoken = false
   const lonely = () => {
     if (solo && run.entered && !spoken) {
@@ -646,26 +798,26 @@ export function join({
           identity('')
           for (const r of live()) part(r.id)
           crossing.reset()
-          if (run.entered && !(wire.hosted && name === 'offline')) toast(...SAY[name], 2600)
+          if (run.entered && !(wire.hosted && name === 'offline')) toast(...SAY[name]!, 2600)
           return
         }
         crossing.reset()
         spoken = false
         if (alone) news = setTimeout(lonely, 2500)
         else if (run.entered && back) toast('Back with the others')
-        else if (/~\d+$/.test(detail)) toast('That kitchen was full. This is the next one', false, 2600)
+        else if (/~\d+$/.test(detail!)) toast('That kitchen was full. This is the next one', false, 2600)
       },
     },
   })
 
   const playing = () => game.screen === 'play' && !game.over,
-    learning = () => playing() && game.lesson > 0 && game.lesson < LESSON
-  const routeAt = () => [player.pos.x - ORIGIN.x, player.pos.y - ORIGIN.y, player.pos.z - ORIGIN.z]
-  const beginner = () => learning() && game.lesson < 10
+    learning = () => playing() && game.lesson! > 0 && game.lesson! < LESSON
+  const routeAt = (): Point => [player.pos.x - ORIGIN.x, player.pos.y - ORIGIN.y, player.pos.z - ORIGIN.z]
+  const beginner = () => learning() && game.lesson! < 10
   let bold = false
   const sheltered = () => beginner() || (skills.novice && !bold)
   const ready = () => !street && playing() && run.entered && !document.hidden && !skills.peace && !beginner()
-  function share(t) {
+  function share(t: number) {
     const p = player
     if (clock.set && playing() && run.entered && p.mode === 'ground' && !p.backStep)
       history.save(t, p.pos.toArray(), run.life)
@@ -692,10 +844,10 @@ export function join({
         level: skills.level,
         spring: skills.ranks.spring,
         signal: playing() ? game.signal : 0,
-        hurt: game.hurt > 0,
+        hurt: game.hurt! > 0,
         beaten: !!game.over && game.reason === 'fight',
         wave: !!game.waves,
-        threat: game.threat > 0,
+        threat: game.threat! > 0,
         score: game.score,
         run: run.life,
         caught: game.caught,
@@ -709,7 +861,7 @@ export function join({
     camera.getWorldDirection(v)
     return Math.atan2(v.x, v.z)
   }
-  const front = ([x, y, z, w]) => [2 * (x * z + w * y), 0, 1 - 2 * (x * x + y * y)]
+  const front = ([x, y, z, w]: Turn): Point => [2 * (x * z + w * y), 0, 1 - 2 * (x * x + y * y)]
   function crowd() {
     const at = street ? routeAt() : player.pos.toArray()
     people.length = 0
@@ -748,7 +900,7 @@ export function join({
         level: 1,
       })
     for (const r of others()) {
-      const p = r.state,
+      const p = r.state!,
         a = r.earlier,
         speed = a
           ? Math.hypot(p.at[0] - a.at[0], p.at[1] - a.at[1], p.at[2] - a.at[2]) / Math.max(0.02, (p.t - a.t) / 1000)
@@ -766,7 +918,7 @@ export function join({
           p.look !== null
             ? [Math.sin(p.look), 0, Math.cos(p.look)]
             : a && speed > 0.06
-              ? p.at.map((v, n) => v - a.at[n])
+              ? (p.at.map((v, n) => v - a.at[n]) as Point)
               : p.learning
                 ? null
                 : front(p.q),
@@ -785,7 +937,7 @@ export function join({
     return people
   }
   function sit() {
-    const taken = others().map(r => r.state.at),
+    const taken = others().map(r => r.state!.at),
       at = new V(),
       ray = new T.Ray(new V(), new V(0, -1, 0)),
       places = PLACES,
@@ -811,7 +963,7 @@ export function join({
     sent = 0
     fight.nerve.come(here(), lost ? AFTER : SAFE)
     lost = false
-    if (SAY[status]) toast(...SAY[status], 2600)
+    if (SAY[status]) toast(...SAY[status]!, 2600)
     else lonely()
   }
   function follow() {
@@ -832,12 +984,12 @@ export function join({
       list.classList.remove('off')
     }, 300)
   }
-  const rows = new Map()
-  const listed = r => (r.recorded ? !r.out : r.here)
-  const paused = r => !r.recorded && r.state.over && !r.state.flat && !r.state.beaten
-  const peaceful = r => r.state.level && !r.state.nerve && !r.state.beaten && !r.state.over
+  const rows = new Map<number, HTMLLIElement>()
+  const listed = (r: Other) => (r.recorded ? !r.out : r.here)
+  const paused = (r: Other) => !r.recorded && r.state!.over && !r.state!.flat && !r.state!.beaten
+  const peaceful = (r: Other) => r.state!.level && !r.state!.nerve && !r.state!.beaten && !r.state!.over
   const eye = new V()
-  function afterFrame(real) {
+  function afterFrame(real: number) {
     if (!street) {
       const wears = run.entered && !game.over
       shell.update(real, spider.tail, wears && session.shield, !player.squash)
@@ -850,104 +1002,106 @@ export function join({
       if (!id || r?.recorded) continue
       const p = r?.state
       const track =
-        show && r?.here && !p.over && !p.flat && !p.beaten && (r.street ? r.place : r.body?.shown && r.body.pos)
+        show && r?.here && !p!.over && !p!.flat && !p!.beaten && (r.street ? r.place : r.body?.shown && r.body.pos)
       point(row, track ? bearing(eye, player.pos, track) : null)
     }
   }
-  function below(r) {
+  function below(r: Other) {
     if (r.recorded) return ''
     if (!r.street)
-      return r.state.at[1] < -0.03 && r.state.at[2] < -0.48 && Math.abs(r.state.at[0] - ORIGIN.x) < 0.12
+      return r.state!.at[1] < -0.03 && r.state!.at[2] < -0.48 && Math.abs(r.state!.at[0] - ORIGIN.x) < 0.12
         ? 'on the towel'
         : ''
     const z = r.place ? r.place.z - ORIGIN.z : 3
     return z > 1.66 ? 'on the floor' : z > 0.46 ? 'in the pipes' : z > -1.72 ? 'on the street' : 'at Pip’s nest'
   }
-  function apart(r, at) {
+  function apart(r: Other, at: T.Vector3) {
     const up = at.y - player.pos.y,
       far = at.distanceTo(player.pos),
       away = Math.abs(up) > LEVEL || far > FAR
-    r.tag.classList.toggle('apart', away)
+    r.tag!.classList.toggle('apart', away)
     if (!away) return
     const text = (up > LEVEL ? '↑ ' : up < -LEVEL ? '↓ ' : '') + distance(Math.round(far * 100))
-    if (r.tag.far.textContent !== text) r.tag.far.textContent = text
+    if (r.tag!.far.textContent !== text) r.tag!.far.textContent = text
   }
-  function hold(tag, x, y, shown) {
-    tag.style.opacity = shown ? 1 : 0
+  function hold(tag: Tag, x: number, y: number, shown?: boolean) {
+    ;(tag.style as Fading).opacity = shown ? 1 : 0
     if (shown) tag.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`
   }
-  const held = [],
+  const held: Pinned[] = [],
     over = new V()
-  function hang(r, at, here, shown) {
+  function hang(r: Other, at: T.Vector3, here: boolean, shown: boolean) {
     apart(r, at)
     const far = at.distanceTo(player.pos),
       other = here && !r.recorded && beyond(player.pos.y, at.y, far),
       x = (v.x * 0.5 + 0.5) * pane.w,
       y = (0.5 - v.y * 0.5) * pane.h
-    r.tag.classList.toggle('level', other)
+    r.tag!.classList.toggle('level', other)
     if (!other && !(r.pin && shown)) {
       r.pin = null
-      hold(r.tag, x, y, shown)
+      hold(r.tag!, x, y, shown)
       return
     }
-    r.pin ||= {up: 0, to: 0, fresh: true, k: shown && r.tag.style.opacity === '1' ? 0 : 1}
+    r.pin ||= {up: 0, to: 0, fresh: true, k: shown && r.tag!.style.opacity === '1' ? 0 : 1} as HeldPin
     edge(camera, over.copy(at).addScaledVector(UP, 0.013), pane.w, pane.h, coarse, r.pin).far = far
     Object.assign(r.pin, {other, plain: shown, px: x, py: y})
     if (!other) r.pin.held = false
-    held.push(r)
+    held.push(r as Pinned)
   }
-  function pinned(real) {
+  function pinned(real: number) {
     stack(held, real)
     for (const r of held) {
       const {pin} = r
       pin.k = pin.plain ? pin.k + ((pin.other ? 1 : 0) - pin.k) * (1 - Math.exp(-real * 10)) : 1
-      hold(r.tag, pin.px + (pin.x - pin.px) * pin.k, pin.py + (pin.y - pin.up - pin.py) * pin.k, pin.shown)
-      if (!pin.other && pin.k < 0.01) r.pin = null
+      hold(r.tag!, pin.px + (pin.x - pin.px) * pin.k, pin.py + (pin.y - pin.up - pin.py) * pin.k, pin.shown)
+      if (!pin.other && pin.k < 0.01) (r as Other).pin = null
     }
     held.length = 0
   }
-  function poseVisitors(real, t) {
+  function poseVisitors(real: number, t: number) {
     const watched = ['play', 'pause', 'over'].includes(game.screen)
     for (const r of rivals.values()) {
       if (!r.street || !r.tag) continue
-      const p = r.here && !r.state.flat && !r.state.beaten && r.street.at(t)
+      const p = r.here && !r.state!.flat && !r.state!.beaten && r.street.at(t)
       if (p) (r.place ||= new V()).fromArray(p.at).add(ORIGIN)
       if (!p || !watched) {
         r.pin = null
-        r.tag.style.opacity = 0
+        ;(r.tag.style as Fading).opacity = 0
         continue
       }
-      v.copy(r.place).addScaledVector(UP, 0.013).project(camera)
-      const badge = paused(r) ? 'Paused' : r.state.level ? 'Lv ' + r.state.level : ''
+      v.copy(r.place!).addScaledVector(UP, 0.013).project(camera)
+      const badge = paused(r) ? 'Paused' : r.state!.level ? 'Lv ' + r.state!.level : ''
       if (r.tag.dataset.badge !== badge) r.tag.dataset.badge = badge
       if (r.tag.dataset.title) r.tag.dataset.title = ''
       r.tag.classList.remove('target')
-      const sig = !r.state.over && t - r.state.t < 750 ? r.state.signal || 0 : 0
-      if (sig && sig !== r.lastSig && playing()) audio.at('emote', r.place, sig)
+      const sig = !r.state!.over && t - r.state!.t! < 750 ? r.state!.signal || 0 : 0
+      if (sig && sig !== r.lastSig && playing()) audio.at('emote', r.place!, sig)
       r.lastSig = sig
       showSignal(r.tag, sig)
       dressTag(r.tag, {left: 0, most: 0, safe: false, leader: r === first})
-      hang(r, r.place, true, v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05)
+      hang(r, r.place!, true, v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05)
     }
     pinned(real)
   }
   function standings() {
     settle()
-    const all = run.entered ? [{id: 0, me: true, name: 'You', level: skills.level, colour, score: game.score}] : []
+    const all: Row[] = run.entered
+      ? [{id: 0, me: true, name: 'You', level: skills.level, colour, score: game.score}]
+      : []
     for (const r of rivals.values())
       if (listed(r))
         all.push({
           id: r.id,
           name: r.name,
           recorded: !!r.recorded,
-          level: r.recorded ? 0 : r.state.level,
+          level: r.recorded ? 0 : r.state!.level,
           note: r.recorded ? note(r) : paused(r) ? 'paused' : below(r) || (peaceful(r) ? 'peaceful' : ''),
           colour: r.colour,
-          score: r.state.score,
+          score: r.state!.score,
         })
     all.sort((a, b) => b.score - a.score)
     const top = all.length < (run.entered ? 2 : 1) ? [] : all.slice(0, ROWS)
-    if (top.length && run.entered && !top.some(r => r.me)) top[ROWS - 1] = all.find(r => r.me)
+    if (top.length && run.entered && !top.some(r => r.me)) top[ROWS - 1] = all.find(r => r.me)!
     const text = JSON.stringify(top)
     if (text === board) return
     board = text
@@ -986,23 +1140,23 @@ export function join({
         )
         rows.set(r.id, li)
       }
-      const [dot, name, level, status] = li.children
+      const [dot, name, level, status] = li!.children as HTMLCollectionOf<HTMLElement>
       dot.style.setProperty('--c', css(r.colour))
       name.textContent = r.name
       level.hidden = !r.level
       level.textContent = r.level ? 'Lv ' + r.level : ''
       status.textContent = r.note || ''
       status.hidden = !r.note
-      li.lastChild.textContent = r.score.toLocaleString('en')
-      li.className = (r.me ? 'me' : '') + (r.recorded ? ' recorded' : '')
-      list.append(li)
-      if (fresh && was.size) li.animate([{opacity: 0}, {}], {duration: 300, easing: 'ease-out'})
+      li!.lastChild!.textContent = r.score.toLocaleString('en')
+      li!.className = (r.me ? 'me' : '') + (r.recorded ? ' recorded' : '')
+      list.append(li!)
+      if (fresh && was.size) li!.animate([{opacity: 0}, {}], {duration: 300, easing: 'ease-out'})
     }
     for (const [id, y] of was) {
       const li = rows.get(id),
         d = li ? y - li.offsetTop : 0
       if (d)
-        li.animate([{transform: `translateY(${d}px)`}, {transform: 'none'}], {
+        li!.animate([{transform: `translateY(${d}px)`}, {transform: 'none'}], {
           duration: 420,
           easing: 'cubic-bezier(.2,.9,.25,1)',
         })
@@ -1011,23 +1165,27 @@ export function join({
 
   const side = new V(),
     dir = new V()
-  let foes = [],
-    first = null,
+  let foes: Aim[] = [],
+    first: Other | null = null,
     taught = false,
     lost = false
-  const called = id => {
+  const called = (id: number) => {
     const n = names.get(id) || 'Somebody'
     return n.length > 10 ? n.slice(0, 9).trimEnd() + '…' : n
   }
   const under = (at = player.pos) =>
     ['hover', 'lock', 'slam'].includes(tool.phase) && blow(at, tool.at, tool.yaw, tool.top).hit
-  function fights(r) {
+  function fights(r: Other): boolean {
     if (!r.body || r.grown <= 0.9 || r.state?.mode === 'reel') return false
     if (r.recorded) return !r.fell && !r.out && r.nerve.left > 0 && !r.nerve.safe(now)
-    const p = r.state
-    return (
-      r.here && p.nerve > 0 && !p.over && !p.away && (p.level || !p.learning) && !p.safe && !fight.spared(r.id, now)
-    )
+    const p = r.state!
+    return (r.here &&
+      p.nerve > 0 &&
+      !p.over &&
+      !p.away &&
+      (p.level || !p.learning) &&
+      !p.safe &&
+      !fight.spared(r.id, now)) as boolean
   }
   const fight = createFight({
     open,
@@ -1048,7 +1206,7 @@ export function join({
             at: r.state.at,
             t: r.state.t,
             fights:
-              r.state.mode !== 'reel' && r.state.nerve > 0 && !r.state.over && (r.state.level || !r.state.learning),
+              r.state.mode !== 'reel' && r.state.nerve! > 0 && !r.state.over && (r.state.level || !r.state.learning),
           }
         : null
     },
@@ -1115,11 +1273,11 @@ export function join({
         by = rivals.get(from),
         at = r?.body?.pos
       if (!r?.body?.shown) return
-      side.copy(at)
+      side.copy(at!)
       if (by?.body) side.sub(by.body.pos)
       side.setY(0).normalize()
-      tufts.burst(at, side, shade(r.colour), 24)
-      audio.at(what === SAVED ? 'rescue' : what === CLASH ? 'clash' : what === BEATEN ? 'beaten' : 'struck', at)
+      tufts.burst(at!, side, shade(r.colour), 24)
+      audio.at(what === SAVED ? 'rescue' : what === CLASH ? 'clash' : what === BEATEN ? 'beaten' : 'struck', at!)
       if (what === BEATEN && run.entered) toast(`${called(from)} beat ${called(to)}`, true)
     },
   })
@@ -1135,7 +1293,7 @@ export function join({
     sent = 0
   }
 
-  function meetings(real, t) {
+  function meetings(real: number, t: number) {
     const hunting = !street && playing() && run.entered
     foes = []
     let close = THREAT
@@ -1149,11 +1307,11 @@ export function join({
     if (hunting)
       for (const r of rivals.values()) {
         const b = r.body
-        if (!b?.shown || r.grown < 0.9 || r.state.flat || r.state.beaten || r.fell) continue
+        if (!b?.shown || r.grown < 0.9 || r.state!.flat || r.state!.beaten || r.fell) continue
         const d = b.pos.distanceTo(player.pos)
         if (d > REACH) continue
         const aim = (r.aim ||= {alive: true, trip: 1, extra: 0.12, foe: r.id, pos: new V()})
-        if (!ready() || !fights(r) || player.tower?.includes(r.solid)) continue
+        if (!ready() || !fights(r) || player.tower?.includes(r.solid!)) continue
         aim.pos.copy(b.pos)
         if (b.pose?.vel) aim.pos.addScaledVector(v.fromArray(b.pose.vel).clampLength(0, 0.22), 0.04 + d / 0.45)
         foes.push(aim)
@@ -1166,8 +1324,8 @@ export function join({
     first = null
     let top = run.entered ? game.score : 0
     for (const r of rivals.values())
-      if (listed(r) && r.state.score > top) {
-        top = r.state.score
+      if (listed(r) && r.state!.score > top) {
+        top = r.state!.score
         first = r
       }
     if (hunting && player.touch > 0.45 && (bumped -= real) < 0) {
@@ -1176,7 +1334,7 @@ export function join({
     }
     fight.step(t, skills.ranks.mend)
   }
-  function flight(before, pos) {
+  function flight(before: T.Vector3, pos: T.Vector3) {
     if (!ready()) return
     for (const r of rivals.values()) {
       const body = r.body
@@ -1202,13 +1360,13 @@ export function join({
     } catch {}
     hint(coarse ? 'Aim at a spider. Hold Pounce, then release.' : 'Aim at a spider. Hold Space, then release.', 6000)
   }
-  function land(r, t) {
+  function land(r: Other, t: number) {
     bold = true
     dir.copy(player.vel).setY(0)
-    if (dir.lengthSq() < 1e-4) dir.subVectors(r.body.pos, player.pos).setY(0)
+    if (dir.lengthSq() < 1e-4) dir.subVectors(r.body!.pos, player.pos).setY(0)
     dir.normalize()
     const way = dir.toArray()
-    tufts.burst(r.body.pos, dir, shade(r.colour), 28)
+    tufts.burst(r.body!.pos, dir, shade(r.colour), 28)
     audio.play('strike')
     game.film = Math.min(game.film, 0.3)
     game.shake = Math.max(game.shake, 0.22)
@@ -1216,20 +1374,20 @@ export function join({
     if (r.recorded) {
       fight.challenge(r.id, t)
       provoke(r, way, t)
-    } else fight.strike(r.id, r.body.pos.toArray(), way, t)
+    } else fight.strike(r.id, r.body!.pos.toArray(), way, t)
   }
-  function provoke(g, way, t) {
+  function provoke(g: Guest, way: Point, t: number) {
     if (g.brawl?.player.mode === 'reel' || t - g.nerve.last < MERCY) return
     const leaping = g.brawl?.player.leaping && g.brawl.player.mode === 'air'
-    const what = under(g.body.pos) ? SAVED : g.nerve.take(t, leaping)
+    const what = under(g.body!.pos) ? SAVED : g.nerve.take(t, leaping)
     if (!what) return
     const out = what === BEATEN
     if (!g.brawl) {
-      g.brawl = createBrawler({bvh, pose: g.body.track.at(t), skill: 0.1 + Math.random() * 0.4})
+      g.brawl = createBrawler({bvh, pose: g.body!.track.at(t)!, skill: 0.1 + Math.random() * 0.4})
       table.dismiss(g.id)
-      g.body.track = {
+      g.body!.track = {
         list: [],
-        at: () => ({...g.brawl.at(), hurt: now < g.hurt, beaten: g.nerve.left === 0, threat: g.near}),
+        at: () => ({...g.brawl!.at(), hurt: now < g.hurt, beaten: g.nerve.left === 0, threat: g.near}),
       }
     }
     if (what === SAVED) g.nerve.last = t
@@ -1246,7 +1404,7 @@ export function join({
       const p = g.brawl.player
       p.knock(side, true)
       g.fell = t
-      g.body.track = {
+      g.body!.track = {
         list: [],
         at: () => ({
           here: true,
@@ -1265,10 +1423,10 @@ export function join({
     fight.answer(g.id, what, g.nerve.left)
   }
   const REST = new T.Vector2()
-  function scrap(g, real, t) {
-    const slow = Math.min(0.05, real) * (g.brawl.player.thrown ? 0.45 : 1)
+  function scrap(g: Guest, real: number, t: number) {
+    const slow = Math.min(0.05, real) * (g.brawl!.player.thrown ? 0.45 : 1)
     if (g.fell) {
-      g.brawl.player.update(slow, REST, 0)
+      g.brawl!.player.update(slow, REST, 0)
       return
     }
     if (g.out) return
@@ -1279,16 +1437,16 @@ export function join({
       safe: g.won || !ready() || sheltered() || fight.nerve.safe(t) || player.mode === 'reel',
       leaping: player.leaping,
     }
-    g.near = g.brawl.pos.distanceTo(player.pos) < THREAT * 1.2 && !mine.safe
-    g.brawl.player.crowd = playing() && !player.down ? [player] : []
-    if (!g.brawl.step(slow, [mine])) return
-    dir.subVectors(player.pos, g.brawl.pos).setY(0).normalize()
+    g.near = g.brawl!.pos.distanceTo(player.pos) < THREAT * 1.2 && !mine.safe
+    g.brawl!.player.crowd = playing() && !player.down ? [player] : []
+    if (!g.brawl!.step(slow, [mine])) return
+    dir.subVectors(player.pos, g.brawl!.pos).setY(0).normalize()
     const what = fight.suffer(g.id, player.pos.toArray(), dir.toArray(), t)
     if (what) g.calm = t
     if (what === BEATEN) g.won = true
   }
-  function listen(r, real) {
-    const {pose, pos} = r.body
+  function listen(r: Other, real: number) {
+    const {pose, pos} = r.body!
     if (!pose || !playing()) return
     const {mode, speed} = pose,
       was = r.mode
@@ -1302,7 +1460,7 @@ export function join({
         audio.at('jump', pos)
       }
     }
-    const claws = r.body.spider.gait.taken()
+    const claws = r.body!.spider.gait.taken()
     r.tick = (r.tick || 0) + real
     if (mode === 'silk' && claws && r.tick > 0.06) {
       r.tick = 0
@@ -1314,7 +1472,7 @@ export function join({
     }
   }
 
-  function setStreet(on) {
+  function setStreet(on: boolean) {
     if (street === on) return
     street = on
     crossing.visit(on, here(), ++leap)
@@ -1340,8 +1498,8 @@ export function join({
       sent = 0
     }
   }
-  function road(t) {
-    const poses = []
+  function road(t: number) {
+    const poses: Passer[] = []
     if (street && run.entered && playing() && !run.away)
       poses.push({id: me, t, at: routeAt(), seq: leap, leaping: !!player.leaping})
     for (const r of rivals.values()) {
@@ -1351,10 +1509,10 @@ export function join({
     crossing.step(t, poses)
   }
   function streetView() {
-    const players = new Map(),
+    const players = new Map<number, StreetSpider>(),
       view = crossing.view()
     for (const r of rivals.values()) {
-      if (!r.here || !r.street || r.state.flat || r.state.beaten) continue
+      if (!r.here || !r.street || r.state!.flat || r.state!.beaten) continue
       const p = r.street.at(now)
       if (!p) continue
       players.set(r.id, {
@@ -1371,14 +1529,14 @@ export function join({
     return {...view, players}
   }
 
-  function step(real) {
+  function step(real: number) {
     if (chosen !== equipped()) dress()
     const t = (now = here())
     if (run.away && !document.hidden && playing()) {
       run.away = false
       sent = 0
     }
-    for (const r of rivals.values()) if (!r.recorded && r.here && !present(r.state, t)) withdraw(r)
+    for (const r of rivals.values()) if (!r.recorded && r.here && !present(r.state!, t)) withdraw(r)
     act(real, t)
     embody(real)
     grow(real, t)
@@ -1437,7 +1595,7 @@ export function join({
     poseVisitors(real, t)
     standings()
   }
-  function poseRivals(real, t) {
+  function poseRivals(real: number, t: number) {
     player.companion = null
     player.crowd.length = 0
     roomLines.length = 0
@@ -1451,7 +1609,7 @@ export function join({
     frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     const dots = (camera.projectionMatrix.elements[5] * hairScreen.value.y) / 2
     let hairs = 0
-    const bodies = [...rivals.values(), ...leaving].filter(r => r.body)
+    const bodies = [...rivals.values(), ...leaving].filter(r => r.body) as Bodied[]
     const hunting = playing() && run.entered
     Object.assign(self, {
       id: me,
@@ -1460,7 +1618,7 @@ export function join({
       stackLevel: player.stackClaim,
       backStep: player.backStep,
     })
-    const members = [self]
+    const members: Climber[] = [self]
     for (const r of bodies) {
       const p = (r.sample = r.body.track.at(t))
       const s = (r.solid ||= {
@@ -1516,18 +1674,18 @@ export function join({
       members.push(s)
     }
     towers(members)
-    player.tower = self.tower
-    player.slot = self.slot
-    const base = self.tower?.[0]
+    player.tower = self.tower!
+    player.slot = self.slot!
+    const base = self.tower?.[0] as Base | undefined
     player.towerBase = player.towerTop = null
-    if (self.tower?.length >= 3) {
-      player.towerBase = base.pos
-      player.towerTop = summit.copy(base.pos).addScaledVector(base.up, RISE * (self.tower.length - 1))
+    if ((self.tower?.length as number) >= 3) {
+      player.towerBase = base!.pos
+      player.towerTop = summit.copy(base!.pos).addScaledVector(base!.up, RISE * (self.tower!.length - 1))
     }
     const margin =
       playing() || innerWidth < innerHeight ? -1.05 : (2 * (menu.offsetLeft + menu.offsetWidth)) / innerWidth - 1
     for (const r of bodies) {
-      const s = r.solid
+      const s = r.solid!
       r.body.eating = table.flies.some(f => f?.kind === CAUGHT && f.by === r.id && t - table.round.start - f.t < 1500)
       r.body.update(
         real,
@@ -1571,7 +1729,7 @@ export function join({
       if (!r.tag) continue
       const target = near && playing() && game.prey?.foe === r.id && fights(r) && ready()
       r.tag.classList.toggle('target', !!target)
-      const title = titles[r.state.title - 1]
+      const title = titles[r.state!.title! - 1]
       const stars = r.state.level === 10 ? '★'.repeat(r.state.stars || 0) : ''
       const badge = paused(r)
         ? 'Paused'
@@ -1583,12 +1741,12 @@ export function join({
       const honor = title && !target && !r.state.over ? title.name : ''
       if (r.tag.dataset.title !== honor) r.tag.dataset.title = honor
       if (r.tag.dataset.badge !== badge) r.tag.dataset.badge = badge
-      const sig = !r.state.over && t - r.state.t < 750 ? r.state.signal || 0 : 0
+      const sig = !r.state.over && t - r.state.t! < 750 ? r.state.signal || 0 : 0
       if (sig && sig !== r.lastSig && r.grown > 0.9 && r.body.shown && playing()) audio.at('emote', r.body.pos, sig)
       r.lastSig = sig
       showSignal(r.tag, sig)
       dressTag(r.tag, {
-        left: r.fell || r.state.beaten ? 0 : r.state.nerve,
+        left: r.fell || r.state.beaten ? 0 : r.state.nerve!,
         most: !r.state.nerve && !r.state.beaten && !r.fell ? 0 : MOST,
         safe: !!r.state.safe || (!r.state.level && !!r.state.learning) || fight.spared(r.id, t),
         leader: r === first,
@@ -1600,13 +1758,13 @@ export function join({
         r.body.shown &&
           r.grown > 0.9 &&
           ['play', 'pause', 'over'].includes(game.screen) &&
-          !(s.tower?.length > 2 && s !== s.tower.at(-1)),
+          !((s.tower?.length as number) > 2 && s !== s.tower!.at(-1)),
         label,
       )
     }
     if (hunting)
       for (const r of bodies) {
-        const s = r.solid
+        const s = r.solid!
         if (!s.present || !r.body.shown || player.pos.distanceToSquared(r.body.display) >= 0.13 ** 2) continue
         s.pos.copy(r.body.display)
         s.riding = r.body.riding
@@ -1626,14 +1784,14 @@ export function join({
     {signal: ends.signal},
   )
 
-  const seen = [],
+  const seen: (FlyRecord | null)[] = [],
     frames = {t: 0}
-  const lay = (at, up) => {
+  const lay = (at: T.Vector3, up: T.Vector3) => {
     at.y += lift(at.x - up.x * SEAT, at.y - up.y * SEAT, at.z - up.z * SEAT)
   }
-  function credit(i, r, time) {
+  function credit(i: number, r: FlyRecord, time: number) {
     if (!run.entered || !playing() || run.away || time < r.t || time - r.t > 2000) return
-    const mine = r.web[0] === me
+    const mine = r.web![0] === me
     if (r.by === me) {
       const win = wins[i]
       if (!win || win.n !== table.round.n || win.v + 1 !== r.v || win.life !== run.life) return
@@ -1641,17 +1799,17 @@ export function join({
     } else {
       const web = mine && myWeb(),
         friend = rivals.get(r.by)
-      if (!friend?.here || friend.recorded || r.web[1] !== run.life || !attached(web, r.home) || web.paid) return
+      if (!friend?.here || friend.recorded || r.web![1] !== run.life || !attached(web, r.home) || web.paid) return
       web.paid = true
     }
-    const shared = r.by !== r.web[0]
+    const shared = r.by !== r.web![0]
     earn(75, r.by === me ? null : player.pos)
     audio.play('twang', 0.6)
     toast(shared ? 'Team catch · +75 each' : 'Silk catch · +75')
     onWeb?.('web')
     if (shared) onWeb?.('helped')
   }
-  function mirror(dt, t) {
+  function mirror(dt: number, t: number) {
     const time = t - table.round.start,
       on = table.running(t)
     own.flies.forEach((f, i) => {
@@ -1695,8 +1853,8 @@ export function join({
       f.alarm = Math.min(f.alarm, 0.7)
       f.trip = r.kind === FLY ? Math.min(1, Math.max(0, (time - r.t) / r.dur - (dt * 1000) / r.dur)) : 1
       if (r.web && landed(r, time)) {
-        const mine = r.web[0] === me,
-          web = mine ? myWeb() : theirWeb(rivals.get(r.web[0]))
+        const mine = r.web![0] === me,
+          web = mine ? myWeb() : theirWeb(rivals.get(r.web![0]))
         if (!attached(web, r.home)) return
         if (!web.alerted) {
           web.alerted = true
@@ -1713,12 +1871,19 @@ export function join({
   let scared = false
   const flies = Object.create(own, {
     reset: {
-      value: menu => {
+      value: (menu?: boolean) => {
         if (!menu) enter()
       },
     },
     update: {
-      value(dt, time, at, how, onCatch, onScare) {
+      value(
+        dt: number,
+        time: number,
+        at: T.Vector3,
+        how: Pouncer,
+        onCatch: Parameters<Flies['update']>[4],
+        onScare: () => void,
+      ) {
         if (street) return {near: null, nearest: Infinity}
         if (!run.entered && !others().length) return own.update(dt, time, at, how, onCatch, onScare)
         const t = now
@@ -1740,7 +1905,7 @@ export function join({
           () => {},
         )
         table.flies.forEach((r, i) => {
-          const b = r?.kind === CAUGHT && r.by !== me && rivals.get(r.by)?.body,
+          const b = (r?.kind === CAUGHT && r.by !== me && rivals.get(r.by)?.body) as Rival | null | undefined,
             age = t - table.round.start - (r?.t || 0)
           if (!b?.shown || age > 1500 || table.biting(i)) return
           const {g} = own.flies[i]
@@ -1752,14 +1917,14 @@ export function join({
         return found
       },
     },
-  })
+  }) as Flies
   const CROSS = new T.Quaternion().setFromEuler(new T.Euler(0.15, 1.45, 0, 'YXZ')),
     size = own.flies[0].g.scale.x
   let blindly = -1e9
   const swatter = Object.create(tool, {
     reset: {value() {}},
     update: {
-      value(dt, at, vel, grounded, events) {
+      value(dt: number, at: T.Vector3, vel: T.Vector3, grounded: boolean, events: SwatterEvents) {
         if (street) return
         const t = now,
           k = table.strike,
@@ -1787,7 +1952,7 @@ export function join({
         }
         if (tool.phase === 'away') return tool.update(step, at, vel, grounded, events)
         const mine = k?.who === me,
-          one = !mine && rivals.get(k?.who),
+          one = (!mine && rivals.get(k?.who as number)) as Other | undefined,
           other = one?.body
         if (k?.locked && !mine && (tool.phase === 'lock' || tool.phase === 'slam')) {
           v.set(k.locked[0], tool.at.y, k.locked[2])
@@ -1801,7 +1966,7 @@ export function join({
         if (was === 'hover')
           tool.update(
             step,
-            mine ? at : one?.recorded ? v.fromArray(k.at) : other?.shown && exposed(other.pos) ? other.pos : tool.at,
+            mine ? at : one?.recorded ? v.fromArray(k!.at) : other?.shown && exposed(other.pos) ? other.pos : tool.at,
             mine ? vel : NONE,
             grounded,
             events,
@@ -1815,7 +1980,7 @@ export function join({
             grounded,
             {
               ...events,
-              hit: (how, ...rest) => {
+              hit: (how: Blow, ...rest: [at: T.Vector3, top: number]) => {
                 flatten(tool)
                 events.hit(playing() ? how : MISS, ...rest)
               },
@@ -1826,23 +1991,23 @@ export function join({
           for (const r of rivals.values())
             if (r.state?.flat && blow(v.fromArray(r.state.at), tool.at, tool.yaw, tool.top).hit) tool.body = true
         if (was === 'hover' && tool.phase === 'lock' && (mine || one?.recorded))
-          table.lock(k.n, [tool.at.x, tool.top, tool.at.z])
+          table.lock(k!.n, [tool.at.x, tool.top, tool.at.z])
       },
     },
-  })
+  }) as Swatter
   const NONE = new V(),
     MISS = {hit: false, saved: false, close: false}
-  function drape(at) {
+  function drape(at: T.Vector3) {
     const {phase, t} = tool
     tool.phase = 'hover'
     tool.t = 0
-    tool.update(0, at, NONE, true, {})
+    tool.update(0, at, NONE, true, {} as SwatterEvents)
     tool.phase = phase
     tool.t = t
   }
   tool.reset()
   addEventListener('pagehide', () => wire.leave(), {signal: ends.signal})
-  wire.connect()
+  void wire.connect()
   function leave() {
     shell.dispose()
     supply.dispose()
@@ -1901,7 +2066,7 @@ export function join({
     get lines() {
       return visibleLines
     },
-    beside(at) {
+    beside(at: T.Vector3) {
       let best = MEET,
         kind = 0
       for (const r of rivals.values())
@@ -1951,3 +2116,5 @@ export function join({
     },
   }
 }
+
+export type Net = ReturnType<typeof join>

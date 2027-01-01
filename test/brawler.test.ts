@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -6,31 +5,42 @@ import {MeshBVH} from 'three-mesh-bvh'
 import {createBrawler} from '../src/net/brawler.ts'
 import {EDGE} from '../src/player.ts'
 import {shape} from '../tools/table.ts'
+import type {Brawler, Foe} from '../src/net/brawler.ts'
+import type {Point} from '../src/net/track.ts'
+
+interface Bout {
+  hits: number
+  leaps: number
+  first: number | null
+  crouch: number[]
+  pause: number[]
+  from: number[]
+}
 const V = T.Vector3,
   dt = 1 / 60,
   g = new T.BufferGeometry()
 g.setAttribute('position', new T.BufferAttribute(await shape(), 3))
 const bvh = new MeshBVH(g)
-const seeded = seed => {
+const seeded = (seed: number) => {
   let s = (seed * 7919) % 2147483647
   return () => (s = (s * 16807) % 2147483647) / 2147483647
 }
-const HOME = [-0.245, 0.0052, 0.335],
-  OPEN = [-0.4, 0.0052, 0.06],
-  other = (x, z) => ({id: 7, pos: new V(x, 0.0052, z), vel: new V(), safe: false, leaping: false})
+const HOME: Point = [-0.245, 0.0052, 0.335],
+  OPEN: Point = [-0.4, 0.0052, 0.06],
+  other = (x: number, z: number) => ({id: 7, pos: new V(x, 0.0052, z), vel: new V(), safe: false, leaping: false})
 function near() {
   const foe = other(HOME[0] - 0.18, HOME[2] - 0.088)
   const surface = bvh.raycastFirst(new T.Ray(foe.pos.clone().setY(0.3), new V(0, -1, 0)), T.DoubleSide)
-  foe.pos.y += surface.point.y
+  foe.pos.y += surface!.point.y
   return foe
 }
-const brawler = (seed, skill = 0.5, at = HOME) =>
+const brawler = (seed: number, skill = 0.5, at = HOME) =>
   createBrawler({bvh, pose: {at, q: [0, 0, 0, 1]}, skill, random: seeded(seed)})
-function fight(b, foe, seconds, each = () => {}) {
-  const r = {hits: 0, leaps: 0, first: null, crouch: [], pause: [], from: []}
+function fight(b: Brawler, foe: Foe | null, seconds: number, each: (t: number, b: Brawler) => void = () => {}) {
+  const r: Bout = {hits: 0, leaps: 0, first: null, crouch: [], pause: [], from: []}
   let was = b.player.mode,
     low = 0,
-    landed = null,
+    landed: number | null = null,
     leapt = false,
     flew = false,
     once = true
@@ -70,7 +80,7 @@ function fight(b, foe, seconds, each = () => {}) {
   }
   return r
 }
-const circling = (foe, x, z, r, speed) => t => {
+const circling = (foe: Foe, x: number, z: number, r: number, speed: number) => (t: number) => {
   const a = (t * speed) / r
   foe.vel.set(-Math.sin(a) * speed, 0, Math.cos(a) * speed)
   foe.pos.set(x + Math.cos(a) * r, 0.0052, z + Math.sin(a) * r)
@@ -93,7 +103,7 @@ test('it warns before each leap, leaps from near by, and takes its time after it
   }
 })
 test('one that keeps running gets away a good part of the time, more often from a clumsy one', () => {
-  const rate = skill => {
+  const rate = (skill: number) => {
     let hits = 0,
       leaps = 0
     for (let seed = 1; seed <= 3; seed++) {
@@ -132,7 +142,7 @@ test('it goes for the nearest one that is not safe', () => {
     safe = {...near(), id: 1, safe: true},
     foe = near()
   safe.pos.set(HOME[0] - 0.05, 0.0052, HOME[2])
-  let hit = null
+  let hit: Foe | null = null
   for (let i = 0; i < 900 && !hit; i++) hit = b.step(dt, [safe, foe])
   assert.equal(hit, foe)
 })

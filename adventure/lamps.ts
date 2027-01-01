@@ -9,3 +9,5 @@ export function createLamps() {
   gapLight.position.set(0.006, 0.045, 1.641).add(ORIGIN)
   return {hemi, all: [hemi, windowLight, gapLight]}
 }
+
+export type Lamps = ReturnType<typeof createLamps>

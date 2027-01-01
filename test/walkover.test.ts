@@ -1,9 +1,10 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {createPlayer} from '../src/player.ts'
+import type {Player} from '../src/player.ts'
+import type {StackBase} from '../src/walkover.ts'
 import {posture, pack, unpack, amid} from '../src/net/track.ts'
 import {createSupportHistory} from '../src/net/support.ts'
 import {createSpider} from '../src/spider.ts'
@@ -14,12 +15,12 @@ const V = T.Vector3,
 const floor = new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2).toNonIndexed()
 const table = new MeshBVH(floor),
   R = 0.0052
-function pair(bvh = table) {
+function pair(bvh = table): [walker: Player, base: StackBase] {
   const walker = createPlayer(bvh, {jump() {}, land() {}, flight() {}})
   walker.reset()
   walker.pos.set(0, R, 0.04)
   walker.forward.set(0, 0, -1)
-  const base = {
+  const base: StackBase = {
     id: 2,
     side: -1,
     life: 1,
@@ -63,7 +64,7 @@ test('walk up, level out, step down and continue at any display rate', () => {
     }
 })
 
-function perch() {
+function perch(): [walker: Player, base: StackBase] {
   const [p, o] = pair()
   for (let i = 0; i < 60 && p.pos.z > 0.01; i++) p.update(1 / 120, ahead, 0)
   for (let i = 0; i < 48; i++) p.update(1 / 120, idle, 0)
@@ -158,12 +159,12 @@ test('the base reconstructs its sampled position without changing authoritative 
     caught: 0,
     colour: 1,
   })
-  const state = unpack(a, 1000),
-    old = unpack(a, 1000)
+  const state = unpack(a, 1000)!,
+    old = unpack(a, 1000)!
   history.receive(state, 1)
   history.receive(old, 2)
   assert.equal(state.flight, 1)
-  assert.ok(Math.abs(state.support[2]) < 1e-6)
+  assert.ok(Math.abs(state.support![2]) < 1e-6)
   assert.equal(old.support, undefined)
   assert.deepEqual(state.at, old.at)
 })
@@ -177,12 +178,12 @@ test('a jump, disconnect, respawn or warp underfoot releases the rider locally',
       p.crowd = []
     },
     (p, o) => {
-      o.life++
+      o.life!++
     },
     (p, o) => {
       o.pos.x += 0.22
     },
-  ]) {
+  ] as ((p: Player, o: StackBase) => void)[]) {
     const [p, o] = perch(),
       at = p.pos.clone()
     lose(p, o)
@@ -233,7 +234,7 @@ test('both clients see the descent in the existing 16-number ground pose', () =>
     history = createSupportHistory()
   base.sampled = 800
   history.save(800, base.pos.toArray(), 1)
-  function snap(t) {
+  function snap(t: number) {
     const a = pack({
       ...posture(p, t),
       t,
@@ -246,7 +247,7 @@ test('both clients see the descent in the existing 16-number ground pose', () =>
       colour: 1,
     })
     assert.equal(a.length, 16)
-    const state = unpack(a, t)
+    const state = unpack(a, t)!
     history.receive(state, 1)
     return state
   }

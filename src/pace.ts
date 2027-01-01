@@ -1,4 +1,12 @@
-// @ts-nocheck
+export interface Card {
+  readonly RENDERER: number
+  getExtension(name: 'WEBGL_debug_renderer_info'): {readonly UNMASKED_RENDERER_WEBGL: number} | null
+  getParameter(id: number): string
+}
+interface Probe {
+  low: number
+  back: number
+}
 export const LEAST = 0.5
 const STEP = 0.1,
   SLOW = 21,
@@ -22,15 +30,15 @@ export function createPace() {
     base = 0,
     rising = false,
     hitches = 0,
-    probe = null,
+    probe: Probe | null = null,
     doubt = 240
-  const set = q => {
+  const set = (q: number) => {
     quality = Math.round(Math.min(1, Math.max(LEAST, q)) * 10) / 10
     wait = SETTLE + LOOK
     sum = seen = 0
     slow = calm = 0
   }
-  return ms => {
+  return (ms: number) => {
     if (ms < HITCH) hitches = 0
     else if (++hitches < 3) return quality
     const n = Math.min(6, Math.max(1, ms / LONG))
@@ -96,7 +104,7 @@ export function createPace() {
     return quality
   }
 }
-export function software(gl) {
+export function software(gl: Card) {
   try {
     const info = gl.getExtension('WEBGL_debug_renderer_info')
     return /swiftshader|llvmpipe|softpipe|basic render|software/i.test(
@@ -106,3 +114,5 @@ export function software(gl) {
     return false
   }
 }
+
+export type Pace = ReturnType<typeof createPace>

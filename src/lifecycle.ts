@@ -1,25 +1,71 @@
-// @ts-nocheck
-function isTextureLike(v) {
-  return Boolean(v && typeof v === 'object' && v.isTexture && typeof v.dispose === 'function')
+import type * as T from 'three'
+
+type Pictured = Partial<Pick<T.Texture, 'isTexture' | 'dispose'>>
+type Setting = Pictured | string | number | boolean | null | undefined
+type Dressed = T.Material & {uniforms?: Record<string, T.IUniform<Setting | Setting[]>>}
+type Furnished = T.Object3D & {
+  geometry?: T.BufferGeometry
+  material?: T.Material | T.Material[]
+  skeleton?: T.Skeleton
+  shadow?: T.LightShadow
 }
 
-export function disposeScene(scene) {
-  if (!scene) return {geometries: 0, materials: 0, textures: 0, shadows: 0}
-  const geometries = new Set()
-  const materials = new Set()
-  const textures = new Set()
-  const shadows = new Set()
+interface Card {
+  isContextLost?(): boolean
+  getExtension?(name: 'WEBGL_lose_context'): {loseContext?(): void} | null
+}
+interface Drawing {
+  getContext?(): Card | null
+  dispose?(): void
+}
 
-  const disposeTexture = tex => {
+type Timer = ReturnType<typeof setTimeout> | number
+type Frames = Partial<Pick<Window, 'requestAnimationFrame' | 'cancelAnimationFrame'>>
+type PageEvent = Event & {persisted?: boolean}
+interface LifecycleOptions {
+  onFrame?: (ms: number, t: number) => void
+  onHide?: () => void
+  onShow?: () => void
+  onDispose?: () => void
+  doc?: (EventTarget & {hidden: boolean}) | null
+  win?: (EventTarget & Frames) | null
+  raf?: (fn: FrameRequestCallback) => number
+  caf?: (id: number) => void
+  now?: () => number
+  setTimer?: (fn: () => void, ms: number) => Timer
+  clearTimer?: (id: Timer) => void
+}
+interface ContextWatch {
+  restore?: (event: Event) => Promise<false | void> | void
+  onRestored?: (event: Event) => void
+  onLost?: (event: Event) => void
+  onStuck?: (why: string) => void
+  timeoutMs?: number
+}
+
+function isTextureLike(v: Setting | Setting[]): v is T.Texture {
+  return Boolean(
+    v && typeof v === 'object' && (v as Pictured).isTexture && typeof (v as Pictured).dispose === 'function',
+  )
+}
+
+export function disposeScene(scene: Pick<T.Scene, 'environment' | 'background' | 'traverse'> | null | undefined) {
+  if (!scene) return {geometries: 0, materials: 0, textures: 0, shadows: 0}
+  const geometries = new Set<T.BufferGeometry>()
+  const materials = new Set<T.Material>()
+  const textures = new Set<Pictured>()
+  const shadows = new Set<T.LightShadow>()
+
+  const disposeTexture = (tex: Pictured | null | undefined) => {
     if (!tex || textures.has(tex) || typeof tex.dispose !== 'function') return
     textures.add(tex)
     tex.dispose()
   }
 
-  const disposeMaterial = mat => {
+  const disposeMaterial = (mat: Dressed | null | undefined) => {
     if (!mat || materials.has(mat)) return
     materials.add(mat)
-    for (const [key, value] of Object.entries(mat)) {
+    for (const [key, value] of Object.entries(mat) as [string, Setting][]) {
       if (key === 'userData' || key === 'uniforms') continue
       if (
         isTextureLike(value) ||
@@ -47,12 +93,12 @@ export function disposeScene(scene) {
     disposeTexture(scene.environment)
     scene.environment = null
   }
-  if (scene.background && typeof scene.background.dispose === 'function') {
-    disposeTexture(scene.background)
+  if (scene.background && typeof (scene.background as T.Texture).dispose === 'function') {
+    disposeTexture(scene.background as T.Texture)
     scene.background = null
   }
 
-  scene.traverse?.(obj => {
+  scene.traverse?.((obj: Furnished) => {
     if (obj.geometry && !geometries.has(obj.geometry)) {
       geometries.add(obj.geometry)
       obj.geometry.dispose?.()
@@ -79,9 +125,9 @@ export function disposeScene(scene) {
   }
 }
 
-export function releaseRenderer(renderer) {
+export function releaseRenderer(renderer: Drawing | null | undefined) {
   if (!renderer) return
-  let gl = null
+  let gl: Card | null = null
   try {
     gl = renderer.getContext?.() ?? null
   } catch {}
@@ -105,12 +151,12 @@ export function createLifecycle({
   now = () => performance.now(),
   setTimer = (fn, ms) => setTimeout(fn, ms),
   clearTimer = id => clearTimeout(id),
-} = {}) {
-  let rafId = null
+}: LifecycleOptions = {}) {
+  let rafId: number | null = null
   let lost = false
   let disposed = false
-  let last = null
-  const cleanups = []
+  let last: number | null = null
+  const cleanups: (() => void)[] = []
 
   const isHidden = () => Boolean(doc?.hidden)
 
@@ -121,7 +167,7 @@ export function createLifecycle({
     caf(id)
   }
 
-  function loop(t) {
+  function loop(t: number) {
     rafId = null
     if (disposed || lost || isHidden()) return
     const ms = last === null ? 0 : Math.max(0, t - last)
@@ -157,7 +203,7 @@ export function createLifecycle({
     }
   }
 
-  function onPageShow(e) {
+  function onPageShow(e: PageEvent) {
     if (disposed || !e?.persisted) return
     if (!lost && !isHidden()) {
       resetLast()
@@ -165,14 +211,17 @@ export function createLifecycle({
     }
   }
 
-  function onPageHide(e) {
+  function onPageHide(e: PageEvent) {
     if (e?.persisted) return
     dispose()
   }
 
-  function watchContext(canvas, {restore, onRestored, onLost, onStuck, timeoutMs = 6000} = {}) {
+  function watchContext(
+    canvas: EventTarget | null,
+    {restore, onRestored, onLost, onStuck, timeoutMs = 6000}: ContextWatch = {},
+  ) {
     if (!canvas) return () => {}
-    let given = null
+    let given: Timer | null = null
     let turn = 0
 
     const clearGiven = () => {
@@ -181,7 +230,7 @@ export function createLifecycle({
       given = null
     }
 
-    const handleLost = event => {
+    const handleLost = (event: Event) => {
       if (disposed) return
       event?.preventDefault?.()
       lost = true
@@ -195,7 +244,7 @@ export function createLifecycle({
       }, timeoutMs)
     }
 
-    const handleRestored = async event => {
+    const handleRestored = async (event: Event) => {
       if (disposed) return
       clearGiven()
       const mine = ++turn
@@ -247,7 +296,7 @@ export function createLifecycle({
     while (cleanups.length) {
       const fn = cleanups.pop()
       try {
-        fn()
+        fn!()
       } catch {}
     }
     onDispose?.()
@@ -280,3 +329,5 @@ export function createLifecycle({
     dispose,
   }
 }
+
+export type Lifecycle = ReturnType<typeof createLifecycle>

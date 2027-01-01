@@ -1,18 +1,21 @@
-// @ts-nocheck
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {createServer} from 'vite'
 import {pack} from '../src/net/track.ts'
+import type {Browser, Page, WebSocketRoute} from 'playwright-core'
+import type {ClientMessage} from '../src/net/wire.ts'
+import type {Swatter} from '../src/swatter.ts'
+import type {RelayNote, RelayRow} from './check-journey.ts'
 
 const server = await createServer({server: {host: '127.0.0.1', hmr: false}, logLevel: 'warn'})
-const errors = [],
-  states = []
-let browser,
-  page,
-  beat,
+const errors: string[] = [],
+  states: (readonly number[])[] = []
+let browser: Browser | undefined,
+  page: Page | undefined,
+  beat: NodeJS.Timeout | undefined,
   moveAt = Infinity
 
-function tower(t) {
+function tower(t: number) {
   const z = 0.372 - 0.04 * Math.max(0, Math.min(1, (t - moveAt) / 1000))
   return Array.from({length: 7}, (_, i) => {
     const level = 7 - i,
@@ -42,16 +45,16 @@ function tower(t) {
   })
 }
 
-function relay(ws) {
-  const send = m => ws.send(JSON.stringify(m))
+function relay(ws: WebSocketRoute) {
+  const send = (m: RelayNote) => ws.send(JSON.stringify(m))
   ws.onMessage(raw => {
-    const m = JSON.parse(raw)
+    const m = JSON.parse(raw as string) as ClientMessage
     if (m.t === 'hello') {
       send({t: 'welcome', room: m.world, id: '1', tickMs: 50, players: tower(Date.now())})
       let tick = 0
       beat = setInterval(() => {
         const time = Date.now(),
-          players = tower(time).map(p => [p.id, ...p.state])
+          players = tower(time).map((p): RelayRow => [p.id, ...p.state])
         send({t: 'snap', time, tick: ++tick, players})
       }, 50)
     } else if (m.t === 'state') states.push(m.s)
@@ -75,7 +78,7 @@ try {
   const cdp = await browser.newBrowserCDPSession()
   assert.ok((await cdp.send('Browser.getBrowserCommandLine')).arguments.includes('--mute-audio'))
   await cdp.detach()
-  const url = server.resolvedUrls.local[0],
+  const url = server.resolvedUrls!.local[0],
     mp = url.replace('http:', 'ws:') + 'relay'
   page = await browser.newPage({viewport: {width: 720, height: 405}, serviceWorkers: 'block'})
   page.on('pageerror', e => errors.push(e.message))
@@ -87,7 +90,7 @@ try {
   await page.addInitScript(() => {
     localStorage.setItem('spider-taught', '1')
     localStorage.setItem('spider-tips', 'off')
-    for (const draw of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'])
+    for (const draw of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'] as const)
       WebGL2RenderingContext.prototype[draw] = () => {}
   })
   await page.goto(url + '?' + new URLSearchParams({test: '1', phone: '1', room: 'stack', name: 'Walker', mp}), {
@@ -99,25 +102,25 @@ try {
   assert.equal(await page.getAttribute('#sound', 'aria-pressed'), 'false')
   page.setDefaultTimeout(20000)
   await page.evaluate(() => {
-    const tool = Object.getPrototypeOf(net.swatter)
+    const tool = Object.getPrototypeOf(window.net.swatter) as Pick<Swatter, 'reset' | 'start'>
     tool.reset()
     tool.start = () => {}
   })
   await page.click('#play')
   await page.waitForFunction(
     () =>
-      game.screen === 'play' &&
-      net.here === 7 &&
-      [...net.rivals.values()].every(r => r.grown === 1 && r.body?.shown && r.body.pose.mode === 'ground'),
+      window.game.screen === 'play' &&
+      window.net.here === 7 &&
+      [...window.net.rivals.values()].every(r => r.grown === 1 && r.body?.shown && r.body.pose!.mode === 'ground'),
   )
   await page.evaluate(() => {
-    player.reset()
-    player.pos.set(-0.245, 0.0052, 0.418)
-    player.forward.set(0, 0, -1)
-    cam.yaw = game.idle = 0
-    cam.free = 10
-    view.reset()
-    const s = (window.stackRun = {
+    window.player.reset()
+    window.player.pos.set(-0.245, 0.0052, 0.418)
+    window.player.forward.set(0, 0, -1)
+    window.cam.yaw = window.game.idle = 0
+    window.cam.free = 10
+    window.view.reset()
+    const s: Window['stackRun'] = (window.stackRun = {
       phase: 'approach',
       ground: true,
       stable: true,
@@ -127,20 +130,20 @@ try {
       air: false,
     })
     function sample() {
-      s.minHP = Math.min(s.minHP, net.nerve.left)
-      if (s.phase !== 'jump') s.ground &&= player.mode === 'ground' && !game.over
+      s.minHP = Math.min(s.minHP, window.net.nerve.left)
+      if (s.phase !== 'jump') s.ground &&= window.player.mode === 'ground' && !window.game.over
       if (s.phase === 'ride') {
-        const top = net.rivals.get(8).body.display
+        const top = window.net.rivals.get(8)!.body!.display
         s.frames++
-        s.stable &&= player.stackLevel === 8 && player.onBack?.id === 8 && player.pos.y > 0.075
-        s.gap = Math.max(s.gap, Math.hypot(player.pos.x - top.x, player.pos.z - top.z))
+        s.stable &&= window.player.stackLevel === 8 && window.player.onBack?.id === 8 && window.player.pos.y > 0.075
+        s.gap = Math.max(s.gap, Math.hypot(window.player.pos.x - top.x, window.player.pos.z - top.z))
       }
       if (
         s.phase === 'jump' &&
-        player.mode === 'air' &&
-        !player.onBack &&
-        player.stackLevel === 1 &&
-        player.launch.y > 0.07
+        window.player.mode === 'air' &&
+        !window.player.onBack &&
+        window.player.stackLevel === 1 &&
+        window.player.launch.y > 0.07
       )
         s.air = true
       window.sampler = requestAnimationFrame(sample)
@@ -148,32 +151,41 @@ try {
     sample()
   })
   await page.keyboard.down('KeyW')
-  await page.waitForFunction(() => player.stackLevel === 8 && player.onBack?.id === 8 && player.pos.y > 0.075)
+  await page.waitForFunction(
+    () => window.player.stackLevel === 8 && window.player.onBack?.id === 8 && window.player.pos.y > 0.075,
+  )
   await page.keyboard.up('KeyW')
   const start = await page.evaluate(() => {
     window.stackRun.phase = 'ride'
-    return player.pos.z
+    return window.player.pos.z
   })
   moveAt = Date.now()
-  await page.waitForFunction(() => net.rivals.get(8).body.display.z < 0.333 && player.pos.z < 0.343)
-  const end = await page.evaluate(() => player.pos.z)
+  await page.waitForFunction(() => window.net.rivals.get(8)!.body!.display.z < 0.333 && window.player.pos.z < 0.343)
+  const end = await page.evaluate(() => window.player.pos.z)
   assert.ok(start - end > 0.03, 'expected the base to carry the player at least 3 cm')
   assert.ok(
     states.some(s => s.length === 16 && !(s[8] & 3) && s[9] === 70 && s[11] === 53),
     'missing level-eight snapshot on root #2',
   )
   await page.keyboard.down('Space')
-  await page.waitForFunction(() => player.charging && player.ready > 0.15 && player.stackLevel === 8)
+  await page.waitForFunction(
+    () => window.player.charging && window.player.ready > 0.15 && window.player.stackLevel === 8,
+  )
   await page.evaluate(() => {
     window.stackRun.phase = 'jump'
   })
   await page.keyboard.up('Space')
   await page.waitForFunction(
-    () => window.stackRun.air && player.mode === 'ground' && !player.onBack && player.stackLevel === 1 && !game.over,
+    () =>
+      window.stackRun.air &&
+      window.player.mode === 'ground' &&
+      !window.player.onBack &&
+      window.player.stackLevel === 1 &&
+      !window.game.over,
   )
   const result = await page.evaluate(() => {
     cancelAnimationFrame(window.sampler)
-    return {...window.stackRun, deaths: net.nerve.deaths, wins: net.nerve.wins}
+    return {...window.stackRun, deaths: window.net.nerve.deaths, wins: window.net.nerve.wins}
   })
   console.log('Riding seven spiders and jumping off', {start, end, ...result})
   assert.ok(
@@ -188,12 +200,12 @@ try {
     await page
       ?.evaluate(() => ({
         sample: window.stackRun,
-        screen: game.screen,
-        pos: player.pos.toArray(),
-        mode: player.mode,
-        level: player.stackLevel,
-        support: player.onBack?.id,
-        peers: net.here,
+        screen: window.game.screen,
+        pos: window.player.pos.toArray(),
+        mode: window.player.mode,
+        level: window.player.stackLevel,
+        support: window.player.onBack?.id,
+        peers: window.net.here,
       }))
       .catch(() => null),
   )

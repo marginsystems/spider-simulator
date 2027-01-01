@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {PlaneGeometry, Quaternion, Vector2, Vector3} from 'three'
@@ -6,6 +5,18 @@ import {MeshBVH} from 'three-mesh-bvh'
 import {createPlayer} from '../src/player.ts'
 import {posture, pack, unpack} from '../src/net/track.ts'
 import {keyOf, readRider, RISE, towers} from '../src/net/tower.ts'
+import type {Player} from '../src/player.ts'
+import type {Climber} from '../src/net/tower.ts'
+
+type View = Climber & {
+  forward: Vector3
+  turn: Quaternion
+  vel: Vector3
+  up: Vector3
+  live: boolean
+  life: number
+  side: number
+}
 
 const dt = 1 / 120,
   R = 0.0052,
@@ -24,11 +35,11 @@ test('eight players walk on, travel together and close the gap after a middle ri
   })
   const [base] = players
   const views = players.map(me =>
-    players.map(p => ({
-      id: p.id,
+    players.map((p): View => ({
+      id: p.id!,
       life: 1,
       live: true,
-      side: me.id < p.id ? -1 : 1,
+      side: me.id! < p.id! ? -1 : 1,
       pos: new Vector3(),
       vel: new Vector3(),
       up: new Vector3(),
@@ -37,7 +48,7 @@ test('eight players walk on, travel together and close the gap after a middle ri
     })),
   )
   let time = 0
-  function tick(walker) {
+  function tick(walker?: Player) {
     time += dt * 1000
     const poses = players.map(p => {
       const state = pack({
@@ -51,7 +62,7 @@ test('eight players walk on, travel together and close the gap after a middle ri
         caught: 0,
         colour: 1,
       })
-      const pose = unpack(state, time)
+      const pose = unpack(state, time)!
       readRider(pose)
       return pose
     })
@@ -72,13 +83,13 @@ test('eight players walk on, travel together and close the gap after a middle ri
       })
       Object.assign(self, {stackKey: keyOf(me.stackBase), stackLevel: me.stackClaim, backStep: me.backStep})
       towers(members)
-      me.tower = self.tower
-      me.slot = self.slot
+      me.tower = self.tower!
+      me.slot = self.slot!
       me.crowd = members.filter(m => m !== self && me.pos.distanceToSquared(m.pos) < 0.13 ** 2)
     })
     for (const p of players) p.update(dt, p === walker ? ahead : idle, 0)
   }
-  function check(group) {
+  function check(group: Player[]) {
     const ids = group.map(p => p.id)
     group.forEach((p, i) => {
       assert.deepEqual(

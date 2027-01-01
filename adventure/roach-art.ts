@@ -1,4 +1,3 @@
-// @ts-nocheck
 // The same CK rig and gait as Cockroach Simulator. Distances below are metres.
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
@@ -8,10 +7,17 @@ import {lit} from '../src/light.ts'
 import {createGait, SCALE, CENTER} from './roach-gait.ts'
 import {contactPatches} from './contact.ts'
 import {deform} from './street/skin.ts'
+import type {Closable} from './picture.ts'
+import type {RoachActor} from './raiders.ts'
+import type {Part, Skinned} from './street/skin.ts'
 
-const sources = new Map()
+type RoachModel = {scene: T.Group; clip: T.AnimationClip}
+type MaterialValue = T.Texture | {isTexture?: undefined} | null | undefined
+type Source = {users: number; ready: Promise<RoachModel>}
 
-async function read(url) {
+const sources = new Map<string, Source>()
+
+async function read(url: string): Promise<RoachModel> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   for (let attempt = 0; ; attempt++) {
     const controller = new AbortController()
@@ -29,7 +35,7 @@ async function read(url) {
   }
 }
 
-function borrow(url) {
+function borrow(url: string) {
   let source = sources.get(url)
   if (!source) {
     source = {users: 0, ready: read(url)}
@@ -46,13 +52,15 @@ function borrow(url) {
       if (sources.get(url) === source) sources.delete(url)
       source.ready.then(
         ({scene}) => {
-          scene.traverse(o => {
+          scene.traverse((o: Part) => {
             if (!o.isMesh) return
             o.geometry.dispose()
             o.skeleton?.dispose()
-            for (const map of new Set(Object.values(o.material).filter(t => t?.isTexture))) {
+            for (const map of new Set(
+              (Object.values(o.material) as MaterialValue[]).filter(t => t?.isTexture) as T.Texture[],
+            )) {
               map.dispose()
-              map.image?.close?.()
+              ;(map.image as Closable)?.close?.()
             }
             o.material.dispose()
           })
@@ -63,9 +71,9 @@ function borrow(url) {
   }
 }
 
-function shell(source) {
+function shell(source: T.MeshStandardMaterial) {
   const m = source.clone()
-  for (const t of [m.map, m.normalMap, m.roughnessMap]) t.anisotropy = 16
+  for (const t of [m.map, m.normalMap, m.roughnessMap]) t!.anisotropy = 16
   m.metalness = 0.08
   m.roughness = 0.82
   m.color.setRGB(0.52, 0.88, 0.73)
@@ -86,10 +94,10 @@ function shell(source) {
   return m
 }
 
-function raider({scene, clip}, index, stage) {
+function raider({scene, clip}: RoachModel, index: number, stage: T.Object3D) {
   const root = new T.Group(),
     model = clone(scene)
-  const body = model.getObjectByProperty('isSkinnedMesh', true)
+  const body = model.getObjectByProperty('isSkinnedMesh', true) as Skinned
   root.name = 'Crumb raider ' + (index + 1)
   root.visible = false
   model.scale.setScalar(SCALE)
@@ -103,21 +111,21 @@ function raider({scene, clip}, index, stage) {
   const shadow = contactPatches(stage, 9),
     center = new T.Vector3()
   root.add(model)
-  function update(dt, actor, origin) {
+  function update(dt: number, actor: RoachActor | undefined, origin: T.Vector3) {
     root.visible = !!actor?.visible && actor.phase !== 'away'
     if (!root.visible) {
       shadow.mesh.visible = false
       gait.reset()
       return
     }
-    const {x, y, z, yaw, speed} = actor
+    const {x, y, z, yaw, speed} = actor!
     root.position.set(x, y, z)
     root.rotation.y = yaw
     gait.update(dt, speed, origin.y + y, actor)
     pose()
     if (!placed) {
       drawn.geometry.computeBoundingSphere()
-      drawn.geometry.boundingSphere.radius *= 1.35
+      drawn.geometry.boundingSphere!.radius *= 1.35
       placed = true
     }
     shadow.mesh.count = 0
@@ -142,9 +150,9 @@ function raider({scene, clip}, index, stage) {
   return {root, update, dispose}
 }
 
-export function createRoachArt(scene) {
+export function createRoachArt(scene: T.Object3D) {
   const source = borrow(new URL('street/roach.glb', document.baseURI).href),
-    actors = []
+    actors: ReturnType<typeof raider>[] = []
   const origin = new T.Vector3()
   let disposed = false
   const ready = source.ready.then(model => {
@@ -157,7 +165,7 @@ export function createRoachArt(scene) {
   })
   return {
     ready,
-    update(dt, poses) {
+    update(dt: number, poses: RoachActor[]) {
       scene.getWorldPosition(origin)
       for (let i = 0; i < actors.length; i++) actors[i].update(dt, poses[i], origin)
     },
@@ -170,3 +178,5 @@ export function createRoachArt(scene) {
     },
   }
 }
+
+export type RoachArt = ReturnType<typeof createRoachArt>

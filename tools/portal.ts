@@ -1,11 +1,13 @@
-// @ts-nocheck
 import {execFileSync} from 'node:child_process'
 import {readFileSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {CRAZYGAMES_SCRIPT, Y8_SCRIPT} from '../src/portal.ts'
+import type {Plugin} from 'vite'
 
-export const PORTALS = {
+type Site = {from?: string; own?: string[]; needs?: string[]}
+
+export const PORTALS: Record<string, Site> = {
   itch: {from: 'itch.io'},
   gamejolt: {from: 'gamejolt.com'},
   gamepix: {},
@@ -23,14 +25,14 @@ const INERT = [
   'http://scripts.sil.org/OFL',
   'https://github.com/jpt/barlow',
 ]
-export const outside = (text, own = []) =>
+export const outside = (text: string, own: string[] = []) =>
   [...new Set(text.match(/https?:\/\/[^\s"'`<>\\)]+/g) || [])].filter(
     a => ![...INERT, ...own].some(k => a.startsWith(k)),
   )
 
 const MARK =
   '<svg viewBox="0 0 64 64" width="18" height="18" aria-hidden="true"><path d="M17 19 7 32l10 13h6.5l-10-13 10-13zM47 19l10 13-10 13h-6.5l10-13-10-13z" fill="#d92b26" fill-opacity=".55"/><path d="M25 18v28l18-14z" fill="#d92b26"/></svg>'
-export function corner(html, name) {
+export function corner(html: string, name: string) {
   const {from} = PORTALS[name],
     line = from
       ? `<a id="maker" href="https://openwebarcade.com/games/spider-simulator?utm_source=${from}&amp;utm_medium=game" target="_blank" rel="noopener">${MARK}<span>Hunt real players on <b>Open Web Arcade</b></span></a>`
@@ -39,14 +41,14 @@ export function corner(html, name) {
   if (out === html) throw new Error('No line of the maker in the page')
   return out
 }
-export const portalPage = name => ({
+export const portalPage = (name: string): Plugin => ({
   name: 'portal',
   transformIndexHtml: {order: 'pre', handler: html => (name ? corner(html, name) : html)},
 })
-export const unlinked = credits => credits.replace(/^https?:\/\/polyhaven\.com\/\S*\n/gm, '')
+export const unlinked = (credits: string) => credits.replace(/^https?:\/\/polyhaven\.com\/\S*\n/gm, '')
 const BINARY = /\.(webp|glb|ktx2|basis|wasm|bin|br|gz|png|jpg|woff2?|hdr|exr)$/
 
-const walk = dir =>
+const walk = (dir: string): string[] =>
   readdirSync(dir, {withFileTypes: true}).flatMap(e =>
     e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
   )
@@ -74,7 +76,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   try {
     execFileSync('zip', ['-q', '-r', '-X', '-D', join('..', zip), '.'], {cwd: dir, stdio: 'inherit'})
   } catch (e) {
-    throw e.code === 'ENOENT'
+    throw (e as NodeJS.ErrnoException).code === 'ENOENT'
       ? new Error(`${dir} is ready, but the zip command is missing here. Pack that folder yourself, or install zip.`)
       : e
   }

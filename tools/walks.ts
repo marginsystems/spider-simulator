@@ -1,14 +1,48 @@
-// @ts-nocheck
 import fs from 'node:fs'
 import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {createPlayer} from '../src/player.ts'
+import type {Point} from '../src/net/track.ts'
+import type {Player} from '../src/player.ts'
+import type {View, createView as makeView} from '../src/view.ts'
+import type {BVHOptions} from 'three-mesh-bvh'
+
+type Place = [x: number, z: number, radius: number]
+type Frame = {
+  solid: number
+  veil: number
+  by: number
+  walk: number
+  bare: number
+  at: Point
+  eye: Point
+  within: number
+  hollow: number
+  climb: boolean
+  high: number
+  out: number
+  up: number
+  gap: number
+  arm: number
+  elev: number
+  away: number
+  place: number
+  run: number
+  name: string
+  blocked: number
+  cut: number
+  turn: number
+  move: number
+  near: number
+}
+type Measure = 'solid' | 'bare' | 'within' | 'hollow' | 'out' | 'blocked' | 'cut' | 'turn' | 'move' | 'near'
+type Spell = Pick<Frame, 'walk' | 'name' | 'solid' | 'at' | 'eye' | 'up'> & {n: number}
 const [, , file, which = '../src/view.ts', count = '260'] = process.argv,
-  {createView} = await import(which)
+  {createView} = (await import(which)) as {createView: typeof makeView}
 const raw = fs.readFileSync(file),
   g = new T.BufferGeometry()
 g.setAttribute('position', new T.BufferAttribute(new Float32Array(raw.buffer, raw.byteOffset, raw.length / 4), 3))
-const bvh = new MeshBVH(g, {maxLeafTris: 8}),
+const bvh = new MeshBVH(g, {maxLeafTris: 8} as BVHOptions),
   V = T.Vector3,
   nothing = new Proxy({}, {get: () => () => {}}),
   player = createPlayer(bvh, nothing),
@@ -21,7 +55,7 @@ const r = () => (s = (s * 16807) % 2147483647) / 2147483647,
   eye = new V(),
   last = new V(),
   was = new V()
-const SPOTS = {
+const SPOTS: Record<string, Place> = {
   plate: [-0.07, 0.32, 0.08],
   saucer: [-0.4, 0.3, 0.06],
   saucer2: [0.205, 0.13, 0.06],
@@ -34,7 +68,7 @@ const SPOTS = {
   bowl: [-0.67, 0.2, 0.12],
   basket: [0.6, 0.28, 0.14],
 }
-const solid = (from, to) => {
+const solid = (from: T.Vector3, to: T.Vector3) => {
   ray.origin.copy(from)
   ray.direction.subVectors(to, from)
   const l = ray.direction.length()
@@ -43,7 +77,7 @@ const solid = (from, to) => {
     into = -1
   for (const h of bvh.raycast(ray, T.DoubleSide).sort((p, q) => p.distance - q.distance)) {
     if (h.distance > l) break
-    if (h.face.normal.dot(ray.direction) < 0) {
+    if (h.face!.normal.dot(ray.direction) < 0) {
       if (into < 0) into = h.distance
     } else if (into >= 0) {
       most = Math.max(most, h.distance - into)
@@ -55,7 +89,7 @@ const solid = (from, to) => {
 const px = new V(),
   axis = new V(),
   q0 = new V()
-const inner = (view, spider) => {
+const inner = (view: View, spider: T.Vector3) => {
   let n = 0,
     all = 0
   axis.subVectors(spider, view.pos)
@@ -74,7 +108,7 @@ const inner = (view, spider) => {
             open = q0.addScaledVector(axis, -t).length() / (wide * Math.min(1, (1 - t) * 4))
           if (t > 0 && t < 0.94 && open < 1) continue
         }
-        if (h.face.normal.dot(px) > 0) n++
+        if (h.face!.normal.dot(px) > 0) n++
         break
       }
     }
@@ -91,7 +125,7 @@ const BODY = [
   ],
   spot = new V(),
   across = new V()
-const veiled = (view, player) => {
+const veiled = (view: View, player: Player) => {
   let n = 0
   axis.subVectors(player.pos, view.pos)
   const L2 = axis.lengthSq(),
@@ -119,10 +153,11 @@ if (!picked.length) {
   console.error('ONLY takes any of: ' + Object.keys(SPOTS).join(', '))
   process.exit(1)
 }
-const all = [],
-  cost = [],
+const all: Frame[] = [],
+  cost: number[] = [],
   lens = new T.PerspectiveCamera(60, 16 / 9, 0.001, 9),
   seat = new V()
+let t9 = 0
 for (let k = 0; k < +count; k++) {
   const name = picked[k % picked.length],
     [x, z, R] = SPOTS[name],
@@ -132,11 +167,10 @@ for (let k = 0; k < +count; k++) {
   ray.origin.set(x + Math.sin(q) * d, 0.5, z + Math.cos(q) * d)
   ray.direction.set(0, -1, 0)
   const h = bvh.raycastFirst(ray, T.DoubleSide)
-  if (!h || Math.abs(h.face.normal.y) < 0.3) continue
+  if (!h || Math.abs(h.face!.normal.y) < 0.3) continue
   if (process.env.SLOW) {
-    if (globalThis.t9 && performance.now() - t9 > 400)
-      console.error('slow walk', k - 1, Math.round(performance.now() - t9), 'ms')
-    globalThis.t9 = performance.now()
+    if (t9 && performance.now() - t9 > 400) console.error('slow walk', k - 1, Math.round(performance.now() - t9), 'ms')
+    t9 = performance.now()
   }
   player.reset()
   player.pos.copy(h.point)
@@ -230,12 +264,13 @@ console.log(
   ' slowest 1%',
   cost[Math.floor(cost.length * 0.99)].toFixed(3),
 )
-const mean = (key, L) => ((100 * L.reduce((n, e) => n + e[key], 0)) / L.length).toFixed(1) + '%',
-  at = (key, p) =>
+const mean = (key: Measure, L: Frame[]) => ((100 * L.reduce((n, e) => n + e[key], 0)) / L.length).toFixed(1) + '%',
+  at = (key: Measure, p: number) =>
     all
       .map(e => e[key])
       .sort((x, y) => x - y)
-      [Math.floor(all.length * p)].toFixed(3)
+      .at(Math.floor(all.length * p))!
+      .toFixed(3)
 console.log({
   seconds: Math.round(all.length / 60),
   blocked: mean('blocked', all),
@@ -244,13 +279,15 @@ console.log({
   hollow: mean('hollow', all),
   cut: mean('cut', all),
   seesInside:
-    (((100 * all.filter((e, i) => e.bare > 0.12).length) / all.filter(e => e.bare !== 0 || 1).length) * 4).toFixed(1) +
-    '%',
+    (((100 * all.filter(e => e.bare > 0.12).length) / all.filter(e => e.bare !== 0 || 1).length) * 4).toFixed(1) + '%',
   near: [at('near', 0.01), at('near', 0.05), at('near', 0.25), at('near', 0.5)].join(' '),
   turn: [at('turn', 0.5), at('turn', 0.95), at('turn', 0.99), at('turn', 0.9995)].join(' '),
   move: [at('move', 0.5), at('move', 0.95), at('move', 0.99)].join(' '),
 })
-for (const [what, L] of [['everywhere', all], ...picked.map(n => [n, all.filter(e => e.name === n)])])
+for (const [what, L] of [['everywhere', all], ...picked.map(n => [n, all.filter(e => e.name === n)])] as [
+  what: string,
+  frames: Frame[],
+][])
   if (L.length)
     console.log(
       'half of it hidden:',
@@ -259,8 +296,8 @@ for (const [what, L] of [['everywhere', all], ...picked.map(n => [n, all.filter(
       ((100 * L.filter(e => e.veil > 0).length) / L.length).toFixed(1) + '%',
     )
 {
-  const spells = []
-  let run = null
+  const spells: Spell[] = []
+  let run: Spell | null = null
   for (const e of all) {
     if (e.veil > 0.4 && run?.walk === e.walk) {
       run.n++
@@ -272,7 +309,7 @@ for (const [what, L] of [['everywhere', all], ...picked.map(n => [n, all.filter(
   }
   if (run) spells.push(run)
   const t = spells.map(e => e.n / 60).sort((x, y) => x - y),
-    pick = p => (t[Math.floor(t.length * p)] || 0).toFixed(2)
+    pick = (p: number) => (t[Math.floor(t.length * p)] || 0).toFixed(2)
   console.log(
     'spells half hidden:',
     spells.length,
@@ -300,10 +337,10 @@ for (const [what, L] of [['everywhere', all], ...picked.map(n => [n, all.filter(
       )
 }
 let hops = 0,
-  prev = null
-const far = []
+  prev: Frame | null = null
+const far: string[] = []
 for (const e of all) {
-  const m = prev ? Math.hypot(...e.eye.map((x, i) => x - prev.eye[i])) : 0
+  const m = prev ? Math.hypot(...e.eye.map((x, i) => x - prev!.eye[i])) : 0
   if (prev && prev.walk === e.walk && !e.by && m > 0.012) {
     hops++
     if (far.length < 8)
@@ -326,9 +363,9 @@ console.log(
 )
 if (process.env.WHERE) {
   let n = 0,
-    was = null
+    was: Frame | null = null
   for (const e of all) {
-    if (e.bare > 0.12 && !(was?.bare > 0.12) && n++ < 14)
+    if (e.bare > 0.12 && !((was?.bare as number) > 0.12) && n++ < 14)
       console.log(
         e.name,
         'spider',
@@ -349,8 +386,8 @@ if (process.env.WHERE) {
 }
 
 if (process.env.WHY) {
-  const how = {}
-  let last = null
+  const how: Record<string, number> = {}
+  let last: Frame | null = null
   for (const e of all) {
     if (last && last.name === e.name && last.up > -0.3 && e.up <= -0.3) {
       const k = e.name + (e.climb ? ' climb' : ' walk') + (last.high > 0.03 ? ' high' : ' low')
@@ -361,7 +398,7 @@ if (process.env.WHY) {
   console.log('turns under:', JSON.stringify(how))
 
   const B = all.filter(e => e.blocked),
-    hist = (f, edges, L = B) =>
+    hist = (f: (e: Frame) => number, edges: number[], L = B) =>
       edges
         .map(
           (e, i) =>
@@ -396,8 +433,8 @@ if (process.env.WHY) {
     'place',
     hist(e => e.place, [...Array(15).keys()]),
   )
-  let runs = [],
-    n = 0
+  const runs: number[] = []
+  let n = 0
   for (const e of all) {
     if (e.blocked) n++
     else if (n) {

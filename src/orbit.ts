@@ -1,11 +1,14 @@
-// @ts-nocheck
 const TURN = 0.006,
   FRICTION = 3.2,
   FASTEST = 9,
   REST = 4,
   STROLL = (Math.PI * 2) / 26,
   ROUND = (Math.PI * 2) / 38
-const spring = (s, to, freq, damping, dt) => {
+type Spring = {x: number; v: number}
+type Finger = {x: number; y: number; t: number}
+export type Touch = Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY' | 'timeStamp'>
+
+const spring = (s: Spring, to: number, freq: number, damping: number, dt: number) => {
   const w = 2 * Math.PI * freq,
     n = Math.max(1, Math.ceil(dt * 480)),
     h = dt / n
@@ -15,14 +18,14 @@ const spring = (s, to, freq, damping, dt) => {
   }
   return s.x
 }
-const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 export function createOrbit() {
   const yaw = {x: 0, v: 0},
     pitch = {x: 0, v: 0},
     zoom = {x: 0, v: 0},
     walk = {x: 0, v: 0},
-    fingers = new Map()
+    fingers = new Map<number, Finger>()
   let near = 0,
     idle = REST,
     moved = 0
@@ -35,12 +38,12 @@ export function createOrbit() {
     pitch,
     zoom,
     held: () => fingers.size > 0,
-    grab(e) {
+    grab(e: Touch) {
       fingers.set(e.pointerId, {x: e.clientX, y: e.clientY, t: e.timeStamp})
       yaw.v = pitch.v = 0
       moved = e.timeStamp
     },
-    move(e) {
+    move(e: Touch) {
       const was = fingers.get(e.pointerId)
       if (!was) return
       const before = spread(),
@@ -58,14 +61,14 @@ export function createOrbit() {
       pitch.x += dy * TURN * 0.8
       moved = e.timeStamp
     },
-    drop(e) {
+    drop(e: Pick<Touch, 'pointerId' | 'timeStamp'>) {
       if (fingers.delete(e.pointerId) && !fingers.size && e.timeStamp - moved > 100) yaw.v = 0
     },
-    closer(by) {
+    closer(by: number) {
       near = Math.max(0, Math.min(1, near + by))
       idle = 0
     },
-    push(by) {
+    push(by: number) {
       yaw.v = Math.max(-FASTEST, Math.min(FASTEST, yaw.v + by))
       idle = 0
     },
@@ -78,7 +81,7 @@ export function createOrbit() {
       near = 0
       for (const s of [yaw, pitch, zoom, walk]) s.x = s.v = 0
     },
-    step(dt, lowest, highest, round = false) {
+    step(dt: number, lowest: number, highest: number, round = false) {
       spring(zoom, near, 1.6, 1, dt)
       const edge = Math.max(lowest, Math.min(highest, pitch.x))
       if (edge !== pitch.x) {
@@ -104,7 +107,12 @@ export function createOrbit() {
         dt,
       )
       yaw.x = wrap(yaw.x + walk.x * dt)
-      if (resting) round ? spring(pitch, 0, 1.25, 0.78, dt) : spring(pitch, 0, 0.35, 1, dt)
+      if (resting) {
+        if (round) spring(pitch, 0, 1.25, 0.78, dt)
+        else spring(pitch, 0, 0.35, 1, dt)
+      }
     },
   }
 }
+
+export type Orbit = ReturnType<typeof createOrbit>

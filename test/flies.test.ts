@@ -1,13 +1,19 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {shape} from '../tools/table.ts'
-globalThis.document ??= {
+import type {Fly, Flies, Hunter} from '../src/flies.ts'
+
+type Brush = Partial<CanvasRenderingContext2D>
+interface Bench {
+  createElement(name: 'canvas'): {getContext(kind: '2d'): Brush | null}
+}
+
+;(globalThis as {document?: Bench}).document ??= {
   createElement: () => ({
     getContext: () =>
-      new Proxy(
+      new Proxy<Brush>(
         {},
         {get: (_, k) => (k === 'createLinearGradient' ? () => ({addColorStop() {}}) : () => {}), set: () => true},
       ),
@@ -25,7 +31,7 @@ function table() {
       new T.SphereGeometry(0.09, 24, 16).translate(-0.45, 0.05, 0.2),
       ...[-0.3, 0, 0.3].map(x => new T.CylinderGeometry(0.07, 0.07, 0.22, 20).translate(x, 0.11, 0)),
     ],
-    all = []
+    all: number[] = []
   for (const g of parts) all.push(...g.toNonIndexed().attributes.position.array)
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(all, 3))
@@ -35,9 +41,14 @@ const bvh = table(),
   quat = new T.Quaternion(),
   ray = new T.Ray()
 let clock = 0
-const step = (F, spider = FAR, how = {}, caught = () => {}, scared = () => {}) =>
-  F.update(dt, (clock += dt), spider, {airborne: false, speed: 0, mouth: spider, quat, ...how}, caught, scared)
-function seeded(n, run) {
+const step = (
+  F: Flies,
+  spider = FAR,
+  how: Partial<Hunter> = {},
+  caught: (pos: T.Vector3, fly: Fly) => void = () => {},
+  scared: () => void = () => {},
+) => F.update(dt, (clock += dt), spider, {airborne: false, speed: 0, mouth: spider, quat, ...how}, caught, scared)
+function seeded<R>(n: number, run: () => R) {
   const was = Math.random
   let s = n
   Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647
@@ -149,7 +160,7 @@ test('a new fly comes in from the room and does not grow out of the table', () =
 
 test('with every way blocked a fly stays where it is', () =>
   seeded(11, () => {
-    const all = [new T.PlaneGeometry(1.8, 1).rotateX(-Math.PI / 2)]
+    const all: T.BufferGeometry[] = [new T.PlaneGeometry(1.8, 1).rotateX(-Math.PI / 2)]
     for (const x of [-0.6, -0.2, 0.2, 0.6])
       for (const z of [-0.3, 0, 0.3]) all.push(new T.BoxGeometry(0.3, 0.28, 0.24).translate(x, 0.13, z))
     const jars = new T.BufferGeometry()
@@ -235,8 +246,8 @@ test('cornered at the edge of the table a fly goes up first, not into the jaws',
 test('flies are all drawn once, and then only where they can be seen', () =>
   seeded(3, () => {
     const F = createFlies(new T.Scene(), bvh, 3),
-      meshes = []
-    F.flies.forEach(f => f.g.traverse(o => o.isMesh && meshes.push(o)))
+      meshes: T.Object3D[] = []
+    F.flies.forEach(f => f.g.traverse((o: T.Object3D & {isMesh?: true}) => o.isMesh && meshes.push(o)))
     F.reset()
     step(F)
     assert.ok(

@@ -1,7 +1,31 @@
-// @ts-nocheck
 import {BackSide, DoubleSide, FrontSide, MeshDepthMaterial, Object3D, RGBADepthPacking} from 'three'
+import type {BufferGeometry, Camera, Material, MeshStandardMaterial, Scene, Texture} from 'three'
 
-export async function batches(things, pause, work, most = () => 8) {
+interface Kinds {
+  isMesh?: boolean
+  isLine?: boolean
+  isPoints?: boolean
+  isSprite?: boolean
+}
+export type Drawable = Object3D &
+  Kinds & {
+    geometry: BufferGeometry
+    material: Material | Material[]
+    count?: number
+  }
+type Visit = (o: Object3D) => void
+export interface CompileView {
+  traverseVisible(visit: Visit): void
+  traverse(visit: Visit): void
+}
+interface Renderer<Target> {
+  shadowMap: {autoUpdate: boolean}
+  getRenderTarget(): Target | null
+  setRenderTarget(target: Target | null): void
+  render(scene: Scene, camera: Camera): void
+}
+
+export async function batches<X>(things: X[], pause: () => Promise<void>, work: (batch: X[]) => void, most = () => 8) {
   let start = performance.now(),
     size = 1
   for (let i = 0; i < things.length;) {
@@ -19,7 +43,7 @@ export async function batches(things, pause, work, most = () => 8) {
   }
 }
 
-export function slices(pause, most = () => 6) {
+export function slices(pause: () => Promise<void>, most = () => 6) {
   let since = performance.now()
   return () =>
     performance.now() - since < most()
@@ -29,35 +53,49 @@ export function slices(pause, most = () => 6) {
         })
 }
 
-export function drawables(root) {
-  const list = []
-  root.traverse(o => {
-    if (o.isMesh || o.isLine || o.isPoints || o.isSprite) list.push(o)
+export function drawables(root: Pick<CompileView, 'traverse'>) {
+  const list: Drawable[] = []
+  root.traverse((o: Object3D & Kinds) => {
+    if (o.isMesh || o.isLine || o.isPoints || o.isSprite) list.push(o as Drawable)
   })
   return list
 }
 
-export function compileView(batch) {
+export function compileView(batch: Object3D[]): CompileView {
   return {
     traverseVisible() {},
-    traverse(visit) {
+    traverse(visit: Visit) {
       batch.forEach(o => visit(o))
     },
   }
 }
 
-export function drawBatch(renderer, scene, eye, lights, sky, spot, plain, batch, shadows) {
+export function drawBatch<Target>(
+  renderer: Renderer<Target>,
+  scene: Scene,
+  eye: Camera,
+  lights: Object3D[],
+  sky: Texture | null,
+  spot: Target,
+  plain: Target,
+  batch: Drawable[],
+  shadows: boolean,
+) {
   const background = scene.background,
     auto = renderer.shadowMap.autoUpdate,
     target = renderer.getRenderTarget()
-  const hidden = [],
-    ranges = new Map(),
+  const hidden: Object3D[] = [],
+    ranges = new Map<BufferGeometry, number>(),
     masks = lights.map(l => l.layers.mask)
-  const saved = batch.map(o => [o.layers.mask, o.frustumCulled, o.count])
+  const saved = batch.map((o): [mask: number, culled: boolean, count: number | undefined] => [
+    o.layers.mask,
+    o.frustumCulled,
+    o.count,
+  ])
   try {
     for (const l of lights) l.layers.enable(5)
     for (const o of batch) {
-      for (let p = o; p && p !== scene; p = p.parent)
+      for (let p: Object3D | null = o; p && p !== scene; p = p.parent)
         if (!p.visible) {
           p.visible = true
           hidden.push(p)
@@ -104,8 +142,8 @@ export function drawBatch(renderer, scene, eye, lights, sky, spot, plain, batch,
 }
 
 const turned = {[FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide}
-export function caster(o) {
-  const m = o.material
+export function caster(o: Drawable) {
+  const m = o.material as MeshStandardMaterial
   const depth = o.customDepthMaterial ?? new MeshDepthMaterial({depthPacking: RGBADepthPacking})
   Object.assign(depth, {
     side: m.shadowSide ?? turned[m.side],
@@ -113,5 +151,5 @@ export function caster(o) {
     alphaMap: m.alphaMap ?? null,
     alphaTest: m.alphaToCoverage ? 0.5 : m.alphaTest,
   })
-  return Object.create(o, {material: {value: depth}})
+  return Object.create(o, {material: {value: depth}}) as Drawable
 }

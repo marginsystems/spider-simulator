@@ -1,14 +1,16 @@
-// @ts-nocheck
 import * as T from 'three'
 import {wet} from './road.ts'
-export function dress(scene, assets, shadow) {
+import type {Part} from './skin.ts'
+export type ShadowMaker = (w: number, h: number, opacity?: number) => T.Object3D
+
+export function dress(scene: T.Object3D, assets: T.Object3D[], shadow: ShadowMaker) {
   const [chips, can, bag, lamp] = assets
   let seed = 191
   function random() {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
     return seed / 4294967296
   }
-  function put(template, x, z, height, angle = 0, tilt = 0) {
+  function put(template: T.Object3D, x: number, z: number, height: number, angle = 0, tilt = 0) {
     const obj = template.clone()
     obj.rotation.set(tilt, angle, 0, 'YXZ')
     const box = new T.Box3().setFromObject(obj, true)
@@ -19,7 +21,7 @@ export function dress(scene, assets, shadow) {
       -box.min.y * scale,
       z - ((box.min.z + box.max.z) * scale) / 2,
     )
-    obj.traverse(m => {
+    obj.traverse((m: Part) => {
       if (m.isMesh) {
         m.castShadow = true
         m.receiveShadow = true
@@ -55,12 +57,12 @@ export function dress(scene, assets, shadow) {
   grit.castShadow = grit.receiveShadow = true
   scene.add(grit)
   chips.updateMatrixWorld(true)
-  chips.traverse(o => {
+  chips.traverse((o: Part) => {
     if (!o.isMesh) return
     const geo = o.geometry.clone().applyMatrix4(o.matrixWorld)
     geo.center()
     geo.computeBoundingBox()
-    const sz = geo.boundingBox.getSize(new T.Vector3()),
+    const sz = geo.boundingBox!.getSize(new T.Vector3()),
       sc = 0.043 / Math.max(sz.x, sz.z)
     geo.scale(sc, sc, sc)
     const litter = new T.InstancedMesh(geo, o.material, 13)
@@ -80,7 +82,9 @@ export function dress(scene, assets, shadow) {
     scene.add(litter)
   })
 }
-export function waterFX(scene) {
+type Drop = {x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number}
+
+export function waterFX(scene: T.Object3D) {
   const drops = new T.InstancedMesh(
     new T.IcosahedronGeometry(1, 1),
     new T.MeshStandardMaterial({color: 0xc6e1e8, metalness: 0.45, roughness: 0.09, transparent: true, opacity: 0.79}),
@@ -89,10 +93,10 @@ export function waterFX(scene) {
   drops.frustumCulled = false
   drops.count = 0
   scene.add(drops)
-  const particles = [],
+  const particles: Drop[] = [],
     obj = new T.Object3D()
   return {
-    burst(x, z, large, sign = 1, width = 0.045, roll = false) {
+    burst(x: number, z: number, large: boolean, sign = 1, width = 0.045, roll = false) {
       for (let i = 0; i < (large ? (roll ? 24 : 38) : 15); i++) {
         const a = Math.random() * Math.PI * 2,
           k = large ? 1.9 : 1,
@@ -112,7 +116,7 @@ export function waterFX(scene) {
         })
       }
     },
-    tick(dt) {
+    tick(dt: number) {
       drops.count = 0
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i]

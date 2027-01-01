@@ -1,12 +1,12 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Vector3} from 'three'
 import {blank, take, run, fade, hunted, ROUND} from '../src/round.ts'
+import type {Ending, Game} from '../src/round.ts'
 
-const round = more => ({...blank(), nest: new Vector3(), ...more}),
+const round = (more?: Partial<Game>) => ({...blank(), nest: new Vector3(), ...more}),
   STEP = 1 / 60
-const wait = (g, seconds, each = () => {}) => {
+const wait = (g: ReturnType<typeof round>, seconds: number, each: (t: number) => boolean | void = () => {}) => {
   for (let t = 0; t < seconds; t += STEP) {
     run(g, STEP)
     if (each(t) === false) return t
@@ -25,7 +25,7 @@ test('a row of catches ends after eight seconds without one', () => {
   const g = round()
   take(g, false, 0)
   const at = wait(g, 20, () => g.combo > 0)
-  assert.ok(Math.abs(at - 8) < 0.05, 'ended after ' + at)
+  assert.ok(Math.abs(at! - 8) < 0.05, 'ended after ' + at)
   take(g, false, 0)
   assert.equal(g.combo, 1)
 })
@@ -47,7 +47,7 @@ test('only a longer leap through the air is a record', () => {
 })
 test('every second ticks once and the last one ends the round', () => {
   const g = round(),
-    seen = []
+    seen: [shown: number, late: boolean][] = []
   let out
   wait(g, ROUND + 1, () => {
     const r = run(g, 0)
@@ -76,7 +76,7 @@ test('the clock waits while the first round teaches, but not for ever', () => {
   assert.ok(g.time < ROUND - 4.9)
 })
 test('the swatter comes for one that stays, not for one that moves, and faster later on', () => {
-  const pace = (elapsed, move) => {
+  const pace = (elapsed: number, move?: boolean): [after: number, speed: number] | null => {
     const g = round({elapsed}),
       p = new Vector3()
     for (let t = 0; t < 12; t += STEP) {
@@ -88,8 +88,8 @@ test('the swatter comes for one that stays, not for one that moves, and faster l
   }
   assert.equal(pace(0), null, 'before thirteen seconds')
   assert.equal(pace(60, true), null, 'it kept moving')
-  const [early, slow] = pace(20),
-    [late, fast] = pace(100)
+  const [early, slow] = pace(20)!,
+    [late, fast] = pace(100)!
   assert.ok(late < early && fast > slow, `${early} ${slow} ${late} ${fast}`)
   const g = round({elapsed: 60})
   for (let i = 0; i < 900; i++)
@@ -100,7 +100,7 @@ test('the swatter comes for one that stays, not for one that moves, and faster l
     )
 })
 test('the end lasts longer for one that was swatted', () => {
-  const last = reason => {
+  const last = (reason: Ending) => {
     const g = round({over: 1e-6, reason})
     let t = 0
     while (!fade(g, STEP, STEP)) t += STEP

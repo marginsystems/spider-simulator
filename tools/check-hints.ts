@@ -1,12 +1,12 @@
-// @ts-nocheck
 import assert from 'node:assert/strict'
 import {preview} from 'vite'
 import {chromium} from 'playwright-core'
 import {letter} from '../adventure/travel.ts'
 import {NOTES} from '../src/notes.ts'
+import type {Browser} from 'playwright-core'
 
 for (const z of [2.22, 1.94, 1.61, 1.33, 1.17, 1, 0.5, 0.22, 0, -0.61, -1.06, -1.68, -1.8])
-  assert.equal(letter({x: 0, z}, false, false, false).length, 1, 'No automatic route directions')
+  assert.equal(letter({x: 0, z}, false, false).length, 1, 'No automatic route directions')
 const messages = ['WASD to crawl, mouse to look', 'Hold Shift to creep', 'Left thumb crawls, right thumb looks']
 const note = NOTES.reduce((a, b) => (a.text.length > b.text.length ? a : b))
 const server = await preview({
@@ -14,7 +14,7 @@ const server = await preview({
   preview: {host: '127.0.0.1', port: 0},
   logLevel: 'warn',
 })
-let browser
+let browser: Browser | undefined
 try {
   browser = await chromium.launch({
     ...(process.env.CHROME ? {executablePath: process.env.CHROME} : {}),
@@ -23,7 +23,7 @@ try {
   const cdp = await browser.newBrowserCDPSession()
   assert.ok((await cdp.send('Browser.getBrowserCommandLine')).arguments.includes('--mute-audio'))
   await cdp.detach()
-  const url = server.resolvedUrls.local[0]
+  const url = server.resolvedUrls!.local[0]
   for (const [width, height, touch] of [
     [1728, 862, false],
     [1024, 768, false],
@@ -34,7 +34,7 @@ try {
     [568, 320, true],
     [366, 229, true],
     [1024, 768, true],
-  ]) {
+  ] as const) {
     const ctx = await browser.newContext({
       viewport: {width, height},
       hasTouch: touch,
@@ -53,7 +53,7 @@ try {
     await page.goto(url)
     const bounds = await page.evaluate(
       async ({messages, note, touch}) => {
-        const $ = s => document.querySelector(s)
+        const $ = (s: string) => document.querySelector<HTMLElement>(s)!
         document.body.dataset.screen = 'play'
         document.body.className = 'world below'
         $('#cardTitle').textContent = note.title
@@ -71,10 +71,10 @@ try {
         await Promise.all(
           document
             .getAnimations()
-            .filter(a => a.effect.getTiming().iterations < Infinity)
+            .filter(a => a.effect!.getTiming().iterations! < Infinity)
             .map(a => a.finish()),
         )
-        const assert = (ok, msg) => {
+        const assert = (ok: boolean, msg: string) => {
           if (!ok) throw Error(innerWidth + 'x' + innerHeight + ' ' + msg)
         }
         assert(matchMedia('(pointer:coarse)').matches === touch, 'pointer')

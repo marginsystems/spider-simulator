@@ -4,8 +4,6 @@ import {tmpdir} from 'node:os'
 import {dirname, join} from 'node:path'
 import {convert, isScript, newName, renameWithin} from './convert.ts'
 
-const FIRST_LINE = '// @ts-nocheck\n'
-
 const git = (...args: string[]): Buffer => execFileSync('git', args, {maxBuffer: 1 << 28})
 const lines = (...args: string[]): string[] =>
   git(...args)
@@ -32,13 +30,12 @@ async function text(commit: string, file: string): Promise<string | null> {
 
 function merge(target: string, before: string, after: string): string {
   const [ours, old, theirs] = ['ours', 'old', 'theirs'].map(name => join(folder, name))
-  writeFileSync(ours, readFileSync(target, 'utf8').replace(FIRST_LINE, ''))
+  writeFileSync(ours, readFileSync(target))
   writeFileSync(old, before)
   writeFileSync(theirs, after)
   const result = spawnSync('git', ['merge-file', '-p', '-L', 'main', '-L', 'before', '-L', branch, ours, old, theirs])
   if (result.status !== 0) clashes.push(target)
-  const head = readFileSync(target, 'utf8').startsWith(FIRST_LINE) ? FIRST_LINE : ''
-  return head + result.stdout.toString('utf8')
+  return result.stdout.toString('utf8')
 }
 
 for (const file of lines('diff', '--name-only', '--no-renames', base, branch)) {
@@ -56,7 +53,7 @@ for (const file of lines('diff', '--name-only', '--no-renames', base, branch)) {
   }
   const [was, is] = await Promise.all([text(base, file), text(branch, file)])
   if (existsSync(target)) writeFileSync(target, merge(target, was ?? '', is ?? ''))
-  else writeFileSync(target, (isScript(file) ? FIRST_LINE : '') + (is ?? ''))
+  else writeFileSync(target, is ?? '')
 }
 rmSync(folder, {recursive: true})
 console.log(clashes.length ? `Conflicts to resolve by hand:\n${clashes.join('\n')}` : 'Carried over without a conflict')

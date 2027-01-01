@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -6,14 +5,14 @@ import {createArc, createCrumbs, createTufts} from '../src/effects.ts'
 import {G} from '../src/player.ts'
 
 const m = new T.Matrix4(),
-  at = (mesh, i) => {
+  at = (mesh: T.InstancedMesh, i: number) => {
     mesh.getMatrixAt(i, m)
     return new T.Vector3().setFromMatrixPosition(m)
   }
 test('the dots lie on the path of the leap, and go away after it', () => {
   const scene = new T.Scene(),
     arc = createArc(scene),
-    dots = scene.children[0],
+    dots = scene.children[0] as T.InstancedMesh,
     player = {
       pos: new T.Vector3(0.1, 0.02, 0),
       lift: new T.Vector3(0, 0.003, 0),
@@ -42,7 +41,7 @@ test('the dots lie on the path of the leap, and go away after it', () => {
 test('crumbs draw only live instances and leave the GPU buffer alone between bursts', () => {
   const scene = new T.Scene(),
     crumbs = createCrumbs(scene),
-    mesh = scene.children[0],
+    mesh = scene.children[0] as T.InstancedMesh,
     p = new T.Vector3()
   const idle = () => {
     const before = mesh.instanceMatrix.version
@@ -66,7 +65,7 @@ test('crumbs draw only live instances and leave the GPU buffer alone between bur
 test('crumbs fly up and never fall through the table', () => {
   const scene = new T.Scene(),
     crumbs = createCrumbs(scene),
-    mesh = scene.children[0]
+    mesh = scene.children[0] as T.InstancedMesh
   crumbs.burst(new T.Vector3(0.2, 0, 0.1), 0.05)
   let top = 0
   for (let k = 0; k < 120; k++) {
@@ -83,7 +82,7 @@ test('crumbs fly up and never fall through the table', () => {
 test('hairs fly the way of the blow, fall, and are gone within 0.7 s', () => {
   const scene = new T.Scene(),
     tufts = createTufts(scene),
-    mesh = scene.children[0],
+    mesh = scene.children[0] as T.InstancedMesh,
     pos = new T.Vector3(0.1, 0.02, 0),
     dir = new T.Vector3(3, 0, 0),
     mean = () => {
@@ -117,7 +116,7 @@ test('hairs fly the way of the blow, fall, and are gone within 0.7 s', () => {
 test('many hits at once never need more hairs than there are', () => {
   const scene = new T.Scene(),
     tufts = createTufts(scene),
-    mesh = scene.children[0]
+    mesh = scene.children[0] as T.InstancedMesh
   for (let i = 0; i < 12; i++) tufts.burst(new T.Vector3(), new T.Vector3(), 0xffffff, 40)
   tufts.update(1 / 60)
   assert.equal(mesh.count, mesh.instanceMatrix.count)

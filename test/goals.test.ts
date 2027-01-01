@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {within, greeting} from '../src/goals.ts'
@@ -6,14 +5,15 @@ import {createSkills, levels} from '../src/skills.ts'
 import {createTrials} from '../src/trials.ts'
 import {createJournal} from '../src/journal.ts'
 import {coat} from '../src/coats.ts'
+import type {Goal, GoalKind} from '../src/goals.ts'
 
 const DAY = 86400000,
   rush = 6 * 3000 * DAY + 3 * 3600_000
 const store = () => {
-  const all = {}
+  const all: Record<string, string> = {}
   return () => ({
-    getItem: k => all[k] ?? null,
-    setItem: (k, v) => {
+    getItem: (k: string) => all[k] ?? null,
+    setItem: (k: string, v: string) => {
       all[k] = v
     },
   })
@@ -39,7 +39,7 @@ function player() {
       while (n--) {
         trials.catch({caught: ++caught, combo: 1, score: 100}, air)
         skills.gain(air ? 'air' : 'fly')
-        if (book.record(air ? 'air' : 'fly', 0).completed) skills.gain('daily')
+        if (book.record(air ? 'air' : 'fly', 0)!.completed) skills.gain('daily')
         trials.progress(book.stats)
       }
     },
@@ -48,8 +48,8 @@ function player() {
     },
   }
 }
-const name = n => coat(n).name,
-  of = (g, kind) => g.list.find(x => x.kind === kind)
+const name = (n: number) => coat(n).name,
+  of = (g: {list: Goal[]}, kind: GoalKind) => g.list.find(x => x.kind === kind)!
 
 test('before the first fly everything begins with one', () => {
   const {list, line} = player().goals
@@ -82,7 +82,7 @@ test('the first catch opens tomorrow, and a finished hunt makes room for it', ()
   const p = player()
   assert.equal(of(p.goals, 'day'), undefined, 'nothing is promised to who has not played yet')
   p.fly()
-  let d = of(p.goals, 'day')
+  const d = of(p.goals, 'day')
   assert.deepEqual(
     [d.task, d.count, d.gives, d.value, d.goal, d.line],
     ['Tomorrow: Moonveil coat', '+50 XP', 'Day 1 of 7  ·  Sun crown coat on day 7', 1, 7, ''],
@@ -136,7 +136,7 @@ test('there is always something to say, also for who has everything', () => {
       assert.ok(!/undefined|NaN/.test(g.task + g.gives + (g.count ?? '')))
     }
     p.fly(1, n % 3 === 0)
-    if (n % 5 === 0) p.skills.spend(['spring', 'grip', 'mend'][n % 3])
+    if (n % 5 === 0) p.skills.spend((['spring', 'grip', 'mend'] as const)[n % 3])
     if (n % 7 === 0) {
       p.trials.dodge(0)
       p.trials.land(0.1)

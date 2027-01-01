@@ -1,4 +1,3 @@
-// @ts-nocheck
 import {createHash} from 'node:crypto'
 import {readFile, writeFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
@@ -7,11 +6,14 @@ import {ALL_EXTENSIONS, EXTMeshoptCompression} from '@gltf-transform/extensions'
 import {dedup, prune, quantize, reorder} from '@gltf-transform/functions'
 import {MeshoptEncoder, MeshoptDecoder} from 'meshoptimizer'
 
+type PackedModel = {path: string; sha256: string; encoding?: string; source_sha256?: string}
+type Scan = {model: PackedModel}
+
 const directory = new URL('static/path/tree_small_02/', import.meta.url)
 const manifest = new URL('scan.json', directory)
-const scan = JSON.parse(await readFile(manifest, 'utf8'))
+const scan = JSON.parse(await readFile(manifest, 'utf8')) as Scan
 const path = fileURLToPath(new URL(scan.model.path, directory))
-const hash = data => createHash('sha256').update(data).digest('hex')
+const hash = (data: Uint8Array) => createHash('sha256').update(data).digest('hex')
 if (hash(await readFile(path)) !== scan.model.sha256) throw Error('Unexpected tree source checksum')
 if (!scan.model.encoding) {
   await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready])

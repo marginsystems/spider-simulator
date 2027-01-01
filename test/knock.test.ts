@@ -1,9 +1,9 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {createPlayer} from '../src/player.ts'
+import type {Player} from '../src/player.ts'
 const V = T.Vector3,
   none = new T.Vector2(),
   ahead = new T.Vector2(0, 1),
@@ -26,8 +26,8 @@ const at = (x = 0, z = 0, yaw = 0) => {
   p.update(1 / 60, none, 0)
   return p
 }
-const back = p => new V(0, 1, 0).applyQuaternion(p.orientation).y,
-  run = (p, seconds, input = none, yaw = 0, each = () => {}) => {
+const back = (p: Player) => new V(0, 1, 0).applyQuaternion(p.orientation).y,
+  run = (p: Player, seconds: number, input = none, yaw = 0, each: (t: number) => void = () => {}) => {
     for (let t = 0; t < seconds; t += 1 / 60) {
       p.update(1 / 60, input, yaw)
       each(t)

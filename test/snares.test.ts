@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Vector3, PlaneGeometry} from 'three'
@@ -6,6 +5,8 @@ import {MeshBVH} from 'three-mesh-bvh'
 import {weavePath} from '../src/line-path.ts'
 import {createSnares, attached} from '../src/net/snares.ts'
 import {BYTES, CAUGHT, FLY, SNARED, createTable, unpack} from '../src/net/table.ts'
+import type {Goal, Hunter, TableSetup} from '../src/net/table.ts'
+import type {BeatEvent, ClaimEvent, PackedWeb} from '../src/net/wire.ts'
 
 test('a fly rides a real woven strand and a visitor checks the same strand against the kitchen', () => {
   const plane = new MeshBVH(new PlaneGeometry(2, 2).rotateX(-Math.PI / 2)),
@@ -28,13 +29,14 @@ test('a fly rides a real woven strand and a visitor checks the same strand again
   assert.equal(fly.alarm + fly.step.length() + fly.goal.length(), 0)
 })
 
+type Kitchen = ReturnType<typeof kitchen>
 function kitchen() {
   let now = 100000
-  const web = {home: [0.06, 0.004, 0], up: [0, 1, 0]}
-  const owner = {id: 1, life: 3, hunting: true, at: [0, 0.005, 0], air: false, level: 1, speed: 0.15, web}
+  const web: Goal = {home: [0.06, 0.004, 0], up: [0, 1, 0]}
+  const owner: Hunter = {id: 1, life: 3, hunting: true, at: [0, 0.005, 0], air: false, level: 1, speed: 0.15, web}
   const crowd = [owner],
-    packets = [],
-    wins = []
+    packets: BeatEvent[] = [],
+    wins: number[] = []
   const table = createTable({
     random: () => 0.5,
     won: i => wins.push(i),
@@ -48,11 +50,11 @@ function kitchen() {
     seat: (i, how, away, was, goal) => ({home: goal?.home || [0.4 + i * 0.01, 0.004, 0.2], up: web.up, time: 0.5}),
   })
   table.arrive(1, [], now)
-  const step = ms => {
+  const step = (ms: number) => {
     for (const end = now + ms; now < end;) table.step((now += 16), crowd)
   }
   step(1200)
-  const i = table.flies.findIndex(r => r.web)
+  const i = table.flies.findIndex(r => r!.web)
   assert.ok(i >= 0)
   return {
     table,
@@ -74,16 +76,16 @@ test('one fly waits on a strand through a sprint and awards a single solo catch'
     {owner, web, table, i} = k
   owner.at = web.home
   k.step(2000)
-  assert.equal(table.flies[i].kind, FLY)
-  assert.deepEqual(table.flies[i].web, [1, 3])
+  assert.equal(table.flies[i]!.kind, FLY)
+  assert.deepEqual(table.flies[i]!.web, [1, 3])
   assert.ok(table.bite(i, k.now))
   assert.equal(table.bite(i, k.now), false)
   k.step(200)
-  assert.equal(table.flies[i].kind, CAUGHT)
-  assert.deepEqual(table.flies[i].web, [1, 3])
+  assert.equal(table.flies[i]!.kind, CAUGHT)
+  assert.deepEqual(table.flies[i]!.web, [1, 3])
   assert.deepEqual(k.wins, [i])
   k.step(5000)
-  assert.ok(!table.flies.some(r => r.web))
+  assert.ok(!table.flies.some(r => r!.web))
 })
 
 test('the earlier visitor wins a contested bite, with weaver credit on the same host record', () => {
@@ -92,45 +94,45 @@ test('the earlier visitor wins a contested bite, with weaver credit on the same 
   owner.at = web.home
   crowd.push({...owner, id: 2, web: null})
   k.step(1000)
-  const visitor = {k: 'c', i, n: table.round.n, v: table.flies[i].v, t: k.now - table.round.start - 30}
+  const visitor: ClaimEvent = {k: 'c', i, n: table.round.n, v: table.flies[i]!.v, t: k.now - table.round.start - 30}
   table.bite(i, k.now)
   k.step(32)
   table.hear(2, visitor, k.now)
   k.step(300)
   assert.deepEqual(k.wins, [])
-  const peer = createTable({})
+  const peer = createTable({} as TableSetup)
   peer.arrive(2, [1], k.now)
   for (const e of k.packets) peer.hear(1, e, k.now)
-  assert.equal(peer.flies[i].kind, CAUGHT)
-  assert.equal(peer.flies[i].by, 2)
-  assert.deepEqual(peer.flies[i].web, [1, 3])
-  const bad = createTable({})
+  assert.equal(peer.flies[i]!.kind, CAUGHT)
+  assert.equal(peer.flies[i]!.by, 2)
+  assert.deepEqual(peer.flies[i]!.web, [1, 3])
+  const bad = createTable({} as TableSetup)
   bad.arrive(2, [1], k.now)
-  for (const e of k.packets) bad.hear(1, {...e, y: [[i, 1, -1], null, [i, 0, 3]]}, k.now)
-  assert.equal(bad.flies[i].web, undefined)
+  for (const e of k.packets) bad.hear(1, {...e, y: [[i, 1, -1], null, [i, 0, 3]] as PackedWeb[]}, k.now)
+  assert.equal(bad.flies[i]!.web, undefined)
 })
 
 test('a fly escapes an expired line, a new life or a replaced strand, and midair bites remain ordinary', () => {
   for (const change of [
     k => k.step(SNARED),
-    k => k.owner.life++,
+    k => k.owner.life!++,
     k => {
       k.owner.web = null
     },
-  ]) {
+  ] as ((k: Kitchen) => void)[]) {
     const k = kitchen()
     k.step(1000)
     change(k)
     k.step(100)
-    assert.equal(k.table.flies[k.i].web, undefined)
+    assert.equal(k.table.flies[k.i]!.web, undefined)
   }
   const k = kitchen(),
     {table, owner, i} = k
-  owner.at = table.flies[i].from
+  owner.at = table.flies[i]!.from
   table.bite(i, k.now)
   k.step(200)
-  assert.equal(table.flies[i].kind, CAUGHT)
-  assert.equal(table.flies[i].web, undefined)
+  assert.equal(table.flies[i]!.kind, CAUGHT)
+  assert.equal(table.flies[i]!.web, undefined)
 })
 
 test('a new host does not feed a spent strand twice after the catch respawns', () => {
@@ -147,10 +149,10 @@ test('a new host does not feed a spent strand twice after the catch respawns', (
     },
   })
   next.arrive(1, [2], k.now)
-  next.step(k.now, [owner, {id: 2}])
+  next.step(k.now, [owner, {id: 2} as Hunter])
   for (const e of packets) next.hear(2, e, k.now)
-  assert.equal(next.flies[i].kind, FLY)
-  assert.equal(next.flies[i].web, undefined)
+  assert.equal(next.flies[i]!.kind, FLY)
+  assert.equal(next.flies[i]!.web, undefined)
   for (let ms = 16; ms < 1500; ms += 16) next.step(k.now + ms, [owner])
   assert.equal(next.hosting(), true)
 })

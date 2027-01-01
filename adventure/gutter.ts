@@ -1,20 +1,33 @@
-// @ts-nocheck
 import * as T from 'three'
 import layout from './maze.json' with {type: 'json'}
+import type {Audio} from '../src/audio.ts'
+import type {toast} from '../src/hud.ts'
+import type {Point, Push} from './pipes.ts'
+import type {Book} from './travel.ts'
+
+type Spot = [x: number, z: number]
+type Block = [x: number, z: number, halfWidth: number, halfDepth: number]
+export type Earn = (points: number, at: T.Vector3) => void
+interface Finder {
+  toast: typeof toast
+  earn: Earn
+  audio: Pick<Audio, 'play'>
+  player: {pos: T.Vector3}
+}
 
 const {x, z, step, thickness, height} = layout
-const here = (u, v) => [x + step * u, z - step * v]
+const here = (u: number, v: number): Spot => [x + step * u, z - step * v]
 export const knots = layout.knots.map(([u, v]) => here(u, v))
-const blocks = layout.walls.map(([a, b, c, d]) => [
+const blocks = layout.walls.map(([a, b, c, d]): Block => [
   ...here((a + c) / 2, (b + d) / 2),
   (Math.abs(a - c) * step + thickness) / 2,
   (Math.abs(b - d) * step + thickness) / 2,
 ])
-export function enclose(p, radius, contact) {
+export function enclose(p: Point, radius: number, contact: Push) {
   if (p.z > z + 0.04 || p.x < x - 0.04 || p.x > x + 0.66 || p.y > height + 0.002 + radius) return
   for (const block of blocks) contact(p, ...block, radius)
 }
-export function gardenView(p) {
+export function gardenView(p: Point) {
   return (
     T.MathUtils.smoothstep(p.x, 0.24, 0.35) *
     (1 - T.MathUtils.smoothstep(p.x, 0.954, 1.04)) *
@@ -22,7 +35,11 @@ export function gardenView(p) {
   )
 }
 
-export function scavenger(scene, book, {toast, earn, audio, player}) {
+export function scavenger(
+  scene: T.Object3D,
+  book: Pick<Book, 'gems' | 'collect'>,
+  {toast, earn, audio, player}: Finder,
+) {
   const root = new T.Group()
   root.name = 'The lost earrings'
   scene.add(root)
@@ -50,7 +67,7 @@ export function scavenger(scene, book, {toast, earn, audio, player}) {
     return ring
   })
   let shown = false
-  return (p, t) => {
+  return (p: T.Vector3, t: number) => {
     root.visible = p.x > -0.45 && p.z < -0.82
     if (!root.visible) return
     if (!shown && p.x > 0.286 && p.x < 0.41 && p.z < -1.81) {

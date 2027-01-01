@@ -1,9 +1,12 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {batches, compileView, drawables, drawBatch} from '../src/warmup.ts'
 import {createDawn} from '../src/stage.ts'
+
+import type {Stage} from '../src/stage.ts'
+
+type Wall = string & T.Texture
 
 test('compile batches retain hidden variants of a shared material, without revisiting children', async t => {
   const root = new T.Group(),
@@ -17,7 +20,7 @@ test('compile batches retain hidden variants of a shared material, without revis
   let clock = 0,
     pauses = 0
   t.mock.method(performance, 'now', () => clock)
-  const compiled = []
+  const compiled: T.Object3D[] = []
   await batches(
     drawables(root),
     async () => {
@@ -37,7 +40,7 @@ test('compile batches retain hidden variants of a shared material, without revis
 
 test('an expensive first draw yields immediately and the next frame starts small', async t => {
   let clock = 0
-  const events = []
+  const events: (string | number)[] = []
   t.mock.method(performance, 'now', () => clock)
   await batches(
     [1, 2, 3, 4, 5, 6, 7, 8],
@@ -68,18 +71,18 @@ test('one shadow for both targets, and full restoration even on a failed draw', 
   instances.count = 0
   group.add(mesh, instances)
   scene.add(group, lamp)
-  let target = 'live',
-    calls,
-    failure
+  let target: string | null = 'live',
+    calls: [target: string | null, shadows: boolean][],
+    failure: string | undefined
   const renderer = {
     shadowMap: {autoUpdate: true},
-    setRenderTarget(t) {
+    setRenderTarget(t: string | null) {
       target = t
     },
     getRenderTarget() {
       return target
     },
-    render(room, camera) {
+    render(room: T.Scene, camera: T.Camera) {
       assert.equal(room.background, 'sky')
       assert.equal(instances.count, 1)
       assert.deepEqual(instances.geometry.drawRange, {start: 6, count: 3})
@@ -95,11 +98,12 @@ test('one shadow for both targets, and full restoration even on a failed draw', 
     [true, false],
     [true, true, 'plain'],
     [true, true, 'spot'],
-  ]) {
+  ] as [shadows: boolean, casts: boolean, fail?: string][]) {
     calls = []
     failure = fail
     instances.castShadow = casts
-    const run = () => drawBatch(renderer, scene, eye, [lamp], 'sky', 'spot', 'plain', [mesh, instances], shadows)
+    const run = () =>
+      drawBatch(renderer, scene, eye, [lamp], 'sky' as Wall, 'spot', 'plain', [mesh, instances], shadows)
     if (fail) assert.throws(run, /draw failed/)
     else {
       run()
@@ -128,7 +132,7 @@ test('a slow renderer finishes the loading fade in wall time, independent of the
   let clock = 50
   t.mock.method(performance, 'now', () => clock)
   const scene = new T.Scene(),
-    dawn = createDawn(scene, new T.DirectionalLight(), {fade: {}})
+    dawn = createDawn(scene, new T.DirectionalLight(), {fade: {}} as Stage)
   const ready = dawn.close()
   clock += 140
   dawn.step(0.05, 1)

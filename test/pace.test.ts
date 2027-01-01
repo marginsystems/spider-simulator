@@ -1,8 +1,9 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createPace, software} from '../src/pace.ts'
-const run = (pace, frames, ms) => {
+import type {Card, Pace} from '../src/pace.ts'
+type Cost = (quality: number, frame?: number) => number
+const run = (pace: Pace, frames: number, ms: number | Cost) => {
   let q = 1,
     least = 1
   for (let i = 0; i < frames; i++) {
@@ -28,7 +29,7 @@ test('a screen held at 30 a second ends up sharp', () => {
 })
 test('a slow graphics card gets a smaller picture and keeps it', () => {
   const p = createPace(),
-    cost = q => 6 + 26 * q * q
+    cost = (q: number) => 6 + 26 * q * q
   run(p, 900, cost)
   const r = run(p, 3600, cost)
   assert.ok(cost(r.q) < 21, 'still slow at ' + r.q)
@@ -37,7 +38,7 @@ test('a slow graphics card gets a smaller picture and keeps it', () => {
 test('a very slow one goes to the smallest', () => {
   assert.equal(run(createPace(), 1500, q => 10 + 90 * q * q).q, 0.5)
 })
-const settle = cost => {
+const settle = (cost: Cost) => {
   const p = createPace()
   let q = 1,
     t = 0
@@ -54,7 +55,7 @@ test('a slow computer finds its size before the player gives up', () => {
     ['15 a second', q => 6 + 60 * q * q, 0.5, 5],
     ['25 a second', q => 4 + 36 * q * q, 0.6, 5],
     ['4 a second', q => 20 + 230 * q * q, 0.5, 8],
-  ]) {
+  ] as [name: string, cost: Cost, size: number, most: number][]) {
     const {q, after} = settle(cost)
     assert.equal(q, size, name)
     assert.ok(after < most, `${name}: after ${after.toFixed(1)} s`)
@@ -77,10 +78,10 @@ test('a long pause is not a slow computer, and one that cannot be helped keeps i
   assert.ok(sum / 299 > 0.95, 'on average ' + sum / 299)
 })
 test('a browser that draws without the graphics card is known by its name', () => {
-  const gl = name => ({
+  const gl = (name: string) => ({
     RENDERER: 1,
     getExtension: () => ({UNMASKED_RENDERER_WEBGL: 2}),
-    getParameter: n => (n === 2 ? name : 'WebKit WebGL'),
+    getParameter: (n: number) => (n === 2 ? name : 'WebKit WebGL'),
   })
   for (const name of [
     'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)',
@@ -99,7 +100,7 @@ test('a browser that draws without the graphics card is known by its name', () =
   ])
     assert.equal(software(gl(name)), false, name)
   assert.equal(
-    software({
+    (software as (gl: Pick<Card, 'getExtension'>) => boolean)({
       getExtension() {
         throw new Error('lost')
       },
@@ -143,7 +144,7 @@ test('a picture made smaller while the kitchen still loaded comes back when that
 })
 test('a slow graphics card is asked about it less and less often', () => {
   const p = createPace(),
-    cost = q => 10 + 90 * q * q
+    cost = (q: number) => 10 + 90 * q * q
   let q = 1,
     t = 0,
     more = 0,

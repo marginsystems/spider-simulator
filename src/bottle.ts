@@ -1,31 +1,62 @@
-// @ts-nocheck
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {lit} from './light.ts'
 import {REMIX} from './remix.config.ts'
+import type {Rgb, Triple} from './light.ts'
+
+export type Paint = T.Color | {(place: T.Vector3, normal: T.Vector3, colour: T.Color): void; isColor?: undefined}
+type Bulge = (way: T.Vector3) => number
+type Hull = (way: T.Vector3, out: T.Vector3) => T.Vector3
+type Ring = [z: number, radius: number]
+type Curve = Parameters<CanvasPath['bezierCurveTo']>
+type Chunk = 'skinbase_vertex' | 'skinnormal_vertex' | 'skinning_vertex'
+type Chunks = Record<Chunk, string>
+type Indexed = T.BufferGeometry & {index: T.BufferAttribute}
+export interface JointedPrey {
+  body: T.BufferGeometry
+  solid: number
+  jointed: true
+  wings: boolean
+}
+export interface SimplePrey {
+  body: T.BufferGeometry
+  fronts?: T.BufferGeometry[]
+  hips?: T.Vector3[]
+  wings?: boolean
+  jointed?: undefined
+}
+export interface RigidPrey {
+  body: T.BufferGeometry
+  hips: T.Vector3[]
+  wings: boolean
+  solid?: undefined
+  jointed?: undefined
+}
+export type Prey = JointedPrey | SimplePrey
+export type PreyShape = JointedPrey | RigidPrey
 
 const V = T.Vector3,
   {smoothstep, lerp} = T.MathUtils
 export const UNIT = 0.00185 * REMIX.flies.size,
   FLOOR = -2
-const follow = (g, part, b = 0, c = 0) => {
+const follow = (g: T.BufferGeometry, part: number, b = 0, c = 0) => {
   const {count} = g.attributes.position,
     own = new Uint8Array(count * 4)
   for (let i = 0; i < count; i++) own.set([part, b, c], i * 4)
   return g.setAttribute('skinIndex', new T.BufferAttribute(own, 4))
 }
-const seeded = seed => () => (
+const seeded = (seed: number) => () => (
   (seed = Math.imul(seed ^ (seed >>> 15), 1 | seed)),
   (seed ^= seed + Math.imul(seed ^ (seed >>> 7), 61 | seed)),
   ((seed ^ (seed >>> 14)) >>> 0) / 4294967296
 )
 
-const GREEN = new T.Color(...REMIX.flies.body),
-  COPPER = new T.Color(...REMIX.flies.shine),
-  BLUE = new T.Color(...REMIX.flies.belly),
+const GREEN = new T.Color(...(REMIX.flies.body as Rgb)),
+  COPPER = new T.Color(...(REMIX.flies.shine as Rgb)),
+  BLUE = new T.Color(...(REMIX.flies.belly as Rgb)),
   BLACK = new T.Color(0.012, 0.011, 0.012)
 const SILVER = new T.Color(0.2, 0.2, 0.185),
-  EYE = new T.Color(...REMIX.flies.eyes),
+  EYE = new T.Color(...(REMIX.flies.eyes as Rgb)),
   PALE = new T.Color(0.2, 0.165, 0.105),
   BROWN = new T.Color(0.05, 0.026, 0.013),
   SOOT = new T.Color(0.03, 0.029, 0.03)
@@ -52,7 +83,7 @@ export const JOINTS = {
   ],
 }
 
-export function finish(g, paint, metal, rough, facet = 0) {
+export function finish(g: T.BufferGeometry, paint: Paint, metal: number, rough: number, facet = 0) {
   g = g.index ? g : mergeVerticesSafe(g)
   g.deleteAttribute('uv')
   const p = g.attributes.position,
@@ -72,11 +103,11 @@ export function finish(g, paint, metal, rough, facet = 0) {
   g.setAttribute('surf', new T.BufferAttribute(surf, 3))
   return g
 }
-const mergeVerticesSafe = g => {
+const mergeVerticesSafe = (g: T.BufferGeometry) => {
   g.setIndex([...Array(g.attributes.position.count).keys()])
   return g
 }
-export function blob([x, y, z], [rx, ry, rz], shape, w = 28, h = 20) {
+export function blob([x, y, z]: Triple, [rx, ry, rz]: Triple, shape?: Bulge | null, w = 28, h = 20) {
   const g = new T.SphereGeometry(1, w, h),
     p = g.attributes.position,
     d = new V()
@@ -91,7 +122,7 @@ export function blob([x, y, z], [rx, ry, rz], shape, w = 28, h = 20) {
 const up = new V(0, 1, 0),
   turn = new T.Quaternion(),
   way = new V()
-export function rod(from, to, r0, r1, sides = 7) {
+export function rod(from: T.Vector3, to: T.Vector3, r0: number, r1: number, sides = 7) {
   way.subVectors(to, from)
   const length = way.length(),
     g = new T.CylinderGeometry(r1, r0, length, sides, 1)
@@ -99,10 +130,18 @@ export function rod(from, to, r0, r1, sides = 7) {
   g.translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2)
   return g
 }
-function hair(list, at, dir, length, width = 0.02, bend = 0.25, paint = BLACK) {
+function hair(
+  list: T.BufferGeometry[],
+  at: T.Vector3,
+  dir: T.Vector3,
+  length: number,
+  width = 0.02,
+  bend = 0.25,
+  paint = BLACK,
+) {
   const side = new V(dir.y, dir.z, -dir.x).cross(dir).normalize(),
     over = new V().crossVectors(dir, side),
-    p = [],
+    p: number[] = [],
     mid = at.clone().addScaledVector(dir, length * 0.5),
     tip = at.clone().addScaledVector(dir, length)
   tip.z -= bend * length
@@ -110,7 +149,7 @@ function hair(list, at, dir, length, width = 0.02, bend = 0.25, paint = BLACK) {
   for (const [c, w] of [
     [at, width],
     [mid, width * 0.62],
-  ])
+  ] as const)
     for (let i = 0; i < 3; i++) {
       const a = i * 2.0944
       p.push(
@@ -127,7 +166,7 @@ function hair(list, at, dir, length, width = 0.02, bend = 0.25, paint = BLACK) {
   g.computeVertexNormals()
   list.push(finish(g, paint, 1, 0.75, 0.25))
 }
-function hull(at, w, h) {
+function hull(at: Hull, w: number, h: number) {
   const g = new T.SphereGeometry(1, w, h).rotateX(Math.PI / 2),
     p = g.attributes.position,
     d = new V(),
@@ -147,7 +186,7 @@ function hull(at, w, h) {
   }
   return g
 }
-const steep = (at, d, out) => {
+const steep = (at: Hull, d: T.Vector3, out: T.Vector3) => {
   const a = at(d, new V()),
     u = new V(d.y, d.z, -d.x).cross(d).normalize(),
     w = new V().crossVectors(d, u),
@@ -156,10 +195,10 @@ const steep = (at, d, out) => {
   out.crossVectors(b, c).normalize()
   return out.dot(d) < 0 ? out.negate() : out
 }
-function tube(rings, sides, flat = 1) {
-  const p = [],
-    uv = [],
-    index = [],
+function tube(rings: Ring[], sides: number, flat = 1) {
+  const p: number[] = [],
+    uv: number[] = [],
+    index: number[] = [],
     n = rings.length
   rings.forEach(([z, r]) => {
     for (let i = 0; i < sides; i++) {
@@ -182,12 +221,12 @@ function tube(rings, sides, flat = 1) {
   return g
 }
 
-const box = (x, y, p) => {
+const box = (x: number, y: number, p: number) => {
     const r = Math.hypot(x, y) || 1
     return ((Math.abs(x) / r) ** p + (Math.abs(y) / r) ** p) ** (-1 / p)
   },
-  bump = (v, at, wide) => Math.exp(-(((v - at) / wide) ** 2))
-function thorax(d, o) {
+  bump = (v: number, at: number, wide: number) => Math.exp(-(((v - at) / wide) ** 2))
+function thorax(d: T.Vector3, o: T.Vector3) {
   const blunt = Math.min(1.5, (1 - Math.abs(d.z) ** 3) ** 0.42 / Math.max(0.05, Math.sqrt(1 - d.z * d.z))),
     k = lerp(1, box(d.x, d.y, 2.7), 0.75) * blunt,
     z = d.z * 1.2,
@@ -203,12 +242,12 @@ function thorax(d, o) {
   return o.set(d.x * 0.93 * s, d.y * (d.y > 0 ? 0.9 : 0.84) * s, z)
 }
 const EDGES = [0, 0.3, 0.54, 0.77, 1.01],
-  plate = s => {
+  plate = (s: number): [index: number, part: number] => {
     let i = 0
     while (s > EDGES[i + 1]) i++
     return [i, (s - EDGES[i]) / (EDGES[i + 1] - EDGES[i])]
   }
-function abdomen(d, o) {
+function abdomen(d: T.Vector3, o: T.Vector3) {
   const s = (1 - d.z) / 2,
     [, t] = plate(s),
     k =
@@ -217,7 +256,7 @@ function abdomen(d, o) {
       (1 + 0.06 * Math.sin(s * 3.1) - 0.13 * s * s * s)
   return o.set(d.x * 0.98 * k, d.y * 0.84 * k - 0.06 - 0.2 * s * s, -1.08 + d.z * 1.2)
 }
-const metal = (p, n, c) => {
+const metal = (p: T.Vector3, n: T.Vector3, c: T.Color) => {
   c.copy(GREEN)
     .lerp(BLUE, 0.85 * smoothstep(-n.y, -0.35, 0.7))
     .lerp(
@@ -226,7 +265,7 @@ const metal = (p, n, c) => {
     )
     .multiplyScalar(1 - 0.75 * smoothstep(-n.y, 0.55, 0.95))
 }
-const back = (p, n, c) => {
+const back = (p: T.Vector3, n: T.Vector3, c: T.Color) => {
   metal(p, n, c)
   const z = p.z,
     top = smoothstep(n.y, 0.1, 0.6)
@@ -237,7 +276,7 @@ const back = (p, n, c) => {
       0.45 * (bump(z, 0.3, 0.05) + bump(z, -0.35, 0.05)) * (1 - top),
   )
 }
-const banded = (p, n, c) => {
+const banded = (p: T.Vector3, n: T.Vector3, c: T.Color) => {
   const [i, t] = plate((1 - (p.z + 1.08) / 1.2) / 2)
   metal(p, n, c)
   if (!i) c.lerp(BLACK, 0.55)
@@ -245,16 +284,24 @@ const banded = (p, n, c) => {
   c.multiplyScalar(1 - 0.7 * smoothstep(t, 0.87, 0.96) * (i < 3 ? 1 : 0.4))
 }
 
-export function bottleFly() {
+export function bottleFly(): JointedPrey {
   const random = seeded(11),
-    all = [],
+    all: T.BufferGeometry[] = [],
     d = new V(),
     n = new V(),
     at = new V()
-  const on = (bone, parts) => {
+  const on = (bone: number, parts: T.BufferGeometry[]) => {
     all.push(follow(mergeGeometries(parts), bone))
   }
-  const bristle = (list, on, dir, length, width, lean = -0.85, lift = 0.12) => {
+  const bristle = (
+    list: T.BufferGeometry[],
+    on: Hull,
+    dir: T.Vector3,
+    length: number,
+    width: number,
+    lean = -0.85,
+    lift = 0.12,
+  ) => {
     d.copy(dir).normalize()
     on(d, at)
     steep(on, d, n)
@@ -267,7 +314,8 @@ export function bottleFly() {
       finish(hull(thorax, 40, 34), back, 1, 0.25),
       finish(blob([0, 0.47, -1.04], [0.6, 0.27, 0.42], null, 18, 12), metal, 1, 0.27),
     ],
-    up = (x, z) => new V(x / 0.93, Math.sqrt(Math.max(0.02, 1 - (x / 0.93) ** 2 - (z / 1.2) ** 2)), z / 1.2)
+    up = (x: number, z: number) =>
+      new V(x / 0.93, Math.sqrt(Math.max(0.02, 1 - (x / 0.93) ** 2 - (z / 1.2) ** 2)), z / 1.2)
   for (const s of [-1, 1]) {
     for (const [x, ...row] of [
       [0.12, 0.72, 0.4, -0.12, -0.42, -0.7],
@@ -340,7 +388,7 @@ export function bottleFly() {
   }
   on(BODY, body)
 
-  const face = []
+  const face: T.BufferGeometry[] = []
   face.push(
     finish(
       blob([0, 0.02, 0.3], [0.94, 0.78, 0.4], p => lerp(1, box(p.x, p.y, 2.4), 0.6), 28, 18),
@@ -366,12 +414,12 @@ export function bottleFly() {
     finish(blob([0, -0.5, 0.56], [0.3, 0.13, 0.24], null, 14, 8), SOOT, 0, 0.5),
   )
   for (const s of [-1, 1]) {
-    const place = g =>
+    const place = (g: T.BufferGeometry) =>
         g
           .rotateZ(0.08 * s)
           .rotateY(0.3 * s)
           .translate(0.58 * s, 0.1, 0.42),
-      square = p => lerp(1, box(p.x, p.y, 2.2), 0.5),
+      square = (p: {x: number; y: number}) => lerp(1, box(p.x, p.y, 2.2), 0.5),
       rim = new T.TorusGeometry(1, 0.5, 5, 36),
       p = rim.attributes.position
     for (let i = 0; i < p.count; i++) {
@@ -591,7 +639,7 @@ export function bottleFly() {
             0.5,
           ),
         ],
-        foot = []
+        foot: T.BufferGeometry[] = []
       for (let i = 0; i < 13; i++) {
         const t = 0.15 + (0.8 * i) / 13,
           under = i % 3
@@ -661,20 +709,20 @@ export function bottleFly() {
       ;[thigh, shin, heel, foot].forEach((g, i) => on(bone + i, g))
     }
   })
-  const whole = mergeGeometries(all),
+  const whole = mergeGeometries(all) as Indexed,
     {
       index,
       attributes: {surf},
     } = whole,
-    bare = [],
-    fur = []
+    bare: number[] = [],
+    fur: number[] = []
   for (let i = 0; i < index.count; i += 3)
     (surf.getZ(index.getX(i)) === 0.25 ? fur : bare).push(index.getX(i), index.getX(i + 1), index.getX(i + 2))
   whole.setIndex([...bare, ...fur])
   return {body: whole, solid: bare.length, jointed: true, wings: true}
 }
 
-export function rigid({body, fronts = [], hips = [], wings = true}) {
+export function rigid({body, fronts = [], hips = [], wings = true}: SimplePrey): RigidPrey {
   const pieces = [body, ...fronts],
     named = ['position', 'normal', 'uv', 'color', 'surf'].filter(k => k !== 'uv' || pieces.some(p => p.attributes.uv))
   const all = pieces.map((from, i) => {
@@ -704,11 +752,11 @@ const ONE = {
   skinnormal_vertex: 'objectNormal=mat3(bone)*objectNormal;',
   skinning_vertex: 'transformed=(bone*vec4(transformed,1.)).xyz;',
 }
-const follows = (s, how = ONE) => {
+const follows = (s: T.WebGLProgramParametersWithUniforms, how: Chunks = ONE) => {
   for (const k in how)
-    s.vertexShader = s.vertexShader.replace(`#include <${k}>`, `#ifdef USE_SKINNING\n${how[k]}\n#endif`)
+    s.vertexShader = s.vertexShader.replace(`#include <${k}>`, `#ifdef USE_SKINNING\n${how[k as Chunk]}\n#endif`)
 }
-export function jointed(m) {
+export function jointed<M extends T.Material>(m: M) {
   const before = m.onBeforeCompile,
     was = m.customProgramCacheKey()
   m.onBeforeCompile = function (s, r) {
@@ -783,7 +831,7 @@ function wingPicture() {
   const c = document.createElement('canvas')
   c.width = 1024
   c.height = 512
-  const g = c.getContext('2d')
+  const g = c.getContext('2d')!
   const outline = () => {
     g.beginPath()
     g.moveTo(8, 226)
@@ -804,11 +852,11 @@ function wingPicture() {
   g.fillRect(0, 0, 1024, 512)
   g.strokeStyle = 'rgba(38,24,14,.92)'
   g.lineCap = 'round'
-  const vein = (w, ...p) => {
+  const vein = (w: number, ...p: number[]) => {
     g.lineWidth = w * 1.5
     g.beginPath()
     g.moveTo(p[0], p[1])
-    g.bezierCurveTo(...p.slice(2))
+    g.bezierCurveTo(...(p.slice(2) as Curve))
     g.stroke()
   }
   vein(11, 8, 224, 180, 100, 520, 44, 800, 96)
@@ -842,7 +890,7 @@ const GHOSTS = 9,
   }
 const FOLDED = {...ONE, skinbase_vertex: ONE.skinbase_vertex + `vFade=1.-getBoneMatrix(${BEAT}.)[0][0];`}
 export function bottleWing() {
-  const wing = (w, h) => {
+  const wing = (w: number, h: number) => {
     const g = new T.PlaneGeometry(3.5, 1.75, w, h),
       p = g.attributes.position
     for (let i = 0; i < p.count; i++) {
@@ -851,9 +899,9 @@ export function bottleWing() {
       p.setXYZ(i, x, 0.07 * Math.sin(x * 1.1) + 0.025 * Math.sin(y * 9) * Math.min(1, x), y)
     }
     g.computeVertexNormals()
-    return g
+    return g as Indexed
   }
-  const mirrored = g => {
+  const mirrored = (g: Indexed) => {
     const p = g.attributes.position,
       n = g.attributes.normal,
       i = g.index
@@ -869,7 +917,7 @@ export function bottleWing() {
     return g
   }
   const map = wingPicture(),
-    film = (side, how, name) => {
+    film = (side: T.Side, how: Chunks, name: string) => {
       const m = lit(
           new T.MeshPhysicalMaterial({
             map,

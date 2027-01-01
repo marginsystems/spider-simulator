@@ -1,5 +1,4 @@
-// @ts-nocheck
-import {NodeIO, TextureInfo} from '@gltf-transform/core'
+import {NodeIO} from '@gltf-transform/core'
 import {ALL_EXTENSIONS, KHRTextureBasisu, EXTMeshoptCompression} from '@gltf-transform/extensions'
 import {dedup, prune, quantize, reorder} from '@gltf-transform/functions'
 import {MeshoptEncoder} from 'meshoptimizer'
@@ -7,6 +6,9 @@ import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {createHash} from 'node:crypto'
 import {mkdirSync, writeFileSync, readFileSync, existsSync, statSync} from 'node:fs'
+import type {Texture} from '@gltf-transform/core'
+import type {Kind} from './split.ts'
+
 const run = promisify(execFile),
   cache = 'assets-src/basis'
 mkdirSync(cache, {recursive: true})
@@ -15,8 +17,8 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 const doc = await io.read('assets-src/world.glb'),
   root = doc.getRoot()
 await doc.transform(dedup(), prune({keepAttributes: true}))
-const usage = new Map(),
-  add = (t, k) => t && usage.set(t, (usage.get(t) || new Set()).add(k))
+const usage = new Map<Texture, Set<Kind>>(),
+  add = (t: Texture | null, k: Kind) => t && usage.set(t, (usage.get(t) || new Set<Kind>()).add(k))
 for (const m of root.listMaterials()) {
   add(m.getBaseColorTexture(), 'color')
   add(m.getNormalTexture(), 'normal')
@@ -24,14 +26,15 @@ for (const m of root.listMaterials()) {
   add(m.getOcclusionTexture(), 'data')
   add(m.getEmissiveTexture(), 'color')
 }
+type Row = [name: string, size: string, kinds: string, weight: string]
 const far = /kettle|shelves|wall_clock|pan_01|enamel|floor|oak|potted/i
-const jobs = root.listTextures().map(t => async () => {
-  const kinds = usage.get(t) || new Set(['data']),
+const jobs = root.listTextures().map(t => async (): Promise<Row> => {
+  const kinds = usage.get(t) || new Set<Kind>(['data']),
     name = t.getName() || 'texture',
-    bytes = t.getImage()
+    bytes = t.getImage()!
   const color = kinds.has('color'),
     normal = kinds.has('normal'),
-    size = t.getSize()
+    size = t.getSize()!
   const args = [
     '-ktx2',
     '-mipmap',
@@ -53,9 +56,9 @@ const jobs = root.listTextures().map(t => async () => {
   t.setImage(readFileSync(out)).setMimeType('image/ktx2')
   return [name, size.join('x'), [...kinds].join(), Math.round(statSync(out).size / 1024) + ' KB']
 })
-const rows = [],
+const rows: Row[] = [],
   workers = Array.from({length: 5}, async () => {
-    while (jobs.length) rows.push(await jobs.pop()())
+    while (jobs.length) rows.push(await jobs.pop()!())
   })
 await Promise.all(workers)
 doc.createExtension(KHRTextureBasisu).setRequired(true)

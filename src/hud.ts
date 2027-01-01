@@ -1,23 +1,73 @@
-// @ts-nocheck
 import * as T from 'three'
 import {G} from './player.ts'
 import {pane} from './size.ts'
 import {JUMPS} from './notes.ts'
+import type {Player} from './player.ts'
 
-export const $ = s => document.querySelector(s)
+type Spot = Pick<HTMLElement, 'offsetLeft' | 'offsetTop' | 'offsetWidth'>
+type Timer = ReturnType<typeof setTimeout>
+type Stretching = HTMLButtonElement & {stretch?: Animation}
+type Growing = HTMLElement & {grow?: Animation}
+type Rolling = HTMLElement & {rolled?: Animation | null}
+export interface Tally extends HTMLElement {
+  get textContent(): string
+  set textContent(value: string | number | null)
+}
+interface FloaterBox {
+  x: number
+  y: number
+  wide: number
+  high: number
+}
+interface MessageBox {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+type Leaper = Pick<
+  Player,
+  'charging' | 'leaping' | 'leap' | 'angle' | 'launch' | 'pos' | 'aim' | 'prey' | 'mode' | 'airTime' | 'flight'
+>
+export interface Health {
+  left: number
+  most: number
+  safe?: boolean
+}
+export interface Vitals extends Health {
+  wins?: number
+  deaths?: number
+  streak?: number
+  shield?: boolean
+  bionic?: boolean
+}
+export interface Badge extends Health {
+  leader?: boolean
+}
+interface Worn {
+  key: number
+  pips: HTMLElement | null
+  crown: HTMLElement | null
+}
+
+export const $ = <E extends Element = HTMLElement>(s: string) => document.querySelector<E>(s)!
 const {clamp} = T.MathUtils
-const places = new Map()
-export function swap(el, text) {
+const places = new Map<Element, Spot>()
+export function swap(el: HTMLElement, text: string) {
   if (el.textContent === text) return
   const spot = places.get(el) || el,
     room = el.closest('#menu,#notes')
-  if (el.textContent.trim() && el.offsetParent && (!room || getComputedStyle(room).opacity > 0.1)) {
+  if (
+    el.textContent.trim() &&
+    el.offsetParent &&
+    (!room || getComputedStyle(room).opacity > (0.1 as string | number))
+  ) {
     const old = document.createElement('div'),
       look = getComputedStyle(el)
     old.textContent = el.textContent
     old.className = 'gone'
     old.setAttribute('aria-hidden', 'true')
-    for (const k of ['font', 'letterSpacing', 'color', 'textShadow', 'textWrap', 'whiteSpace', 'textAlign'])
+    for (const k of ['font', 'letterSpacing', 'color', 'textShadow', 'textWrap', 'whiteSpace', 'textAlign'] as const)
       old.style[k] = look[k]
     Object.assign(old.style, {
       left: spot.offsetLeft + 'px',
@@ -27,12 +77,12 @@ export function swap(el, text) {
     el.offsetParent.append(old)
     setTimeout(() => old.remove(), 200)
   }
-  const button = el.closest('button'),
+  const button = el.closest<Stretching>('button'),
     wide = button?.offsetWidth
   button?.stretch?.cancel()
   el.textContent = text
-  if (wide && button.offsetWidth !== wide)
-    button.stretch = button.animate([{width: wide + 'px'}, {width: button.offsetWidth + 'px'}], {
+  if (wide && button!.offsetWidth !== wide)
+    button!.stretch = button!.animate([{width: wide + 'px'}, {width: button!.offsetWidth + 'px'}], {
       duration: 520,
       easing: SPRING,
     })
@@ -42,26 +92,26 @@ export function swap(el, text) {
 }
 export const SPRING =
   'linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,1.129 32.8%,1.051 39.6%,1.017 43.1%,.991,.977 51%,.974 53.8%,.975 57.1%,.997 69.8%,1.003 76.9%,1)'
-export function flow(box, change) {
-  const kids = [...box.children],
-    top = e => e.offsetTop,
+export function flow(box: HTMLElement, change: () => void) {
+  const kids = [...box.children] as HTMLElement[],
+    top = (e: HTMLElement) => e.offsetTop,
     size = box.offsetHeight,
     middle = innerWidth > innerHeight,
     was = kids.map(e => (e.offsetParent ? top(e) : null))
-  for (const e of box.querySelectorAll('[id]'))
+  for (const e of box.querySelectorAll<HTMLElement>('[id]'))
     places.set(e, {offsetLeft: e.offsetLeft, offsetTop: e.offsetTop, offsetWidth: e.offsetWidth})
   change()
   places.clear()
   const grew = box.offsetHeight - size,
     shift = middle ? grew / 2 : grew
-  for (const e of box.querySelectorAll('.gone')) e.style.top = parseFloat(e.style.top) + shift + 'px'
+  for (const e of box.querySelectorAll<HTMLElement>('.gone')) e.style.top = parseFloat(e.style.top) + shift + 'px'
   kids.forEach((e, i) => {
     if (was[i] === null || !e.offsetParent) return
     const d = was[i] - top(e) + shift
     if (Math.abs(d) > 1) e.animate([{translate: `0 ${d}px`}, {translate: '0 0'}], {duration: 620, easing: SPRING})
   })
 }
-export function show(el, on) {
+export function show(el: Growing, on: boolean) {
   if (on === (el.dataset.on === '1')) return
   el.dataset.on = on ? '1' : ''
   const seen = !el.hidden && el.offsetWidth,
@@ -73,7 +123,7 @@ export function show(el, on) {
       width: 0,
       paddingInline: 0,
       opacity: 0,
-      marginInlineStart: -parseFloat(getComputedStyle(el.parentElement).columnGap) + 'px',
+      marginInlineStart: -parseFloat(getComputedStyle(el.parentElement!).columnGap) + 'px',
     }
   el.style.overflow = 'hidden'
   el.inert = !on
@@ -87,7 +137,7 @@ export function show(el, on) {
     if (!on) el.hidden = true
   }
 }
-export function roll(el, up) {
+export function roll(el: Rolling, up: boolean) {
   el.rolled?.cancel()
   el.rolled = null
   if (!up) return
@@ -105,13 +155,13 @@ export function roll(el, up) {
     el.style.overflow = overflow
   }
 }
-export function bump(el) {
+export function bump(el: HTMLElement) {
   el.classList.remove('bump')
   void el.offsetWidth
   el.classList.add('bump')
 }
-let toastTimer, hintTimer
-export function toast(text, bad = false, ms = 1100) {
+let toastTimer: Timer | 0 | undefined, hintTimer: Timer | 0 | undefined
+export function toast(text: string, bad = false, ms = 1100) {
   const t = $('#toast'),
     [head, ...more] = text.split(/\s+·\s+/)
   t.textContent = head
@@ -133,7 +183,7 @@ if (typeof ResizeObserver !== 'undefined')
     const h = $('#hint').offsetHeight
     if (h) document.body.style.setProperty('--hint', h + 'px')
   }).observe($('#hint'))
-export function hint(text, ms = 5200) {
+export function hint(text: string, ms = 5200) {
   const h = $('#hint'),
     was = h.classList.contains('on')
   if (text === said && was) return
@@ -154,7 +204,7 @@ export function hint(text, ms = 5200) {
     was ? 220 : 0,
   )
 }
-export function floater(p, text, camera, healed = false) {
+export function floater(p: T.Vector3, text: string, camera: T.Camera, healed = false) {
   const v = p.clone().project(camera),
     b = document.createElement('b')
   b.textContent = text
@@ -170,11 +220,11 @@ export function floater(p, text, camera, healed = false) {
   aside([b])
 }
 const RISE = 58
-export function beside({x, y, wide, high}, {left, top, width, height}, tall) {
+export function beside({x, y, wide, high}: FloaterBox, {left, top, width, height}: MessageBox, tall: number) {
   if (x > left + width + 8 || x + wide < left - 8 || y + high < top - 4 || y - RISE > top + height + 4) return null
   return top > tall * 0.42 ? top - high - 8 : top + height + RISE + 8
 }
-function aside(all = $('#floaters').children) {
+function aside(all: Iterable<HTMLElement> = $('#floaters').children as HTMLCollectionOf<HTMLElement>) {
   const message = $('#toast')
   if (!message.classList.contains('on')) return
   const {offsetWidth: width, offsetHeight: height, offsetTop: top} = message,
@@ -183,15 +233,15 @@ function aside(all = $('#floaters').children) {
     const y = b.offsetTop,
       to = beside({x: b.offsetLeft, y, wide: b.offsetWidth, high: b.offsetHeight}, place, pane.h)
     if (to === null) continue
-    if (b.getAnimations?.()[0]?.currentTime > 60)
+    if ((b.getAnimations?.()[0]?.currentTime as number) > 60)
       b.animate({translate: ['0 0', `0 ${to - y}px`]}, {duration: 420, easing: SPRING, fill: 'forwards'})
     else b.style.top = `calc(${to}px + .7em)`
   }
 }
-export function createLab(slowed) {
+export function createLab(slowed: () => number | string) {
   const el = $('#lab'),
-    state = {jumps: 0, labTime: 0}
-  return (real, player, playing) => {
+    state: {jumps: number; labTime: number; labOn?: boolean; aimed?: boolean} = {jumps: 0, labTime: 0}
+  return (real: number, player: Leaper, playing: boolean) => {
     const live = playing && (player.charging || player.leaping)
     state.labTime = live ? 1.8 : playing ? Math.max(0, state.labTime - real) : 0
     const on = state.labTime > 0
@@ -222,12 +272,17 @@ export function createLab(slowed) {
     $('#path').textContent = c > 0.2 ? `y = ${Math.tan(a).toFixed(2)}x − ${(G / (2 * v * v * c * c)).toFixed(1)}x²` : ''
   }
 }
-export function createMarks(camera) {
+export function createMarks(camera: T.Camera) {
   const ret = $('#reticle'),
     prey = $('#prey'),
     tmp = new T.Vector3()
   let close = false
-  return (near, player, playing, inRange) => {
+  return (
+    near: {pos: T.Vector3} | null | undefined,
+    player: Pick<Player, 'charging' | 'aim'>,
+    playing: boolean,
+    inRange: boolean,
+  ) => {
     if (inRange !== close) {
       close = inRange
       prey.classList.toggle('close', inRange)
@@ -263,7 +318,7 @@ export function createMarks(camera) {
     } else prey.style.setProperty('--o', 0)
   }
 }
-function pips(box, left, most) {
+function pips(box: HTMLElement, left: number, most: number) {
   const fresh = box.children.length !== most
   if (fresh) box.replaceChildren(...Array.from({length: most}, () => document.createElement('b')))
   for (let i = 0; i < most; i++) {
@@ -276,8 +331,8 @@ function pips(box, left, most) {
 export function createNerve() {
   const el = $('#nerve'),
     bar = $('#hpBar')
-  let last
-  return state => {
+  let last: Vitals | null | undefined
+  return (state: Vitals | null | undefined) => {
     if (!state?.most && !state?.shield && !state?.bionic) {
       if (last) {
         el.hidden = true
@@ -308,7 +363,7 @@ export function createNerve() {
     if (wins !== last?.wins || deaths !== last?.deaths) $('#kd').textContent = wins + '/' + deaths
     if (streak !== last?.streak) {
       $('#winStreak').hidden = streak < 2
-      $('#streakCount').textContent = streak
+      $<Tally>('#streakCount').textContent = streak
     }
     el.classList.toggle('peace', !most)
     el.classList.toggle('armed', !!shield)
@@ -334,8 +389,8 @@ export function createNerve() {
     last = {left, most, safe, wins, deaths, streak, shield, bionic}
   }
 }
-let glow
-export function struckFrom(angle) {
+let glow: Animation | null | undefined
+export function struckFrom(angle: number) {
   const el = $('#struck'),
     x = Math.sin(angle),
     y = -Math.cos(angle),
@@ -358,8 +413,8 @@ export function clearHudTimers() {
   glow?.cancel?.()
   glow = null
 }
-const worn = new WeakMap()
-export function dressTag(tag, {left, most, safe, leader}) {
+const worn = new WeakMap<HTMLElement, Worn>()
+export function dressTag(tag: HTMLElement, {left, most, safe, leader}: Badge) {
   left = clamp(left, 0, most)
   const key = (left < most ? most * 32 + left + 1 : 0) * 4 + (safe ? 2 : 0) + (leader ? 1 : 0)
   let w = worn.get(tag)
@@ -387,3 +442,7 @@ export function dressTag(tag, {left, most, safe, leader}) {
     w.crown = null
   }
 }
+
+export type Lab = ReturnType<typeof createLab>
+export type Marks = ReturnType<typeof createMarks>
+export type Nerve = ReturnType<typeof createNerve>

@@ -1,12 +1,26 @@
-// @ts-nocheck
 import * as T from 'three'
 import {field, litUp} from './light.ts'
 import {GLOW} from './stage.ts'
 import {LAMPS} from './fit.ts'
+import type {LimbSize, Spider} from './spider.ts'
+
+interface Limb {
+  bones: Pick<T.Object3D, 'matrixWorld'>[]
+  parts: LimbSize[]
+}
+export interface Mirrored extends Pick<Spider, 'gear'> {
+  root: Pick<T.Object3D, 'visible'>
+  head: Pick<T.Object3D, 'matrixWorld'>
+  palps: Limb[]
+  legs: (Limb & {row: number})[]
+}
+type Filmer = Pick<T.WebGLRenderer, 'getRenderTarget' | 'setRenderTarget' | 'clear' | 'render' | 'coordinateSystem'> & {
+  shadowMap: Pick<T.WebGLShadowMap, 'autoUpdate'>
+}
 
 const LIMBS = 18
 export const mirror = {
-  scenery: {value: null},
+  scenery: {value: null as T.CubeTexture | null},
   limbA: {value: Array.from({length: LIMBS}, () => new T.Vector4(0, -9, 0, 0))},
   limbB: {value: Array.from({length: LIMBS}, () => new T.Vector4(0, -9, 0, 0))},
   gaze: {value: new T.Vector2()},
@@ -48,7 +62,7 @@ vec3 reflected(vec3 at, vec3 dir, float blur, vec3 sunDir, vec3 sunColor) {
   return mix(coat, vec3(.09, .085, .1) * (light + sunlit * pow(max(0., dot(n, sunDir)), 6.) * 3.) + vec3(${LAMPS.legs}) * clad.y * knee * .5, clad.x);
 }`
 
-export function createMirror(renderer, scene, spider, sun) {
+export function createMirror(renderer: Filmer, scene: T.Scene, spider: Mirrored, sun: Pick<T.Light, 'intensity'>) {
   const cube = new T.WebGLCubeRenderTarget(256, {
     type: T.HalfFloatType,
     generateMipmaps: true,
@@ -65,8 +79,8 @@ export function createMirror(renderer, scene, spider, sun) {
   let face = 6,
     turn = 0,
     disposed = false
-  const film = k => litUp(scene, () => shoot(k))
-  function shoot(k) {
+  const film = (k: number) => litUp(scene, () => shoot(k))
+  function shoot(k: number) {
     const target = renderer.getRenderTarget(),
       auto = renderer.shadowMap.autoUpdate
     spider.root.visible = false
@@ -76,7 +90,7 @@ export function createMirror(renderer, scene, spider, sun) {
     cube.texture.generateMipmaps = k === 5
     renderer.setRenderTarget(cube, k)
     renderer.clear()
-    renderer.render(scene, eye.children[k])
+    renderer.render(scene, eye.children[k] as T.Camera)
     renderer.setRenderTarget(target)
     spider.root.visible = true
     renderer.shadowMap.autoUpdate = auto
@@ -97,22 +111,22 @@ export function createMirror(renderer, scene, spider, sun) {
     forget() {
       last.set(9, 9, 9)
     },
-    update(watched, every = 1) {
+    update(watched: boolean, every = 1) {
       if (disposed) return
       now.set(0, 1.2, 9.4).applyMatrix4(spider.head.matrixWorld)
       const far = now.distanceTo(last)
       if (far > 1) {
         place()
         while (face < 6) film(face++)
-      } else if (++turn % every) {
-      } else if (face < 6) film(face++)
+      } else if (++turn % every) void 0
+      else if (face < 6) film(face++)
       else if (watched && far > 0.0012) {
         place()
         film(face++)
       }
       mirror.clad.value.set(spider.gear.y, spider.gear.w)
       let n = 0
-      const add = (m, part) => {
+      const add = (m: T.Matrix4, part: LimbSize) => {
         const A = mirror.limbA.value[n],
           B = mirror.limbB.value[n++]
         a.set(0, 0, 0).applyMatrix4(m)
@@ -133,3 +147,5 @@ export function createMirror(renderer, scene, spider, sun) {
     },
   }
 }
+
+export type Mirror = ReturnType<typeof createMirror>

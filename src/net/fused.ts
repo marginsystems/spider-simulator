@@ -1,8 +1,63 @@
-// @ts-nocheck
 import * as T from 'three'
 import {fusedLook, fusedCast, plainLook, shaded} from '../hair.ts'
+import type {FurGeometry} from '../hair.ts'
+import type {Spider} from '../spider.ts'
 
 export const LAYER = 4
+
+type HairField = 'root' | 'normalDir' | 'lean' | 'under' | 'shape'
+type HairMesh = T.Mesh<FurGeometry, T.ShaderMaterial>
+type FusedHair = T.SkinnedMesh<T.InstancedBufferGeometry, T.ShaderMaterial>
+
+interface Lined extends T.BufferGeometry {
+  attributes: Record<string, T.BufferAttribute>
+  index: T.BufferAttribute
+  userData: {line: number}
+}
+export interface Netted extends T.BufferGeometry {
+  attributes: Record<string, T.BufferAttribute>
+  index: T.BufferAttribute
+  userData: {all: number; few: number}
+}
+interface Found {
+  mesh: T.Mesh
+  n: number
+  at: T.Matrix4
+}
+interface FoundShape extends Found {
+  mesh: T.Mesh<Lined, T.Material>
+}
+interface FoundHair extends Found {
+  mesh: HairMesh
+}
+interface Combed {
+  hairs: Record<HairField, T.InstancedBufferAttribute>
+  strand: FurGeometry
+  from: Uint8Array
+  i: Uint32Array
+  at: Float64Array
+}
+type Melted = ReturnType<typeof melt>
+
+export interface Mould {
+  fused?: Melted
+}
+export interface Detail {
+  share: number
+  thick: number
+  simple: boolean
+}
+export interface Fused {
+  group: T.Group
+  squash(on: boolean): void
+  pose(): void
+  dye(): void
+  show(how: Detail, close: boolean): number
+}
+export interface Double {
+  group: T.Group
+  own(now: boolean, coat?: number): void
+}
 
 Object.assign(T.ShaderChunk, {
   skinbase_vertex: '#ifdef USE_SKINNING\n  mat4 bone = getBoneMatrix( skinIndex.x );\n#endif',
@@ -16,9 +71,9 @@ const M4 = T.Matrix4,
   V = T.Vector3,
   BODY = 26
 const COLOURS = 32,
-  wears = s => [s.hide, s.pale, s.jaw]
-function dressed(from, n) {
-  const m = new from.constructor().copy(from),
+  wears = (s: Pick<Spider, 'hide' | 'pale' | 'jaw'>) => [s.hide, s.pale, s.jaw]
+function dressed(from: T.MeshStandardMaterial, n: number) {
+  const m = new (from.constructor as new () => T.MeshStandardMaterial)().copy(from),
     before = from.onBeforeCompile,
     more = '\nflat varying vec4 vWorn; flat varying float vMetal;\n'
   m.onBeforeCompile = function (s, r) {
@@ -39,17 +94,17 @@ function dressed(from, n) {
   m.customProgramCacheKey = () => 'worn' + n + from.customProgramCacheKey()
   return m
 }
-const half = n => {
-  const list = []
+const half = (n: number) => {
+  const list: number[] = []
   for (let i = 0; i < n - 1; i += 2) list.push(i)
   return [...list, n - 1]
 }
-function sparse({index, attributes: {position, normal}, userData: {line}}) {
-  const out = [],
+function sparse({index, attributes: {position, normal}, userData: {line}}: Lined) {
+  const out: number[] = [],
     down = half(position.count / line),
     along = half(line),
     [a, b, c, n] = [new V(), new V(), new V(), new V()]
-  const put = (...three) => {
+  const put = (...three: [a: number, b: number, c: number]) => {
     ;[a, b, c].forEach((v, i) => v.fromBufferAttribute(position, three[i]))
     if (b.sub(a).cross(c.sub(a)).lengthSq() < 1e-14) return
     n.set(0, 0, 0)
@@ -67,29 +122,39 @@ function sparse({index, attributes: {position, normal}, userData: {line}}) {
     }
   return out
 }
-const both = (g, few) => {
-  const all = [...g.index.array]
+const both = (g: T.BufferGeometry, few: number[]) => {
+  const all = [...g.index!.array]
   g.setIndex([...all, ...few])
   g.userData = {all: all.length, few: few.length}
-  return g
+  return g as Netted
 }
-const choose = ({geometry: g}, few) =>
+const choose = ({geometry: g}: {geometry: Netted}, few: boolean) =>
   few ? g.setDrawRange(g.userData.all, g.userData.few) : g.setDrawRange(0, g.userData.all)
-const numbered = s => [s.head, s.tail, ...s.legs.flatMap(l => l.bones), ...s.palps.flatMap(p => p.bones), ...s.jaws]
+const numbered = (s: Spider): T.Object3D[] => [
+  s.head,
+  s.tail,
+  ...s.legs.flatMap(l => l.bones),
+  ...s.palps.flatMap(p => p.bones),
+  ...s.jaws,
+]
 
-function weld(list, more = []) {
-  const shapes = list.map(({mesh, at}) => new T.BufferGeometry().copy(mesh.geometry).applyMatrix4(at)),
+function weld(list: FoundShape[], more: string[] = []) {
+  const shapes = list.map(({mesh, at}) => new T.BufferGeometry().copy(mesh.geometry).applyMatrix4(at) as Lined),
     out = new T.BufferGeometry(),
-    index = [],
-    few = [],
-    count = g => g.attributes.position.count
+    index: number[] = [],
+    few: number[] = [],
+    count = (g: Lined) => g.attributes.position.count
   let from = 0
   for (const g of shapes) {
     for (const i of g.index.array) index.push(i + from)
     for (const i of sparse(g)) few.push(i + from)
     from += count(g)
   }
-  const gather = (size, Kind, fill) => {
+  const gather = <A extends Float32Array | Uint8Array>(
+    size: number,
+    Kind: new (length: number) => A,
+    fill: (all: A, i: number, g: Lined, k: number) => void,
+  ) => {
     const all = new Kind(from * size)
     let i = 0
     shapes.forEach((g, k) => {
@@ -110,7 +175,7 @@ function weld(list, more = []) {
     )
   return both(out.setIndex(index), few)
 }
-function comb(list, coats) {
+function comb(list: FoundHair[], coats: FurGeometry[]): Combed {
   const M = 2 ** 20,
     pieces = list.map(({mesh: {geometry: g, position}, n}) => ({
       g,
@@ -132,8 +197,11 @@ function comb(list, coats) {
     }
   })
   order.sort()
-  const own = {root: 3, normalDir: 3, lean: 3, under: 3, shape: 4},
-    all = Object.fromEntries(Object.entries(own).map(([k, size]) => [k, new Float32Array(most * size)])),
+  const own: Record<HairField, number> = {root: 3, normalDir: 3, lean: 3, under: 3, shape: 4},
+    all = Object.fromEntries(Object.entries(own).map(([k, size]) => [k, new Float32Array(most * size)])) as Record<
+      HairField,
+      Float32Array
+    >,
     from = new Uint8Array(most),
     nth = new Uint32Array(most),
     at = new Float64Array(most)
@@ -146,8 +214,8 @@ function comb(list, coats) {
     order[to] = whose[k]
   }
   for (const k in own) {
-    const size = own[k],
-      out = all[k],
+    const size = own[k as HairField],
+      out = all[k as HairField],
       arrays = pieces.map(p => p.g.attributes[k].array)
     for (let to = 0; to < most; to++) {
       const a = arrays[order[to]],
@@ -168,42 +236,52 @@ function comb(list, coats) {
   }
   return {
     hairs: Object.fromEntries(
-      Object.entries(own).map(([k, size]) => [k, new T.InstancedBufferAttribute(all[k], size)]),
-    ),
+      Object.entries(own).map(([k, size]) => [k, new T.InstancedBufferAttribute(all[k as HairField], size)]),
+    ) as Record<HairField, T.InstancedBufferAttribute>,
     strand: list[0].mesh.geometry,
     from,
     i: nth,
     at,
   }
 }
-function melt(spider, parts, coats) {
-  const found = {skin: [], pale: [], body: [], fine: [], rims: [], jaws: [], fangs: [], lenses: []},
+function melt(spider: Spider, parts: T.Object3D[], coats: FurGeometry[]) {
+  const found: {
+      skin: FoundShape[]
+      pale: FoundShape[]
+      body: FoundHair[]
+      fine: FoundHair[]
+      rims: FoundShape[]
+      jaws: FoundShape[]
+      fangs: FoundShape[]
+      lenses: FoundShape[]
+    } = {skin: [], pale: [], body: [], fine: [], rims: [], jaws: [], fangs: [], lenses: []},
     {head} = spider
-  const add = (to, mesh, n, on) => {
+  const add = (to: keyof typeof found, mesh: T.Mesh, n: number, on?: T.Object3D) => {
       mesh.updateMatrix()
-      found[to].push({mesh, n, at: on ? new M4().multiplyMatrices(on.matrix, mesh.matrix) : mesh.matrix})
+      ;(found[to] as Found[]).push({mesh, n, at: on ? new M4().multiplyMatrices(on.matrix, mesh.matrix) : mesh.matrix})
     },
-    hairy = o => !!o.geometry?.isInstancedBufferGeometry
+    hairy = (o: T.Object3D): o is HairMesh => !!(o as Partial<HairMesh>).geometry?.isInstancedBufferGeometry
   parts.forEach((part, n) => {
     for (const o of part.children)
       if (hairy(o)) add(n < BODY ? 'body' : 'fine', o, n)
-      else if (o.material === spider.hide) add('skin', o, n)
-      else if (o.material === spider.pale) add('pale', o, n)
+      else if ((o as T.Mesh).material === spider.hide) add('skin', o as T.Mesh, n)
+      else if ((o as T.Mesh).material === spider.pale) add('pale', o as T.Mesh, n)
   })
   for (const jaw of spider.jaws) {
     add('jaws', jaw, 0)
-    for (const o of jaw.children) if (!hairy(o)) add('fangs', o, -1, jaw)
+    for (const o of jaw.children) if (!hairy(o)) add('fangs', o as T.Mesh, -1, jaw)
   }
   for (const eye of head.children)
-    if (eye.children.some(o => o.material === spider.eyes)) {
+    if (eye.children.some(o => (o as T.Mesh).material === spider.eyes)) {
       eye.updateMatrix()
-      for (const o of eye.children) add(o.material === spider.eyes ? 'lenses' : 'rims', o, -1, eye)
+      for (const o of eye.children)
+        add((o as T.Mesh).material === spider.eyes ? 'lenses' : 'rims', o as T.Mesh, -1, eye)
     }
-  const ball = new T.SphereGeometry(1, 40, 28)
+  const ball: T.BufferGeometry = new T.SphereGeometry(1, 40, 28)
   ball.userData.line = 41
-  both(ball, sparse(ball))
+  both(ball, sparse(ball as Lined))
   const places = new Float32Array(found.lenses.length * 16),
-    size = ({mesh}) => mesh.geometry.attributes.position.getY(0)
+    size = ({mesh}: Found) => mesh.geometry.attributes.position.getY(0)
   found.lenses
     .sort((a, b) => size(b) - size(a))
     .forEach((lens, i) =>
@@ -218,7 +296,7 @@ function melt(spider, parts, coats) {
     jaws: weld(found.jaws, ['uv', 'color']),
     rims: weld(found.rims),
     fangs: weld(found.fangs),
-    ball,
+    ball: ball as Netted,
     places: new T.InstancedBufferAttribute(places, 16),
     body: comb(found.body, coats),
     fine: comb(found.fine, coats),
@@ -229,10 +307,10 @@ function melt(spider, parts, coats) {
   }
 }
 
-export function stand(spider) {
-  const coats = new Set()
+export function stand(spider: Spider) {
+  const coats = new Set<FurGeometry>()
   spider.root.traverse(o => {
-    if (o.geometry?.isInstancedBufferGeometry) coats.add(o.geometry)
+    if ((o as Partial<HairMesh>).geometry?.isInstancedBufferGeometry) coats.add((o as HairMesh).geometry)
   })
   const drawn = fuse(spider, {}, [...coats], 0.03, true)
   drawn.group.traverse(o => {
@@ -240,51 +318,53 @@ export function stand(spider) {
   })
   return drawn
 }
-export function fuse(spider, mould, coats, reach = 0.03, own = false) {
+export function fuse(spider: Spider, mould: Mould, coats: FurGeometry[], reach: number, own: true): Double
+export function fuse(spider: Spider, mould: Mould, coats: FurGeometry[], reach?: number, own?: false): Fused
+export function fuse(spider: Spider, mould: Mould, coats: FurGeometry[], reach = 0.03, own = false): Fused | Double {
   const {head, tail} = spider,
     parts = numbered(spider),
     all = (mould.fused ??= melt(spider, parts, coats)),
     group = new T.Group(),
-    near = [],
+    near: T.Mesh[] = [],
     around = new T.Sphere(new V(), reach)
   if (parts.length !== COLOURS) throw new Error('A spider has ' + parts.length + ' parts')
   const bones = [...parts, new T.Object3D(), new T.Object3D()],
     skeleton = new T.Skeleton(
-      bones,
+      bones as T.Bone[],
       bones.map(() => new M4()),
     ).computeBoneTexture(),
     {boneMatrices: places, boneTexture: picture} = skeleton,
     none = () => {}
   skeleton.update = none
   group.updateMatrixWorld = none
-  const add = (o, shadow = true) => {
+  const add = <O extends T.Object3D>(o: O, shadow = true) => {
     o.receiveShadow = shadow
     group.add(o)
     return o
   }
-  const net = o => {
+  const net = <O extends T.Mesh<Netted>>(o: O) => {
     o.onBeforeRender = () => choose(o, rough)
     o.onBeforeShadow = () => choose(o, !own)
     return o
   }
   let rough = false
-  const limp = (g, material) => {
+  const limp = <G extends T.BufferGeometry, M extends T.Material>(g: G, material: M) => {
       const o = add(new T.SkinnedMesh(g, material))
       o.bind(skeleton, new M4())
       o.boundingSphere = around
       return o
     },
-    solid = (g, material) => net(limp(g, material)),
+    solid = (g: Netted, material: T.Material) => net(limp(g, material)),
     [hide, pale, jaw] = all.worn
-  const fixed = o => {
+  const fixed = <O extends T.Object3D>(o: O) => {
     o.matrixWorld = head.matrixWorld
     return o
   }
-  const strands = ({hairs, strand, i}) => {
+  const strands = ({hairs, strand, i}: Combed) => {
     const g = new T.InstancedBufferGeometry()
     g.setIndex(strand.index)
     g.setAttribute('position', strand.attributes.position)
-    for (const k in hairs) g.setAttribute(k, hairs[k])
+    for (const k in hairs) g.setAttribute(k, hairs[k as HairField])
     g.setAttribute('tint', new T.InstancedBufferAttribute(new Float32Array(i.length * 3), 3))
     return limp(g, fusedLook(COLOURS))
   }
@@ -292,7 +372,7 @@ export function fuse(spider, mould, coats, reach = 0.03, own = false) {
     coat = strands(all.body),
     lenses = net(add(fixed(new T.InstancedMesh(all.ball, all.eyes, 0)), false)),
     fuzz = strands(all.fine),
-    furs = [
+    furs: [mesh: FusedHair, coat: Combed][] = [
       [coat, all.body],
       [fuzz, all.fine],
     ]
@@ -308,15 +388,17 @@ export function fuse(spider, mould, coats, reach = 0.03, own = false) {
     fuzz,
     solid(all.pale, pale),
     solid(all.jaws, jaw),
-    ...[
-      [all.rims, all.rim],
-      [all.fangs, all.fang],
-    ].map(([g, m]) => net(add(fixed(new T.Mesh(g, m))))),
+    ...(
+      [
+        [all.rims, all.rim],
+        [all.fangs, all.fang],
+      ] as [shape: Netted, material: T.Material][]
+    ).map(([g, m]) => net(add(fixed(new T.Mesh(g, m))))),
   )
   const pose = () => {
     parts.forEach((p, i) => p.matrixWorld.toArray(places, i * 16))
     spider.gear.toArray(places, GEAR)
-    picture.needsUpdate = true
+    picture!.needsUpdate = true
     around.center.setFromMatrixPosition(spider.root.matrixWorld)
   }
   const dye = () => {
@@ -326,7 +408,7 @@ export function fuse(spider, mould, coats, reach = 0.03, own = false) {
       places[at + n * 4 + 3] = m.roughness
       places[at + 12 + n] = m.metalness
     })
-    picture.needsUpdate = true
+    picture!.needsUpdate = true
     const tints = coats.map(g => g.attributes.tint.array)
     for (const [{geometry}, {from, i}] of furs) {
       const {tint} = geometry.attributes,
@@ -344,7 +426,7 @@ export function fuse(spider, mould, coats, reach = 0.03, own = false) {
   }
   if (own) {
     for (const o of near)
-      if (o.isSkinnedMesh && o !== fuzz) {
+      if ((o as Partial<T.SkinnedMesh>).isSkinnedMesh && o !== fuzz) {
         o.castShadow = true
         o.customDepthMaterial = deep
       }
@@ -372,12 +454,12 @@ export function fuse(spider, mould, coats, reach = 0.03, own = false) {
       }
     }
     const made = [...parts.flatMap(p => p.children.filter(o => !parts.includes(o))), ...spider.jaws]
-    let on = null,
-      worn = null
+    let on: boolean | null = null,
+      worn: number | null = null
     group.visible = false
     return {
       group,
-      own(now, coat = 0) {
+      own(now: boolean, coat = 0) {
         if (now && worn !== coat) {
           worn = coat
           dye()
@@ -391,14 +473,14 @@ export function fuse(spider, mould, coats, reach = 0.03, own = false) {
       },
     }
   }
-  const bag = [...tail.children]
+  const bag = [...tail.children] as [skin: T.Mesh, hair: HairMesh]
   bag[1].castShadow = false
   bag[1].material = plainLook()
   for (const part of parts)
     if (part !== tail) for (const o of [...part.children]) if (!parts.includes(o)) part.remove(o)
   group.children.push(...bag)
   let flat = false
-  function squash(on) {
+  function squash(on: boolean) {
     flat = on
     for (const o of bag) o.visible = on
   }
@@ -411,7 +493,7 @@ export function fuse(spider, mould, coats, reach = 0.03, own = false) {
       if (flat) places.fill(0, 16, 32)
     },
     dye,
-    show({share, thick, simple}, close) {
+    show({share, thick, simple}: Detail, close: boolean) {
       rough = simple
       places[THICK] = thick
       for (const [{geometry}, {at}] of furs) {

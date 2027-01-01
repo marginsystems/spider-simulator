@@ -1,12 +1,24 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
-globalThis.document ??= {
+import type {Fly, Flies, Hunter} from '../src/flies.ts'
+import type {Act, Posed} from '../src/fly-moves.ts'
+
+type Brush = Partial<CanvasRenderingContext2D>
+interface Bench {
+  createElement(name: 'canvas'): {getContext(kind: '2d'): Brush | null}
+}
+type Picture = T.SkinnedMesh & {
+  onBeforeRender(renderer: null, scene: null, eye: T.Camera): void
+  onBeforeShadow(): void
+}
+type Mark = T.Vector3 & {on?: boolean}
+type Way = (F: Flies, f: Fly, home: number[]) => (d: number) => void
+;(globalThis as {document?: Bench}).document ??= {
   createElement: () => ({
     getContext: () =>
-      new Proxy(
+      new Proxy<Brush>(
         {},
         {get: (_, k) => (k === 'createLinearGradient' ? () => ({addColorStop() {}}) : () => {}), set: () => true},
       ),
@@ -23,7 +35,7 @@ const V = T.Vector3,
   dt = 1 / 60,
   lens = new T.PerspectiveCamera(34, 16 / 9, 0.001, 9),
   table = new MeshBVH(new T.PlaneGeometry(1.8, 1).rotateX(-Math.PI / 2))
-const seeded = (n, run) => {
+const seeded = <R>(n: number, run: () => R) => {
   const was = Math.random
   let s = n
   Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647
@@ -48,7 +60,7 @@ function kitchen(count = 1, clock = 0) {
     set clock(t) {
       clock = t
     },
-    step(d = dt, spider = FAR, how = {}) {
+    step(d = dt, spider = FAR, how: Partial<Hunter> = {}) {
       F.update(
         d,
         (clock += d),
@@ -58,20 +70,20 @@ function kitchen(count = 1, clock = 0) {
         () => {},
       )
       return F.flies.map(f => {
-        f.g.children[0].onBeforeRender(null, null, lens)
+        ;(f.g.children[0] as Picture).onBeforeRender(null, null, lens)
         return f.bones.boneMatrices
       })
     },
   }
 }
-const from = (m, n, to = new V()) => to.fromArray(m, n * 16 + 12),
-  end = (m, n, long, to = new V()) =>
+const from = (m: Float32Array, n: number, to = new V()) => to.fromArray(m, n * 16 + 12),
+  end = (m: Float32Array, n: number, long: number, to = new V()) =>
     to
       .fromArray(m, n * 16 + 8)
       .multiplyScalar(long)
       .add(new V().fromArray(m, n * 16 + 12))
-const tip = (m, k, to) => end(m, LEGS + k * 4 + 3, JOINTS.legs[k >> 1].bone[3], to),
-  when = (f, act, t = 0) => {
+const tip = (m: Float32Array, k: number, to?: T.Vector3) => end(m, LEGS + k * 4 + 3, JOINTS.legs[k >> 1].bone[3], to),
+  when = (f: Pick<Fly, 'index' | 'phase'>, act: Act, t = 0) => {
     for (let n = 0; n < 60000; n++, t += 0.01) if (doing(f, t).act === act && doing(f, t).t < 0.02) return t
     assert.fail('it never does ' + act)
   }
@@ -111,7 +123,7 @@ test('the legs hold together, whatever a fly does', () =>
 test('feet stand on the table and stay where they are until they step', () =>
   seeded(5, () => {
     const K = kitchen(6),
-      at = K.F.flies.map(() => Array.from({length: 6}, () => new V()))
+      at = K.F.flies.map(() => Array.from({length: 6}, (): Mark => new V()))
     let slid = 0,
       stood = 0,
       sunk = 0
@@ -141,7 +153,7 @@ test('feet stand on the table and stay where they are until they step', () =>
 test('nothing on a sitting fly jumps from one picture to the next', () =>
   seeded(7, () => {
     const K = kitchen(8),
-      was = [],
+      was: Float32Array[] = [],
       a = new V(),
       b = new V()
     let most = 0,
@@ -167,10 +179,10 @@ test('nothing on a sitting fly jumps from one picture to the next', () =>
 test('it cleans its feet, its head and its wings, and drinks with its lips on the table', () => {
   const K = kitchen(1),
     [f] = K.F.flies,
-    run = (act, t) => {
+    run = (act: Act, t: number) => {
       K.clock = when(f, act) - 0.5
       for (let i = 0; i < 30; i++) K.step()
-      let m
+      let m!: Float32Array
       for (let n = 0; n < 400; n++) {
         if (doing(f, K.clock).act === act && doing(f, K.clock).t >= t) return m
         ;[m] = K.step()
@@ -195,7 +207,7 @@ test('it cleans its feet, its head and its wings, and drinks with its lips on th
   m = run(HIND, 0.7)
   assert.ok(m[BODY * 16 + 9] < -0.25, 'the rear end is not up')
   assert.ok(tip(m, 4).z < -3 && tip(m, 5).z < -3 && tip(m, 4).distanceTo(tip(m, 5)) < 1.1, 'the hind feet do not rub')
-  m = run(HIND, 1.2)
+  run(HIND, 1.2)
   high = -9
   for (let i = 0; i < 12; i++) {
     ;[m] = K.step()
@@ -208,10 +220,10 @@ test('it cleans its feet, its head and its wings, and drinks with its lips on th
 })
 
 test('it takes a few steps now and then, never far, and the same ones for everybody', () => {
-  const walk = seed =>
+  const walk = (seed: number) =>
     seeded(seed, () => {
       const K = kitchen(4),
-        way = []
+        way: string[] = []
       let far = 0,
         moved = 0
       for (let i = 0; i < 60 * 90; i++) {
@@ -288,14 +300,14 @@ test('it lands on its feet with the wings still beating, and leaves the ground w
 
 test('a fly of one piece with two front legs, as in REMIX.md, still works', () => {
   const black = new T.Color(0, 0, 0),
-    arm = s => finish(rod(new V(), new V(0.2 * s, -1, 1), 0.1, 0.05), black, 0, 0.4),
+    arm = (s: number) => finish(rod(new V(), new V(0.2 * s, -1, 1), 0.1, 0.05), black, 0, 0.4),
     model = rigid({
       body: finish(blob([0, 0, 0], [1, 1, 1]), black, 0, 0.4),
       fronts: [arm(1), arm(-1)],
       hips: [new V(0.4, -0.6, 0.6), new V(-0.4, -0.6, 0.6)],
     })
   assert.ok(model.body.attributes.skinIndex.count === model.body.attributes.position.count)
-  const f = {
+  const f: Posed = {
       index: 0,
       phase: 0,
       alive: true,
@@ -328,7 +340,7 @@ test('a fly of one piece with two front legs, as in REMIX.md, still works', () =
 
 test('a fly is one shape of a size the game can draw eighteen times', () => {
   const {body} = bottleFly(),
-    n = body.index.count / 3
+    n = body.index!.count / 3
   assert.ok(n > 15000 && n < 28000, n + ' triangles')
   assert.ok(body.attributes.skinIndex.array.every(x => x < PARTS))
   assert.ok(SPELL > 1 && WALK > 0)
@@ -336,12 +348,12 @@ test('a fly is one shape of a size the game can draw eighteen times', () => {
 
 test('its bristles are drawn from close by, and left out where they would be finer than the picture and in the shadow', () => {
   const k = kitchen(2),
-    body = k.F.flies[0].g.children[0],
+    body = k.F.flies[0].g.children[0] as Picture,
     eye = new T.PerspectiveCamera(34, 16 / 9, 0.001, 9),
-    all = body.geometry.index.count
+    all = body.geometry.index!.count
   k.step()
-  const drawn = far => {
-    eye.position.copy(body.parent.position).y += far
+  const drawn = (far: number) => {
+    eye.position.copy(body.parent!.position).y += far
     eye.updateMatrixWorld(true)
     body.onBeforeRender(null, null, eye)
     return Math.min(all, body.geometry.drawRange.count)
@@ -354,10 +366,10 @@ test('its bristles are drawn from close by, and left out where they would be fin
   assert.equal(body.geometry.drawRange.count, bare)
   const {surf} = body.geometry.attributes,
     {index} = body.geometry
-  for (let i = 0; i < bare; i++) assert.notEqual(surf.getZ(index.getX(i)), 0.25, 'a bristle among the rest')
+  for (let i = 0; i < bare; i++) assert.notEqual(surf.getZ(index!.getX(i)), 0.25, 'a bristle among the rest')
 })
 
-const ways = {
+const ways: Record<string, Way> = {
   alone: (F, f, home) => {
     F.leave(f, null, false, {home, up: [0, 1, 0]})
     return () => {}
@@ -452,7 +464,7 @@ test('drawn only now and then, a fly still stands, walks, flies and hangs in the
       for (const f of F.flies)
         if ((f.alive || f.held > 0) && Math.random() < 0.12) {
           drawn++
-          f.g.children[0].onBeforeRender(null, null, lens)
+          ;(f.g.children[0] as Picture).onBeforeRender(null, null, lens)
           const m = f.bones.boneMatrices
           assert.ok(m.every(Number.isFinite))
           const at = `picture ${i}, trip ${f.trip.toFixed(2)}, sat ${f.sat.toFixed(2)}, held ${f.held.toFixed(2)}`
@@ -493,15 +505,15 @@ test('a model from a file works too, without colours, without an index and with 
   for (const [k, size] of Object.entries({position: 3, normal: 3, uv: 2, color: 3, surf: 3}))
     assert.ok(a[k].count === n && a[k].itemSize === size && a[k].array.every(Number.isFinite), k)
   assert.ok(a.color.array.every(x => x === 1) && a.surf.array.every(x => x === 0))
-  assert.equal(index.count, 36 * 3)
-  assert.ok(Math.max(...index.array) === n - 1)
+  assert.equal(index!.count, 36 * 3)
+  assert.ok(Math.max(...index!.array) === n - 1)
   assert.ok(a.normal.array.some(x => x))
   assert.deepEqual([a.uv.getX(1), a.uv.getY(1)], [box.attributes.uv.getX(1), box.attributes.uv.getY(1)])
 })
 
 test('a foot on its way is never sent off again from somewhere else', () =>
   seeded(5, () => {
-    const f = {
+    const f: Posed = {
         index: 0,
         phase: 0,
         alive: true,
@@ -520,9 +532,7 @@ test('a foot on its way is never sent off again from somewhere else', () =>
       },
       model = bottleFly(),
       out = new Float32Array(PARTS * 16),
-      pose = createMoves(() => {}),
-      here = [0, 1, 2, 3, 4, 5].map(() => new V()),
-      was = here.map(() => new V())
+      pose = createMoves(() => {})
     let turn = 0,
       worst = 0
     for (let i = 0; i < 6000; i++) {

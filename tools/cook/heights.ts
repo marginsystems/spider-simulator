@@ -1,4 +1,3 @@
-// @ts-nocheck
 import {writeFileSync} from 'node:fs'
 import {shape} from '../table.ts'
 const CELL = 0.02,

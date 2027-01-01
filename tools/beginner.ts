@@ -1,14 +1,40 @@
-// @ts-nocheck
 import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {pathToFileURL} from 'node:url'
 import {createPlayer, START} from '../src/player.ts'
 import {sighted} from '../src/hunt.ts'
 import {shape} from './table.ts'
-globalThis.document ??= {
+import type {Fly, Flies, Hunter, View} from '../src/flies.ts'
+import type {FlyRecord} from '../src/net/table.ts'
+import type {Player} from '../src/player.ts'
+
+type Brush = Partial<CanvasRenderingContext2D>
+type Bench = {createElement(name: 'canvas'): {getContext(kind: '2d'): Brush | null}}
+type Beginner = {caught: number; yaw: number}
+interface Hunt {
+  struck?: number
+  update(
+    dt: number,
+    t: number,
+    pos: T.Vector3,
+    how: Hunter,
+    onCatch: () => void,
+    onScare: () => void,
+  ): {near: Fly | null; nearest: number}
+}
+export type FirstRoundOptions = {
+  most?: number
+  welcome?: (View & {shy: number}) | null
+  open?: boolean
+  reads?: number
+  want?: number
+  help?: boolean
+}
+
+;(globalThis as {document?: Bench}).document ??= {
   createElement: () => ({
     getContext: () =>
-      new Proxy(
+      new Proxy<Brush>(
         {},
         {get: (_, k) => (k === 'createLinearGradient' ? () => ({addColorStop() {}}) : () => {}), set: () => true},
       ),
@@ -21,20 +47,20 @@ const {createFlies} = await import('../src/flies.ts')
 
 const V = T.Vector3,
   dt = 1 / 60,
-  turned = a => Math.atan2(Math.sin(a), Math.cos(a)),
+  turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)),
   {clamp} = T.MathUtils
 export async function kitchen() {
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.BufferAttribute(await shape(), 3))
   return new MeshBVH(g)
 }
-function shared(bvh, F, player, learning, help, state) {
-  const seen = [],
+function shared(F: Flies, player: Player, learning: boolean, help: boolean, state: Beginner): Hunt {
+  const seen: (FlyRecord | null)[] = [],
     me = {id: 1, life: 1, away: false, hunting: true}
   let at = 1e6,
     struck = 0,
-    won = null
-  const table = createTable({send() {}, ...seats(F), exposed: () => true, won: () => won()})
+    won: (() => void) | null = null
+  const table = createTable({send() {}, ...seats(F), exposed: () => true, won: () => won!()})
   table.arrive(1, [], at)
   return {
     get struck() {
@@ -77,7 +103,7 @@ function shared(bvh, F, player, learning, help, state) {
           f.up.fromArray(r.up)
           f.time = Math.max(0.001, r.dur / 1000)
           f.arch = r.arch || 0
-          f.fled = r.fled
+          f.fled = r.fled!
           f.alive = true
           f.held = 0
           if (back) f.pos.fromArray(spot(r, time))
@@ -91,15 +117,16 @@ function shared(bvh, F, player, learning, help, state) {
         t,
         pos,
         how,
-        (p, f) => table.bite(f.index, at, {}),
+        (p, f) => table.bite(f.index, at),
         () => {},
       )
     },
   }
 }
+export type FirstRound = ReturnType<typeof firstRound>
 export function firstRound(
-  bvh,
-  seed,
+  bvh: MeshBVH,
+  seed: number,
   {
     most = 60,
     welcome = {from: START.at, look: START.look, shy: 0.4},
@@ -107,7 +134,7 @@ export function firstRound(
     reads = 0,
     want = 1,
     help = true,
-  } = {},
+  }: FirstRoundOptions = {},
 ) {
   const was = Math.random
   let s = (seed * 7919) % 2147483647
@@ -120,14 +147,14 @@ export function firstRound(
       d = new V()
     player.reset()
     const state = {caught: 0, yaw: 0},
-      times = [],
-      world = open ? shared(bvh, F, player, !!welcome, help, state) : F,
+      times: number[] = [],
+      world: Hunt = open ? shared(F, player, !!welcome, help, state) : F,
       ahead =
         F.reset(open ? START.at : null, open ? null : welcome)
           ?.pos.clone()
           .sub(START.at) || START.look
     let yaw = Math.atan2(-ahead.x, -ahead.z),
-      near = null,
+      near: Fly | null = null,
       nearest = 9,
       caught = 0,
       scared = 0,
@@ -200,21 +227,21 @@ export function firstRound(
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const bvh = await kitchen(),
     n = Number(process.argv[2]) || 60,
-    old = process.argv.includes('--old') ? {welcome: null} : {}
+    old: FirstRoundOptions = process.argv.includes('--old') ? {welcome: null} : {}
   for (const [name, how] of [
     ['timed hunt', {}],
     ['open kitchen', {open: true}],
     ['open kitchen, reads for 20 s first', {open: true, reads: 20}],
     ['three flies as it was', {open: true, want: 3, most: 180, help: false}],
     ['three flies with help', {open: true, want: 3, most: 180}],
-  ]) {
+  ] as [name: string, how: FirstRoundOptions][]) {
     const all = Array.from({length: n}, (_, i) => firstRound(bvh, i + 1, {...old, ...how})),
       by = [...all].sort((a, b) => a.time - b.time),
-      at = q => by[Math.floor((n - 1) * q)].time.toFixed(1),
-      part = f => Math.round((100 * all.filter(f).length) / n) + '%'
+      at = (q: number) => by[Math.floor((n - 1) * q)].time.toFixed(1),
+      part = (f: (r: FirstRound) => boolean | number | undefined) => Math.round((100 * all.filter(f).length) / n) + '%'
     if (how.want) {
       const third = all.map(r => r.times[2] - r.times[0] || Infinity).sort((a, b) => a - b),
-        at3 = q => third[Math.floor((n - 1) * q)].toFixed(1)
+        at3 = (q: number) => third[Math.floor((n - 1) * q)].toFixed(1)
       console.log(
         `${name}: from the first to the third half need ${at3(0.5)} s, 80% ${at3(0.8)} s, 90% ${at3(0.9)} s; leaps ${all.map(r => r.leaps).sort((a, b) => a - b)[n >> 1]}`,
       )

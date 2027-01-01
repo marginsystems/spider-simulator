@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Vector3 as V, Quaternion, Matrix4} from 'three'
@@ -8,12 +7,21 @@ import {createSpider} from '../src/spider.ts'
 import {pack, unpack, posture, amid, createTrack, STATE, PRESENT_MS} from '../src/net/track.ts'
 import {BYTES} from '../src/net/table.ts'
 import {encode, decode} from '../src/net/tape.ts'
+import type {LineOwner} from '../src/net/lines.ts'
+import type {HungPose} from '../src/net/seat.ts'
+import type {Catch} from '../src/net/tape.ts'
+import type {Body, Point, Riding, Turn} from '../src/net/track.ts'
+import type {GameEvent, PackedPose, SilkEvent} from '../src/net/wire.ts'
+
+interface Owner extends LineOwner {
+  state: NonNullable<LineOwner['state']>
+}
 
 const t = 1_800_000_000_000,
-  peer = () => ({here: true, state: {here: true, t, run: 1, level: 3}})
+  peer = (): Owner => ({here: true, state: {here: true, t, run: 1, level: 3}})
 const path = {points: Array.from({length: 48}, (_, i) => new V(-0.41 + i / 70, 0.1 + 0.02 * Math.sin(i / 15), -0.047))}
 function packet(line = path, left = 45, run = 1) {
-  const out = [],
+  const out: SilkEvent[] = [],
     local = createLines(new Map(), e => out.push(e))
   local.show(line, left)
   local.step(t, run)
@@ -43,7 +51,7 @@ test('a full line fits one event and keeps submillimetre anchors, order, owner a
 })
 
 test('a ride can finish after expiry without advertising a renewed line', () => {
-  const out = [],
+  const out: SilkEvent[] = [],
     local = createLines(new Map(), e => out.push(e))
   const r = peer(),
     remote = createLines(new Map([[2, r]]))
@@ -73,7 +81,7 @@ test('the place on the strand is found in both directions, near the middle and p
   )
   const [{sway}] = net.read(t),
     hold = new V(),
-    at = (a, off = 0) => sway.rest(a, hold).add(new V(0, off, 0))
+    at = (a: number, off = 0) => sway.rest(a, hold).add(new V(0, off, 0))
   for (const a of [0.004, 0.03, 0.07, 0.074, 0.0755, 0.08, 0.12, 0.147])
     for (const old of [false, true]) {
       const ride = {distance: Math.round((old ? 0.15 - a : a) * 1000) / 1000, t: Math.round((a / 0.15) * 100) / 100},
@@ -85,7 +93,7 @@ test('the place on the strand is found in both directions, near the middle and p
 })
 
 test('join announcements are bounded, retry after pressure and late arrivals see the original age', () => {
-  const out = [],
+  const out: SilkEvent[] = [],
     local = createLines(new Map(), e => {
       out.push(e)
       return out.length > 1
@@ -100,12 +108,12 @@ test('join announcements are bounded, retry after pressure and late arrivals see
     [0, 500, 1000, 1500, 3500],
   )
   const net = createLines(new Map([[2, peer()]]))
-  net.hear(2, out.at(-1), t + 3600)
+  net.hear(2, out.at(-1)!, t + 3600)
   assert.equal(net.read(t + 3600)[0].left, 41.4)
   local.show(null)
   local.step(t + 4010, 1)
-  net.hear(2, out.at(-1), t + 4100)
-  net.hear(2, out.at(-2), t + 4100)
+  net.hear(2, out.at(-1)!, t + 4100)
+  net.hear(2, out.at(-2)!, t + 4100)
   assert.deepEqual(net.read(t + 4100), [], 'a delayed event cannot undo removal')
 })
 
@@ -139,7 +147,7 @@ test('death, stale state, departure and a new life retire a line even if its las
   assert.deepEqual(net.read(t + 110), [])
   rivals.set(1, peer())
   net.hear(1, packet(), t)
-  rivals.get(1).state.t += PRESENT_MS
+  rivals.get(1)!.state.t += PRESENT_MS
   assert.deepEqual(net.read(t + PRESENT_MS), [], 'a live pose cannot keep a missing line alive')
 })
 
@@ -171,11 +179,11 @@ test('rejects bogus paths, bad times, spoofed owners and old lives without repla
     {at: t - PRESENT_MS},
     {at: NaN},
   ]) {
-    net.hear(2, {...e, ...invalid}, t)
+    net.hear(2, {...e, ...invalid} as GameEvent, t)
     assert.deepEqual(net.read(t), [])
   }
   net.hear(2, e, t)
-  net.hear(2, {...e, at: t + 1, path: {}}, t + 1)
+  net.hear(2, {...e, at: t + 1, path: {}} as GameEvent, t + 1)
   assert.equal(net.read(t + 1).length, 1)
   const next = packet({points: [new V(), new V(0.1, 0, 0)]})
   net.hear(2, {...next, at: t + 2}, t + 2)
@@ -188,8 +196,8 @@ test('rejects bogus paths, bad times, spoofed owners and old lives without repla
 
 const pose = {
   t,
-  at: [0, 0.02, 0],
-  q: [0, 0, 1, 0],
+  at: [0, 0.02, 0] as Point,
+  q: [0, 0, 1, 0] as Turn,
   here: true,
   nerve: 2,
   score: 8300,
@@ -200,7 +208,7 @@ const pose = {
   bionic: true,
   shield: true,
 }
-function v123(a) {
+function v123(a: PackedPose) {
   const [, , , , , , , , flags, flight, , ready] = a,
     crouch = a[10],
     mode = ['ground', 'push', 'air', 'reel'][flags & 3]
@@ -215,12 +223,12 @@ function v123(a) {
   }
 }
 test('a rider stays targetable in the old pose format, whatever it does on the silk', () => {
-  const ride = (time, riding, more = {}) => {
+  const ride = (time: number, riding: Partial<Riding>, more: Partial<Body> = {}) => {
     const a = pack({...pose, t: time, ...posture({mode: 'silk', riding, ...more})})
     assert.equal(a.length, STATE)
     assert.equal(a[8] & 3, 2, 'old clients see air, never reel')
     assert.ok(a.every(Number.isInteger) && a[9] <= 200 && a[10] <= 100 && a[11] <= 100)
-    const p = unpack(a, time),
+    const p = unpack(a, time)!,
       {charge = 0, ...rest} = riding
     assert.deepEqual(v123(a), {mode: 'silk', riding: rest})
     assert.equal(p.mode, 'silk')
@@ -235,7 +243,7 @@ test('a rider stays targetable in the old pose format, whatever it does on the s
   assert.deepEqual(amid(a, b, t + 33).riding, {t: 0.75, distance: 0.137, blend: 0.75, charge: 0, leaving: false})
   ride(t + 132, {t: 0, distance: 0.8, blend: 0})
   ride(t + 132, {t: 0.5, distance: 0.2, blend: 1, charge: 0.8}, {charging: true, ready: 0.3})
-  const air = unpack(pack({...pose, mode: 'air', flight: 0.8, ready: 0, crouch: 0.3, reach: true}), t)
+  const air = unpack(pack({...pose, mode: 'air', flight: 0.8, ready: 0, crouch: 0.3, reach: true}), t)!
   assert.equal(air.mode, 'air')
   assert.equal(air.riding, undefined)
   assert.ok(air.reach && !air.threat)
@@ -244,12 +252,12 @@ test('a rider stays targetable in the old pose format, whatever it does on the s
   assert.equal(before.soon, 0.5)
   assert.equal(before.mode, 'air')
   const after = amid(b, {...air, t: t + 132}, t + 99)
-  assert.ok(after.riding.leaving && after.riding.distance === 0.153)
+  assert.ok(after.riding!.leaving && after.riding!.distance === 0.153)
 })
 
 test('another player sees the claws hold the strand while it is climbed, hung from, turned round on and left, also over a bad connection', () => {
   const long = {points: Array.from({length: 40}, (_, i) => new V(0, 0.6 - i * 0.008, i * 0.012))},
-    bend = a => (0.05 * a * (0.56 - a)) / 0.56
+    bend = (a: number) => (0.05 * a * (0.56 - a)) / 0.56
   for (const [late, lost, seed] of [
     [40, 0, 1],
     [140, 0.2, 5],
@@ -259,7 +267,7 @@ test('another player sees the claws hold the strand while it is climbed, hung fr
       r = peer(),
       net = createLines(new Map([[2, r]]))
     net.hear(2, packet(long), t)
-    const {sway} = r.silk,
+    const {sway} = r.silk!,
       {length} = sway
     const u = sway.along(0.2, new V()),
       up = new V(0, -1, 0).addScaledVector(u, u.y).normalize(),
@@ -268,7 +276,7 @@ test('another player sees the claws hold the strand while it is climbed, hung fr
       {root, gait} = spider,
       seat = createSeat(),
       track = createTrack(),
-      wait = [],
+      wait: [at: number, pose: PackedPose][] = [],
       hold = new V(),
       tip = new V(),
       ghost = {pos: root.position, up, forward: u}
@@ -304,7 +312,7 @@ test('another player sees the claws hold the strand while it is climbed, hung fr
             ),
           }),
         ])
-      while (wait.length && wait[0][0] <= now) track.push(unpack(wait.shift()[1], now), now)
+      while (wait.length && wait[0][0] <= now) track.push(unpack(wait.shift()![1], now)!, now)
       const p = track.at(now)
       if (!p) continue
       root.position.fromArray(p.at)
@@ -348,13 +356,13 @@ test('another player sees the claws hold the strand while it is climbed, hung fr
 test('a rider whose line has not arrived holds on to something, and one in the air reaches for its line', () => {
   const seat = createSeat(),
     body = {pos: new V(0, 0.3, 0), up: new V(0, -1, 0), forward: new V(0, 0, 1)},
-    p = {mode: 'silk', vel: [0, 0, 0.1], riding: {t: 0.3, distance: 0.1, blend: 1, charge: 0, leaving: false}}
-  let ride = seat.ride(0.016, p, null, body),
-    was = ride.at
+    p: HungPose = {mode: 'silk', vel: [0, 0, 0.1], riding: {t: 0.3, distance: 0.1, blend: 1, charge: 0, leaving: false}}
+  let ride = seat.ride(0.016, p, null, body)!
+  const was = ride.at
   assert.ok(ride.grip.distanceTo(new V(0, 0.309, 0)) < 1e-9)
   const claw = ride.line.at(was + 0.01, new V())
   body.pos.z += 0.004
-  ride = seat.ride(0.016, p, null, body)
+  ride = seat.ride(0.016, p, null, body)!
   assert.ok(
     Math.abs(ride.at - was - 0.004) < 1e-9 && ride.line.at(was + 0.01, new V()).distanceTo(claw) < 1e-9,
     'its claws stay where they are',
@@ -362,12 +370,12 @@ test('a rider whose line has not arrived holds on to something, and one in the a
   const net = createLines(new Map([[2, peer()]]))
   net.hear(2, packet(), t)
   const [{sway}] = net.read(t),
-    air = {mode: 'air', reach: true, soon: 0, vel: [0, 0, 0]}
+    air: HungPose = {mode: 'air', reach: true, soon: 0, vel: [0, 0, 0]}
   assert.equal(seat.ride(0.016, air, sway, body), null)
   assert.equal(seat.feel(0.1, air, sway, {pos: new V(0, 0.6, 0)}), null)
-  assert.ok(seat.feel(0.1, air, sway, {pos: sway.rest(0.3, new V()).add(new V(0, 0.03, 0))}).k > 0.5)
+  assert.ok(seat.feel(0.1, air, sway, {pos: sway.rest(0.3, new V()).add(new V(0, 0.03, 0))})!.k > 0.5)
   delete air.soon
-  assert.ok(createSeat().feel(0.1, air, sway, {pos: sway.rest(0.3, new V()).add(new V(0, 0.03, 0))}).k > 0.5)
+  assert.ok(createSeat().feel(0.1, air, sway, {pos: sway.rest(0.3, new V()).add(new V(0, 0.03, 0))})!.k > 0.5)
 })
 
 test('a line that arrives while its owner already hangs on it does not make the rider rush', () => {
@@ -377,10 +385,10 @@ test('a line that arrives while its owner already hangs on it does not make the 
   const [{sway}] = net.read(t),
     half = sway.length / 2
   const body = {pos: sway.rest(half, new V()).add(new V(0, -0.009, 0)), up: new V(0, -1, 0), forward: new V(1, 0, 0)},
-    p = {mode: 'silk', vel: [0, 0, 0], riding: {t: 0.5, distance: half, blend: 1, charge: 0, leaving: false}}
+    p: HungPose = {mode: 'silk', vel: [0, 0, 0], riding: {t: 0.5, distance: half, blend: 1, charge: 0, leaving: false}}
   for (let i = 0; i < 5; i++) seat.ride(1 / 60, p, null, body)
   for (let i = 0; i < 5; i++) {
-    const ride = seat.ride(1 / 60, p, sway, body)
+    const ride = seat.ride(1 / 60, p, sway, body)!
     assert.ok(Math.abs(ride.at - half) < 0.01)
     assert.ok(ride.zip < 1e-6, 'it slides: ' + ride.zip)
   }
@@ -392,7 +400,7 @@ test('the recording format replays an upside-down rider as a regular airborne sp
     ...posture({mode: 'silk', riding: {t: i / 21}, airTime: 0}),
     t: i * 1000,
   }))
-  const catches = [1, 2, 3].map(i => ({
+  const catches = [1, 2, 3].map((i): Omit<Catch, 'fled'> => ({
     t: i * 1000,
     points: 100,
     sits: true,
@@ -403,7 +411,7 @@ test('the recording format replays an upside-down rider as a regular airborne sp
     dur: 500,
     trip: 1,
   }))
-  const result = decode(encode({id: 11, steps, catches}))
+  const result = decode(encode({id: 11, steps, catches}))!
   assert.ok(result.steps.every(p => p.mode === 'air' && p.q[2] > 0.99 && p.flight === 0.4 && !p.ready && !p.crouch))
 })
 
@@ -421,8 +429,8 @@ test('a spectator can match a visitor to another player’s strand at a crossing
   const lines = net.read(t)
   const body = {pos: new V(0, 0.091, 0), up: new V(0, -1, 0)}
   const p = {riding: {t: 0.5, distance: 0.3}}
-  assert.equal(riderLine(lines, p, body, a.silk.sway), b.silk.sway)
-  assert.equal(riderLine([a.silk], p, body), null)
+  assert.equal(riderLine(lines, p, body, a.silk!.sway), b.silk!.sway)
+  assert.equal(riderLine([a.silk!], p, body), null)
   body.pos.y += 0.2
   assert.equal(riderLine(lines, p, body), null)
 })

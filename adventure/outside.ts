@@ -1,4 +1,3 @@
-// @ts-nocheck
 import * as T from 'three'
 import {createWardrobe} from '../src/coats.ts'
 import {resolveRoaches} from './raiders.ts'
@@ -19,15 +18,108 @@ import {createPassage, illuminate} from './passage.ts'
 import {createGarden} from './garden.ts'
 import {constrain, letter, hemCrossed, inDrain} from './travel.ts'
 import {WAIT} from './trail.ts'
+import type {HitPointInfo} from 'three-mesh-bvh'
+import type {Audio} from '../src/audio.ts'
+import type {Nerve, struckFrom, toast} from '../src/hud.ts'
+import type {Lens} from '../src/lens.ts'
+import type {Player} from '../src/player.ts'
+import type {Game} from '../src/round.ts'
+import type {Pose, Spider, Surface} from '../src/spider.ts'
+import type {Sun} from '../src/sun.ts'
+import type {Drawable} from '../src/warmup.ts'
+import type {SpiderContact} from './contact.ts'
+import type {Garden} from './garden.ts'
+import type {Earn} from './gutter.ts'
+import type {Lamps} from './lamps.ts'
+import type {Passage} from './passage.ts'
+import type {Pause, Rest, Sent, Slot, Tally} from './picture.ts'
+import type {Company} from './pip.ts'
+import type {RaidEvent, RaidPhase, RoachActor} from './raiders.ts'
+import type {RoachArt} from './roach-art.ts'
+import type {Street} from './street/index.ts'
+import type {Gaze} from './trail.ts'
+import type {Book, Shoe, Stretch} from './travel.ts'
 
-const $ = s => document.querySelector(s),
+export type Visitor = {
+  colour: number
+  pos: T.Vector3
+  q: T.Quaternion
+  vel: T.Vector3
+  flight: number
+  charge: number
+  riding?: {distance: number} | null
+}
+export type StreetFrame = {
+  actors: RoachActor[]
+  events: RaidEvent[]
+  time: number
+  players: ReadonlyMap<number, Visitor>
+}
+type Walker = Spider & {shadow?: SpiderContact | null}
+type Stand = Partial<Pose> & {surface: Surface}
+type Outdoors = T.Group &
+  Pick<
+    T.Scene,
+    | 'background'
+    | 'backgroundIntensity'
+    | 'backgroundRotation'
+    | 'environment'
+    | 'environmentIntensity'
+    | 'environmentRotation'
+  >
+type Palette = Record<string, Slot>
+type Clad = T.Object3D & {material?: Palette | Palette[]}
+type Extension = {
+  scene: Outdoors
+  street: Street
+  path: Passage
+  garden: Garden
+  roaches: RoachArt
+  water: ReturnType<typeof waterView>
+}
+export interface PathContext extends Company {
+  scene: T.Scene
+  kitchen: T.Object3D
+  camera: T.PerspectiveCamera
+  cam: Gaze
+  lens: Pick<Lens, 'renderer' | 'size' | 'warm' | 'rehearse'>
+  lamps: Lamps
+  daylight: Sun
+  coarse: boolean
+  net: Company['net'] & {
+    me: number
+    setStreet(on: boolean): void
+    streetView(): StreetFrame
+  }
+  player: Player
+  spider: Walker
+  game: Game
+  input: T.Vector2
+  audio: Audio
+  nerve: Nerve
+  toast: typeof toast
+  struckFrom: typeof struckFrom
+  earn: Earn
+  pause: Pause
+  learn(note: 'line' | 'nest'): void
+  twin(): Spider
+  shoes?(): Shoe[] | null | undefined
+}
+interface PathOptions {
+  hurried?: () => boolean
+  closed?: () => boolean
+  calm?: Rest
+  onPart?: (share: number) => void
+}
+
+const $ = (s: string) => document.querySelector(s) as HTMLButtonElement,
   V = T.Vector3
 const {clamp, smoothstep, damp} = T.MathUtils
 const ahead = new V(0, 0, -1)
 const opening = -0.395,
   refuge = -1.065
 const place = new V()
-function pin(el, at, camera, h) {
+function pin(el: HTMLElement, at: T.Vector3, camera: T.Camera, h: number) {
   place.copy(at)
   place.y += h
   place.project(camera)
@@ -36,26 +128,36 @@ function pin(el, at, camera, h) {
   el.style.left = (place.x * 0.5 + 0.5) * 100 + '%'
   el.style.top = (0.5 - place.y * 0.5) * 100 + '%'
 }
-function dress(spider, n) {
+function dress(spider: Spider, n: number) {
   const coat = createWardrobe(spider)
   coat.wear(n)
   coat.update(1)
 }
 
-function spiderBody(scene, make) {
-  const s = make()
+function spiderBody(scene: T.Object3D, make: () => Spider) {
+  const s = make() as Walker
   s.root.traverse(o => o.layers.set(4))
   scene.add(s.root)
   s.shadow = createSpiderContact(scene)
   return s
 }
-function pose(s, dt, pos, q, vel, flight = 0, charge = 0, wave = 0, extra = {}) {
+function pose(
+  s: Walker,
+  dt: number,
+  pos: T.Vector3,
+  q: T.Quaternion,
+  vel: T.Vector3,
+  flight = 0,
+  charge = 0,
+  wave = 0,
+  extra = {} as Stand,
+) {
   if (s.root.position.distanceToSquared(pos) > 0.025 || !s.root.visible) {
     s.root.position.copy(pos)
     s.root.quaternion.copy(q)
     s.plant(extra.surface)
   }
-  s.root.visible = s.shadow.visible = true
+  s.root.visible = s.shadow!.visible = true
   s.root.position.copy(pos)
   s.root.quaternion.copy(q)
   s.update(dt, {
@@ -67,12 +169,16 @@ function pose(s, dt, pos, q, vel, flight = 0, charge = 0, wave = 0, extra = {}) 
     crouch: charge,
     ...extra,
   })
-  s.shadow.update(s, true, extra.grounded ? pos.y - 0.0052 : s.root.parent.isScene ? ORIGIN.y : 0)
+  s.shadow!.update(s, true, extra.grounded ? pos.y - 0.0052 : (s.root.parent as T.Scene).isScene ? ORIGIN.y : 0)
 }
 
-async function buildExtension({scene: world, camera, lens, coarse, lamps}, rest, tally) {
+async function buildExtension(
+  {scene: world, camera, lens, coarse, lamps}: PathContext,
+  rest: Rest,
+  tally: Tally,
+): Promise<Extension> {
   const {renderer} = lens,
-    scene = new T.Group()
+    scene = new T.Group() as Outdoors
   scene.name = 'Under the kitchen and out to the crossing'
   const water = waterView(lens, world, camera, coarse),
     {reflection} = water
@@ -83,7 +189,9 @@ async function buildExtension({scene: world, camera, lens, coarse, lamps}, rest,
     createGarden(scene, {rest, tally}),
     roaches.ready,
   ])
-  const [street, path, garden] = parts.map(part => part.value),
+  const [street, path, garden] = parts.map(
+      part => (part as PromiseFulfilledResult<Street | Passage | Garden | void>).value,
+    ) as [Street | undefined, Passage | undefined, Garden | undefined],
     failed = parts.find(part => part.status === 'rejected')
   if (failed) {
     roaches.dispose()
@@ -94,14 +202,15 @@ async function buildExtension({scene: world, camera, lens, coarse, lamps}, rest,
     throw failed.reason
   }
   scene.position.copy(ORIGIN)
-  return {scene, street, path, garden, roaches, water}
+  return {scene, street, path, garden, roaches, water} as Extension
 }
 
-function giveBack(scene, kitchen) {
-  const lent = new Set()
-  const each = (root, f) =>
-    root?.traverse(o => {
-      for (const m of o.material ? [].concat(o.material) : []) for (const k in m) if (m[k]?.isTexture) f(m, k)
+function giveBack(scene: T.Object3D, kitchen: T.Object3D | null) {
+  const lent = new Set<Slot>()
+  const each = (root: T.Object3D | null, f: (m: Palette, k: string) => void) =>
+    root?.traverse((o: Clad) => {
+      for (const m of o.material ? ([] as Palette[]).concat(o.material) : [])
+        for (const k in m) if (m[k]?.isTexture) f(m, k)
     })
   each(kitchen, (m, k) => lent.add(m[k]))
   each(scene, (m, k) => {
@@ -109,10 +218,10 @@ function giveBack(scene, kitchen) {
   })
 }
 
-export async function loadPath(ctx, book, options = {}) {
-  const undo = [],
+export async function loadPath(ctx: PathContext, book: Book, options: PathOptions = {}) {
+  const undo: (() => void)[] = [],
     clear = () => {
-      while (undo.length) undo.pop()()
+      while (undo.length) undo.pop()!()
     }
   try {
     return await build(ctx, book, options, undo, clear)
@@ -122,11 +231,11 @@ export async function loadPath(ctx, book, options = {}) {
   }
 }
 async function build(
-  ctx,
-  book,
-  {hurried = () => false, closed = () => false, calm = () => {}, onPart = () => {}},
-  undo,
-  clear,
+  ctx: PathContext,
+  book: Book,
+  {hurried = () => false, closed = () => false, calm = () => {}, onPart = () => {}}: PathOptions,
+  undo: (() => void)[],
+  clear: () => void,
 ) {
   const {
     net,
@@ -149,9 +258,9 @@ async function build(
     if (closed()) throw new Error('The game is closed')
     return wait()?.then(calm)
   }
-  const got = new Map(),
+  const got = new Map<string, number>(),
     whole = typeof __WAY_DOWN__ === 'undefined' ? 1 : __WAY_DOWN__
-  const tally = name => e => {
+  const tally: Tally = name => e => {
     got.set(name, e.loaded)
     let sum = 0
     for (const n of got.values()) sum += n
@@ -179,31 +288,31 @@ async function build(
   for (const light of [sun, close]) light.shadow.camera.layers.enable(4)
   const p = new V(),
     local = () => p.subVectors(player.pos, ORIGIN)
-  const shoes = []
+  const shoes: Shoe[] = []
   function underfoot() {
     const now = ctx.shoes?.() ?? []
     shoes.length = now.length
     now.forEach((shoe, i) => {
-      Object.assign((shoes[i] ??= {}), shoe, {x: shoe.x - ORIGIN.x, z: shoe.z - ORIGIN.z})
+      Object.assign((shoes[i] ??= {} as Shoe), shoe, {x: shoe.x - ORIGIN.x, z: shoe.z - ORIGIN.z})
     })
   }
   const pip = createPip(world, path.ground, ctx.twin)
   undo.push(pip.dispose)
   await rest()
-  const friends = new Map(),
-    pool = []
+  const friends = new Map<number, Walker>(),
+    pool: Walker[] = []
   const ring = document.createElement('i')
   ring.id = 'threadAim'
   ring.hidden = true
   undo.push(() => ring.remove())
   const weave = $('#weave'),
-    label = weave.querySelector('strong'),
+    label = weave.querySelector('strong')!,
     oldTitle = weave.title
   let found = false,
     checkpoint = 0,
     hurt = 0,
     skipUntil = 0,
-    lit = null,
+    lit: 'kitchen' | 'pipes' | 'street' | null = null,
     returning = false
   const collect = scavenger(scene, book, ctx)
   const reunited = book.far >= 7
@@ -211,7 +320,7 @@ async function build(
     immunity = 0,
     greeting = 0,
     clue = false
-  function damage(cost, d) {
+  function damage(cost: number, d: T.Vector3) {
     if (immunity > 0) return
     hp = Math.max(0, hp - cost)
     hurt = 0.38
@@ -229,7 +338,7 @@ async function build(
       toast('Roach bite · −1 HP', true, 1150)
     }
   }
-  const kitchen = [
+  const kitchen: Parameters<typeof illuminate> = [
     field.probeA.value,
     field.probeB.value,
     field.probeOrigin.value.toArray(),
@@ -250,9 +359,9 @@ async function build(
   const roomYaw = world.environmentRotation.y
   const cube = new T.WebGLCubeRenderTarget(LOOK.film, {type: T.HalfFloatType})
   const filter = new T.PMREMGenerator(lens.renderer)
-  let streetMap
+  let streetMap: T.WebGLRenderTarget
   try {
-    cube.fromEquirectangularTexture(lens.renderer, scene.environment)
+    cube.fromEquirectangularTexture(lens.renderer, scene.environment!)
     streetMap = filter.fromCubemap(cube.texture)
   } finally {
     cube.dispose()
@@ -263,7 +372,7 @@ async function build(
   const shadow = createSpiderContact(world)
   undo.push(shadow.dispose)
   const startY = ORIGIN.y + 0.0052
-  let indoorPower = null,
+  let indoorPower: number | null = null,
     exterior = false
   function light() {
     const amount = smoothstep(-p.z, -0.58, -0.16)
@@ -275,7 +384,7 @@ async function build(
       world.environmentRotation.y = outside ? scene.environmentRotation.y : roomYaw
       world.background = outside ? scene.background : backdrop
       world.backgroundRotation.y = outside ? scene.backgroundRotation.y : skyYaw
-      world.backgroundIntensity = outside ? scene.backgroundIntensity : world.userData.sky
+      world.backgroundIntensity = outside ? scene.backgroundIntensity : (world.userData as {sky: number}).sky
     }
     const zone = p.y > 0.17 && p.z > 1.65 ? 'kitchen' : p.z > 0.126 || p.z < -1.73 ? 'pipes' : 'street'
     if (zone !== lit) {
@@ -305,7 +414,7 @@ async function build(
       if (p.y > 0.66) indoorPower = null
     }
   }
-  function surroundings(dt, frame) {
+  function surroundings(dt: number, frame: StreetFrame) {
     local()
     street.stage.visible = p.z < 1.58
     garden.visible = p.z < 1.72
@@ -327,7 +436,7 @@ async function build(
     silk.begin(player)
     target = null
   }
-  function cross(dt) {
+  function cross(dt: number) {
     silk.step(player, dt, name => audio.play(name))
     local()
     if (!silk.active) {
@@ -336,7 +445,7 @@ async function build(
       learn('line')
     }
   }
-  function plant(x, z) {
+  function plant(x: number, z: number) {
     player.relocate(path.ground, new V(x, 0.0052, z).add(ORIGIN), ahead)
     street.resetContacts()
     local()
@@ -377,8 +486,8 @@ async function build(
     game.trail = ''
     returning = false
   }
-  const lastPhase = []
-  function event(e, ours) {
+  const lastPhase: RaidPhase[] = []
+  function event(e: RaidEvent, ours: boolean) {
     if (e.kind === 'win') {
       if (ours) earn(25, player.pos)
       if (!found && p.z > opening - 0.05 && p.z < 0.17) toast(ours ? 'You chased it off!' : 'A spider chased one off!')
@@ -397,12 +506,12 @@ async function build(
   const mark = new V(),
     look = new V(),
     lead = new V()
-  let stage = '',
-    target = null,
+  let stage: Stretch | '' = '',
+    target: T.Vector3 | null = null,
     cameraHeight = 0.0052
-  function aim(bugs) {
+  function aim(bugs: RoachActor[]) {
     let best = Infinity,
-      chosen = null
+      chosen: RoachActor | null = null
     for (const r of bugs) {
       if (!r.visible || !r.hp) continue
       const dx = r.x - p.x,
@@ -421,17 +530,17 @@ async function build(
     return mark.set(p.x + dx * clamp(0.097 / len, 0, 1), 0.0052, p.z + dz * clamp(0.097 / len, 0, 1)).add(ORIGIN)
   }
 
-  const closeFoot = {point: new V()}
-  function floorAt(want, out) {
+  const closeFoot = {point: new V()} as HitPointInfo
+  function floorAt(want: T.Vector3, out: T.Vector3) {
     const hit = path.ground.closestPointToPoint(want, closeFoot, 0, 0.016)
     if (!hit) return false
     out.copy(hit.point)
     return true
   }
-  function visitors(dt, poses) {
+  function visitors(dt: number, poses: StreetFrame['players']) {
     for (const [id, s] of friends)
       if (!poses.has(id)) {
-        s.root.visible = s.shadow.visible = false
+        s.root.visible = s.shadow!.visible = false
         pool.push(s)
         friends.delete(id)
       }
@@ -441,7 +550,7 @@ async function build(
         dress(s, p.colour)
         friends.set(id, s)
       }
-      const friend = friends.get(id)
+      const friend = friends.get(id)!
       const riding = silk.visitor(p.riding)
       pose(friend, dt, p.pos, p.q, p.vel, p.flight, p.charge, 0, {
         surface: floorAt,
@@ -451,7 +560,7 @@ async function build(
     }
   }
 
-  function story(dt, time) {
+  function story(dt: number, time: number) {
     const {x, z} = p
     if (!found && pip.arrived && p.distanceTo(NEST) < 0.061) {
       found = true
@@ -487,7 +596,7 @@ async function build(
     if (!weave.hidden) {
       weave.disabled = false
       label.textContent = 'Cast silk'
-      weave.querySelector('small').hidden = true
+      weave.querySelector('small')!.hidden = true
     }
     game.wave = Math.max(0, (game.wave || 0) - dt)
   }
@@ -496,7 +605,7 @@ async function build(
   const eye = new V(),
     sample = new V(),
     offset = new V()
-  function orbit(dt) {
+  function orbit(dt: number) {
     eye.subVectors(camera.position, ORIGIN)
     offset.subVectors(eye, p)
     let clear = 1
@@ -524,7 +633,7 @@ async function build(
     }
     pipeView(p, camera.position, ORIGIN, dt)
   }
-  function update(dt) {
+  function update(dt: number) {
     const frame = net.streetView(),
       playing = game.screen === 'play' && net.status === 'online'
     local()
@@ -621,7 +730,7 @@ async function build(
       player.vel,
       player.mode === 'air' ? player.airTime / Math.max(0.02, player.flight) : 0,
       silk.active ? 0 : player.charge,
-      !silk.active && game.wave > 0 ? 1 : 0,
+      !silk.active && game.wave! > 0 ? 1 : 0,
       {
         grounded: !riding && (player.mode === 'ground' || player.mode === 'push'),
         push: player.mode === 'push',
@@ -647,10 +756,10 @@ async function build(
       pin(ring, target || player.aim, camera, target ? 0.011 : 0.001)
     }
   }
-  const ready = new Set()
-  scene.traverse(o => {
+  const ready = new Set<T.Texture>()
+  scene.traverse((o: Clad) => {
     if (!o.material) return
-    for (const m of [].concat(o.material))
+    for (const m of ([] as Palette[]).concat(o.material))
       for (const t of Object.values(m)) if (t?.isTexture && !t.isRenderTargetTexture) ready.add(t)
   })
   performance.mark?.('way: built')
@@ -658,13 +767,14 @@ async function build(
   for (const t of ready) {
     await rest()
     lens.renderer.initTexture(t)
-    t.userData.sent?.()
+    ;(t.userData as Sent).sent?.()
     onPart(0.7 + (0.05 * ++sent) / ready.size)
   }
   const meshes = [scene, ...pip.parts].flatMap(drawables)
   let drawn = 0
-  const kinds = new Map()
-  for (const o of meshes) for (const m of [].concat(o.material)) kinds.set(m, [...(kinds.get(m) ?? []), o])
+  const kinds = new Map<T.Material, Drawable[]>()
+  for (const o of meshes)
+    for (const m of ([] as T.Material[]).concat(o.material)) kinds.set(m, [...(kinds.get(m) ?? []), o])
   performance.mark?.('way: pictures')
   const lots = [...kinds.values()].flatMap(list => {
     const cast = list.filter(o => o.castShadow && !Array.isArray(o.material))
@@ -675,7 +785,7 @@ async function build(
     await rest()
   }
   performance.mark?.('way: shaders')
-  await lens.rehearse(meshes, [...daylight.lights, ...ctx.lamps.all], scene.background, ctx.pause, {
+  await lens.rehearse(meshes, [...daylight.lights, ...ctx.lamps.all], scene.background as T.Texture | null, ctx.pause, {
     shadows: true,
     most: () => (hurried() ? 22 : 8),
     tell: () => onPart(0.95 + (0.05 * ++drawn) / meshes.length),
@@ -715,7 +825,7 @@ async function build(
     get stage() {
       return stage
     },
-    idle(dt) {
+    idle(dt: number) {
       surroundings(dt, net.streetView())
     },
     reflect() {
@@ -727,3 +837,5 @@ async function build(
     dispose: clear,
   }
 }
+
+export type WayDown = Awaited<ReturnType<typeof loadPath>>

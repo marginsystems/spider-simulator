@@ -1,5 +1,16 @@
-// @ts-nocheck
 import * as T from 'three'
+
+export type Rgb = [r: number, g: number, b: number]
+export type Triple = [x: number, y: number, z: number]
+
+export type Defines = {defines?: Record<string, string | number | boolean>}
+
+export interface ProbeGrid {
+  origin: Triple
+  spacing: Triple
+  counts: Triple
+  range: number
+}
 
 const sunLine =
   /directLight\.color \*= \( directLight\.visible && receiveShadow \) \? getShadow\( directionalShadowMap\[ i \][^;]*;/
@@ -32,7 +43,7 @@ T.ShaderChunk.lights_fragment_begin = chunk
     }`,
   )
 
-export const CLOSE = {near: 0.02, far: 0.85, soft: half => ((0.85 - 0.02) / half / 2) * 0.016}
+export const CLOSE = {near: 0.02, far: 0.85, soft: (half: number) => ((0.85 - 0.02) / half / 2) * 0.016}
 T.ShaderChunk.shadowmap_pars_fragment = T.ShaderChunk.shadowmap_pars_fragment.replace(
   /#endif\s*$/,
   `
@@ -63,7 +74,7 @@ T.ShaderChunk.shadowmap_pars_fragment = T.ShaderChunk.shadowmap_pars_fragment.re
 #endif`,
 )
 
-function flat(rgba) {
+function flat(rgba: number[]) {
   const t = new T.Data3DTexture(new Uint8Array(rgba), 1, 1, 1)
   t.needsUpdate = true
   return t
@@ -79,7 +90,7 @@ export const field = {
   settled: {value: 1},
   glint: {value: 1},
 }
-export function arrives(material) {
+export function arrives(material: T.Material) {
   const before = material.onBeforeCompile,
     key = material.customProgramCacheKey?.() ?? ''
   material.onBeforeCompile = function (shader, renderer) {
@@ -94,7 +105,7 @@ export function arrives(material) {
   }
   material.customProgramCacheKey = () => 'arrives' + key
 }
-export function litUp(scene, shoot) {
+export function litUp<R>(scene: {backgroundIntensity: number; userData: {sky?: number}}, shoot: () => R): R {
   const was = field.settled.value,
     sky = scene.backgroundIntensity
   field.settled.value = 1
@@ -106,11 +117,11 @@ export function litUp(scene, shoot) {
     scene.backgroundIntensity = sky
   }
 }
-export function setProbes(buffer, grid) {
+export function setProbes(buffer: ArrayBuffer, grid: ProbeGrid) {
   const [x, y, z] = grid.counts,
     size = x * y * z * 4
   if (buffer.byteLength !== size * 2) throw new Error('Unexpected probe size')
-  const volume = offset => {
+  const volume = (offset: number) => {
     const t = new T.Data3DTexture(new Uint8Array(buffer, offset, size), x, y, z)
     t.minFilter = t.magFilter = T.LinearFilter
     t.needsUpdate = true
@@ -156,7 +167,10 @@ vec3 bounce(vec3 at, vec3 n) {
   return mix(alone, room, settled);
 }`
 
-export function lit(material, {bounceScale = 1, still = false} = {}) {
+export function lit<M extends T.Material>(
+  material: M,
+  {bounceScale = 1, still = false}: {bounceScale?: number; still?: boolean} = {},
+): M {
   const previous = material.onBeforeCompile
   material.onBeforeCompile = function (shader, renderer) {
     previous.call(this, shader, renderer)
@@ -213,7 +227,7 @@ const surfaces = {
   plain: `float px=length(fwidth(mm)),a=seen(px*1.5),b=seen(px*5.),n=grain(mm*1.5),k=grain(mm*5.);
     relief=n*.008*a+k*.004*b;shade=1.+(n-.5)*.12*a+(k-.5)*.12*b;rub=(k-.5)*.1*b;`,
 }
-const kind = name =>
+const kind = (name: string): keyof typeof surfaces =>
   /table wood/.test(name)
     ? 'table'
     : /cutting|bowl|spoon|shelves|floor/.test(name)
@@ -226,7 +240,12 @@ const kind = name =>
             ? 'glaze'
             : 'plain'
 
-export function baked(material, atlas, range, kitchen = false) {
+export function baked<M extends T.MeshStandardMaterial & Defines>(
+  material: M,
+  atlas: T.Texture | null,
+  range: number,
+  kitchen = false,
+): M & Defines {
   const surface = kind(material.name),
     close = !!material.map
   const frame = kitchen && /^(floor|plaster)\b/.test(material.name)

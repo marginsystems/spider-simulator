@@ -1,14 +1,30 @@
-// @ts-nocheck
 import * as T from 'three'
 import {lit} from './light.ts'
+import type {Leg, Surface} from './spider.ts'
+
+type Pair = [x: number, z: number]
+interface Fold {
+  ankle: Pair
+  tip: Pair
+  knee: [right: Pair, left: Pair]
+  round: number
+}
+type Fall = [wait: number, long: number, far: number, way: number]
+export interface LegPose {
+  foot: T.Vector3
+  shin: T.Vector3
+  pole: T.Vector3
+  round?: number
+}
+type Shape = [at: T.TypedArray, up: T.TypedArray]
 const V = T.Vector3,
   {clamp, lerp, smoothstep} = T.MathUtils
 
-const wave = (x, z) =>
+const wave = (x: number, z: number) =>
   Math.sin(x * 1.9 + 1.3 * Math.sin(z * 1.1)) * 0.5 +
   Math.sin(z * 2.3 + x * 0.8 + 2) * 0.35 +
   Math.sin(x * 4.1 - z * 3.3) * 0.15
-export function sunk(p, out) {
+export function sunk(p: T.Vector3, out: T.Vector3) {
   const y = p.y - 0.5,
     top = smoothstep(y, -0.6, 1.6),
     side = 1 - Math.abs(y) / 3.7,
@@ -17,13 +33,13 @@ export function sunk(p, out) {
   const bar = Math.exp(-(((ox * 0.82 + oz * 0.57 + 4.6) / 1.05) ** 2))
   return out.set(ox, 0.5 + (y > 0 ? y * 0.4 : y * 0.3) - top * (0.3 * (wave(ox, oz) + 0.5) + 0.85 * bar), oz)
 }
-export function crushable(mesh) {
+export function crushable(mesh: T.Mesh) {
   const g = mesh.geometry,
     hair = !!g.attributes.root,
     names = hair ? ['root', 'normalDir'] : ['position', 'normal']
   let [at, up] = names.map(k => g.attributes[k])
-  let whole,
-    crushed,
+  let whole: Shape,
+    crushed: Shape | undefined,
     now = 0
   function make() {
     if (g.userData.shared) [at, up] = names.map(k => g.setAttribute(k, g.attributes[k].clone()).attributes[k])
@@ -56,13 +72,13 @@ export function crushable(mesh) {
     whole = [at.array.slice(), up.array.slice()]
     crushed = [pos, nor]
   }
-  return k => {
+  return (k: number) => {
     if (k === now) return
     now = k
     if (k && !crushed) make()
     ;[at, up].forEach((to, n) => {
       const a = whole[n],
-        b = crushed[n],
+        b = crushed![n],
         {array} = to
       if (k === 0 || k === 1) array.set(k ? b : a)
       else for (let i = 0; i < array.length; i++) array[i] = a[i] + (b[i] - a[i]) * k
@@ -71,7 +87,7 @@ export function crushable(mesh) {
   }
 }
 
-const FOLDED = [
+const FOLDED: Fold[] = [
   {
     ankle: [4.53, 11.8],
     tip: [2.81, 10.3],
@@ -114,7 +130,7 @@ export const FILLED = [
   [1.1, -0.1, 0.5],
   [0.8, -0.9, 0.2],
   [0.4, -1.2, 0.2],
-].map(([out, turn, round], i) => ({
+].map(([out, turn, round], i): Fold => ({
   ...FOLDED[i],
   knee: [
     [out, turn],
@@ -123,7 +139,7 @@ export const FILLED = [
   round,
 }))
 const FLAT = [45, 1, -16, -14]
-const EACH = {
+const EACH: Record<string, Fall> = {
   '0 1': [0.5, 2.3, 1, -0.6],
   '0 -1': [0.05, 2, 0.97, -1],
   '1 1': [0.2, 2.4, 0.96, -0.5],
@@ -135,19 +151,19 @@ const EACH = {
 }
 export const BLOW = 0.07,
   LIFTED = 0.8
-const soft = x => {
+const soft = (x: number) => {
   x = clamp(x, 0, 1)
   return x * x * x * (x * (x * 6 - 15) + 10)
 }
-export const folding = (leg, time) => {
+export const folding = (leg: Pick<Leg, 'row' | 'side'>, time: number) => {
   const [wait, long, far] = EACH[`${leg.row} ${leg.side}`]
   return far * soft((time - LIFTED - wait) / long)
 }
 
 const mid = new V(),
   UP = new V(0, 1, 0)
-export const pose = () => ({foot: new V(), shin: new V(), pole: new V()})
-export function mix(a, b, k, to) {
+export const pose = (): LegPose => ({foot: new V(), shin: new V(), pole: new V()})
+export function mix(a: LegPose, b: LegPose, k: number, to: LegPose) {
   const over = Math.max(0, -a.shin.dot(b.shin)) * 4 * k * (1 - k)
   to.foot.lerpVectors(a.foot, b.foot, k)
   to.shin.lerpVectors(a.shin, b.shin, k).addScaledVector(UP, over).normalize()
@@ -156,7 +172,7 @@ export function mix(a, b, k, to) {
   to.pole.normalize()
   return to
 }
-export function flattened(leg, hip, to) {
+export function flattened(leg: Pick<Leg, 'row' | 'side' | 'bone'>, hip: T.Vector3, to: LegPose) {
   const yaw = (FLAT[leg.row] * Math.PI) / 180,
     x = Math.cos(yaw) * leg.side,
     z = Math.sin(yaw),
@@ -167,7 +183,7 @@ export function flattened(leg, hip, to) {
   to.pole.set(-z * way, 0.5, x * way).normalize()
   return to
 }
-export function folded(leg, hip, low, to, other) {
+export function folded(leg: Pick<Leg, 'row' | 'side'>, hip: T.Vector3, low: number, to: LegPose, other?: Fold) {
   const {
       ankle: [ax, az],
       tip: [x, z],
@@ -181,7 +197,15 @@ export function folded(leg, hip, low, to, other) {
   to.round = round
   return to
 }
-export function bendTo(leg, hip, at, low, knee, ankle, foot) {
+export function bendTo(
+  leg: Pick<Leg, 'bone' | 'parts'>,
+  hip: T.Vector3,
+  at: LegPose,
+  low: number,
+  knee: T.Vector3,
+  ankle: T.Vector3,
+  foot: T.Vector3,
+) {
   const [a, b, c] = leg.bone,
     {r0, r1} = leg.parts[2]
   foot.copy(at.foot)
@@ -214,7 +238,7 @@ export function bendTo(leg, hip, at, low, knee, ankle, foot) {
 
 const N = 30,
   HAIRS = 90
-export function createRemains(scene) {
+export function createRemains(scene: Pick<T.Object3D, 'add'>) {
   const g = new T.PlaneGeometry(2, 2, N, N),
     count = g.attributes.position.count,
     tint = new Float32Array(count * 4),
@@ -267,8 +291,8 @@ export function createRemains(scene) {
     c = new T.Color()
   let time = 9
   const colours = [0x070504, 0x140d09, 0x6b2408, 0xb89c78, 0xcfc0a6]
-  function leave(where, surface, floor) {
-    const put = (x, z, lift, out) => {
+  function leave(where: T.Matrix4, surface: Surface, floor: number) {
+    const put = (x: number, z: number, lift: number, out: T.Vector3) => {
       at.set(x, floor + 1, z).applyMatrix4(where)
       surface(at, out)
       n.subVectors(at, out).normalize()
@@ -306,12 +330,12 @@ export function createRemains(scene) {
       loose.setMatrixAt(i, m)
       loose.setColorAt(i, c.set(colours[Math.floor(Math.random() * colours.length)]))
     }
-    loose.instanceMatrix.needsUpdate = loose.instanceColor.needsUpdate = true
+    loose.instanceMatrix.needsUpdate = loose.instanceColor!.needsUpdate = true
     wet.visible = loose.visible = true
     time = 0
     update(0)
   }
-  function update(dt) {
+  function update(dt: number) {
     if (time > 3) return
     time += dt
     const far = lerp(0.35, 1, 1 - Math.exp(-time * 1.7)),
@@ -325,8 +349,10 @@ export function createRemains(scene) {
   return {
     leave,
     update,
-    show(on) {
+    show(on: boolean) {
       wet.visible = loose.visible = on
     },
   }
 }
+
+export type Remains = ReturnType<typeof createRemains>

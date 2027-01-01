@@ -1,8 +1,8 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createBreaks} from '../src/breaks.ts'
-function game({ms, play = () => true}) {
+type Frames = number | ((t: number) => number)
+function game({ms, play = () => true}: {ms: Frames; play?: (t: number) => boolean}) {
   let t = 0
   const b = createBreaks({
     playing: () => play(t),
@@ -16,7 +16,7 @@ function game({ms, play = () => true}) {
   })
   return {
     b,
-    wait: async most => {
+    wait: async (most: number) => {
       const from = t
       await b.before(most)
       return t - from

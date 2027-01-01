@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -9,16 +8,19 @@ import {readFileSync} from 'node:fs'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {ORIGIN} from './world.ts'
 import {shape} from '../tools/table.ts'
+import type {BVHOptions} from 'three-mesh-bvh'
+import type {Bare, Piece} from './garden.ts'
+import type {Climber, Edge} from './trail.ts'
 
 const kitchen = new T.BufferGeometry()
 kitchen.setAttribute('position', new T.BufferAttribute(await shape(), 3))
-const bvh = new MeshBVH(kitchen, {maxLeafTris: 8})
+const bvh = new MeshBVH(kitchen, {maxLeafTris: 8} as BVHOptions)
 
 test('The real window-side table rim offers a clear walk and descent', () => {
   const ray = new T.Ray(new T.Vector3(), new T.Vector3(0, -1, 0))
-  const height = (x, z) => {
+  const height = (x: number, z: number) => {
     ray.origin.set(x, 0.34, z)
-    return bvh.raycastFirst(ray, T.DoubleSide)?.point.y
+    return bvh.raycastFirst(ray, T.DoubleSide)?.point.y as number
   }
   for (let x = 0.346; x < 0.54; x += 0.006) {
     for (let z = -0.302; z >= -0.476; z -= 0.006) {
@@ -30,9 +32,9 @@ test('The real window-side table rim offers a clear walk and descent', () => {
   assert.ok(height(0.44, -0.51) < -0.72)
 })
 
-function fixture(x, z) {
+function fixture(x: number, z: number) {
   const camera = new T.PerspectiveCamera(47, 16 / 9, 0.001, 8)
-  const player = {
+  const player: Climber = {
     pos: EXIT.clone()
       .setX(x)
       .setZ(z)
@@ -73,7 +75,7 @@ for (const fps of [20, 60, 120])
     const at = new T.Vector3(),
       prev = new T.Vector3(),
       eye = new T.Vector3()
-    function walk(stop) {
+    function walk(stop: (edge?: Edge) => boolean) {
       for (let i = 0; i < fps * 7; i++) {
         prev.copy(player.pos)
         eye.copy(camera.position)
@@ -123,8 +125,8 @@ test('The installed chair clears the spider and camera along the whole hanging t
   )
   scene.position.copy(ORIGIN)
   scene.updateMatrixWorld(true)
-  const furniture = []
-  scene.traverse(o => {
+  const furniture: MeshBVH[] = []
+  scene.traverse((o: Bare | Piece) => {
     if (o.isMesh && o.material.name === 'leg') {
       const g = o.geometry.clone().applyMatrix4(o.matrixWorld)
       furniture.push(new MeshBVH(g))

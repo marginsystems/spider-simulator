@@ -1,4 +1,3 @@
-// @ts-nocheck
 // Adapted from Margin Systems' Cockroach Simulator, 07021e1. See street/credits.txt.
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
@@ -9,14 +8,43 @@ import {street, wet} from './road.ts'
 import {waterFX, dress} from './dressing.ts'
 import {loadProbes, lightActors} from './probes.ts'
 import {picture} from '../picture.ts'
+import type {Rest, Size, Tally} from '../picture.ts'
+import type {Place} from '../raiders.ts'
+import type {Part} from './skin.ts'
 
 export {lightActors, wet}
 
-async function loadStreet(tally) {
-  const asset = name => new URL('street/' + name, document.baseURI).href
+type Stage = T.Group & {userData: {step?: (dx: number, dz: number) => void}}
+export type Surroundings = T.Object3D &
+  Partial<
+    Pick<
+      T.Scene,
+      | 'background'
+      | 'backgroundBlurriness'
+      | 'backgroundIntensity'
+      | 'backgroundRotation'
+      | 'environment'
+      | 'environmentIntensity'
+      | 'environmentRotation'
+      | 'fog'
+    >
+  >
+
+interface StreetOptions {
+  scene: Surroundings
+  renderer: Pick<T.WebGLRenderer, 'capabilities' | 'domElement'>
+  camera: T.PerspectiveCamera
+  reflection: T.WebGLRenderTarget
+  hemi?: T.HemisphereLight
+  rest?: Rest
+  tally?: Tally
+}
+
+async function loadStreet(tally?: Tally) {
+  const asset = (name: string) => new URL('street/' + name, document.baseURI).href
   const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  const image = (name, size) => picture(asset(name), {flip: true, size, tally})
-  const model = async name => (await gltf.loadAsync(asset(name), tally?.(name))).scene
+  const image = (name: string, size?: Size) => picture(asset(name), {flip: true, size, tally})
+  const model = async (name: string) => (await gltf.loadAsync(asset(name), tally?.(name))).scene
   const motion = async () => {
     const response = await fetch(asset('walk.bin'))
     if (!response.ok) throw new Error('Walking motion unavailable')
@@ -45,7 +73,7 @@ export async function createStreet({
   hemi = new T.HemisphereLight(0xb6d6ff, 0xbba094, 0.59),
   rest = () => {},
   tally,
-}) {
+}: StreetOptions) {
   const {probes, ground, sky, hdr, cast, shoes, walk, props} = await loadStreet(tally)
   await rest()
   sky.mapping = hdr.mapping = T.EquirectangularReflectionMapping
@@ -69,7 +97,7 @@ export async function createStreet({
   sun.shadow.normalBias = 0.00085
   sun.shadow.bias = -0.00014
   sun.shadow.radius = 2
-  const stage = new T.Group()
+  const stage: Stage = new T.Group()
   stage.name = 'Street'
   scene.add(stage)
   if (!hemi.parent) stage.add(hemi)
@@ -85,10 +113,10 @@ export async function createStreet({
     travel = 0
   const previous = new T.Vector3()
   const fx = {
-    step(dx, dz) {
+    step(dx: number, dz: number) {
       stage.userData.step?.(dx, dz)
     },
-    splash(x, z, big, sign, width, roll) {
+    splash(x: number, z: number, big: boolean, sign: number, width: number, roll?: boolean) {
       road.splash(x, z, clock, big, Math.PI / 2, width)
       drops.burst(x, z, big, sign, width, roll)
     },
@@ -98,20 +126,20 @@ export async function createStreet({
   const sightline = {value: new T.Vector4()}
   lightActors(stage, probes, sightline)
   const anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy())
-  stage.traverse(o => {
+  stage.traverse((o: Part) => {
     if (!o.material?.isMeshStandardMaterial) return
-    for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) {
+    for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap'] as const) {
       const map = o.material[key]
       if (map) map.anisotropy = anisotropy
     }
   })
 
-  function splash(x, z, heading = 0) {
+  function splash(x: number, z: number, heading = 0) {
     if (!wet(x, z)) return
     road.splash(x, z, clock, false, heading)
     drops.burst(x, z, false)
   }
-  function update(time, dt, p) {
+  function update(time: number, dt: number, p: Place) {
     clock = time
     stage.getWorldPosition(origin)
     hemi.position.set(0, 1, 0)
@@ -146,8 +174,10 @@ export async function createStreet({
     splash,
     warning: walkers.warning,
     resetContacts: walkers.resetContacts,
-    setGroundVisible(visible) {
+    setGroundVisible(visible: boolean) {
       road.plane.visible = visible
     },
   }
 }
+
+export type Street = Awaited<ReturnType<typeof createStreet>>

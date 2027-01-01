@@ -1,12 +1,23 @@
-// @ts-nocheck
 import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {field, lit, noise} from './light.ts'
 
+type Painted = T.Object3D & {geometry?: T.BufferGeometry; material?: T.Material}
+type Phase = 'dark' | 'close' | 'open' | 'day'
+interface Backdrop {
+  environmentIntensity: number
+  backgroundIntensity: number
+  userData: {sky?: number}
+}
+interface Sun {
+  intensity: number
+  shadow: {intensity: number}
+}
+
 export const GLOW = 3
 const {smoothstep, damp, clamp} = T.MathUtils
 
-export function createStage(scene, at) {
+export function createStage(scene: Pick<T.Object3D, 'add' | 'remove'>, at: Pick<T.Vector3, 'x' | 'z'>) {
   const group = new T.Group(),
     fade = {value: 1}
   const wood = lit(
@@ -21,7 +32,7 @@ export function createStage(scene, at) {
     {still: true},
   )
   wood.onBeforeCompile = (before =>
-    function (shader, renderer) {
+    function (this: T.Material, shader: T.WebGLProgramParametersWithUniforms, renderer: T.WebGLRenderer) {
       before.call(this, shader, renderer)
       shader.uniforms.fade = fade
       shader.vertexShader = shader.vertexShader
@@ -49,7 +60,7 @@ export function createStage(scene, at) {
   floor.receiveShadow = true
   floor.renderOrder = 2
   group.add(floor)
-  const pane = (w, h, x, y, z, colour) => {
+  const pane = (w: number, h: number, x: number, y: number, z: number, colour: T.Color) => {
     const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({color: colour, side: T.DoubleSide}))
     m.position.set(at.x + x, y, at.z + z)
     m.lookAt(at.x, 0.02, at.z)
@@ -74,7 +85,7 @@ export function createStage(scene, at) {
     fade,
     remove() {
       scene.remove(group)
-      group.traverse(o => {
+      group.traverse((o: Painted) => {
         o.geometry?.dispose()
         o.material?.dispose()
       })
@@ -90,12 +101,12 @@ export function levelGround() {
   return new MeshBVH(g)
 }
 
-export function createDawn(scene, sun, stage) {
+export function createDawn(scene: Backdrop, sun: Sun, stage: {fade: {value: number}; remove(): void}) {
   let light = 0,
     settled = 0,
     glint = 1,
-    phase = 'dark',
-    shut = null,
+    phase: Phase = 'dark',
+    shut: (() => void) | null = null,
     closingAt = 0
   const full = sun.intensity
   field.settled.value = 0
@@ -120,14 +131,14 @@ export function createDawn(scene, sun, stage) {
     close() {
       phase = 'close'
       closingAt = performance.now()
-      return new Promise(r => {
+      return new Promise<void>(r => {
         shut = r
       })
     },
     open() {
       phase = 'open'
     },
-    step(dt, load) {
+    step(dt: number, load: number) {
       if (phase === 'day') return
       light = phase === 'dark' ? damp(light, clamp(load, 0, 1), 1.6, dt) : Math.min(1, light + dt * 1.2)
       if (phase === 'close') {
@@ -149,3 +160,6 @@ export function createDawn(scene, sun, stage) {
     },
   }
 }
+
+export type Stage = ReturnType<typeof createStage>
+export type Dawn = ReturnType<typeof createDawn>

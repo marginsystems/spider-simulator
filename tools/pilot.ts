@@ -1,17 +1,17 @@
-// @ts-nocheck
+import type {Fly} from '../src/flies.ts'
 const {game, player, cam, keys, flies, leap, T} = window
-export const seedRandom = n => {
+export const seedRandom = (n: number) => {
   let s = (n * 7919) % 2147483647 || 1
   Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647
 }
 const d = new T.Vector3(),
-  wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
+  wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 export function pilot({range = 0.088, skill = 1} = {}) {
   let wait = 0,
     down = 0,
-    goal = null,
+    goal: Fly | null = null,
     chase = 0
-  return dt => {
+  return (dt: number) => {
     keys.delete('KeyW')
     keys.delete('ShiftLeft')
     if (game.over || game.screen !== 'play') {

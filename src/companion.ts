@@ -1,4 +1,5 @@
-// @ts-nocheck
+import type {Store} from './journal.ts'
+
 const KEY = 'spider-companion-v1'
 export const marks = ['Natural', 'Honey', 'Dew', 'Rose']
 export const firsts = {
@@ -15,7 +16,13 @@ export const firsts = {
   helped: 'Shared a web catch',
   rescue: 'Saved another spider',
 }
-export function nickname(input) {
+export type First = keyof typeof firsts
+interface SavedCompanion {
+  name?: string
+  mark?: number
+  firsts?: Partial<Record<First, number>>
+}
+export function nickname(input?: string) {
   if (typeof input !== 'string') return ''
   const clean = input
     .normalize('NFC')
@@ -25,19 +32,19 @@ export function nickname(input) {
   const value = Array.from(clean).slice(0, 16).join('').trim()
   return /[\p{L}\p{N}]/u.test(value) ? value : ''
 }
-const markOf = n => (Number.isInteger(n) && n >= 0 && n < marks.length ? n : 0)
+const markOf = (n?: number) => (Number.isInteger(n) && n! >= 0 && n! < marks.length ? n! : 0)
 
-export function companion(storage = () => localStorage, clock = Date.now) {
+export function companion(storage: () => Store = () => localStorage, clock: () => number = Date.now) {
   let name = '',
     mark = 0,
     saved = true,
-    last
-  const memories = new Map()
+    last: string | undefined
+  const memories = new Map<string, number>()
   function refresh() {
     try {
       const raw = storage().getItem(KEY)
       if (!raw || raw === last) return
-      const data = JSON.parse(raw)
+      const data = JSON.parse(raw) as SavedCompanion | null
       name = nickname(data?.name)
       mark = markOf(data?.mark)
       for (const [key, date] of Object.entries(data?.firsts || {})) {
@@ -72,10 +79,10 @@ export function companion(storage = () => localStorage, clock = Date.now) {
       return saved
     },
     get history() {
-      return [...memories].sort((a, b) => b[1] - a[1])
+      return ([...memories] as [First, number][]).sort((a, b) => b[1] - a[1])
     },
     get personality() {
-      const has = k => memories.has(k)
+      const has = (k: First) => memories.has(k)
       return has('helped') || has('rescue')
         ? 'Kindhearted'
         : has('reunion') || has('garden')
@@ -90,13 +97,13 @@ export function companion(storage = () => localStorage, clock = Date.now) {
                   ? 'Nest builder'
                   : 'Curious'
     },
-    choose(value, number) {
+    choose(value: string, number: number) {
       refresh()
       name = nickname(value)
       mark = markOf(number)
       save()
     },
-    remember(key) {
+    remember(key: string) {
       if (!Object.hasOwn(firsts, key) || memories.has(key)) return
       refresh()
       if (memories.has(key)) return

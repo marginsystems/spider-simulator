@@ -1,12 +1,15 @@
-// @ts-nocheck
 import {readRider} from './tower.ts'
+import type {Point, Sample} from './track.ts'
+
+type Sent = {t: number; at: Point; life: number}
+
 export function createSupportHistory() {
-  const sent = []
-  function save(t, at, life) {
+  const sent: Sent[] = []
+  function save(t: number, at: Point, life: number) {
     sent.push({t, at, life})
     if (sent.length > 32) sent.shift()
   }
-  function receive(p, life) {
+  function receive(p: Sample, life: number) {
     if (p.mode !== 'ground' || !p.flight || readRider(p)) return
     const code = Math.round(p.flight * 100) - 1,
       bin = Math.floor(code / 10)
@@ -19,8 +22,10 @@ export function createSupportHistory() {
       b = sent[i + 1] || a
     if (a.life !== life || b.life !== life || t < a.t - 15 || t > b.t + 15 || b.t - a.t > 150) return
     const k = Math.min(1, Math.max(0, (t - a.t) / Math.max(1, b.t - a.t)))
-    const at = a.at.map((v, j) => v + (b.at[j] - v) * k)
+    const at = a.at.map((v, j) => v + (b.at[j] - v) * k) as Point
     if (Math.hypot(...p.at.map((v, j) => v - at[j])) < 0.028) p.support = at
   }
   return {save, receive}
 }
+
+export type SupportHistory = ReturnType<typeof createSupportHistory>

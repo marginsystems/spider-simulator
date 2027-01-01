@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -8,7 +7,7 @@ test('points never rise through a message, wherever it stands and wherever they 
   const rise = Number(
     /@keyframes float\{.*?translateY\(-(\d+)px\)/.exec(
       readFileSync(new URL('../src/style.css', import.meta.url), 'utf8'),
-    )[1],
+    )![1],
   )
   for (const [w, h, top, width, height] of [
     [1280, 720, 137, 420, 64],

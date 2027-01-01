@@ -1,14 +1,25 @@
-// @ts-nocheck
+type Bytes = Uint8Array<ArrayBuffer>
+export type KtxFile = ArrayBuffer | Bytes
+type View = {buffer?: ArrayBuffer; byteOffset?: number}
+export type Mip = [entry: Bytes, image: Bytes, data: Bytes]
+interface About {
+  had: number
+  dfd: Bytes
+  kvd: Bytes
+  sgd: Bytes
+}
+export type Place = [from: number, to: number]
+
 export const HEAD = 80,
   ENTRY = 24,
   IMAGE = 20,
   INFO = 20
 
-export function build(head, about, sizes) {
+export function build(head: Bytes, about: About, sizes: Mip[]) {
   const count = sizes.length,
     {dfd, kvd, sgd} = about,
     books = sgd.length - INFO - about.had * IMAGE
-  const at = (o, n) => Math.ceil(o / n) * n,
+  const at = (o: number, n: number) => Math.ceil(o / n) * n,
     book = INFO + count * IMAGE + books
   const oDfd = at(HEAD + count * ENTRY, 4),
     oKvd = kvd.length ? at(oDfd + dfd.length, 4) : 0,
@@ -36,13 +47,17 @@ export function build(head, about, sizes) {
   }
   return out
 }
-export function open(file) {
-  const b = new Uint8Array(file.buffer ?? file, file.byteOffset ?? 0, file.byteLength),
+export function open(file: KtxFile) {
+  const b = new Uint8Array(
+      (file as View).buffer ?? (file as ArrayBuffer),
+      (file as View).byteOffset ?? 0,
+      file.byteLength,
+    ),
     v = new DataView(b.buffer, b.byteOffset, b.byteLength),
-    u64 = o => Number(v.getBigUint64(o, true)),
-    part = (o, n) => b.subarray(o, o + n),
+    u64 = (o: number) => Number(v.getBigUint64(o, true)),
+    part = (o: number, n: number) => b.subarray(o, o + n),
     had = v.getUint32(40, true)
-  const about = {
+  const about: About = {
     had,
     dfd: part(v.getUint32(48, true), v.getUint32(52, true)),
     kvd: part(v.getUint32(56, true), v.getUint32(60, true)),
@@ -51,24 +66,24 @@ export function open(file) {
   return {
     head: part(0, HEAD),
     about,
-    sizes: Array.from({length: had}, (_, i) => {
+    sizes: Array.from({length: had}, (_, i): Mip => {
       const e = HEAD + i * ENTRY
       return [part(e, ENTRY), about.sgd.subarray(INFO + i * IMAGE, INFO + (i + 1) * IMAGE), part(u64(e), u64(e + 8))]
     }),
   }
 }
-const scaled = (head, by) => {
+const scaled = (head: Bytes, by: number) => {
   const out = head.slice(),
     v = new DataView(out.buffer)
   for (const o of [20, 24]) v.setUint32(o, by > 0 ? v.getUint32(o, true) << by : v.getUint32(o, true) >> -by, true)
   return out
 }
 
-export function smaller(file, drop) {
+export function smaller<F extends KtxFile>(file: F, drop: number): F | Bytes {
   const {head, about, sizes} = open(file)
   return drop > 0 ? build(scaled(head, -drop), about, sizes.slice(drop)) : file
 }
-export function rest(file, from, to) {
+export function rest(file: KtxFile, from: number, to: number) {
   const sizes = open(file).sizes.slice(from, to),
     out = new Uint8Array(sizes.reduce((n, s) => n + ENTRY + IMAGE + s[2].length, 0))
   let o = 0
@@ -79,9 +94,9 @@ export function rest(file, from, to) {
     }
   return out
 }
-export function taller(file, piece) {
+export function taller<F extends KtxFile>(file: F, piece: KtxFile): F | Bytes {
   const {head, about, sizes} = open(file),
-    more = [],
+    more: Mip[] = [],
     b = new Uint8Array(piece),
     v = new DataView(b.buffer, b.byteOffset, b.byteLength)
   for (let o = 0; o < b.length;) {
@@ -93,7 +108,7 @@ export function taller(file, piece) {
   return more.length ? build(scaled(head, more.length), about, [...more, ...sizes]) : file
 }
 
-export function pack(pieces) {
+export function pack(pieces: Uint8Array[]) {
   const out = new Uint8Array(pieces.reduce((n, p) => n + p.length, 4 + 4 * pieces.length)),
     v = new DataView(out.buffer)
   let o = 4 + 4 * pieces.length
@@ -105,11 +120,11 @@ export function pack(pieces) {
   })
   return out
 }
-export function where(buffer) {
+export function where(buffer: ArrayBuffer) {
   const v = new DataView(buffer),
     n = v.getUint32(0, true)
   let o = 4 + 4 * n
-  return Array.from({length: n}, (_, i) => {
+  return Array.from({length: n}, (_, i): Place => {
     const from = o
     o += v.getUint32(4 + 4 * i, true)
     return [from, o]

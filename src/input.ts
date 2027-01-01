@@ -1,25 +1,57 @@
-// @ts-nocheck
 import {Vector2} from 'three'
 import {$} from './hud.ts'
 import {REMIX} from './remix.config.ts'
+import type {Orbit} from './orbit.ts'
+import type {Screen} from './round.ts'
 
-export function createInput({screen, orbit, coarse, free, on}) {
-  const keys = new Set(),
+export interface InputActions {
+  begin(): void
+  restart(): void
+  pause(how?: 'auto'): void
+  sound(): void
+  shut(): void
+  close(): void
+  leaf(by: number): void
+  browse(by: number): void
+  skills(): void
+  journal(): void
+  coats(): void
+  nest?(): void
+  wear?(): void
+  signal(kind: number): void
+  weave(down: boolean): void
+  leap(down: boolean): void
+  cancelLeap(): void
+  eyes(through: number): void
+  look(dx: number, dy: number, k: number): void
+  point(x: number, y: number): void
+}
+export type Place = Screen | 'home' | 'skills' | 'rooms' | 'photo'
+export type InputParts = {
+  screen(): Place
+  orbit: Pick<Orbit, 'push' | 'grab' | 'move' | 'drop' | 'held' | 'release' | 'closer'>
+  coarse: boolean
+  free: boolean
+  on: InputActions
+}
+type Finger = Pick<PointerEvent, 'pointerId' | 'pointerType' | 'clientX' | 'clientY'>
+type Drag = {id: number; x: number; y: number}
+
+export function createInput({screen, orbit, coarse, free, on}: InputParts) {
+  const keys = new Set<string>(),
     stick = new Vector2(),
     ends = new AbortController(),
     {signal} = ends
-  const pad = $('#stick'),
-    nub = pad.firstElementChild,
-    pounce = $('#leap')
-  let dragging = null,
-    steering = null,
-    aiming = null
+  const pad = $('#stick') as HTMLElement,
+    nub = pad.firstElementChild as HTMLElement,
+    pounce = $('#leap') as HTMLElement
+  let dragging: Drag | null = null,
+    steering: number | null = null,
+    aiming: (Drag & {moved: boolean}) | null = null
   const lock = () => {
     if (!coarse && !free)
       try {
-        $('#world')
-          .requestPointerLock?.()
-          ?.catch?.(() => {})
+        ;($('#world') as HTMLElement).requestPointerLock?.()?.catch?.(() => {})
       } catch {}
   }
   addEventListener(
@@ -51,7 +83,9 @@ export function createInput({screen, orbit, coarse, free, on}) {
       else if (e.code === 'KeyK' && !e.ctrlKey && !e.metaKey && !e.altKey) on.skills()
       else if (e.code === 'KeyC' && !e.ctrlKey && !e.metaKey && !e.altKey) on.coats()
       else if (screen() === 'coats') {
-        const by = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -6, ArrowDown: 6}[e.code]
+        const by = ({ArrowLeft: -1, ArrowRight: 1, ArrowUp: -6, ArrowDown: 6} as Partial<Record<string, number>>)[
+          e.code
+        ]
         if (by) on.browse(by)
         else if (e.code === 'Escape') on.coats()
       } else if (screen() === 'spider') {
@@ -73,7 +107,7 @@ export function createInput({screen, orbit, coarse, free, on}) {
         orbit.push(e.code === 'ArrowLeft' ? -2.4 : 2.4)
       else if (
         (e.code === 'Enter' || e.code === 'Space' || (e.code === 'KeyR' && screen() === 'over')) &&
-        !$('#play').disabled &&
+        !($('#play') as HTMLButtonElement).disabled &&
         document.activeElement !== $('#play') &&
         !document.activeElement?.matches(
           '#sound,#open,#again,#together,#invite,#privateRoom,#shut,#collection,#skills,#tips,#mySpider,#dailyHint,#nestShortcut',
@@ -94,8 +128,8 @@ export function createInput({screen, orbit, coarse, free, on}) {
     {signal},
   )
   {
-    const b = $('#eyes'),
-      hold = down => {
+    const b = $('#eyes') as HTMLElement,
+      hold = (down: boolean) => {
         b.classList.toggle('down', down)
         on.eyes(down ? 1 : 0)
       }
@@ -110,7 +144,7 @@ export function createInput({screen, orbit, coarse, free, on}) {
     )
     b.addEventListener('lostpointercapture', () => hold(false), {signal})
   }
-  $('#shut').addEventListener(
+  ;($('#shut') as HTMLElement).addEventListener(
     'pointerdown',
     e => {
       if (e.pointerType !== 'mouse') {
@@ -162,14 +196,14 @@ export function createInput({screen, orbit, coarse, free, on}) {
   addEventListener(
     'pointerdown',
     e => {
-      if (!lobby() || e.button || e.target.closest?.('button,a,#ledger')) return
+      if (!lobby() || e.button || (e.target as Element).closest?.('button,a,#ledger')) return
       orbit.grab(e)
       document.body.classList.add('turning')
     },
     {signal},
   )
   addEventListener('pointermove', e => orbit.move(e), {signal})
-  for (const k of ['pointerup', 'pointercancel'])
+  for (const k of ['pointerup', 'pointercancel'] as const)
     addEventListener(
       k,
       e => {
@@ -189,11 +223,12 @@ export function createInput({screen, orbit, coarse, free, on}) {
   addEventListener(
     'wheel',
     e => {
-      if (lobby() && !e.target.closest?.('#ledger')) orbit.closer(-e.deltaY * (e.deltaMode ? 16 : 1) * 0.0016)
+      if (lobby() && !(e.target as Element).closest?.('#ledger'))
+        orbit.closer(-e.deltaY * (e.deltaMode ? 16 : 1) * 0.0016)
     },
     {passive: true, signal},
   )
-  $('#world').addEventListener(
+  ;($('#world') as HTMLElement).addEventListener(
     'pointerdown',
     e => {
       if (screen() !== 'play') return
@@ -202,7 +237,7 @@ export function createInput({screen, orbit, coarse, free, on}) {
     },
     {signal},
   )
-  const endsTouch = ['pointerup', 'pointercancel', 'lostpointercapture']
+  const endsTouch = ['pointerup', 'pointercancel', 'lostpointercapture'] as const
   for (const type of endsTouch)
     addEventListener(
       type,
@@ -217,7 +252,7 @@ export function createInput({screen, orbit, coarse, free, on}) {
     stick.set(0, 0)
     nub.style.transform = ''
   }
-  function steer(e) {
+  function steer(e: Finger) {
     if (e.pointerId !== steering) return
     const r = pad.getBoundingClientRect()
     if (!r.width || !r.height || screen() !== 'play') return rest()
@@ -264,7 +299,7 @@ export function createInput({screen, orbit, coarse, free, on}) {
     },
     {signal},
   )
-  function aim(e) {
+  function aim(e: Finger) {
     if (aiming?.id !== e.pointerId || screen() !== 'play' || e.pointerType === 'mouse') return
     const dx = e.clientX - aiming.x,
       dy = e.clientY - aiming.y,
@@ -298,7 +333,7 @@ export function createInput({screen, orbit, coarse, free, on}) {
     keys.clear()
     rest()
   }
-  const weave = $('#weave')
+  const weave = $('#weave') as HTMLElement
   let tapped = false
   weave.addEventListener(
     'pointerdown',
@@ -325,7 +360,7 @@ export function createInput({screen, orbit, coarse, free, on}) {
     },
     {signal},
   )
-  const down = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0)
+  const down = (a: string, b: string) => (keys.has(a) || keys.has(b) ? 1 : 0)
   return {
     keys,
     lock,
@@ -335,7 +370,7 @@ export function createInput({screen, orbit, coarse, free, on}) {
       ends.abort()
       clear()
     },
-    way(out) {
+    way(out: Vector2) {
       out
         .set(
           down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft'),
@@ -347,3 +382,5 @@ export function createInput({screen, orbit, coarse, free, on}) {
     },
   }
 }
+
+export type Input = ReturnType<typeof createInput>

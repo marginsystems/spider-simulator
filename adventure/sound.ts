@@ -1,11 +1,54 @@
-// @ts-nocheck
 import {MathUtils} from 'three'
 import {leaks, footprint} from './leaks.ts'
+import type {Pool} from './leaks.ts'
 import {wet} from './street/road.ts'
+import type {Vector3Like} from 'three'
+import type {Hiss, Tone} from '../src/audio.ts'
+
+type Clip = Pick<AudioBuffer, 'duration'>
+interface Knob {
+  value?: number
+  setTargetAtTime(value: number, start: number, constant: number): void
+}
+export interface Outlet {
+  connect(to: Outlet): Outlet
+  disconnect(): void
+}
+export interface Volume extends Outlet {
+  gain: Knob
+}
+interface Filter extends Outlet {
+  type?: BiquadFilterType
+  Q: Knob
+  frequency: Knob
+}
+interface Panner extends Outlet {
+  pan: Knob
+}
+interface Player extends Outlet {
+  buffer?: Clip | null
+  loop?: boolean
+  playbackRate: Knob
+  onended?: ((ended: Event) => void) | null
+  start(): void
+  stop(at?: number): void
+}
+interface Studio<V extends Volume> {
+  currentTime: number
+  createGain(): V
+  createBiquadFilter(): Filter
+  createStereoPanner(): Panner
+  createBufferSource(): Player
+  decodeAudioData(data: ArrayBuffer): Promise<Clip>
+}
+type Into<C, V> = Omit<C, 'to'> & {to: V}
+type Reaction = 'shoe' | 'home'
+export type Happening = 'step' | 'scuttle' | 'shell' | Reaction
+declare function Error(status: number): Error
 
 const {smoothstep, lerp, clamp} = MathUtils
 const {min, max, sin, cos, hypot} = Math
-export function acoustics(x, z, yaw) {
+export function acoustics(x: number, z: number, yaw: number) {
   const d = hypot(x, z - 0.49)
   const open = 1 - smoothstep(z, 0.25, 1.62)
   const outside = 1 - smoothstep(z, 0.1, 0.59)
@@ -27,8 +70,15 @@ export function acoustics(x, z, yaw) {
 }
 
 const street = ['queue', 'tap', 'latte', 'maps', 'gary', 'umbrella', 'tuesday', 'rent']
-const replies = {shoe: ['oops', 'receipt', 'sole'], home: ['clap', 'legend']}
-export function createStreetSound(ctx, master, music, level, tone, hiss) {
+const replies: Record<Reaction, string[]> = {shoe: ['oops', 'receipt', 'sole'], home: ['clap', 'legend']}
+export function createStreetSound<V extends Volume>(
+  ctx: Studio<V>,
+  master: Outlet,
+  music: Volume,
+  level: number,
+  tone: (cue: Into<Tone, V>) => void,
+  hiss: (cue: Into<Hiss, V>) => void,
+) {
   const all = ctx.createGain(),
     port = ctx.createBiquadFilter(),
     pan = ctx.createStereoPanner(),
@@ -37,28 +87,28 @@ export function createStreetSound(ctx, master, music, level, tone, hiss) {
   port.Q.value = -3
   bus.gain.value = all.gain.value = 0
   bus.connect(port).connect(pan).connect(all).connect(master)
-  const buffers = new Map(),
-    loading = new Set(),
-    loops = new Map(),
-    retry = new Map()
+  const buffers = new Map<string, Clip>(),
+    loading = new Set<string>(),
+    loops = new Map<string, Player>(),
+    retry = new Map<string, number>()
   let off = false,
     playing = false,
-    voice,
+    voice: Player | null | undefined,
     next = 0,
     reactAt = 0,
     lastFoot = 0,
     lastWater = 0,
-    wetAt = false
-  let pending = '',
+    wetAt: Pool | boolean = false
+  let pending: Reaction | '' = '',
     clock = 0,
     phrase = 0,
     beat = 0,
-    deck = [],
+    deck: string[] = [],
     enabled = false
-  const counter = {shoe: 0, home: 0}
-  const target = (param, value, time = 0.09) => param.setTargetAtTime(value, ctx.currentTime, time)
-  async function load(id) {
-    if (off || buffers.has(id) || loading.has(id) || ctx.currentTime < retry.get(id)) return
+  const counter: Record<Reaction, number> = {shoe: 0, home: 0}
+  const target = (param: Knob, value: number, time = 0.09) => param.setTargetAtTime(value, ctx.currentTime, time)
+  async function load(id: string) {
+    if (off || buffers.has(id) || loading.has(id) || ctx.currentTime < retry.get(id)!) return
     loading.add(id)
     try {
       const r = await fetch(new URL('sound/' + id + '.mp3', document.baseURI))
@@ -74,7 +124,7 @@ export function createStreetSound(ctx, master, music, level, tone, hiss) {
       loading.delete(id)
     }
   }
-  function start(id, gain, side = 0, loop = false, rate = 1) {
+  function start(id: string, gain: number, side = 0, loop = false, rate = 1) {
     const buffer = buffers.get(id)
     if (!buffer || off) return
     const s = ctx.createBufferSource(),
@@ -103,8 +153,9 @@ export function createStreetSound(ctx, master, music, level, tone, hiss) {
       } catch {}
       deck = street.slice(first).concat(street.slice(0, first))
     }
-    load(deck[0])
-    for (const id in replies) load(replies[id][counter[id] % replies[id].length])
+    void load(deck[0])
+    for (const id in replies)
+      void load(replies[id as Reaction][counter[id as Reaction] % replies[id as Reaction].length])
   }
   function silence() {
     if (!enabled) return
@@ -115,7 +166,7 @@ export function createStreetSound(ctx, master, music, level, tone, hiss) {
     voice = null
     pending = ''
   }
-  function event(kind, dx = 0, dz = 0, yaw = 0) {
+  function event(kind: Happening, dx = 0, dz = 0, yaw = 0) {
     if (!playing) return
     const now = ctx.currentTime
     if (kind === 'step') {
@@ -147,7 +198,7 @@ export function createStreetSound(ctx, master, music, level, tone, hiss) {
       next = now + 0.42
     }
   }
-  function update(p, yaw, run, t, speed) {
+  function update(p: Vector3Like | null, yaw: number, run: boolean, t: number, speed: number) {
     if (!p || !run) {
       silence()
       return
@@ -157,7 +208,7 @@ export function createStreetSound(ctx, master, music, level, tone, hiss) {
     const a = acoustics(x, z, yaw)
     if (!enabled) {
       enabled = true
-      for (const id of ['city', 'chatter', 'step', 'splash']) load(id)
+      for (const id of ['city', 'chatter', 'step', 'splash']) void load(id)
       prepare()
       target(all.gain, 1)
       next = now + 1.2
@@ -166,9 +217,9 @@ export function createStreetSound(ctx, master, music, level, tone, hiss) {
     for (const [id, g] of [
       ['city', 0.38],
       ['chatter', 0.19],
-    ]) {
-      if (!buffers.get(id)) load(id)
-      else if (!loops.has(id)) loops.set(id, start(id, g, 0, true))
+    ] as [string, number][]) {
+      if (!buffers.get(id)) void load(id)
+      else if (!loops.has(id)) loops.set(id, start(id, g, 0, true)!)
     }
     target(bus.gain, a.gain)
     target(port.frequency, a.hz)
@@ -179,10 +230,10 @@ export function createStreetSound(ctx, master, music, level, tone, hiss) {
       const key = pending,
         id = key ? replies[key][counter[key] % replies[key].length] : deck[0]
       if (!buffers.get(id)) {
-        load(id)
+        void load(id)
       } else {
         voice = start(id, 0.64, (Math.random() - 0.5) * 0.66)
-        next = now + buffers.get(id).duration + 7 + Math.random() * 4
+        next = now + buffers.get(id)!.duration + 7 + Math.random() * 4
         if (key) {
           counter[key]++
           pending = ''
@@ -237,3 +288,5 @@ export function createStreetSound(ctx, master, music, level, tone, hiss) {
     },
   }
 }
+
+export type StreetSound = ReturnType<typeof createStreetSound>

@@ -1,21 +1,25 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {createRival} from '../src/net/rivals.ts'
 import {createSpider} from '../src/spider.ts'
 import {COATS, createWardrobe} from '../src/coats.ts'
+import type {FurGeometry} from '../src/hair.ts'
+import type {Spider} from '../src/spider.ts'
 
-const coats = s => {
+type Dressed = {hairs?: FurGeometry[]; spider: Pick<Spider, 'root'>}
+
+const coats = (s: Dressed) => {
   if (s.hairs) return s.hairs
-  const all = []
-  s.spider.root.traverse(o => {
+  const all: FurGeometry[] = []
+  s.spider.root.traverse((o: T.Object3D & {geometry?: FurGeometry}) => {
     if (o.geometry?.isInstancedBufferGeometry) all.push(o.geometry)
   })
   return all
 }
-const tints = s => coats(s).map(g => [...g.attributes.tint.array.slice(0, 30)]),
-  rival = more => createRival({scene: new T.Group(), bvh: null, ...more})
+const tints = (s: Dressed) => coats(s).map(g => [...g.attributes.tint.array.slice(0, 30)]),
+  rival = (more: {id: number; colour?: number; thrift?: boolean}) =>
+    createRival({scene: new T.Group(), bvh: null, ...more})
 
 test('the hairs are grown once, and everyone has a colour of their own', () => {
   const a = rival({id: 1, colour: 1}),
@@ -52,7 +56,7 @@ test('one that is drawn from afar does not thin out the coat of the next', () =>
 test('phones have a thinner coat, shared among themselves', () => {
   const a = coats(rival({id: 7})),
     [b, c] = [coats(rival({id: 8, thrift: true})), coats(rival({id: 9, thrift: true}))],
-    sum = l => l.reduce((n, g) => n + g.instanceCount, 0)
+    sum = (l: FurGeometry[]) => l.reduce((n, g) => n + g.instanceCount, 0)
   assert.ok(sum(b) < sum(a) * 0.7)
   assert.equal(b[0].attributes.root, c[0].attributes.root)
   assert.notEqual(a[0].attributes.root, b[0].attributes.root)
@@ -61,11 +65,11 @@ test('every coat dyes every hair but those of the jaws, and no two look alike', 
   const a = rival({id: 10}),
     means = COATS.map((_, i) => {
       a.paint(i + 1)
-      const sum = {}
+      const sum: Record<string, number[]> = {}
       for (const g of coats(a)) {
         const {part} = g.userData,
           t = g.attributes.tint.array,
-          k = part.is + (part.row ?? '') + (part.bone ?? '')
+          k = part!.is + (part!.row ?? '') + (part!.bone ?? '')
         assert.ok(
           t.every(v => v >= 0 && v < 1.6),
           COATS[i].id + ' ' + k,

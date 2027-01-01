@@ -1,12 +1,18 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync, readdirSync} from 'node:fs'
+import type {IUniform} from 'three'
+import type {Level} from '../src/world.ts'
+
+interface Snippet {
+  uniforms: Record<string, IUniform>
+  fragmentShader: string
+}
 
 const SRC = new URL('../src/', import.meta.url)
 const UNCLAMPED = /\bpow\(\s*1(?:\.0?)?\s*-(?!\s*clamp\()[^,;]*\bdot\(/g
 
-const unclamped = code => [...code.matchAll(UNCLAMPED)].map(m => code.slice(0, m.index).split('\n').length)
+const unclamped = (code: string) => [...code.matchAll(UNCLAMPED)].map(m => code.slice(0, m.index).split('\n').length)
 
 test('the check tells an unclamped fresnel base from a clamped one', () => {
   assert.deepEqual(unclamped('pow(1.0 - max(dot(n, v), 0.0), 3.0)'), [1])
@@ -28,10 +34,10 @@ test('no shader raises an unclamped 1.0 - dot() to a power', () => {
 test('the lamp for the shade shines on what lives, not on what is part of the room', async () => {
   const T = await import('three'),
     {lit} = await import('../src/light.ts')
-  const made = how => {
+  const made = (how?: {still?: boolean}) => {
     const m = lit(new T.MeshStandardMaterial(), how),
-      s = {uniforms: {}, fragmentShader: '#include <lights_fragment_end>'}
-    m.onBeforeCompile(s)
+      s: Snippet = {uniforms: {}, fragmentShader: '#include <lights_fragment_end>'}
+    ;(m.onBeforeCompile as (shader: Snippet) => void)(s)
     return [s.fragmentShader, m.customProgramCacheKey()]
   }
   const [alive, a] = made(),
@@ -46,7 +52,7 @@ test("indoors nothing beside or behind the sun's shadow picture is in full sun",
   const T = await import('three'),
     {baked} = await import('../src/light.ts'),
     {createSun} = await import('../src/sun.ts')
-  assert.ok('INDOORS' in baked(new T.MeshStandardMaterial({name: 'plaster'}), null, 1, true).defines)
+  assert.ok('INDOORS' in baked(new T.MeshStandardMaterial({name: 'plaster'}), null, 1, true).defines!)
   assert.ok(
     !('INDOORS' in (baked(new T.MeshStandardMaterial({name: 'plaster'}), null, 1).defines ?? {})),
     'the street has no walls round it',
@@ -55,7 +61,7 @@ test("indoors nothing beside or behind the sun's shadow picture is in full sun",
     T.ShaderChunk.lights_fragment_begin,
     /defined\( INDOORS \)[\s\S]{0,240}directLight\.color = vec3\( 0\. \)/,
   )
-  const level = JSON.parse(readFileSync(new URL('../public/data/level.json', import.meta.url), 'utf8')),
+  const level = JSON.parse(readFileSync(new URL('../public/data/level.json', import.meta.url), 'utf8')) as Level,
     light = createSun()
   light.rise(new T.Vector3(...level.sun).normalize(), 1, {sun: 1024, close: 1024})
   const {near, far} = light.sun.shadow.camera,
@@ -86,7 +92,7 @@ test('what is not a number never gets into the picture of the past', async () =>
   const T = await import('three'),
     {createSteady} = await import('../src/steady.ts'),
     u = {value: null}
-  let made
+  let made!: string
   createSteady(
     (uniforms, shader) => ((made = shader), {uniforms, dispose() {}}),
     {texture: null},

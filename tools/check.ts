@@ -1,4 +1,3 @@
-// @ts-nocheck
 import {SOFT, STORY} from '../src/together.ts'
 import {chromium} from 'playwright-core'
 import {preview} from 'vite'
@@ -11,8 +10,23 @@ import {kitchen} from './beginner.ts'
 import {play} from './recorded.ts'
 import {checkCoats, fitCoats} from './check-coats.ts'
 import {checkBadge, checkSpider, fitSpider} from './check-spider.ts'
+import type {GuestMessage} from './release/relay.ts'
+import type {Page} from 'playwright-core'
 
-const BOXES = [
+type Size = [width: number, height: number]
+type Fitting = [...Size, who?: Page]
+type Row = [name: string, value: string | number]
+type Box = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
+type Rolling = HTMLElement & {rolled?: Animation | null}
+type Setting = string | number | boolean | Int32Array | Float32Array | null
+type Upload = (
+  this: WebGL2RenderingContext,
+  ...a: Parameters<WebGL2RenderingContext['compressedTexSubImage2D']>
+) => void
+type Hidden = HTMLElement['hidden']
+type Touch = {id: number; x: number; y: number}
+
+const BOXES: Size[] = [
   [793, 446],
   [857, 482],
   [966, 543],
@@ -30,7 +44,7 @@ const server = await preview({
     preview: {host: '127.0.0.1', port: 0},
     logLevel: 'warn',
   }),
-  url = server.resolvedUrls.local[0]
+  url = server.resolvedUrls!.local[0]
 const browser = await chromium.launch({
   ...(process.env.CHROME ? {executablePath: process.env.CHROME} : {channel: 'chrome'}),
   args: [
@@ -44,8 +58,8 @@ const browser = await chromium.launch({
 const session = await browser.newBrowserCDPSession()
 assert.ok((await session.send('Browser.getBrowserCommandLine')).arguments.includes('--mute-audio'))
 await session.detach()
-const bad = []
-async function open(phone, soft) {
+const bad: string[] = []
+async function open(phone?: boolean, soft?: boolean) {
   const page = await (
     await browser.newContext({viewport: {width: 844, height: 390}, isMobile: phone, hasTouch: phone})
   ).newPage()
@@ -55,7 +69,7 @@ async function open(phone, soft) {
   })
   await page.addInitScript(() => {
     window.draws = 0
-    for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'])
+    for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'] as const)
       WebGL2RenderingContext.prototype[k] = () => {
         window.draws++
       }
@@ -63,21 +77,21 @@ async function open(phone, soft) {
   if (!soft)
     await page.addInitScript(() => {
       const ask = WebGL2RenderingContext.prototype.getParameter
-      WebGL2RenderingContext.prototype.getParameter = function (k) {
-        return k === 37446 ? 'A graphics card' : ask.call(this, k)
+      WebGL2RenderingContext.prototype.getParameter = function (k: number) {
+        return k === 37446 ? 'A graphics card' : (ask.call(this, k) as Setting)
       }
     })
   return page
 }
-const at = (page, screen) =>
+const at = (page: Page, screen: string) =>
   page.waitForFunction(
     s => {
       if (document.body.dataset.screen !== s) return false
       if (s !== 'menu') return true
-      const status = document.querySelector('#company').textContent
+      const status = document.querySelector('#company')!.textContent
       return (
-        !document.querySelector('#play').disabled &&
-        document.querySelector('#label').textContent === 'Play' &&
+        !document.querySelector<HTMLButtonElement>('#play')!.disabled &&
+        document.querySelector('#label')!.textContent === 'Play' &&
         !!status &&
         !/Opening|Connecting|Trying to reconnect/.test(status)
       )
@@ -85,23 +99,23 @@ const at = (page, screen) =>
     screen,
     {timeout: 120000, polling: 100},
   )
-const drawn = async page => {
+const drawn = async (page: Page) => {
   const n = await page.evaluate(() => window.draws)
   await page.waitForFunction(n => window.draws > n + 1000, n, {timeout: 30000, polling: 100})
 }
-const expected = what => {
+const expected = (what: RegExp) => {
   for (let i = bad.length; i--;) if (what.test(bad[i])) bad.splice(i, 1)
 }
-const step = name => console.log('ok  ' + name)
-const fact = p =>
-  p.evaluate(() => [
-    document.querySelector('#cardTitle').textContent,
-    document.querySelector('#card').classList.contains('on') &&
-      getComputedStyle(document.querySelector('#card')).visibility,
+const step = (name: string) => console.log('ok  ' + name)
+const fact = (p: Page) =>
+  p.evaluate((): [said: string, shown: string | false] => [
+    document.querySelector('#cardTitle')!.textContent,
+    document.querySelector('#card')!.classList.contains('on') &&
+      getComputedStyle(document.querySelector('#card')!).visibility,
   ])
 try {
   for (const name of wanted.length ? wanted : Object.keys(parts)) {
-    await parts[name]()
+    await parts[name as keyof typeof parts]()
     assert.deepEqual(bad, [])
     step('no errors in ' + name)
   }
@@ -125,8 +139,8 @@ async function panels() {
 async function hunt() {
   const page = await open()
   let cut = 0,
-    arrive
-  const held = new Promise(r => {
+    arrive!: () => void
+  const held = new Promise<void>(r => {
     arrive = r
   })
   await page.route('**/data/pictures-3.*', async r => {
@@ -134,8 +148,8 @@ async function hunt() {
     await r.continue()
   })
   await page.route('**/data/sky.webp', r => (cut++ ? r.continue() : r.abort()))
-  let release
-  const gate = new Promise(r => {
+  let release!: () => void
+  const gate = new Promise<void>(r => {
     release = r
   })
   await page.route('**/data/kitchen.0.glb', async r => {
@@ -170,16 +184,16 @@ async function hunt() {
   await page.keyboard.down('Space')
   await page.waitForFunction(
     () =>
-      document.querySelector('#lab').classList.contains('on') &&
-      /^\d+\.\d cm$/.test(document.querySelector('#gap').textContent) &&
-      document.querySelector('#reticle').style.getPropertyValue('--o') === '1' &&
-      document.querySelector('#prey').style.getPropertyValue('--o') === '1',
+      document.querySelector('#lab')!.classList.contains('on') &&
+      /^\d+\.\d cm$/.test(document.querySelector('#gap')!.textContent) &&
+      document.querySelector<HTMLElement>('#reticle')!.style.getPropertyValue('--o') === '1' &&
+      document.querySelector<HTMLElement>('#prey')!.style.getPropertyValue('--o') === '1',
     null,
     {timeout: 30000},
   )
   step('shows the leap while it takes aim')
   await page.keyboard.up('Space')
-  await page.waitForFunction(() => document.querySelector('#labTitle').textContent === 'Landed', null, {
+  await page.waitForFunction(() => document.querySelector('#labTitle')!.textContent === 'Landed', null, {
     timeout: 30000,
     polling: 30,
   })
@@ -203,7 +217,7 @@ async function hunt() {
   await page.click('#open')
   await at(page, 'notes')
   await page.waitForFunction(
-    t => document.querySelector('#fact').textContent === t && !document.querySelector('#card.on'),
+    t => document.querySelector('#fact')!.textContent === t && !document.querySelector('#card.on'),
     said,
     {timeout: 5000},
   )
@@ -228,9 +242,9 @@ async function hunt() {
   })
   await page.exposeFunction('arrive', () => arrive())
   await page.evaluate(async () => {
-    const canvas = document.querySelector('#world'),
-      x = canvas.getContext('webgl2').getExtension('WEBGL_lose_context'),
-      on = name => new Promise(r => canvas.addEventListener(name, r, {once: true}))
+    const canvas = document.querySelector<HTMLCanvasElement>('#world')!,
+      x = canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!,
+      on = (name: string) => new Promise(r => canvas.addEventListener(name, r, {once: true}))
     for (let i = 0; i < 2; i++) {
       const gone = on('webglcontextlost'),
         back = on('webglcontextrestored')
@@ -250,7 +264,9 @@ async function hunt() {
   await unlucky.route('**/data/kitchen.1.glb', r => (missing-- > 0 ? r.fulfill({status: 404}) : r.continue()))
   await unlucky.goto(url, {waitUntil: 'commit'})
   await unlucky.waitForFunction(
-    () => document.querySelector('#label').textContent === 'Try again' && !document.querySelector('#play').disabled,
+    () =>
+      document.querySelector('#label')!.textContent === 'Try again' &&
+      !document.querySelector<HTMLButtonElement>('#play')!.disabled,
     null,
     {timeout: 60000},
   )
@@ -275,11 +291,13 @@ async function hunt() {
   await unlucky.click('#play')
   await at(unlucky, 'play')
   await unlucky.keyboard.down('Space')
-  await unlucky.waitForFunction(() => document.querySelector('#reticle').style.getPropertyValue('--o') === '1')
+  await unlucky.waitForFunction(
+    () => document.querySelector<HTMLElement>('#reticle')!.style.getPropertyValue('--o') === '1',
+  )
   await drawn(unlucky)
   assert.deepEqual(await panels(), [])
   await unlucky.keyboard.up('Space')
-  await unlucky.waitForFunction(() => parseInt(document.querySelector('#have').textContent, 10) > 0)
+  await unlucky.waitForFunction(() => parseInt(document.querySelector('#have')!.textContent, 10) > 0)
   await drawn(unlucky)
   assert.deepEqual(await panels(), [])
   await unlucky.keyboard.press('KeyP')
@@ -288,7 +306,7 @@ async function hunt() {
   await at(unlucky, 'notes')
   const jump = NOTES.findIndex(n => n.id === 'pump')
   await unlucky.click(`#marks button.have:nth-child(${jump + 1})`)
-  await unlucky.waitForFunction(title => document.querySelector('#fact').textContent === title, NOTES[jump].title)
+  await unlucky.waitForFunction(title => document.querySelector('#fact')!.textContent === title, NOTES[jump].title)
   await unlucky.click('#back')
   await at(unlucky, 'pause')
   await unlucky.click('#tips')
@@ -302,27 +320,27 @@ async function hunt() {
   await unlucky.close()
   step('tips stay off after a reload, discoveries stay in the notebook, and tips can return at pause')
   const guest = await open(),
-    worlds = []
+    worlds: (string | undefined)[] = []
   guest.on('websocket', socket =>
     socket.on('framesent', ({payload}) => {
-      const m = JSON.parse(String(payload))
-      if (m.t === 'hello') worlds.push(m.world)
+      const m = JSON.parse(String(payload)) as GuestMessage
+      if (m!.t === 'hello') worlds.push(m!.world)
     }),
   )
   await guest.goto(url + '?room=tea', {waitUntil: 'commit'})
   await at(guest, 'menu')
-  assert.deepEqual(await guest.evaluate(() => ['#label', '#story'].map(k => document.querySelector(k).textContent)), [
+  assert.deepEqual(await guest.evaluate(() => ['#label', '#story'].map(k => document.querySelector(k)!.textContent)), [
     'Play',
     STORY,
   ])
   assert.equal(await guest.locator('#privateRoom,#rooms,#together').count(), 0)
-  assert.doesNotMatch(await guest.textContent('#company'), /Room tea/)
+  assert.doesNotMatch((await guest.textContent('#company'))!, /Room tea/)
   await guest.click('#play')
   await at(guest, 'play')
   assert.equal(await guest.isVisible('#clock'), false)
   await guest.keyboard.press('KeyP')
   await at(guest, 'pause')
-  assert.equal(await guest.evaluate(() => document.querySelector('#again').hidden), true)
+  assert.equal(await guest.evaluate(() => document.querySelector<HTMLElement>('#again')!.hidden), true)
   await guest.keyboard.press('KeyR')
   await guest.waitForTimeout(300)
   assert.equal(await guest.evaluate(() => document.body.dataset.screen), 'pause', 'R starts over in the open kitchen')
@@ -337,7 +355,7 @@ async function company() {
   const bvh = await kitchen(),
     rounds = [1, 2, 3, 4, 5]
       .map(n => play(bvh, n))
-      .filter(Boolean)
+      .filter(round => round !== null)
       .slice(0, 2)
       .map(encode)
   assert.equal(rounds.length, 2)
@@ -346,19 +364,19 @@ async function company() {
   await lonely.addInitScript(() => localStorage.setItem('spider-taught', '1'))
   await lonely.goto(url, {waitUntil: 'commit'})
   await at(lonely, 'menu')
-  await lonely.waitForFunction(() => document.querySelector('#company').textContent === '2 recorded rivals', null, {
+  await lonely.waitForFunction(() => document.querySelector('#company')!.textContent === '2 recorded rivals', null, {
     timeout: 30000,
   })
   await lonely.waitForTimeout(3000)
   await lonely.click('#play')
   await at(lonely, 'play')
   await lonely.keyboard.down('KeyS')
-  await lonely.waitForFunction(() => window.shared?.[3] >= 36000)
+  await lonely.waitForFunction(() => (window.shared?.[3] as number) >= 36000)
   await lonely.keyboard.up('KeyS')
   await lonely.evaluate(() => {
-    const story = (window.story = []),
-      $ = s => document.querySelector(s),
-      key = type => dispatchEvent(new KeyboardEvent(type, {code: 'Space', bubbles: true}))
+    const story: (string | undefined)[] = (window.story = []),
+      $ = (s: string) => document.querySelector(s)!,
+      key = (type: string) => dispatchEvent(new KeyboardEvent(type, {code: 'Space', bubbles: true}))
     let next = 0
     new MutationObserver(() => story.push(document.body.dataset.screen)).observe(document.body, {
       attributes: true,
@@ -387,7 +405,7 @@ async function company() {
     await lonely.evaluate(() => [
       document.querySelectorAll('#rivals li').length,
       [...document.querySelectorAll('#rivals .recorded')]
-        .map(e => e.querySelector('span').textContent + ' ' + e.querySelector('small').textContent)
+        .map(e => e.querySelector('span')!.textContent + ' ' + e.querySelector('small')!.textContent)
         .sort(),
       document.querySelectorAll('.tag.recorded').length,
     ]),
@@ -415,7 +433,7 @@ async function company() {
   })
   await lonely.waitForFunction(
     () =>
-      !document.querySelector('#rivals').textContent.includes('Friend') &&
+      !document.querySelector('#rivals')!.textContent.includes('Friend') &&
       !document.querySelector('.tag:not(.recorded)'),
   )
   await lonely.waitForSelector('#rivals li.recorded')
@@ -430,13 +448,13 @@ async function company() {
         li =>
           li.querySelector('.bearing') &&
           li.textContent.includes('Friend') &&
-          li.querySelector('b').textContent === '4,400',
+          li.querySelector('b')!.textContent === '4,400',
       ),
   )
   await lonely.evaluate(() => clearInterval(window.sending))
   await lonely.waitForFunction(
     () =>
-      !document.querySelector('#rivals').textContent.includes('Friend') &&
+      !document.querySelector('#rivals')!.textContent.includes('Friend') &&
       !document.querySelector('.tag:not(.recorded)'),
   )
   step('a returning player keeps their score, then expires even if the relay repeats the last pose')
@@ -473,19 +491,19 @@ async function company() {
     await first.evaluate(() => [
       window.warned,
       document.querySelector('#card.on')?.textContent || '',
-      document.querySelector('#hint').textContent,
+      document.querySelector('#hint')!.textContent,
     ]),
     [false, '', 'WASD to crawl, mouse to look'],
   )
   step('the swatter and the facts wait while somebody new reads the controls')
   await first.keyboard.press('KeyP')
   await at(first, 'pause')
-  assert.equal(await first.evaluate(() => document.querySelector('#company').textContent), 'You and 2 bots')
+  assert.equal(await first.evaluate(() => document.querySelector('#company')!.textContent), 'You and 2 bots')
   await first.close()
   const slow = await open(false, true)
   await slow.addInitScript(() => {
     const raf = requestAnimationFrame.bind(window),
-      wide = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width')
+      wide = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width')!
     let at = 0,
       time = 0,
       emptied = -1
@@ -493,8 +511,8 @@ async function company() {
     window.black = 0
     Object.defineProperty(HTMLCanvasElement.prototype, 'width', {
       ...wide,
-      set(v) {
-        wide.set.call(this, v)
+      set(this: HTMLCanvasElement, v: number) {
+        wide.set!.call(this, v)
         if (this.id === 'world') {
           emptied = window.draws
           window.sizes.add(v)
@@ -531,7 +549,9 @@ async function company() {
   await at(slow, 'play')
   await slow.keyboard.down('Space')
   await slow.waitForFunction(
-    () => document.querySelector('#lab.on') && document.querySelector('#reticle').style.getPropertyValue('--o') === '1',
+    () =>
+      document.querySelector('#lab.on') &&
+      document.querySelector<HTMLElement>('#reticle')!.style.getPropertyValue('--o') === '1',
   )
   await slow.keyboard.up('Space')
   await slow.waitForFunction(() => document.querySelector('#card.on'), null, {timeout: 30000})
@@ -543,18 +563,18 @@ async function company() {
 
 async function screens() {
   const pocket = await open(true),
-    asked = []
+    asked: string[] = []
   pocket.on('request', r => asked.push(new URL(r.url()).pathname))
   await pocket.addInitScript(() => {
     localStorage.setItem('spider-skills-v1', '{"xp":35}')
-    const proto = WebGL2RenderingContext.prototype,
+    const proto: {compressedTexSubImage2D: Upload} = WebGL2RenderingContext.prototype,
       send = proto.compressedTexSubImage2D
     window.sent = 0
     window.resets = 0
     proto.compressedTexSubImage2D = function (...a) {
       send.apply(this, a)
       if (++window.sent !== 500) return
-      const x = this.getExtension('WEBGL_lose_context')
+      const x = this.getExtension('WEBGL_lose_context')!
       this.canvas.addEventListener('webglcontextlost', () => setTimeout(() => x.restoreContext(), 100), {once: true})
       this.canvas.addEventListener('webglcontextrestored', () => {
         window.resets++
@@ -580,10 +600,11 @@ async function screens() {
   assert.equal(await pocket.evaluate(() => window.resets), 1)
   step('a phone plays with the shared sky after a graphics reset while loading')
   const touch = await pocket.context().newCDPSession(pocket)
-  const send = (type, ...touchPoints) => touch.send('Input.dispatchTouchEvent', {type, touchPoints})
+  const send = (type: 'touchStart' | 'touchEnd' | 'touchMove' | 'touchCancel', ...touchPoints: Touch[]) =>
+    touch.send('Input.dispatchTouchEvent', {type, touchPoints})
   const [left, right] = await pocket.evaluate(() =>
     ['#stick', '#leap'].map((selector, id) => {
-      const b = document.querySelector(selector).getBoundingClientRect()
+      const b = document.querySelector(selector)!.getBoundingClientRect()
       return {id: id + 1, x: b.left + b.width / 2, y: b.top + b.height / 2}
     }),
   )
@@ -593,25 +614,27 @@ async function screens() {
   await pocket.waitForFunction(
     () =>
       document.querySelector('#leap.down') &&
-      document.querySelector('#stick i').style.transform &&
-      document.querySelector('#reticle').style.getPropertyValue('--o') === '1',
+      document.querySelector<HTMLElement>('#stick i')!.style.transform &&
+      document.querySelector<HTMLElement>('#reticle')!.style.getPropertyValue('--o') === '1',
   )
   await send('touchCancel')
   await pocket.waitForFunction(
     () =>
       !document.querySelector('#leap.down') &&
-      !document.querySelector('#stick i').style.transform &&
-      document.querySelector('#reticle').style.getPropertyValue('--o') === '0',
+      !document.querySelector<HTMLElement>('#stick i')!.style.transform &&
+      document.querySelector<HTMLElement>('#reticle')!.style.getPropertyValue('--o') === '0',
   )
   await send('touchStart', right)
   await send('touchMove', {...right, x: right.x + 72})
-  await pocket.waitForFunction(() => document.querySelector('#reticle').style.getPropertyValue('--o') === '1')
+  await pocket.waitForFunction(
+    () => document.querySelector<HTMLElement>('#reticle')!.style.getPropertyValue('--o') === '1',
+  )
   await send('touchEnd')
   await touch.detach()
-  await pocket.waitForFunction(() => document.querySelector('#labTitle').textContent === 'Landed')
+  await pocket.waitForFunction(() => document.querySelector('#labTitle')!.textContent === 'Landed')
   step('two thumbs steer and aim, cancel safely and release Pounce outside the button')
   await pocket.waitForFunction(
-    () => document.querySelector('#card.on') && getComputedStyle(document.querySelector('#card')).opacity === '1',
+    () => document.querySelector('#card.on') && getComputedStyle(document.querySelector('#card')!).opacity === '1',
     null,
     {timeout: 30000},
   )
@@ -639,7 +662,7 @@ async function screens() {
       const list = document.createElement('ul')
       list.id = 'rivals'
       list.className = 'playing'
-      document.querySelector('#rivals').replaceWith(list)
+      document.querySelector('#rivals')!.replaceWith(list)
       list.innerHTML = ['You', 'Maximiliana the Great', 'Guest-17D1', 'Guest-B48A', 'Guest-6DE1', 'Guest-A0C2']
         .map(
           (name, i) =>
@@ -669,15 +692,15 @@ async function screens() {
     [760, 900, desk],
     [800, 450, desk],
     [640, 360, desk],
-  ]) {
+  ] as Fitting[]) {
     await who.setViewportSize({width, height})
     assert.deepEqual(
       await who.evaluate(
         async ([notes, why, vitality, long]) => {
-          const $ = s => document.querySelector(s),
-            hits = new Set()
+          const $ = (s: string) => document.querySelector<HTMLElement>(s)!,
+            hits = new Set<string>()
           document.body.dataset.screen = 'play'
-          const put = o => {
+          const put = (o: Record<string, string>) => {
             for (const k in o) {
               $(k).textContent = o[k]
             }
@@ -696,7 +719,7 @@ async function screens() {
           const health = () => {
             $('#nerve').innerHTML = vitality
             $('#nerve').className = 'safe armed'
-            $('#hpBar').lastElementChild.className = 'lost'
+            $('#hpBar').lastElementChild!.className = 'lost'
             $('#winStreak').hidden = false
             put({'#hpValue': '2/3', '#kd': '21/12', '#streakCount': '12'})
           }
@@ -707,20 +730,20 @@ async function screens() {
           const news = document.createElement('span')
           news.innerHTML = '<b>Level 12 · </b>+1 skill point'
           $('#level').append(news)
-          const words = e => {
+          const words = (e: Element) => {
               const r = document.createRange()
               r.selectNodeContents(e)
               return r.getBoundingClientRect()
             },
-            meet = (a, b) =>
+            meet = (a: DOMRect, b: DOMRect) =>
               Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
               Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
           const offer = $('#nestFind'),
             hidden = offer.hidden
           offer.hidden = false
-          offer.querySelector('span').innerHTML = '<svg viewBox="0 0 48 48"></svg>'
-          const look = (card, hint) => {
-            $('#cardText').rolled?.cancel()
+          offer.querySelector('span')!.innerHTML = '<svg viewBox="0 0 48 48"></svg>'
+          const look = (card: boolean, hint: boolean) => {
+            ;($('#cardText') as Rolling).rolled?.cancel()
             $('#card').classList.toggle('on', card)
             $('#hint').classList.toggle('on', hint)
             const seen = [
@@ -749,7 +772,7 @@ async function screens() {
                 if (k === '#signals' && css.visibility === 'hidden') return false
                 return css.display !== 'none' && css.opacity !== '0'
               })
-              .map(k => [k, $(k).getBoundingClientRect()])
+              .map((k): [string, DOMRect] => [k, $(k).getBoundingClientRect()])
             if (!card && !seen.some(([k]) => k === '#rivals')) hits.add('#rivals is missing')
             if (document.body.classList.contains('world')) {
               for (const part of ['#nerve', '#hpValue', '#hpBar b', '#guard', '#kd', '#winStreak', '#signals']) {
@@ -770,7 +793,7 @@ async function screens() {
             }
             if (card) {
               $('#leap').classList.add('down')
-              const {opacity, visibility} = getComputedStyle($('#shut').parentElement)
+              const {opacity, visibility} = getComputedStyle($('#shut').parentElement!)
               if (opacity === '0' && visibility !== 'hidden') hits.add('#shut can be tapped unseen')
               $('#leap').classList.remove('down')
             }
@@ -820,11 +843,17 @@ async function screens() {
             }
           const weave = $('#weave'),
             tracker = $('#tracker'),
-            label = weave.querySelector('strong'),
-            timer = weave.querySelector('small'),
-            was = [label.textContent, timer.textContent, timer.hidden, weave.hidden, tracker.hidden],
+            label = weave.querySelector('strong')!,
+            timer = weave.querySelector('small')!,
+            was: [label: string, timer: string, untimed: Hidden, bare: Hidden, untracked: Hidden] = [
+              label.textContent,
+              timer.textContent,
+              timer.hidden,
+              weave.hidden,
+              tracker.hidden,
+            ],
             task = tracker.innerHTML
-          const ride = text => {
+          const ride = (text: string) => {
             health()
             $('#nerve').hidden = weave.hidden = tracker.hidden = timer.hidden = false
             weave.classList.add('lit')
@@ -873,7 +902,7 @@ async function screens() {
               ? 'Aim at a spider. Hold Pounce, then release.'
               : 'Aim at a spider. Hold Space, then release.',
           ],
-        ],
+        ] as const,
       ),
       [],
       width + ' by ' + height + (who === desk ? ' with a mouse' : ''),
@@ -897,28 +926,28 @@ async function screens() {
     [760, 900, desk],
     [366, 229, desk],
     ...BOXES.map(s => [...s, desk]),
-  ]) {
+  ] as Fitting[]) {
     await who.setViewportSize({width, height})
     assert.deepEqual(
       await who.evaluate(
         ([notes, STORY, SOFT]) => {
-          const $ = s => document.querySelector(s),
-            hits = new Set(),
-            put = o => {
+          const $ = (s: string) => document.querySelector<HTMLElement>(s)!,
+            hits = new Set<string>(),
+            put = (o: Record<string, string>) => {
               for (const k in o) $(k).textContent = o[k]
             }
-          const box = e => {
+          const box = (e: HTMLElement) => {
             const r = e.getBoundingClientRect(),
               words = document.createRange()
             words.selectNodeContents(e)
             const w = e.matches('button,a,#marks,#corner,#rivals,#card') ? r : words.getBoundingClientRect()
             return {left: w.left, right: w.right, top: r.top, bottom: r.bottom}
           }
-          const look = (name, parts) => {
+          const look = (name: string, parts: string[]) => {
             const seen = parts
-              .map(k => [k, $(k)])
+              .map((k): [string, HTMLElement] => [k, $(k)])
               .filter(([, e]) => e.getBoundingClientRect().height > 1 && getComputedStyle(e).opacity !== '0')
-              .map(([k, e]) => [k, box(e)])
+              .map(([k, e]): [string, Box] => [k, box(e)])
             seen.forEach(([k, a], i) => {
               if (a.left < -1 || a.right > innerWidth + 1 || a.top < -1 || a.bottom > innerHeight + 1)
                 hits.add(name + ': ' + k + ' leaves the screen')
@@ -930,7 +959,15 @@ async function screens() {
                   hits.add(name + ': ' + k + ' on ' + l)
             })
           }
-          const menu = (screen, a, b, story, label, results = [], company = '11 others here now') => {
+          const menu = (
+            screen: string,
+            a: string,
+            b: string,
+            story: string,
+            label: string,
+            results: Row[] = [],
+            company = '11 others here now',
+          ) => {
             document.body.dataset.screen = $('#menu').dataset.at = screen
             $('#rivals').className = ''
             $('#menu').classList.toggle('round', screen !== 'menu')
@@ -942,14 +979,14 @@ async function screens() {
                 .querySelectorAll('button')
                 .forEach((e, i) => {
                   e.hidden = false
-                  e.querySelector('span').textContent = [
+                  e.querySelector('span')!.textContent = [
                     'Reach level 10',
                     'Score 1,500 in one life',
                     'Today: land 5 jumps of 6 cm',
                     'Tomorrow: Sun crown coat',
                   ][i]
-                  e.querySelector('b').textContent = ['239 / 240 XP', '1499 / 1500', '4 / 5', '+175 XP'][i]
-                  e.querySelector('small').textContent = [
+                  e.querySelector('b')!.textContent = ['239 / 240 XP', '1499 / 1500', '4 / 5', '+175 XP'][i]
+                  e.querySelector('small')!.textContent = [
                     '+1 skill point',
                     'Ant-walking jumper coat',
                     '+25 XP',
@@ -969,7 +1006,7 @@ async function screens() {
             $('#results').innerHTML = results.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
             const shortcut = $('#nestShortcut')
             shortcut.classList.add('new')
-            shortcut.querySelector('span').innerHTML = '<svg viewBox="0 0 48 48"></svg>'
+            shortcut.querySelector('span')!.innerHTML = '<svg viewBox="0 0 48 48"></svg>'
             const parts = [
               '#menu h1',
               '#story',
@@ -1009,8 +1046,8 @@ async function screens() {
             }
           }
           const fits = (innerWidth >= 900 && innerHeight >= 481) || (innerWidth < innerHeight && innerHeight >= 720),
-            facts = (...how) => {
-              $('#cardText').rolled?.cancel()
+            facts = (...how: Parameters<typeof menu>) => {
+              ;($('#cardText') as Rolling).rolled?.cancel()
               $('#card').classList.add('on')
               for (const n of notes) {
                 put({'#cardFigure': n.figure, '#cardTitle': n.title, '#cardText': n.text})
@@ -1020,7 +1057,7 @@ async function screens() {
               $('#card').classList.remove('on')
             }
           $('#card').classList.remove('on')
-          const round = [
+          const round: Row[] = [
             ['Score', '12,840'],
             ['Best', '13,260'],
             ['Flies', 24],
@@ -1090,7 +1127,7 @@ async function screens() {
           $('#rivals').className = 'playing'
           return [...hits]
         },
-        [NOTES.map(n => ({...n, page: told(n)})), STORY, SOFT],
+        [NOTES.map(n => ({...n, page: told(n)})), STORY, SOFT] as const,
       ),
       [],
       width + ' by ' + height + (who === desk ? ' with a mouse' : ''),
@@ -1106,15 +1143,16 @@ async function screens() {
     const [title, end, maker] = await desk.evaluate(STORY => {
       document.body.classList.add('arcade')
       document.body.dataset.screen = 'menu'
-      document.querySelector('#titleA').textContent = 'Spider'
-      document.querySelector('#titleB').textContent = 'Simulator'
-      document.querySelector('#story').textContent = STORY
-      document.querySelector('#again').hidden = true
-      document.querySelector('#menu').classList.remove('round')
-      document.querySelector('#results').classList.remove('show')
-      document.querySelector('#goals').classList.remove('show')
-      document.querySelector('#table').hidden = document.querySelector('#invite').hidden = false
-      const r = s => document.querySelector(s).getBoundingClientRect()
+      document.querySelector('#titleA')!.textContent = 'Spider'
+      document.querySelector('#titleB')!.textContent = 'Simulator'
+      document.querySelector('#story')!.textContent = STORY
+      document.querySelector<HTMLElement>('#again')!.hidden = true
+      document.querySelector('#menu')!.classList.remove('round')
+      document.querySelector('#results')!.classList.remove('show')
+      document.querySelector('#goals')!.classList.remove('show')
+      document.querySelector<HTMLElement>('#table')!.hidden = document.querySelector<HTMLElement>('#invite')!.hidden =
+        false
+      const r = (s: string) => document.querySelector(s)!.getBoundingClientRect()
       return [r('#menu h1').top, r('#keys').bottom, r('#maker').top]
     }, STORY)
     assert.ok(
@@ -1125,7 +1163,7 @@ async function screens() {
   await desk.close()
   assert.deepEqual(
     await pocket.evaluate(() => {
-      const list = document.querySelector('#rivals')
+      const list = document.querySelector('#rivals')!
       list.replaceChildren()
       return [
         ['play', 'playing'],

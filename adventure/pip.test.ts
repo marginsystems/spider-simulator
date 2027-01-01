@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
@@ -9,6 +8,8 @@ import {walkway} from './passage.ts'
 import {constrain} from './travel.ts'
 import {ORIGIN} from './world.ts'
 import {end} from './towel.ts'
+import type {Bare, Piece} from './garden.ts'
+import type {Company, Neighbour} from './pip.ts'
 
 const bytes = await readFile(new URL('./static/path/route.glb', import.meta.url))
 const {scene} = await new GLTFLoader().parseAsync(
@@ -16,9 +17,9 @@ const {scene} = await new GLTFLoader().parseAsync(
   '',
 )
 scene.updateMatrixWorld(true)
-let spoon
-scene.traverse(o => {
-  if (o.material?.name === 'steel') spoon = o
+let spoon!: Piece
+scene.traverse((o: Bare | Piece) => {
+  if (o.material?.name === 'steel') spoon = o as Piece
 })
 const floor = walkway(spoon, ORIGIN)
 
@@ -59,16 +60,16 @@ for (const fps of [20, 60, 120])
 test('A visitor starts the chase on the towel. The same spider waits and waves if nobody follows', () => {
   const world = new Scene(),
     pip = createPip(world, floor)
-  const root = world.getObjectByName('Pip'),
+  const root = world.getObjectByName('Pip')!,
     start = root.position.clone()
   assert.ok(!root.visible, 'Pip stood there before the way down was ready')
   pip.arrive(0.114)
-  const ctx = {
+  const ctx: Company & {net: {rivals: Map<number, Neighbour>}} = {
     net: {status: 'online', run: {entered: true}, rivals: new Map()},
     game: {screen: 'play'},
     player: {pos: new Vector3(-0.2, 0.0052, 0.3)},
   }
-  const frame = {players: new Map()}
+  const frame = {players: new Map<number, {pos: Vector3}>()}
   const step = () => pip.update(1 / 60, ctx, frame)
   frame.players.set(9, {pos: new Vector3(-1.4, 0.0052, 1.98)})
   frame.players.set(10, {pos: new Vector3(0, 0.0052, 2.9)})

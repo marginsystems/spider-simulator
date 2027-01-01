@@ -1,14 +1,23 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {downloads, get} from '../src/fetch.ts'
+import type {Fetching} from '../src/fetch.ts'
+
+interface Step {
+  cut?: number
+  short?: number
+  status?: number
+  silent?: boolean
+  dead?: boolean
+}
+
 console.info = () => {}
 const FILE = Uint8Array.from({length: 1000}, (_, i) => i * 7)
-function serve(plan, ranges = true) {
-  const asked = []
+function serve(plan: Step[], ranges = true) {
+  const asked: number[] = []
   globalThis.fetch = async (url, {signal, headers} = {}) => {
     const step = plan[asked.length] || {},
-      from = headers ? Number(headers.Range.match(/\d+/)[0]) : 0
+      from = headers ? Number((headers as {Range: string}).Range.match(/\d+/)![0]) : 0
     asked.push(from)
     if (step.status) return new Response('', {status: step.status})
     if (step.dead) throw new TypeError('no network')
@@ -17,7 +26,7 @@ function serve(plan, ranges = true) {
     return new Response(
       new ReadableStream({
         start(c) {
-          signal.addEventListener('abort', () => c.error(signal.reason))
+          signal!.addEventListener('abort', () => c.error(signal!.reason))
         },
         pull(c) {
           if (at >= end) {
@@ -39,9 +48,9 @@ function serve(plan, ranges = true) {
   }
   return asked
 }
-async function fetched(options) {
+async function fetched(options?: Fetching) {
   let bytes = 0
-  const waits = []
+  const waits: boolean[] = []
   const all = await get('x', {
     whole: 1000,
     stall: 40,
@@ -66,13 +75,13 @@ test('one that goes silent is asked for again, and the player is told', async ()
   assert.deepEqual(asked, [0, 400])
 })
 test('while others still bring something a silent one stands in line, after that it is asked for again soon', async () => {
-  const real = [],
+  const real: [url: string, at: number][] = [],
     t0 = performance.now()
   let over = 0
-  globalThis.fetch = async (url, {signal}) => {
+  ;(globalThis as {fetch: (url: string, init: RequestInit) => Promise<Response>}).fetch = async (url, {signal}) => {
     real.push([url, performance.now() - t0])
     if (url === 'silent' && real.filter(([u]) => u === url).length === 1)
-      return new Promise((_, fail) => signal.addEventListener('abort', () => fail(signal.reason)))
+      return new Promise((_, fail) => signal!.addEventListener('abort', () => fail(signal!.reason as Error)))
     let at = 0
     return new Response(
       new ReadableStream({
@@ -96,18 +105,18 @@ test('while others still bring something a silent one stands in line, after that
 })
 test('a timer that wakes before a queued response gives the download a chance to finish', async t => {
   const asked = serve([]),
-    timers = new Set()
-  t.mock.method(globalThis, 'setTimeout', fn => {
+    timers = new Set<() => void>()
+  t.mock.method(globalThis, 'setTimeout', (fn: () => void) => {
     timers.add(fn)
     return fn
   })
-  t.mock.method(globalThis, 'clearTimeout', fn => timers.delete(fn))
+  t.mock.method(globalThis, 'clearTimeout', (fn: () => void) => timers.delete(fn))
   const real = globalThis.fetch
   globalThis.fetch = (...args) => {
     const [wake] = timers
     timers.delete(wake)
     wake()
-    assert.equal(args[1].signal.aborted, false)
+    assert.equal(args[1]!.signal!.aborted, false)
     return real(...args)
   }
   await fetched()
@@ -115,12 +124,12 @@ test('a timer that wakes before a queued response gives the download a chance to
   assert.equal(timers.size, 0)
 })
 test('queued downloads take a free slot in order, including after an error', async () => {
-  const pending = [],
-    started = [],
+  const pending: ((response: Response) => void)[] = [],
+    started: string[] = [],
     load = downloads(2)
   globalThis.fetch = url =>
     new Promise(resolve => {
-      started.push(url)
+      started.push(url as string)
       pending.push(resolve)
     })
   const a = load('a'),
@@ -162,7 +171,7 @@ test('a missing file fails at once, a dead connection after eight tries', async 
   let asked = serve([{status: 404}])
   await assert.rejects(fetched())
   assert.equal(asked.length, 1)
-  asked = serve(Array(9).fill({dead: true}))
+  asked = serve(Array<Step>(9).fill({dead: true}))
   await assert.rejects(fetched())
   assert.equal(asked.length, 8)
 })

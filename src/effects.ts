@@ -1,12 +1,32 @@
-// @ts-nocheck
 import * as T from 'three'
 import {G} from './player.ts'
+import type {Player} from './player.ts'
 import {screen as hairScreen} from './hair.ts'
 import {added} from './thread.ts'
 
 const V = T.Vector3,
   {lerp, damp} = T.MathUtils
-export function createDust(scene) {
+type Crumb = {p: T.Vector3; v: T.Vector3; s: number; r: number; f?: number}
+type Tuft = {
+  p: T.Vector3
+  v: T.Vector3
+  axis: T.Vector3
+  c: T.Color
+  r: number
+  spin: number
+  long: number
+  life: number
+  age: number
+}
+export type DustUniforms = {
+  time: T.IUniform<number>
+  open: T.IUniform<number>
+  screen: T.IUniform<T.Vector2>
+  map: T.IUniform<T.Texture | null>
+  matrix: T.IUniform<T.Matrix4>
+}
+
+export function createDust(scene: T.Object3D) {
   const n = 700,
     p = new Float32Array(n * 3),
     k = new Float32Array(n * 2)
@@ -36,14 +56,14 @@ export function createDust(scene) {
   const o = new T.Points(g, m)
   o.frustumCulled = false
   scene.add(o)
-  return m.uniforms
+  return m.uniforms as DustUniforms
 }
-export function createCrumbs(scene) {
+export function createCrumbs(scene: T.Object3D) {
   const n = 90,
     geo = new T.IcosahedronGeometry(1, 0),
     mat = new T.MeshStandardMaterial({color: 0x9a5f2c, roughness: 0.9}),
     mesh = new T.InstancedMesh(geo, mat, n),
-    list = []
+    list: Crumb[] = []
   mesh.castShadow = true
   mesh.frustumCulled = false
   mesh.count = 0
@@ -55,7 +75,7 @@ export function createCrumbs(scene) {
     s = new V()
   let busy = false
   return {
-    burst(at, floor, amount = 60, power = 1) {
+    burst(at: Pick<T.Vector3, 'x' | 'z'>, floor: number, amount = 60, power = 1) {
       let k = 0
       for (const c of list) {
         if (k >= amount) break
@@ -76,7 +96,7 @@ export function createCrumbs(scene) {
         c.f = floor
       }
     },
-    fall(at, high, amount = 26) {
+    fall(at: T.Vector3Like, high: number, amount = 26) {
       let k = 0
       for (const c of list) {
         if (k >= amount) break
@@ -95,7 +115,7 @@ export function createCrumbs(scene) {
         c.f = at.y - 0.005
       }
     },
-    update(dt) {
+    update(dt: number) {
       if (!busy) return
       let count = 0
       const decay = Math.exp(-dt * 0.55)
@@ -103,8 +123,8 @@ export function createCrumbs(scene) {
         if (c.s <= 0.0001) continue
         c.v.y -= 2.4 * dt
         c.p.addScaledVector(c.v, dt)
-        if (c.p.y < c.f + c.s) {
-          c.p.y = c.f + c.s
+        if (c.p.y < c.f! + c.s) {
+          c.p.y = c.f! + c.s
           c.v.y *= -0.35
           c.v.x *= 0.7
           c.v.z *= 0.7
@@ -119,10 +139,10 @@ export function createCrumbs(scene) {
     },
   }
 }
-export function createTufts(scene) {
+export function createTufts(scene: T.Object3D) {
   const n = 160,
     mesh = new T.InstancedMesh(new T.ConeGeometry(0.5, 1, 4), new T.MeshStandardMaterial({roughness: 0.8}), n),
-    list = [],
+    list: Tuft[] = [],
     m = new T.Matrix4(),
     q = new T.Quaternion(),
     s = new V(),
@@ -138,7 +158,7 @@ export function createTufts(scene) {
   mesh.count = 0
   scene.add(mesh)
   return {
-    burst(pos, dir, colour, amount = 30) {
+    burst(pos: T.Vector3, dir: T.Vector3, colour: number, amount = 30) {
       way.copy(dir)
       if (way.lengthSq() > 1e-12) way.normalize()
       busy = true
@@ -161,7 +181,7 @@ export function createTufts(scene) {
         h.c.setHex(colour).multiplyScalar(0.6 + Math.random() * 0.7)
       }
     },
-    update(dt) {
+    update(dt: number) {
       if (!busy) return
       let k = 0
       const air = Math.exp(-dt * 3.5)
@@ -179,11 +199,11 @@ export function createTufts(scene) {
       }
       mesh.count = k
       busy = k > 0
-      mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true
+      mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true
     },
   }
 }
-export function createArc(scene) {
+export function createArc(scene: T.Object3D) {
   const n = 22,
     mesh = new T.InstancedMesh(
       new T.SphereGeometry(0.0006, 10, 8),
@@ -195,7 +215,11 @@ export function createArc(scene) {
   scene.add(mesh)
   const tmp = new V()
   let size = 0
-  return (real, player, playing) => {
+  return (
+    real: number,
+    player: Pick<Player, 'charging' | 'leaping' | 'flight' | 'pos' | 'lift' | 'leap'>,
+    playing: boolean,
+  ) => {
     size = damp(size, player.charging && playing ? 1 : 0, 14, real)
     mesh.visible = size > 0.02
     if (!mesh.visible || (!player.charging && !player.leaping)) {
@@ -218,3 +242,8 @@ export function createArc(scene) {
     mesh.instanceMatrix.needsUpdate = true
   }
 }
+
+export type Dust = ReturnType<typeof createDust>
+export type Crumbs = ReturnType<typeof createCrumbs>
+export type Tufts = ReturnType<typeof createTufts>
+export type Arc = ReturnType<typeof createArc>

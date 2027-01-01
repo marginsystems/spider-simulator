@@ -1,9 +1,9 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {createPlayer, TOP_SPEED} from '../src/player.ts'
+import type {Player} from '../src/player.ts'
 import {REMIX} from '../src/remix.config.ts'
 import {sighted} from '../src/hunt.ts'
 
@@ -17,7 +17,7 @@ function spider() {
 
 test('bionic legs speed up a run by 25% while preserving quiet approaches and resetting on respawn', () => {
   const p = spider()
-  function run(input) {
+  function run(input: number) {
     const way = new T.Vector2(0, input),
       start = p.pos.z
     for (let i = 0; i < 60; i++) p.update(1 / 60, way, 0)
@@ -35,7 +35,7 @@ test('bionic legs speed up a run by 25% while preserving quiet approaches and re
   }
 })
 
-function jump(p, hz, target = null) {
+function jump(p: Player, hz: number, target: T.Vector3 | null = null) {
   const start = p.pos.z
   p.press()
   for (let i = 0; i < hz; i++) {

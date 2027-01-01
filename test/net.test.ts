@@ -1,7 +1,7 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {blank as untried, look, places, BLIND} from '../src/search.ts'
+import type {Search} from '../src/search.ts'
 import {
   DRY,
   swatTimes,
@@ -33,6 +33,62 @@ import {
   PATIENCE,
   WELCOME,
 } from '../src/net/wire.ts'
+import type {TestContext} from 'node:test'
+import type {Blow, FlyRecord, Hunter, Table, TableSetup} from '../src/net/table.ts'
+import type {Point, Report, Snapshot} from '../src/net/track.ts'
+import type {
+  BeatEvent,
+  ClientMessage,
+  GameEvent,
+  Line,
+  PackedBlow,
+  ServerMessage,
+  TableEvent,
+  TicketWindow,
+  VerdictEvent,
+  Welcome,
+} from '../src/net/wire.ts'
+
+interface Guest {
+  id: number
+  won: number[]
+  lost: [i: number, by: number][]
+  menu: boolean
+  asleep?: boolean
+  person: Hunter
+  table: Table
+}
+interface Letter {
+  at: number
+  to: Guest
+  from: number
+  text: string
+}
+interface Rules extends Pick<TableSetup, 'exposed' | 'search'> {
+  late?: number
+  lose?: (from: number, to: number, e: TableEvent) => boolean
+  seed?: number
+}
+interface Kitchen {
+  all: Map<number, Guest>
+  sent: [t: number, from: number, e: TableEvent][]
+  readonly t: number
+  readonly here: Guest[]
+  readonly hosts: Guest[]
+  join(more?: Partial<Hunter>, menu?: boolean): Guest
+  leave(p: Guest): void
+  skip(ms: number): void
+  run(ms: number, each?: (t: number) => void): void
+}
+type Glimpse = Blow & {now: number; blind: boolean}
+type Searcher = NonNullable<TableSetup['search']>
+type Hello = Extract<ClientMessage, {t: 'hello'}>
+type Snap = Extract<ServerMessage, {t: 'snap'}>
+type Join = Extract<ServerMessage, {t: 'join'}>
+type Network = 'silent' | 'open'
+interface Socket extends Line {
+  sent: ClientMessage[]
+}
 
 test('a hidden or silent guest cannot occupy a place on the table', () => {
   const t = 1_800_009_999_990,
@@ -40,7 +96,11 @@ test('a hidden or silent guest cannot occupy a place on the table', () => {
   assert.equal(present(p, t), true)
   assert.equal(present({...p, away: true}, t), false)
   assert.equal(present({...p, here: false}, t), false)
-  assert.equal(present({...p, over: true}, t + 500), true, 'a foreground pause can still host')
+  assert.equal(
+    present({...p, over: true} as Pick<Snapshot, 'here' | 'away' | 'over' | 't'>, t + 500),
+    true,
+    'a foreground pause can still host',
+  )
   for (const now of [t + 5000, t + 6000]) assert.equal(present(p, now), false, 'an echoed pose is still old')
   assert.equal(present({...p, t: t + 6100}, t + 6200), true)
 })
@@ -49,13 +109,13 @@ const dice =
   (n = 7) =>
   () =>
     (n = (n * 16807) % 2147483647) / 2147483647
-function kitchen({late = 60, lose = () => false, seed = 7, ...rules} = {}) {
-  const all = new Map(),
-    post = []
+function kitchen({late = 60, lose = () => false, seed = 7, ...rules}: Rules = {}) {
+  const all = new Map<number, Guest>(),
+    post: Letter[] = []
   let next = 1,
     t = 1_000_000
   const place = dice(seed + 1),
-    k = {
+    k: Kitchen = {
       all,
       sent: [],
       get t() {
@@ -63,15 +123,15 @@ function kitchen({late = 60, lose = () => false, seed = 7, ...rules} = {}) {
       },
       join(more = {}, menu = false) {
         const id = next++,
-          won = [],
-          lost = []
+          won: number[] = [],
+          lost: [i: number, by: number][] = []
         const me = {
           id,
           won,
           lost,
           menu,
           person: {id, life: 1, away: false, hunting: true, at: [9, 0, 9], speed: 0, air: false, level: 1, ...more},
-        }
+        } as Guest
         me.table = createTable({
           ...rules,
           random: dice(seed + id),
@@ -114,7 +174,7 @@ function kitchen({late = 60, lose = () => false, seed = 7, ...rules} = {}) {
           for (let i = 0; i < post.length; i++)
             if (post[i].at <= t) {
               const {to, from, text} = post.splice(i--, 1)[0]
-              if (all.has(to.id)) to.table.hear(from, JSON.parse(text), t)
+              if (all.has(to.id)) to.table.hear(from, JSON.parse(text) as GameEvent, t)
             }
           each(t)
           for (const p of all.values())
@@ -131,16 +191,16 @@ function kitchen({late = 60, lose = () => false, seed = 7, ...rules} = {}) {
     }
   return k
 }
-const start = k => k.run(1200)
-const same = (a, b) =>
+const start = (k: Kitchen) => k.run(1200)
+const same = (a: Guest, b: Guest) =>
   assert.deepEqual(
     a.table.flies.map((r, i) => r && pack(i, r)),
     b.table.flies.map((r, i) => r && pack(i, r)),
   )
-const still = p => p.table.flies.findIndex(r => r && r.kind !== CAUGHT && r.kind === PUT)
+const still = (p: Guest) => p.table.flies.findIndex(r => r && r.kind !== CAUGHT && r.kind === PUT)
 
 test('a fly fits through the wire and comes out the same', () => {
-  const r = {
+  const r: FlyRecord = {
       v: 12,
       kind: FLY,
       t: 70123,
@@ -152,16 +212,16 @@ test('a fly fits through the wire and comes out the same', () => {
       arch: 0.19,
       fled: true,
     },
-    got = unpack(JSON.parse(JSON.stringify(pack(4, r))))
+    got = unpack(JSON.parse(JSON.stringify(pack(4, r))))!
   assert.equal(got.i, 4)
-  for (const k of ['v', 'kind', 't', 'dur', 'by', 'arch', 'fled']) assert.equal(got.r[k], r[k])
-  for (const k of ['from', 'home', 'up']) got.r[k].forEach((v, i) => assert.ok(Math.abs(v - r[k][i]) < 1e-4))
+  for (const k of ['v', 'kind', 't', 'dur', 'by', 'arch', 'fled'] as const) assert.equal(got.r[k], r[k])
+  for (const k of ['from', 'home', 'up'] as const) got.r[k].forEach((v, i) => assert.ok(Math.abs(v - r[k][i]) < 1e-4))
   for (const bad of [
     null,
     [],
     [1, 2],
     pack(18, r),
-    pack(4, {...r, kind: 3}),
+    pack(4, {...r, kind: 3 as number} as FlyRecord),
     pack(4, {...r, arch: 2}),
     pack(4, {...r, from: [99, 0, 0]}),
     pack(4, r).map(String),
@@ -191,7 +251,7 @@ test('everyone sees the same flies', () => {
   const calm = [a, b, c].map(p => p.table.flies.filter(Boolean).length)
   assert.deepEqual(calm, [COUNT, COUNT, COUNT])
   a.table.flies.forEach((r, i) => {
-    if (k.t - a.table.round.start - r.t > 400) assert.deepEqual(pack(i, b.table.flies[i]), pack(i, r))
+    if (k.t - a.table.round.start - r!.t > 400) assert.deepEqual(pack(i, b.table.flies[i]!), pack(i, r!))
   })
 })
 test('two spiders bite the same fly: one catch, for the earlier bite, even if its message is later', () => {
@@ -201,7 +261,7 @@ test('two spiders bite the same fly: one catch, for the earlier bite, even if it
     c = k.join()
   start(k)
   const i = still(a),
-    at = a.table.flies[i].home
+    at = a.table.flies[i]!.home
   for (const p of [b, c]) Object.assign(p.person, {at, air: true})
   c.table.bite(i, k.t)
   k.run(48)
@@ -211,8 +271,8 @@ test('two spiders bite the same fly: one catch, for the earlier bite, even if it
   assert.deepEqual(c.won, [])
   assert.deepEqual(c.lost, [[i, b.id]])
   for (const p of [a, b, c]) {
-    assert.equal(p.table.flies[i].kind, CAUGHT)
-    assert.equal(p.table.flies[i].by, b.id)
+    assert.equal(p.table.flies[i]!.kind, CAUGHT)
+    assert.equal(p.table.flies[i]!.by, b.id)
   }
 })
 test('only the host can settle a pending catch and the verdict pays once', () => {
@@ -222,10 +282,10 @@ test('only the host can settle a pending catch and the verdict pays once', () =>
     other = k.join()
   start(k)
   const i = still(player),
-    fly = player.table.flies[i]
+    fly = player.table.flies[i]!
   Object.assign(player.person, {at: fly.home, air: true})
   player.table.bite(i, k.t)
-  const verdict = {k: 'v', to: player.id, i, v: fly.v, by: player.id}
+  const verdict: VerdictEvent = {k: 'v', to: player.id, i, v: fly.v, by: player.id}
   player.table.hear(other.id, verdict, k.t)
   assert.ok(player.table.biting(i))
   assert.deepEqual(player.won, [])
@@ -242,7 +302,7 @@ test('a fly in the air is caught where the winner bit it, not where the first me
   start(k)
   const i = still(a),
     t = k.t - a.table.round.start,
-    r = {
+    r: FlyRecord = {
       v: 9,
       kind: FLY,
       t: t - 500,
@@ -259,7 +319,7 @@ test('a fly in the air is caught where the winner bit it, not where the first me
   for (const [p, ago] of [
     [c, 0],
     [b, 120],
-  ])
+  ] as [Guest, number][])
     a.table.hear(p.id, {k: 'c', n: 1, i, v: 9, t: t - ago}, k.t)
   k.run(300)
   const got = a.table.flies[i]
@@ -273,7 +333,7 @@ test('the host gets no head start on a fly that is contested', () => {
     b = k.join()
   start(k)
   const i = still(a),
-    at = a.table.flies[i].home
+    at = a.table.flies[i]!.home
   for (const p of [a, b]) Object.assign(p.person, {at, air: true})
   b.table.bite(i, k.t)
   k.run(32)
@@ -289,20 +349,20 @@ test('it goes on for days, and a bite counts for the host and for a guest howeve
     b = k.join()
   start(k)
   const {start: began} = a.table.round,
-    taken = []
+    taken: number[] = []
   for (const hours of [1 / 3, 5, 8 * 24])
     for (const p of [a, b]) {
       k.skip(Math.max(0, began + hours * 3_600_000 - k.t))
       k.run(1500)
       const i = a.table.flies.findIndex(
-        (r, i) => r && r.kind !== CAUGHT && k.t - began - r.t - r.dur > 400 && b.table.flies[i].v === r.v,
+        (r, i) => r && r.kind !== CAUGHT && k.t - began - r.t - r.dur > 400 && b.table.flies[i]!.v === r.v,
       )
       assert.ok(i >= 0)
-      Object.assign(p.person, {at: a.table.flies[i].home, air: true})
+      Object.assign(p.person, {at: a.table.flies[i]!.home, air: true})
       p.table.bite(i, k.t)
       k.run(900)
       assert.equal(p.won.at(-1), i, `${hours} hours`)
-      assert.equal(b.table.flies[i].by, p.id)
+      assert.equal(b.table.flies[i]!.by, p.id)
       Object.assign(p.person, {at: [9, 0, 9], air: false})
       taken.push(i)
     }
@@ -353,7 +413,7 @@ test('whoever comes in hunts at once, at any moment', () => {
   k.run(500)
   assert.ok(b.table.running(k.t))
   const i = b.table.flies.findIndex(r => r && r.kind !== CAUGHT && r.t + r.dur < k.t - b.table.round.start - 400)
-  Object.assign(b.person, {at: b.table.flies[i].home, air: true})
+  Object.assign(b.person, {at: b.table.flies[i]!.home, air: true})
   b.table.bite(i, k.t)
   k.run(900)
   assert.deepEqual(b.won, [i])
@@ -390,12 +450,12 @@ test('who is only in the menu never hosts, and holds nobody up', () => {
 })
 test('a bite counts once, however often it is claimed', () => {
   let deaf = false
-  const k = kitchen({lose: (from, to) => deaf && to === 2}),
-    a = k.join(),
-    b = k.join()
+  const k = kitchen({lose: (from, to) => deaf && to === 2})
+  k.join()
+  const b = k.join()
   start(k)
   const i = still(b)
-  Object.assign(b.person, {at: b.table.flies[i].home, air: true})
+  Object.assign(b.person, {at: b.table.flies[i]!.home, air: true})
   deaf = true
   b.table.bite(i, k.t)
   k.run(1000)
@@ -410,28 +470,28 @@ test('a bite just before a fly took off counts, one after it does not', () => {
   for (const [after, wins] of [
     [20, true],
     [400, false],
-  ]) {
+  ] as [after: number, wins: boolean][]) {
     const k = kitchen(),
       a = k.join(),
       b = k.join()
     start(k)
     const i = still(b),
-      home = b.table.flies[i].home,
-      v = b.table.flies[i].v
+      home = b.table.flies[i]!.home,
+      v = b.table.flies[i]!.v
     Object.assign(b.person, {at: home, air: true})
     Object.assign(a.person, {at: [home[0], home[1], home[2] + 0.02], speed: 0.2})
     let left = 0
     for (let n = 0; n < 150 && !left; n++) {
       k.run(16)
-      if (a.table.flies[i].v > v) left = 1
+      if (a.table.flies[i]!.v > v) left = 1
     }
     assert.ok(left, 'a running spider scared it off')
-    assert.equal(a.table.flies[i].v, v + 1)
-    assert.equal(a.table.flies[i].by, a.id)
-    a.table.hear(b.id, {k: 'c', n: 1, i, v, t: a.table.flies[i].t - 120 + after}, k.t)
+    assert.equal(a.table.flies[i]!.v, v + 1)
+    assert.equal(a.table.flies[i]!.by, a.id)
+    a.table.hear(b.id, {k: 'c', n: 1, i, v, t: a.table.flies[i]!.t - 120 + after}, k.t)
     Object.assign(a.person, {at: [9, 0, 9]})
     k.run(300)
-    assert.equal(a.table.flies[i].kind === CAUGHT, wins, `${after} ms`)
+    assert.equal(a.table.flies[i]!.kind === CAUGHT, wins, `${after} ms`)
   }
 })
 test('nobody catches a fly from the other end of the table', () => {
@@ -440,20 +500,20 @@ test('nobody catches a fly from the other end of the table', () => {
     b = k.join()
   start(k)
   const i = still(b),
-    [x, y, z] = b.table.flies[i].home
+    [x, y, z] = b.table.flies[i]!.home
   Object.assign(b.person, {at: [x + 0.4, y, z], air: true})
   b.table.bite(i, k.t)
   k.run(900)
   assert.deepEqual(b.won, [])
   assert.deepEqual(b.lost, [[i, 0]])
-  a.table.hear(77, {k: 'c', n: 1, i, v: a.table.flies[i].v, t: k.t - a.table.round.start}, k.t)
+  a.table.hear(77, {k: 'c', n: 1, i, v: a.table.flies[i]!.v, t: k.t - a.table.round.start}, k.t)
   k.run(300)
-  assert.notEqual(a.table.flies[i].kind, CAUGHT)
+  assert.notEqual(a.table.flies[i]!.kind, CAUGHT)
 })
 test('whoever comes late has the whole table within a moment', () => {
   const k = kitchen(),
-    a = k.join(),
-    b = k.join()
+    a = k.join()
+  k.join()
   start(k)
   k.run(30_000)
   const c = k.join()
@@ -463,7 +523,7 @@ test('whoever comes late has the whole table within a moment', () => {
   assert.ok(!c.table.hosting())
   assert.deepEqual(k.hosts, [a])
   a.table.flies.forEach((r, i) => {
-    if (k.t - a.table.round.start - r.t > 200) assert.deepEqual(pack(i, c.table.flies[i]), pack(i, r))
+    if (k.t - a.table.round.start - r!.t > 200) assert.deepEqual(pack(i, c.table.flies[i]!), pack(i, r!))
   })
 })
 test('with a third of the messages lost the tables still agree', () => {
@@ -479,8 +539,8 @@ test('with a third of the messages lost the tables still agree', () => {
   } = k
   assert.deepEqual(more, [], 'one host, even if it had to change')
   host.table.flies.forEach((r, i) => {
-    if (k.t - host.table.round.start - r.t > 6000)
-      for (const p of [a, b, c]) assert.deepEqual(pack(i, p.table.flies[i]), pack(i, r))
+    if (k.t - host.table.round.start - r!.t > 6000)
+      for (const p of [a, b, c]) assert.deepEqual(pack(i, p.table.flies[i]!), pack(i, r!))
   })
 })
 test('when the host drops the next one takes over and the round goes on', () => {
@@ -491,19 +551,19 @@ test('when the host drops the next one takes over and the round goes on', () => 
   start(k)
   k.run(8000)
   const {round} = b.table,
-    was = b.table.flies.map((r, i) => pack(i, r))
+    was = b.table.flies.map((r, i) => pack(i, r!))
   k.leave(a)
   k.run(400)
   assert.deepEqual(k.hosts, [b])
   assert.deepEqual(b.table.round, round)
   assert.ok(
-    b.table.flies.filter((r, i) => String(pack(i, r)) === String(was[i])).length > COUNT - 5,
+    b.table.flies.filter((r, i) => String(pack(i, r!)) === String(was[i])).length > COUNT - 5,
     'the flies stay where they were',
   )
   k.run(1500)
   assert.equal(c.table.host, b.id)
   const i = still(c)
-  Object.assign(c.person, {at: c.table.flies[i].home, air: true})
+  Object.assign(c.person, {at: c.table.flies[i]!.home, air: true})
   c.table.bite(i, k.t)
   k.run(900)
   assert.deepEqual(c.won, [i], 'the new host settles catches')
@@ -545,33 +605,33 @@ test('the swatter gets impatient with each of them by the time that one has been
     roam()
     if (a.table.strike && !first) first = k.t
   })
-  assert.equal(a.table.strike.who, b.id)
+  assert.equal(a.table.strike!.who, b.id)
   assert.ok(first - came >= CALM && first - came < CALM + 1500, `after ${first - came} ms`)
-  assert.ok(a.table.strike.speed < 1.2, 'and it is slow at first')
+  assert.ok(a.table.strike!.speed < 1.2, 'and it is slow at first')
   b.person.life = 2
-  const n = a.table.strike.n,
+  const n = a.table.strike!.n,
     again = k.t
   first = 0
   k.run(CALM - 100, roam)
-  assert.equal(a.table.strike.n, n)
+  assert.equal(a.table.strike!.n, n)
   k.run(3000, () => {
     roam()
-    if (a.table.strike.n > n && !first) first = k.t
+    if (a.table.strike!.n > n && !first) first = k.t
   })
   assert.ok(first > again + CALM - 50)
   a.person.hunting = false
   k.run(20_000)
   a.person.at = [0, 0.005, 0]
-  const m = a.table.strike.n
+  const m = a.table.strike!.n
   a.person.hunting = true
   b.person.hunting = false
   k.run(3000)
-  assert.equal(a.table.strike.n, m)
+  assert.equal(a.table.strike!.n, m)
 })
 test('for one that is out of sight the host strikes blind, and everybody knows at once where', () => {
-  const roof = at => Math.hypot(at[0] - 0.2, at[2] - 0.1) < 0.05,
-    search = (s, dt, covered, ready, at, seen, free) => {
-      const next = look(s.left ? s : Object.assign(s, untried()), dt, covered, ready, () =>
+  const roof = (at: Point) => Math.hypot(at[0] - 0.2, at[2] - 0.1) < 0.05,
+    search: Searcher = (s, dt, covered, ready, at, seen, free) => {
+      const next = look(s.left ? (s as Search) : Object.assign(s, untried()), dt, covered, ready, () =>
         places(at, seen, {random: dice(3), free}),
       )
       return next && {...next, top: 0.04, speed: BLIND}
@@ -581,14 +641,14 @@ test('for one that is out of sight the host strikes blind, and everybody knows a
     b = k.join({at: [0.2, 0.005, 0.1]}),
     came = k.t
   let t = 0
-  const seen = [],
-    heard = []
+  const seen: Glimpse[] = [],
+    heard: Glimpse[] = []
   const roam = () => {
     a.person.at = [Math.sin((t += 0.01)) * 0.5, 0.005, -0.3]
     for (const [p, all] of [
       [a, seen],
       [b, heard],
-    ]) {
+    ] as [Guest, Glimpse[]][]) {
       const w = p.table.strike
       if (w && all.at(-1)?.n !== w.n) all.push({...w, now: k.t, blind: !!w.locked})
     }
@@ -618,7 +678,7 @@ test('for one that is out of sight the host strikes blind, and everybody knows a
   for (const w of seen.slice(n))
     if (Math.hypot(w.at[0] - 0.2, w.at[2] - 0.1) > 0.03)
       assert.ok(Math.hypot(w.at[0] - 0.2, w.at[2] - 0.2) >= 0.25, w.at.join(' '))
-  assert.equal(c.table.strike.n, a.table.strike.n)
+  assert.equal(c.table.strike!.n, a.table.strike!.n)
 })
 test('a correction of the clock does not hold up the search', () => {
   for (const jump of [-20_000, 20_000]) {
@@ -641,8 +701,8 @@ test('a correction of the clock does not hold up the search', () => {
 })
 test('whoever runs out in the middle of the search gets a blow that follows', () => {
   let out = false
-  const search = (s, dt, covered, ready, at) => {
-    const next = look(s.left ? s : Object.assign(s, untried()), dt, covered, ready, () => places(at))
+  const search: Searcher = (s, dt, covered, ready, at) => {
+    const next = look(s.left ? (s as Search) : Object.assign(s, untried()), dt, covered, ready, () => places(at))
     return next && {...next, top: 0, speed: BLIND}
   }
   const k = kitchen({exposed: () => out, search}),
@@ -655,14 +715,13 @@ test('whoever runs out in the middle of the search gets a blow that follows', ()
     }
   })
   assert.ok(out)
-  const all = []
+  const all: [locked: boolean, t: number][] = []
   out = false
   a.person.life = 2
-  a.table.strike.n
-  let last = a.table.strike.n,
+  let last = a.table.strike!.n,
     ran = 0
   k.run(CALM + 14_000, () => {
-    const w = a.table.strike
+    const w = a.table.strike!
     if (w.n !== last) {
       last = w.n
       all.push([!!w.locked, k.t])
@@ -697,18 +756,18 @@ test('the swatter waits for whoever is still learning, whoever hosts', () => {
   const i = b.table.guiding(b.id)
   assert.ok(i >= 0, 'it knows which fly sits there for it')
   assert.equal(a.table.guiding(b.id), i)
-  assert.deepEqual(b.table.flies[i].home, [0.35, 0.004, 0.1])
+  assert.deepEqual(b.table.flies[i]!.home, [0.35, 0.004, 0.1])
   assert.equal(b.table.guiding(a.id), -1)
   k.run(35_000, roam)
   assert.equal(a.table.strike, null)
   b.person.learning = false
   const now = k.t
   k.run(CALM + 3000, roam)
-  assert.equal(a.table.strike.who, b.id)
+  assert.equal(a.table.strike!.who, b.id)
   assert.ok(first - now >= CALM - 50, `after ${first - now} ms`)
-  assert.ok(a.table.strike.speed < 0.9, 'and it is slow at first')
+  assert.ok(a.table.strike!.speed < 0.9, 'and it is slow at first')
   assert.equal(b.table.guiding(b.id), -1)
-  const s = {
+  const s: Report = {
     t: 5,
     at: [0, 0, 0],
     q: [0, 0, 0, 1],
@@ -725,11 +784,11 @@ test('the swatter waits for whoever is still learning, whoever hosts', () => {
     caught: 0,
     colour: 1,
   }
-  for (const learning of [true, false]) assert.equal(unpackState(packState({...s, learning}), 5).learning, learning)
-  assert.equal(unpackState(packState(s), 5).learning, false)
+  for (const learning of [true, false]) assert.equal(unpackState(packState({...s, learning}), 5)!.learning, learning)
+  assert.equal(unpackState(packState(s), 5)!.learning, false)
 })
 test('where a beginner looks travels along, and the relay and older versions notice nothing', () => {
-  const s = {
+  const s: Report = {
       t: 5,
       at: [0, 0, 0],
       q: [0.5, -0.5, 0.5, 0.5],
@@ -746,16 +805,16 @@ test('where a beginner looks travels along, and the relay and older versions not
       caught: 0,
       colour: 1,
     },
-    plain = unpackState(packState(s), 5)
+    plain = unpackState(packState(s), 5)!
   assert.equal(plain.look, null)
   for (let look = -3.2; look < 3.2; look += 0.05)
     for (const q of [s.q, [0, 0.6, 0, 0.8], [0.1, -0.7, 0.7, 0.1]]) {
       const row = packState({...s, q, look}),
-        got = unpackState(row, 5),
+        got = unpackState(row, 5)!,
         size = Math.hypot(...row.slice(4, 8)),
-        whole = unpackState(packState({...s, q}), 5)
+        whole = unpackState(packState({...s, q}), 5)!
       assert.ok(
-        Math.abs(Math.atan2(Math.sin(got.look - look), Math.cos(got.look - look))) < 0.09,
+        Math.abs(Math.atan2(Math.sin(got.look! - look), Math.cos(got.look! - look))) < 0.09,
         look + ' came as ' + got.look,
       )
       assert.ok(size >= 900 && size <= 1100 && row.every(Number.isInteger), 'the relay refuses it')
@@ -780,14 +839,14 @@ test('no recording ends under the swatter right next to somebody who is still le
     [true, [0.15, 0.005, 0.2], 0],
     [true, [0.6, 0.005, 0.2], 1],
     [false, [0.15, 0.005, 0.2], 1],
-  ]) {
+  ] as [learning: boolean, at: Point, falls: number][]) {
     const k = createTable({
         random: dice(3),
         send() {},
         seat: i => ({home: [i * 0.05 - 0.8, 0.004, -0.4], up: [0, 1, 0]}),
         cast: () => ({catches: [], blows: [{by: 9e8, t: 9000, at: [0.1, 0.004, 0.2]}]}),
       }),
-      all = [
+      all: Hunter[] = [
         {id: 1, life: 1, away: false, hunting: true, learning, at, speed: 0, air: false, level: 1},
         {id: 9e8, recorded: true, hunting: true, at: [0.1, 0.004, 0.2], speed: 0, air: false, level: 1},
       ]
@@ -803,7 +862,7 @@ test('no recording ends under the swatter right next to somebody who is still le
   }
 })
 test('somebody new always has a fly in plain sight, which puts up with more', () => {
-  const spots = [
+  const spots: Point[] = [
     [0.2, 0.004, 0.1],
     [0.25, 0.004, 0.05],
   ]
@@ -815,7 +874,7 @@ test('somebody new always has a fly in plain sight, which puts up with more', ()
     seat: (i, how, away, was, goal) => ({home: goal?.home || [i * 0.05 - 0.8, 0.004, -0.4], up: [0, 1, 0]}),
   })
   let t = 1e6
-  const me = {
+  const me: Hunter = {
       id: 1,
       life: 1,
       away: false,
@@ -826,17 +885,17 @@ test('somebody new always has a fly in plain sight, which puts up with more', ()
       air: false,
       level: 1,
     },
-    run = ms => {
+    run = (ms: number) => {
       for (const end = t + ms; t < end;) k.step((t += 16), [me])
     },
-    there = at => k.flies.filter(r => r.kind !== CAUGHT && String(r.home) === String(at)).length
+    there = (at: Point) => k.flies.filter(r => r!.kind !== CAUGHT && String(r!.home) === String(at)).length
   k.arrive(1, [], t)
   run(16)
   assert.equal(there(spots[0]), 1, 'it sits there from the start')
   run(30_000)
   assert.equal(there(spots[0]), 1)
   assert.equal(asked, 1, 'and stays')
-  const bot = {
+  const bot: Hunter = {
     id: 9e8,
     life: 1,
     recorded: true,
@@ -863,10 +922,10 @@ test('somebody new always has a fly in plain sight, which puts up with more', ()
   assert.equal(asked, 2, 'nobody else gets one')
 })
 test('a novice keeps getting flies in plain sight after the first catch, and so does anybody who goes without for long', () => {
-  const near = [0.2, 0.004, 0.1],
+  const near: Point = [0.2, 0.004, 0.1],
     build = () => {
       let asked = 0
-      const k = createTable({
+      const k: Table & {way?: Point | null} = createTable({
         random: dice(3),
         send() {},
         ahead: (at, way) => {
@@ -883,7 +942,7 @@ test('a novice keeps getting flies in plain sight after the first catch, and so 
         },
       }
     }
-  const me = more => ({
+  const me = (more: Partial<Hunter>): Hunter => ({
     id: 1,
     life: 1,
     away: false,
@@ -897,12 +956,12 @@ test('a novice keeps getting flies in plain sight after the first catch, and so 
     ...more,
   })
   const at = 1e6,
-    there = k => k.flies.filter(r => r.kind !== CAUGHT && String(r.home) === String(near)).length
+    there = (k: Table) => k.flies.filter(r => r!.kind !== CAUGHT && String(r!.home) === String(near)).length
   {
     const n = build(),
       p = me({novice: true, caught: 1})
     let t = at
-    const run = ms => {
+    const run = (ms: number) => {
       for (const end = t + ms; t < end;) n.k.step((t += 16), [p])
     }
     n.k.arrive(1, [], t)
@@ -922,7 +981,7 @@ test('a novice keeps getting flies in plain sight after the first catch, and so 
     const n = build(),
       p = me({caught: 5})
     let t = at
-    const run = ms => {
+    const run = (ms: number) => {
       for (const end = t + ms; t < end;) n.k.step((t += 16), [p])
     }
     n.k.arrive(1, [], t)
@@ -942,7 +1001,7 @@ test('a novice keeps getting flies in plain sight after the first catch, and so 
     const n = build(),
       p = me({novice: true, caught: 1})
     let t = at
-    const run = ms => {
+    const run = (ms: number) => {
       for (const end = t + ms; t < end;) n.k.step((t += 16), [p])
     }
     n.k.arrive(1, [], t)
@@ -961,7 +1020,7 @@ test('a novice keeps getting flies in plain sight after the first catch, and so 
   }
 })
 test('recorded rivals come while one is alone, one after the other, and not while somebody else is here', () => {
-  const asked = [],
+  const asked: number[] = [],
     k = createTable({
       send() {},
       seat: () => ({home: [0.4, 0.004, 0.3], up: [0, 1, 0]}),
@@ -971,9 +1030,9 @@ test('recorded rivals come while one is alone, one after the other, and not whil
       },
     })
   let t = 1e6
-  const me = {id: 1, life: 1, hunting: true, at: [9, 0, 9], speed: 0, air: false, level: 1},
-    tape = {id: 9e8, recorded: true, hunting: true, at: [0, 0, 0], speed: 0, air: false, level: 1},
-    run = (ms, ...more) => {
+  const me: Hunter = {id: 1, life: 1, hunting: true, at: [9, 0, 9], speed: 0, air: false, level: 1},
+    tape: Hunter = {id: 9e8, recorded: true, hunting: true, at: [0, 0, 0], speed: 0, air: false, level: 1},
+    run = (ms: number, ...more: Hunter[]) => {
       for (const end = t + ms; t < end;) k.step((t += 16), [me, ...more])
     }
   k.arrive(1, [], t)
@@ -1004,15 +1063,15 @@ test('the swatter goes for whoever sits still, and all agree on where it lands',
   k.run(30_000, () => {
     a.person.at = [Math.sin((t += 0.01)) * 0.5, 0.005, 0]
   })
-  const s = a.table.strike
+  const s = a.table.strike!
   assert.ok(s)
   assert.equal(s.who, b.id)
-  assert.equal(b.table.strike.n, s.n)
+  assert.equal(b.table.strike!.n, s.n)
   a.table.lock(s.n, [0, 0, 0])
   assert.equal(s.locked, null, 'only the one it is after may say')
   b.table.lock(s.n, [0.21, 0, 0.12])
   k.run(200)
-  assert.deepEqual(a.table.strike.locked, [0.21, 0, 0.12])
+  assert.deepEqual(a.table.strike!.locked, [0.21, 0, 0.12])
 })
 test('the host stays under the limits of the server', () => {
   const k = kitchen(),
@@ -1033,7 +1092,7 @@ test('the host stays under the limits of the server', () => {
     )
 })
 test('other spiders are drawn between places they were at', () => {
-  const pose = (t, x, more) =>
+  const pose = (t: number, x: number, more?: Partial<Report>) =>
     unpackState(
       packState({
         t,
@@ -1054,7 +1113,7 @@ test('other spiders are drawn between places they were at', () => {
         ...more,
       }),
       t + 40,
-    )
+    )!
   assert.equal(
     packState({
       at: [0, 0, 0],
@@ -1078,18 +1137,18 @@ test('other spiders are drawn between places they were at', () => {
   assert.equal(a.here, true)
   const track = createTrack(),
     r = dice(3)
-  let last = null,
+  let last: number | null = null,
     worst = 0
-  const box = []
+  const box: {at: number; p: Snapshot}[] = []
   for (let n = 0; n < 90; n++) if (n % 5) box.push({at: t0 + n * 66 + 90 + r() * 40, p: pose(t0 + n * 66, n * 0.0132)})
   for (let t = t0 + 200; t < t0 + 5500; t += 16) {
     while (box[0]?.at <= t) {
-      const {p} = box.shift()
+      const {p} = box.shift()!
       track.push(p, t)
     }
-    const p = track.at(t)
+    const p = track.at(t)!
     if (t > t0 + 1500) {
-      worst = Math.max(worst, Math.abs(p.at[0] - last))
+      worst = Math.max(worst, Math.abs(p.at[0] - last!))
       assert.ok(p.speed < 0.3)
     }
     last = p.at[0]
@@ -1099,9 +1158,9 @@ test('other spiders are drawn between places they were at', () => {
   const far = createTrack()
   far.push(pose(t0, 0), t0 + 50)
   far.push(pose(t0 + 66, 0.6), t0 + 116)
-  assert.equal(far.at(t0 + 66 + far.lag - 5).cut, true, 'a new start is a cut, not a glide')
+  assert.equal(far.at(t0 + 66 + far.lag - 5)!.cut, true, 'a new start is a cut, not a glide')
   assert.deepEqual(between([0, 0, 0, 1], [0, 0, 0, -1], 0.5).map(Math.abs), [0, 0, 0, 1])
-  for (const bad of [null, [1], Array(STATE).fill('1'), [0, 9e9, ...Array(STATE - 2).fill(0)]])
+  for (const bad of [null, [1], Array(STATE).fill('1'), [0, 9e9, ...Array<number>(STATE - 2).fill(0)]])
     assert.equal(unpackState(bad, 0), null)
 })
 test('the clock follows the least late message', () => {
@@ -1125,8 +1184,8 @@ test('only what the protocol allows gets in', () => {
     '{"t":"what"}',
   ])
     assert.equal(read(bad), null)
-  assert.deepEqual(read('{"t":"snap","time":5,"players":[["a",1,2],["!",3]]}').players, [[10, [1, 2]]])
-  assert.equal(read('{"t":"join","player":{"id":"z","name":"Mia"}}').player.id, 35)
+  assert.deepEqual((read('{"t":"snap","time":5,"players":[["a",1,2],["!",3]]}') as Snap).players, [[10, [1, 2]]])
+  assert.equal((read('{"t":"join","player":{"id":"z","name":"Mia"}}') as Join).player.id, 35)
   assert.equal(roomOf("Mia & Bo's table!"), 'mia-bo-s-table')
   assert.equal(worldOf("Mia & Bo's table!"), 'mia-bo-s-table-s')
   for (const all of ['', null, 'Kitchen', 'breakfast'])
@@ -1134,10 +1193,10 @@ test('only what the protocol allows gets in', () => {
   assert.match(worldOf('ü'.repeat(80) + 'x'.repeat(80)), /^[a-z0-9-]{1,32}$/)
 })
 test('no ticket, no connection', async () => {
-  const win = {location: {search: '?room=x&mp=ws://127.0.0.1:1/v1/spider-simulator'}}
+  const win: TicketWindow = {location: {search: '?room=x&mp=ws://127.0.0.1:1/v1/spider-simulator'}}
   win.parent = win
   assert.equal(await ticket(win), null, 'a shipped game takes no server from its address')
-  assert.equal((await ticket(win, {dev: true})).server, 'ws://127.0.0.1:1/v1/spider-simulator')
+  assert.equal((await ticket(win, {dev: true}))!.server, 'ws://127.0.0.1:1/v1/spider-simulator')
   assert.equal(
     await ticket({location: {search: ''}, OWA: {realtime: {session: async () => ({server: 'http://x', ticket: 't'})}}}),
     null,
@@ -1156,14 +1215,14 @@ test('no ticket, no connection', async () => {
     null,
   )
   let opened = 0
-  const said = []
+  const said: string[] = []
   await createWire({
     world: 'x',
     session: async () => null,
     on: {status: s => said.push(s), message() {}},
     open: () => {
       opened++
-      return {}
+      return {} as Line
     },
   }).connect()
   assert.equal(opened, 0)
@@ -1171,9 +1230,9 @@ test('no ticket, no connection', async () => {
 })
 test('a missed arcade ticket at boot retries without reloading or opening two sockets', async t => {
   t.mock.timers.enable({apis: ['setTimeout']})
-  const said = [],
-    out = []
-  const socket = {readyState: 1, send: data => out.push(JSON.parse(data)), close() {}}
+  const said: string[] = [],
+    out: ClientMessage[] = []
+  const socket: Line = {readyState: 1, send: data => out.push(JSON.parse(data) as ClientMessage), close() {}}
   let attempts = 0,
     opened = 0
   const wire = createWire({
@@ -1190,18 +1249,18 @@ test('a missed arcade ticket at boot retries without reloading or opening two so
   assert.equal(opened, 0)
   t.mock.timers.tick(1000)
   await Promise.resolve()
-  socket.onopen()
-  socket.onmessage({data: JSON.stringify({t: 'welcome', id: '1', players: []})})
+  socket.onopen!()
+  socket.onmessage!({data: JSON.stringify({t: 'welcome', id: '1', players: []})})
   t.mock.timers.tick(30000)
   assert.deepEqual(said, ['connecting', 'offline', 'connecting', 'online'])
   assert.equal(opened, 1)
-  assert.equal(out[0].ticket, 'fresh')
+  assert.equal((out[0] as Hello).ticket, 'fresh')
   wire.close()
 })
 test('arcade retries go on behind the hunt, and stop on teardown', async t => {
   t.mock.timers.enable({apis: ['setTimeout']})
   for (const stop of [true, false]) {
-    const said = []
+    const said: string[] = []
     let asked = 0
     const wire = createWire({
       world: 'kitchen-s',
@@ -1231,12 +1290,12 @@ test('arcade retries go on behind the hunt, and stop on teardown', async t => {
     wire.close()
   }
 })
-function relay(t, how) {
+function relay(t: TestContext, how: Network) {
   t.mock.timers.enable({apis: ['setTimeout']})
   let clock = 0
-  const said = [],
-    heard = [],
-    sockets = [],
+  const said: string[] = [],
+    heard: ServerMessage[] = [],
+    sockets: Socket[] = [],
     net = {how}
   const wire = createWire({
     world: 'x',
@@ -1245,24 +1304,24 @@ function relay(t, how) {
     session: async () => ({server: 'wss://a', ticket: 'owa1.a.b'}),
     on: {status: (s, room, alone) => said.push(alone ? 'alone' : s), message: m => heard.push(m)},
     open() {
-      const s = {
+      const s: Socket = {
         readyState: 0,
         sent: [],
         send(m) {
-          this.sent.push(JSON.parse(m))
+          this.sent.push(JSON.parse(m) as ClientMessage)
         },
         close() {
           if (this.readyState === 3) return
           this.readyState = 3
-          this.onclose({code: 1006})
+          this.onclose!({code: 1006})
         },
       }
       sockets.push(s)
       if (net.how === 'open')
         queueMicrotask(() => {
           s.readyState = 1
-          s.onopen()
-          s.onmessage({data: JSON.stringify({t: 'welcome', id: '7', room: 'kitchen-s', players: []})})
+          s.onopen!()
+          s.onmessage!({data: JSON.stringify({t: 'welcome', id: '7', room: 'kitchen-s', players: []})})
         })
       return s
     },
@@ -1273,7 +1332,7 @@ function relay(t, how) {
     heard,
     sockets,
     net,
-    async pass(ms) {
+    async pass(ms: number) {
       for (let n = 0; n < ms; n += 500) {
         clock += 500
         t.mock.timers.tick(500)
@@ -1294,7 +1353,7 @@ test('a dead line the browser does not report as closed is given up all the same
   assert.equal(r.sockets.length, 2)
   r.net.how = 'open'
   dead.readyState = 3
-  dead.onclose({code: 1006})
+  dead.onclose!({code: 1006})
   assert.equal(r.sockets.length, 2, 'its end is no news by then')
   await r.pass(WELCOME + 3000)
   assert.deepEqual(r.said, ['connecting', 'alone', 'online'])
@@ -1306,7 +1365,7 @@ test('who hunts alone tells the relay nothing but hello before it has let them i
   await r.wire.connect()
   const s = r.sockets[0]
   s.readyState = 1
-  s.onopen()
+  s.onopen!()
   await r.pass(PATIENCE)
   assert.ok(r.wire.alone)
   assert.equal(r.wire.state([1]), false)
@@ -1314,7 +1373,7 @@ test('who hunts alone tells the relay nothing but hello before it has let them i
     s.sent.map(m => m.t),
     ['hello'],
   )
-  s.onmessage({data: JSON.stringify({t: 'welcome', id: '7', room: 'kitchen-s', players: []})})
+  s.onmessage!({data: JSON.stringify({t: 'welcome', id: '7', room: 'kitchen-s', players: []})})
   assert.ok(!r.wire.alone)
   assert.equal(r.wire.state([1]), true)
   assert.deepEqual(
@@ -1342,7 +1401,7 @@ test('a network that swallows the connection does not keep anybody from hunting'
   r.net.how = 'open'
   await r.pass(WELCOME + 3000)
   assert.deepEqual(r.said, ['connecting', 'alone', 'online'])
-  assert.equal(r.heard.at(-1).id, 7)
+  assert.equal((r.heard.at(-1) as Welcome).id, 7)
   assert.ok(!r.wire.alone)
   r.wire.close()
 })
@@ -1364,11 +1423,11 @@ test('a full kitchen opens for one until there is room, a newer tab or version e
     [4503, 'alone'],
     [4409, 'elsewhere'],
     [4426, 'refused'],
-  ]) {
+  ] as [code: number, end: string][]) {
     const r = relay(t, 'silent')
     await r.wire.connect()
     r.sockets[0].readyState = 3
-    r.sockets[0].onclose({code})
+    r.sockets[0].onclose!({code})
     assert.equal(r.said.at(-1), end)
     await r.pass(29_000)
     assert.equal(r.sockets.length, 1)
@@ -1380,10 +1439,10 @@ test('a full kitchen opens for one until there is room, a newer tab or version e
   }
 })
 test('says hello the way the server wants it, and holds back before the limit', async () => {
-  const out = [],
-    said = []
+  const out: ClientMessage[] = [],
+    said: string[] = []
   let t = 0
-  const socket = {readyState: 1, send: m => out.push(JSON.parse(m)), close() {}},
+  const socket: Line = {readyState: 1, send: m => out.push(JSON.parse(m) as ClientMessage), close() {}},
     w = createWire({
       world: 'x',
       session: async () => ({server: 'wss://a', ticket: 'owa1.a.b'}),
@@ -1392,29 +1451,28 @@ test('says hello the way the server wants it, and holds back before the limit', 
       on: {status: s => said.push(s), message() {}},
     })
   await w.connect()
-  socket.onopen()
+  socket.onopen!()
   assert.deepEqual(out, [{t: 'hello', v: 1, ticket: 'owa1.a.b', world: 'x', profile: {}}])
   for (let i = 0; i < 40; i++) w.event({k: 'x'})
   assert.equal(out.length, 1 + EVENTS)
   t = 1001
   assert.ok(w.event({k: 'x'}))
-  socket.onclose({code: 4409})
+  socket.onclose!({code: 4409})
   assert.equal(said.at(-1), 'elsewhere')
 })
 test('somebody who leaves the page hangs up, and comes back when the page does', async () => {
-  const said = []
-  let opened = 0,
-    socket
-  const open = () => {
+  const said: string[] = []
+  let opened = 0
+  const open = (): Line => {
     opened++
-    return (socket = {
+    return {
       readyState: 1,
       send() {},
       close() {
         this.readyState = 3
-        this.onclose({code: 1005})
+        this.onclose!({code: 1005})
       },
-    })
+    }
   }
   const w = createWire({
     world: 'x',
@@ -1477,7 +1535,7 @@ test('back from a lost connection, nobody keeps flies that only they had', () =>
   const k = kitchen(),
     a = k.join(),
     b = k.join(),
-    at = [0.3, 0.005, 0]
+    at: Point = [0.3, 0.005, 0]
   start(k)
   k.run(9000)
   b.table.arrive(b.id, [], k.t)
@@ -1489,7 +1547,7 @@ test('back from a lost connection, nobody keeps flies that only they had', () =>
   k.all.delete(b.id)
   k.run(t - k.t)
   k.all.set(b.id, b)
-  assert.ok(b.table.flies.some((r, i) => r.v > a.table.flies[i].v))
+  assert.ok(b.table.flies.some((r, i) => r!.v > a.table.flies[i]!.v))
   b.person.at = [9, 0, 9]
   b.table.arrive(b.id, [a.id], k.t)
   a.table.greet()
@@ -1497,7 +1555,7 @@ test('back from a lost connection, nobody keeps flies that only they had', () =>
   assert.deepEqual(k.hosts, [a])
   assert.deepEqual(b.table.round, a.table.round)
   a.table.flies.forEach((r, i) => {
-    if (k.t - a.table.round.start - r.t > 400) assert.deepEqual(pack(i, b.table.flies[i]), pack(i, r))
+    if (k.t - a.table.round.start - r!.t > 400) assert.deepEqual(pack(i, b.table.flies[i]!), pack(i, r!))
   })
 })
 test('who takes over before hearing of every fly lets new ones in for the rest', () => {
@@ -1515,12 +1573,12 @@ test('who takes over before hearing of every fly lets new ones in for the rest',
   assert.equal(b.table.round.n, 1)
   assert.equal(b.table.flies.filter(Boolean).length, COUNT)
 })
-const hide = (k, p) => {
+const hide = (k: Kitchen, p: Guest) => {
     p.person.away = true
     k.run(16)
     p.asleep = true
   },
-  back = p => {
+  back = (p: Guest) => {
     p.person.away = p.asleep = false
   }
 test('who comes back from another tab joins the kitchen that is running, and does not bring back the old one', () => {
@@ -1577,14 +1635,14 @@ test('who hosts again after a lost connection does not judge by bites from befor
   k.leave(a)
   a.table.arrive(a.id, [], k.t)
   let t = k.t
-  const alone = ms => {
+  const alone = (ms: number) => {
       for (const end = t + ms; t < end;) a.table.step((t += 16), [a.person])
     },
-    ate = new Set()
+    ate = new Set<string>()
   for (let n = 0; n < 12; n++) {
     const i = a.table.flies.findIndex(r => r && r.kind !== CAUGHT && t > a.table.round.start + r.t + r.dur)
-    a.person.at = a.table.flies[i].home
-    ate.add(i + '.' + a.table.flies[i].v)
+    a.person.at = a.table.flies[i]!.home
+    ate.add(i + '.' + a.table.flies[i]!.v)
     a.table.bite(i, t)
     alone(250)
     a.person.at = [9, 0, 9]
@@ -1609,9 +1667,9 @@ test('who hosts again after a lost connection does not judge by bites from befor
       (r, i) => r && r.kind !== CAUGHT && k.t > c.table.round.start + r.t + r.dur + 200 && ate.has(i + '.' + r.v),
     )
     if (i < 0) continue
-    ate.delete(i + '.' + c.table.flies[i].v)
+    ate.delete(i + '.' + c.table.flies[i]!.v)
     same++
-    c.person.at = c.table.flies[i].home
+    c.person.at = c.table.flies[i]!.home
     const {length} = c.won
     c.table.bite(i, k.t)
     k.run(700)
@@ -1620,7 +1678,7 @@ test('who hosts again after a lost connection does not judge by bites from befor
   }
   assert.ok(same > 0)
 })
-const claims = {
+const claims: Record<string, (k: Kitchen, a: Guest) => Omit<BeatEvent, 'k'>> = {
   'a number nobody can top': (k, a) => ({h: 1e15, n: 1, s: a.table.round.start, f: []}),
   'the highest number there is': (k, a) => ({h: 1e6, n: 1, s: a.table.round.start, f: []}),
   'a kitchen that begins in years': (k, a) => ({h: a.table.term + 5, n: 1, s: k.t + 1e12, f: []}),
@@ -1630,13 +1688,13 @@ const claims = {
     h: a.table.term + 5,
     n: 1,
     s: a.table.round.start,
-    f: a.table.flies.map((r, i) => pack(i, {...r, v: 9e8, kind: FLY, t: 9e8, dur: 9e8})),
+    f: a.table.flies.map((r, i) => pack(i, {...r!, v: 9e8, kind: FLY, t: 9e8, dur: 9e8})),
   }),
   'flies with the highest number': (k, a) => ({
     h: a.table.term + 5,
     n: 1,
     s: a.table.round.start,
-    f: a.table.flies.map((r, i) => pack(i, {...r, v: 1e6})),
+    f: a.table.flies.map((r, i) => pack(i, {...r!, v: 1e6})),
   }),
   'a swatter with the highest number': (k, a) => ({
     h: a.table.term + 5,
@@ -1659,7 +1717,7 @@ for (const [what, bad] of Object.entries(claims))
     k.run(100)
     k.leave(d)
     k.run(9000)
-    const e = k.join()
+    k.join()
     k.run(16_000)
     assert.equal(k.hosts.length, 1)
     const [h] = k.hosts
@@ -1670,7 +1728,7 @@ for (const [what, bad] of Object.entries(claims))
     for (const p of k.all.values())
       h.table.flies.forEach((r, i) => {
         assert.ok(r && r.t < k.t - h.table.round.start + 1000 && r.dur < 10_000, 'a fly that never lands')
-        if (k.t - h.table.round.start - r.t > 700) assert.deepEqual(pack(i, p.table.flies[i]), pack(i, r))
+        if (k.t - h.table.round.start - r!.t > 700) assert.deepEqual(pack(i, p.table.flies[i]!), pack(i, r!))
       })
     k.leave(h)
     k.run(2500)
@@ -1678,7 +1736,7 @@ for (const [what, bad] of Object.entries(claims))
     for (const p of k.all.values()) p.person.at = [0.2, 0.005, 0.1]
     k.run(40_000)
     const seen = [...k.all.values()].map(p => p.table.strike?.n)
-    assert.ok(seen[0] > 0 && seen[0] <= 1e6 && new Set(seen).size === 1, 'swatters ' + seen)
+    assert.ok(seen[0]! > 0 && seen[0]! <= 1e6 && new Set(seen).size === 1, 'swatters ' + seen)
   })
 test('a bad swatter is refused at once, and flies with the highest number do not outlast a lost connection', () => {
   const k = kitchen(),
@@ -1688,20 +1746,21 @@ test('a bad swatter is refused at once, and flies with the highest number do not
   start(k)
   k.run(4000)
   const {start: begun} = a.table.round,
-    say = (p, more) => p.table.hear(d.id, {k: 'b', h: a.table.term + 5, n: 1, s: begun, f: [], ...more}, k.t)
+    say = (p: Guest, more: Partial<BeatEvent>) =>
+      p.table.hear(d.id, {k: 'b', h: a.table.term + 5, n: 1, s: begun, f: [], ...more}, k.t)
   const was = a.table.strike
   for (const w of [
     [1e9, 1, 100, 100, 0, 0, 0, 0],
     [5, 1, 9e8, 100, 0, 0, 0, 0],
     [0, 1, 100, 100, 0, 0, 0, 0],
-  ]) {
+  ] as PackedBlow[]) {
     say(a, {w})
     assert.equal(a.table.strike, was)
   }
   say(a, {w: [7, 1, k.t - begun + 120, 100, 0, 0, 0, 0]})
-  assert.equal(a.table.strike.n, 7)
-  say(b, {f: b.table.flies.map((r, i) => pack(i, {...r, v: 1e6}))})
-  assert.equal(b.table.flies[3].v, 1e6)
+  assert.equal(a.table.strike!.n, 7)
+  say(b, {f: b.table.flies.map((r, i) => pack(i, {...r!, v: 1e6}))})
+  assert.equal(b.table.flies[3]!.v, 1e6)
   k.leave(d)
   k.leave(a)
   k.leave(b)
@@ -1712,7 +1771,7 @@ test('a bad swatter is refused at once, and flies with the highest number do not
   k.run(25_000)
   assert.deepEqual(k.hosts, [b])
   b.table.flies.forEach((r, i) => {
-    assert.ok(r.v < 1e3)
-    if (k.t - b.table.round.start - r.t > 700) assert.deepEqual(pack(i, c.table.flies[i]), pack(i, r))
+    assert.ok(r!.v < 1e3)
+    if (k.t - b.table.round.start - r!.t > 700) assert.deepEqual(pack(i, c.table.flies[i]!), pack(i, r!))
   })
 })

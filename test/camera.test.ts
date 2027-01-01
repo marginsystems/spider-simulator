@@ -1,11 +1,12 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {createCamera} from '../src/camera.ts'
+import type {FilmedGame} from '../src/camera.ts'
 import {createOrbit} from '../src/orbit.ts'
 import {createPlayer, EDGE} from '../src/player.ts'
+import type {Mode} from '../src/player.ts'
 import {createSpider} from '../src/spider.ts'
 import {createView} from '../src/view.ts'
 import {NOTES} from '../src/notes.ts'
@@ -20,7 +21,7 @@ function set(aspect = 16 / 9, bvh = flat) {
     cam = createCamera(camera, orbit),
     player = createPlayer(bvh, nothing),
     view = createView(bvh),
-    game = {screen: 'menu', note: 0, over: 0, look: 0, shake: 0}
+    game = {screen: 'menu', note: 0, over: 0, look: 0, shake: 0} as FilmedGame
   let clock = 0
   player.reset()
   player.pos.set(0, 0.0052, 0)
@@ -28,7 +29,7 @@ function set(aspect = 16 / 9, bvh = flat) {
   spider.root.quaternion.copy(player.orientation)
   spider.plant(player.surface)
   spider.root.updateMatrixWorld(true)
-  const run = (seconds, each = () => {}) => {
+  const run = (seconds: number, each = () => {}) => {
     for (let t = 0; t < seconds; t += STEP) {
       clock += STEP
       cam.frame(STEP, STEP, {game, player, spider, view, bvh, clock})
@@ -49,7 +50,7 @@ function set(aspect = 16 / 9, bvh = flat) {
 for (const [name, aspect] of [
   ['wide', 16 / 9],
   ['tall', 9 / 19],
-])
+] as const)
   test('from page to page the lens never goes through the animal or the table: ' + name, () => {
     const s = set(aspect)
     s.run(1)
@@ -74,7 +75,7 @@ for (const [name, aspect] of [
 test('the animal is in the picture in the menu, in play and at the end', () => {
   for (const aspect of [16 / 9, 9 / 19]) {
     const s = set(aspect)
-    for (const screen of ['menu', 'play', 'over']) {
+    for (const screen of ['menu', 'play', 'over'] as const) {
       s.game.screen = screen
       s.run(2.5)
       const p = s.shown()
@@ -90,15 +91,15 @@ test('My spider shows the whole animal beside the words, and above them on a tal
     [4 / 3, true, false, 0.56],
     [9 / 19, false, true, 0.43],
     [760 / 900, false, true, 0.43],
-  ]) {
+  ] as [aspect: number, right: boolean, up: boolean, free: number][]) {
     const s = set(aspect)
     s.run(1)
     s.game.free = free
     s.game.screen = 'spider'
     s.cam.settle = 0
-    let near = 9,
-      last = s.camera.position.clone(),
-      hop = 0
+    let near = 9
+    const last = s.camera.position.clone()
+    let hop = 0
     s.run(44, () => {
       near = Math.min(near, s.away())
       hop = Math.max(hop, last.distanceTo(s.camera.position))
@@ -164,8 +165,8 @@ test('the way out of a close-up starts from the picture that was there', () => {
     [16 / 9, 0.71],
     [9 / 19, 0.43],
   ])
-    for (const from of ['spider', 'coats', 'menu'])
-      for (const to of ['over', 'pause', 'play']) {
+    for (const from of ['spider', 'coats', 'menu'] as const)
+      for (const to of ['over', 'pause', 'play'] as const) {
         const s = set(aspect)
         s.game.free = free
         s.game.screen = to
@@ -244,7 +245,7 @@ test('with a hand on the view too, it comes back round the edge with the spider,
       hop = Math.max(hop, last.distanceTo(camera.position))
       last.copy(camera.position)
     })
-    assert.ok(back && p.mode === 'ground', 'it never fell')
+    assert.ok(back && (p.mode as Mode) === 'ground', 'it never fell')
     assert.ok(hop < 0.05, `the lens jumps ${hop} at ${x}, ${z}`)
   }
 })

@@ -1,16 +1,18 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {createRoom} from '../src/room.ts'
+import type {Shot} from '../src/room.ts'
+
+type Taken = Shot & {gone: boolean; saw: T.Object3D[]; lit: number; sun: boolean}
 
 function setup() {
   const scene = new T.Scene(),
     sun = new T.DirectionalLight(),
     table = new T.Group(),
-    shots = []
+    shots: Taken[] = []
   scene.add(sun, table)
-  const shoot = (_, s) => {
+  const shoot = (_: T.WebGLRenderer, s: T.Scene) => {
     const shot = {
       texture: new T.Texture(),
       gone: false,
@@ -28,7 +30,7 @@ function setup() {
 }
 test('the room is pictured again, without the animals in it', () => {
   const {scene, sun, table, shots, shoot} = setup(),
-    room = createRoom(null, scene, sun, shoot)
+    room = createRoom(null!, scene, sun, shoot)
   assert.equal(sun.shadow.autoUpdate, false)
   assert.equal(scene.environment, shots[0].texture)
   const spider = new T.Group(),
@@ -50,7 +52,7 @@ test('the room is pictured again, without the animals in it', () => {
 test('a picture that fails still brings the animals back', () => {
   const {scene, sun, shoot} = setup()
   let broken = false
-  const room = createRoom(null, scene, sun, (...a) => {
+  const room = createRoom(null!, scene, sun, (...a) => {
       if (broken) throw new Error('lost again')
       return shoot(...a)
     }),

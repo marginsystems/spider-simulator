@@ -1,6 +1,24 @@
-// @ts-nocheck
 import * as T from 'three'
 import {BRINK, HALF, cloth, end, locate} from './towel.ts'
+import type {Place} from './towel.ts'
+import type {MeshBVH} from 'three-mesh-bvh'
+import type {Player} from '../src/player.ts'
+import type {Bare, Piece} from './garden.ts'
+import type {Closable} from './picture.ts'
+
+export type Edge = 'table' | 'floor' | 'wait'
+export type Gaze = {yaw: number; pitch: number; hold?: number}
+export type Climber = Pick<Player, 'pos' | 'vel' | 'up' | 'forward' | 'orientation' | 'mode'> &
+  Partial<Pick<Player, 'climb' | 'down' | 'charging' | 'calm'>>
+export interface TrailContext {
+  camera: T.PerspectiveCamera
+  player: Climber
+  swatter?: {reset?(): void} | null
+  input: T.Vector2
+  cam: Gaze
+  towel?: T.Object3D | null
+  bvh?: MeshBVH
+}
 
 const V = T.Vector3,
   Q = T.Quaternion
@@ -12,10 +30,10 @@ const HOLD = HALF - 0.004,
   LEAVE = BRINK - 0.062,
   PACE = 0.18
 export const WAIT = 0.76
-const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)),
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)),
   up1 = new V(0, 1, 0)
 
-export function createTrail({camera, player, swatter, input, cam, towel = null}) {
+export function createTrail({camera, player, swatter, input, cam, towel = null}: TrailContext) {
   const center = new V(),
     prev = new V(),
     delta = new V(),
@@ -33,7 +51,7 @@ export function createTrail({camera, player, swatter, input, cam, towel = null})
     target = new V()
   const face = new V(),
     pose = new Q(),
-    place = {}
+    place = {} as Place
   const step = new V(),
     slip = new V(),
     glance = new V(),
@@ -54,7 +72,7 @@ export function createTrail({camera, player, swatter, input, cam, towel = null})
     swing = 0,
     drift = 0,
     fresh = 0
-  function surface(want, out) {
+  function surface(want: T.Vector3Like, out: T.Vector3) {
     const along = clamp(s + delta.subVectors(want, center).dot(forward), 0, end)
     const across = clamp(want.x - cloth(0, along, a).x, -HALF, HALF)
     cloth(across, along, out)
@@ -136,7 +154,7 @@ export function createTrail({camera, player, swatter, input, cam, towel = null})
       .addScaledVector(a.set(-Math.sin(yaw), 0, -Math.cos(yaw)), bottom * 0.034)
     camera.fov = lerp(startFov, camera.aspect < 1 ? 73 : 58, top)
   }
-  function follow(dt) {
+  function follow(dt: number) {
     drift *= Math.exp(-dt * 5.5)
     aim()
     camera.position.copy(player.pos).add(view).addScaledVector(step, drift)
@@ -144,7 +162,7 @@ export function createTrail({camera, player, swatter, input, cam, towel = null})
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
   }
-  function steer(dt, playing) {
+  function steer(dt: number, playing: boolean) {
     const idle = !playing || input.lengthSq() < 0.0025,
       hangs = wall() > 0.02
     if (!hangs) way = cam.yaw
@@ -162,7 +180,7 @@ export function createTrail({camera, player, swatter, input, cam, towel = null})
       x = input.x * mirror
     return a.set(x * cos - input.y * sin, input.y * cos + x * sin, 0)
   }
-  function update(dt, playing = true, open = true) {
+  function update(dt: number, playing = true, open = true): Edge | undefined {
     const p = player.pos
     if (!descending) {
       if (!playing || player.mode !== 'ground' || player.climb || player.down || player.charging || !on()) return
@@ -208,12 +226,12 @@ export function createTrail({camera, player, swatter, input, cam, towel = null})
   }
   function dispose() {
     towel?.removeFromParent()
-    towel?.traverse(o => {
+    towel?.traverse((o: Bare | Piece) => {
       if (!o.isMesh) return
       const m = o.material
       for (const t of [m.map, m.normalMap, m.roughnessMap]) {
         t?.dispose()
-        t?.image?.close?.()
+        ;(t?.image as Closable)?.close?.()
       }
       o.geometry.dispose()
       m.dispose()
@@ -240,3 +258,5 @@ export function createTrail({camera, player, swatter, input, cam, towel = null})
     },
   }
 }
+
+export type Trail = ReturnType<typeof createTrail>

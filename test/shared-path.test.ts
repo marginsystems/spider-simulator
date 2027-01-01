@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -14,7 +13,7 @@ const V = T.Vector3,
 const table = () => new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)
 const plane = new MeshBVH(table())
 
-function receive(points) {
+function receive(points: T.Vector3[]) {
   const t = 1_800_000_000_000,
     rival = {here: true, state: {here: true, t, run: 1, level: 3}}
   const remote = createLines(new Map([[2, rival]])),
@@ -43,8 +42,8 @@ test('a second spider can climb the rounded clock strand all the way up and ride
     },
   })
   p.reset()
-  const top = kitchen.raycastFirst(new T.Ray(new V(-0.6, 0.42, -0.21), up.clone().negate()), T.DoubleSide)
-  p.pos.copy(top.point).addScaledVector(top.face.normal, radius)
+  const top = kitchen.raycastFirst(new T.Ray(new V(-0.6, 0.42, -0.21), up.clone().negate()), T.DoubleSide)!
+  p.pos.copy(top.point).addScaledVector(top.face!.normal, radius)
   p.forward.set(-Math.sin(yaw), 0, -Math.cos(yaw))
   for (let i = 0; i < 50; i++) p.update(1 / 60, idle, yaw)
   p.weave = true
@@ -56,12 +55,12 @@ test('a second spider can climb the rounded clock strand all the way up and ride
   p.plan(idle, yaw)
   p.release()
   for (let i = 0; i < 100 && !p.line; i++) p.update(1 / 60, idle, yaw)
-  const line = receive(p.line.points),
+  const line = receive(p.line!.points),
     route = sharedPath(kitchen, line, radius)
   assert.ok(route?.hangs)
   assert.equal(route.sway, line.sway)
   assert.equal(
-    sharedPath(kitchen, receive([line.points[0], line.points.at(-1)]), radius),
+    sharedPath(kitchen, receive([line.points[0], line.points.at(-1)!]), radius),
     null,
     'the shortcut crosses the rim',
   )
@@ -82,10 +81,10 @@ test('a second spider can climb the rounded clock strand all the way up and ride
 })
 
 test('flat silk keeps its existing wave and both grounded ends', () => {
-  const path = weavePath(plane, [new V(0.01314, radius, 0.05632), new V(0.12137, radius, -0.00981)], [up, up], radius)
+  const path = weavePath(plane, [new V(0.01314, radius, 0.05632), new V(0.12137, radius, -0.00981)], [up, up], radius)!
   const line = receive(path.points)
   line.sway.bear(0.04, new V(0, -0.002, 0))
-  const route = sharedPath(plane, line, radius)
+  const route = sharedPath(plane, line, radius)!
   assert.equal(route.sway, line.sway)
   assert.ok(route.sway.loaded)
   assert.equal(route.hangs, false)

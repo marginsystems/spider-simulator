@@ -1,11 +1,87 @@
-// @ts-nocheck
-const PLACES = ['loading', 'menu', 'play', 'pause', 'over', 'notes', 'coats', 'spider']
-const OPENED = {pause: 'pauses', notes: 'notes', coats: 'coats', spider: 'journal'}
-const actions = new Set(['named', 'equipped', 'nest', 'decorated', 'mission', 'floor', 'pipes', 'garden', 'reunion'])
-const counts = new Set(['manual', 'auto', 'web', 'helped'])
+import type {LineStatus} from './net/wire.ts'
+import type {Ending, Game, Screen} from './round.ts'
 
-export function createVisit({version, known = false}) {
-  const steps = {},
+type Action = 'named' | 'equipped' | 'nest' | 'decorated' | 'mission' | 'floor' | 'pipes' | 'garden' | 'reunion'
+type Step =
+  | Action
+  | 'play'
+  | 'move'
+  | 'again'
+  | 'leap'
+  | 'hit'
+  | 'win'
+  | 'death'
+  | 'catch'
+  | 'catch2'
+  | 'catch3'
+  | 'min3'
+  | 'level3'
+type Count =
+  | 'catches'
+  | 'leaps'
+  | 'swats'
+  | 'losses'
+  | 'wins'
+  | 'lives'
+  | 'rivals'
+  | 'pauses'
+  | 'coats'
+  | 'notes'
+  | 'journal'
+  | 'skills'
+  | 'active'
+  | 'manual'
+  | 'auto'
+  | 'web'
+  | 'helped'
+  | 'missions'
+  | 'treasures'
+type Reading = 'load' | 'join' | 'drops' | 'alone' | 'sharp' | 'soft' | 'day' | 'level' | 'fps'
+type Counts = Record<Count, number> & Partial<Record<Reading, number>>
+
+export interface VisitState {
+  game: Pick<Game, 'screen' | 'caught'> & Partial<Pick<Game, 'over' | 'walked' | 'hurt' | 'reason' | 'trail'>>
+  player?: {leaping: boolean} | null
+  net?: {here: number; nerve: {wins: number}; status?: LineStatus; alone?: boolean} | null
+  skills?: {level: number}
+  dialog?: boolean
+  failed?: boolean
+  sharp?: number
+  soft?: boolean
+  day?: number
+}
+interface VisitOptions {
+  version: string
+  known?: boolean
+}
+type Timer = ReturnType<typeof setInterval> | number
+export interface VisitPage {
+  OWA?: OpenWebArcade
+  parent: {postMessage(message: PlayLog, target: string): void}
+  postMessage?(message: PlayLog, target: string): void
+  performance: {now(): number}
+  document: {hidden: boolean}
+  setInterval(step: () => void, ms: number): Timer
+  clearInterval(timer?: Timer): void
+}
+
+const PLACES = ['loading', 'menu', 'play', 'pause', 'over', 'notes', 'coats', 'spider']
+const OPENED: Partial<Record<Screen, Count>> = {pause: 'pauses', notes: 'notes', coats: 'coats', spider: 'journal'}
+const actions = new Set<string | undefined>([
+  'named',
+  'equipped',
+  'nest',
+  'decorated',
+  'mission',
+  'floor',
+  'pipes',
+  'garden',
+  'reunion',
+])
+const counts = new Set<string>(['manual', 'auto', 'web', 'helped'])
+
+export function createVisit({version, known = false}: VisitOptions) {
+  const steps: Partial<Record<Step, number>> = {},
     n = {
       catches: 0,
       leaps: 0,
@@ -19,36 +95,36 @@ export function createVisit({version, known = false}) {
       notes: 0,
       journal: 0,
       skills: 0,
-    }
+    } as Counts
   let s = 0,
-    ready = null,
-    screen = 'loading',
-    at = 'loading',
-    since = null,
-    by = null,
-    mode = null,
+    ready: number | null = null,
+    screen: Screen = 'loading',
+    at: string = 'loading',
+    since: number | null = null,
+    by: Ending | null = null,
+    mode: 'kitchen' | 'solo' | null = null,
     caught = 0,
     leaping = false,
     over = false,
-    skills = false,
+    skills: boolean | undefined = false,
     wins = 0,
     frames = 0,
     seconds = 0,
     joined = false
-  const reach = k => {
+  const reach = (k: Step) => {
     if (ready !== null && !(k in steps)) steps[k] = Math.round(s - ready)
   }
   let active = 0
   Object.assign(n, {active: 0, manual: 0, auto: 0, web: 0, helped: 0, missions: 0, treasures: 0})
-  function event(kind) {
-    if (actions.has(kind)) reach(kind)
-    if (counts.has(kind)) n[kind]++
+  function event(kind: string) {
+    if (actions.has(kind)) reach(kind as Action)
+    if (counts.has(kind)) n[kind as Count]++
     if (kind === 'mission') {
       n.missions++
       n.treasures++
     }
   }
-  function look(dt, {game, player, net, skills: trained, dialog, failed, sharp, soft, day}) {
+  function look(dt: number, {game, player, net, skills: trained, dialog, failed, sharp, soft, day}: VisitState) {
     s += dt
     if (since !== null) since += dt
     if (game.screen !== 'loading' && ready === null) {
@@ -66,7 +142,7 @@ export function createVisit({version, known = false}) {
     if (soft) n.soft = 1
     if (day && !n.day) n.day = day
     const playing = game.screen === 'play',
-      dead = game.over > 0
+      dead = game.over! > 0
     if (playing && !dead && !dialog && !failed) active += dt
     n.active = Math.floor(active + 1e-6)
     if (game.screen !== screen) {
@@ -86,10 +162,10 @@ export function createVisit({version, known = false}) {
       reach('win')
     }
     wins = won
-    if (game.hurt > 0) reach('hit')
+    if (game.hurt! > 0) reach('hit')
     if (game.caught > caught) n.catches += game.caught - caught
     caught = game.caught
-    if (actions.has(game.trail)) reach(game.trail)
+    if (actions.has(game.trail)) reach(game.trail as Action)
     if (n.catches >= 2) reach('catch2')
     if (n.catches) reach('catch')
     if (n.catches >= 3) reach('catch3')
@@ -106,7 +182,7 @@ export function createVisit({version, known = false}) {
     if (!playing) return
     reach('play')
     mode = net ? 'kitchen' : 'solo'
-    if (!dead && game.walked > 0.02) {
+    if (!dead && game.walked! > 0.02) {
       reach('move')
       if (by) reach('again')
     }
@@ -115,13 +191,13 @@ export function createVisit({version, known = false}) {
       reach('leap')
     }
     leaping = !!player?.leaping
-    if (s - ready >= 180) reach('min3')
-    if (n.level >= 3) reach('level3')
+    if (s - ready! >= 180) reach('min3')
+    if (n.level! >= 3) reach('level3')
   }
   return {
     look,
     event,
-    frame(ms) {
+    frame(ms: number) {
       if (screen === 'play' && ms < 1000) {
         frames++
         seconds += ms / 1000
@@ -141,7 +217,12 @@ export function createVisit({version, known = false}) {
   }
 }
 
-export function tellVisit({win, version, known, state}) {
+export function tellVisit({
+  win,
+  version,
+  known,
+  state,
+}: VisitOptions & {win: VisitPage; state: () => VisitState}): Pick<Visit, 'event' | 'frame'> & {dispose(): void} {
   if (!win.OWA || win.parent === win) return {event() {}, frame() {}, dispose() {}}
   const visit = createVisit({version, known})
   let last = win.performance.now(),
@@ -155,7 +236,7 @@ export function tellVisit({win, version, known, state}) {
     visit.look(dt, state())
     if (++told % 5 === 1) post()
   }, 200)
-  function event(kind) {
+  function event(kind: string) {
     visit.look(0, state())
     visit.event(kind)
     post()
@@ -168,3 +249,6 @@ export function tellVisit({win, version, known, state}) {
     },
   }
 }
+
+export type Visit = ReturnType<typeof createVisit>
+export type PlayLog = {owa: 'play-log'; log: ReturnType<Visit['read']>}

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -6,9 +5,12 @@ import {MeshBVH} from 'three-mesh-bvh'
 import {createSwatter} from '../src/swatter.ts'
 import {shape} from '../tools/table.ts'
 import {bots} from '../src/net/tape.ts'
+import type {Blow} from '../src/swatter.ts'
+
+type Landing = Blow & {top: number}
 const V = T.Vector3
-function world(...parts) {
-  const all = []
+function world(...parts: T.BufferGeometry[]) {
+  const all: number[] = []
   for (const g of parts) all.push(...(g.index ? g.toNonIndexed() : g).attributes.position.array)
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(all, 3))
@@ -17,10 +19,10 @@ function world(...parts) {
 const table = () => new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
   board = () => new T.BoxGeometry(0.3, 0.04, 0.3).translate(0.15, 0.02, 0),
   dish = () => new T.CylinderGeometry(0.08, 0.08, 0.003, 40).translate(0, 0.02, 0)
-function strike(bvh, p) {
+function strike(bvh: MeshBVH, p: T.Vector3): Landing {
   const s = createSwatter(new T.Scene(), bvh),
     still = new V()
-  let out = null
+  let out: Landing | null = null
   s.start(p, 1)
   for (let i = 0; i < 600 && !out; i++)
     s.update(1 / 60, p, still, true, {
@@ -30,7 +32,7 @@ function strike(bvh, p) {
         out = {...r, top}
       },
     })
-  return out
+  return out!
 }
 test('in the open it hits', () => {
   const r = strike(world(table()), new V(0.2, 0.0052, 0.1))
@@ -66,7 +68,7 @@ test('in the real kitchen it comes down on whoever sits in the open, and not on 
   const bvh = new MeshBVH(g),
     ray = new T.Ray(new V(), new V(0, -1, 0))
   let open = 0
-  const high = (x, z) => {
+  const high = (x: number, z: number) => {
     ray.origin.set(x, 0.41, z)
     const h = bvh.raycastFirst(ray, T.DoubleSide)
     return h ? h.point.y : -1
@@ -109,7 +111,7 @@ test('the bots that end under the swatter sit where it reaches them', async () =
     for (const b of flat)
       for (const turn of [0, 0.3, 0.5, 0.7, 0.999]) {
         Math.random = () => turn
-        const r = strike(bvh, new V(...b.steps.at(-1).at))
+        const r = strike(bvh, new V(...b.steps.at(-1)!.at))
         assert.ok(r.hit, `${b.name} is safe: it stopped ${(r.top * 100).toFixed(1)} cm up`)
       }
   } finally {

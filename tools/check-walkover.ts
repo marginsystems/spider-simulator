@@ -1,24 +1,27 @@
-// @ts-nocheck
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {createServer} from 'vite'
+import type {Browser, Page, WebSocketRoute} from 'playwright-core'
+import type {ClientMessage} from '../src/net/wire.ts'
+import type {Swatter} from '../src/swatter.ts'
+import type {RelayNote, RelayPlayer, RelayRow} from './check-journey.ts'
 
 const external = process.env.WALKOVER_RELAY
 if (external) assert.match(external, /^ws:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//)
 const server = await createServer({server: {host: '127.0.0.1', hmr: false}, logLevel: 'warn'})
-const peers = new Map(),
-  errors = [],
-  pages = []
-const both = fn => Promise.all(pages.map(fn))
-let browser,
-  beat,
+const peers = new Map<RelayPlayer, (note: RelayNote) => void>(),
+  errors: string[] = [],
+  pages: Page[] = []
+const both = <R>(fn: (page: Page, i: number) => Promise<R>) => Promise.all(pages.map(fn))
+let browser: Browser | undefined,
+  beat: NodeJS.Timeout | undefined,
   tick = 0
 
-function relay(ws) {
-  const send = m => ws.send(JSON.stringify(m))
-  let me
+function relay(ws: WebSocketRoute) {
+  const send = (m: RelayNote) => ws.send(JSON.stringify(m))
+  let me: RelayPlayer
   ws.onMessage(raw => {
-    const m = JSON.parse(raw)
+    const m = JSON.parse(raw as string) as ClientMessage
     if (m.t === 'hello') {
       const name = m.ticket.slice(4),
         id = name === 'Pip' ? '1' : '2'
@@ -34,10 +37,10 @@ function relay(ws) {
   ws.onClose(() => peers.delete(me))
 }
 
-async function open(name) {
-  const url = server.resolvedUrls.local[0],
+async function open(name: string) {
+  const url = server.resolvedUrls!.local[0],
     mp = external || url.replace('http:', 'ws:') + 'relay'
-  const page = await browser.newPage({viewport: {width: 720, height: 405}})
+  const page = await browser!.newPage({viewport: {width: 720, height: 405}})
   page.on('pageerror', e => errors.push(name + ': ' + e.message))
   page.on('console', m => {
     if (m.type() === 'error') errors.push(name + ': ' + m.text())
@@ -47,7 +50,7 @@ async function open(name) {
   await page.addInitScript(() => {
     localStorage.setItem('spider-taught', '1')
     localStorage.setItem('spider-tips', 'off')
-    for (const draw of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'])
+    for (const draw of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'] as const)
       WebGL2RenderingContext.prototype[draw] = () => {}
   })
   await page.goto(url + '?' + new URLSearchParams({test: '1', phone: '1', room: 'walkover', name, mp}), {
@@ -61,17 +64,17 @@ async function open(name) {
   return page
 }
 
-async function cross(moving) {
+async function cross(moving: boolean) {
   const [walker, base] = pages
   await both((page, i) =>
     page.evaluate(
       z => {
-        player.reset()
-        player.pos.set(-0.245, 0.0052, z)
-        player.forward.set(0, 0, -1)
-        cam.yaw = game.idle = 0
-        cam.free = 10
-        view.reset()
+        window.player.reset()
+        window.player.pos.set(-0.245, 0.0052, z)
+        window.player.forward.set(0, 0, -1)
+        window.cam.yaw = window.game.idle = 0
+        window.cam.free = 10
+        window.view.reset()
       },
       i ? 0.372 : 0.418,
     ),
@@ -79,14 +82,14 @@ async function cross(moving) {
   await both((page, i) =>
     page.waitForFunction(
       z => {
-        const r = net.rivals.get(window.other)
+        const r = window.net.rivals.get(window.other)
         return (
           r?.grown === 1 &&
           r.body?.shown &&
           Math.abs(r.body.pos.z - z) < 0.001 &&
-          r.body.pose.speed < 0.001 &&
-          !player.onBack &&
-          Math.abs(player.pos.y - 0.0052) < 0.001
+          r.body.pose!.speed < 0.001 &&
+          !window.player.onBack &&
+          Math.abs(window.player.pos.y - 0.0052) < 0.001
         )
       },
       i ? 0.418 : 0.372,
@@ -94,7 +97,7 @@ async function cross(moving) {
   )
   await both(page =>
     page.evaluate(() => {
-      const s = (window.crossing = {
+      const s: Window['crossing'] = (window.crossing = {
         high: 0,
         remoteHigh: 0,
         closest: Infinity,
@@ -104,21 +107,21 @@ async function cross(moving) {
         minHP: 3,
         ground: true,
       })
-      let previous = player.pos.y
+      let previous = window.player.pos.y
       function sample() {
-        const r = net.rivals.get(window.other)
-        s.high = Math.max(s.high, player.pos.y)
+        const r = window.net.rivals.get(window.other)
+        s.high = Math.max(s.high, window.player.pos.y)
         s.remoteHigh = Math.max(s.remoteHigh, r?.body?.pos.y || 0)
         const seen = r?.body?.spider.root.position
-        if (seen?.y > 0.013) {
-          s.closest = Math.min(s.closest, Math.hypot(seen.x - player.pos.x, seen.z - player.pos.z))
-          s.aligned &&= player.crowd.some(o => o.id === window.other && o.pos.distanceTo(seen) < 0.0001)
+        if ((seen?.y as number) > 0.013) {
+          s.closest = Math.min(s.closest, Math.hypot(seen!.x - window.player.pos.x, seen!.z - window.player.pos.z))
+          s.aligned &&= window.player.crowd.some(o => o.id === window.other && o.pos.distanceTo(seen!) < 0.0001)
         }
-        s.step = Math.max(s.step, Math.abs(player.pos.y - previous))
-        previous = player.pos.y
-        if (player.onBack?.id === window.other) s.supported++
-        s.minHP = Math.min(s.minHP, net.nerve.left)
-        s.ground &&= player.mode === 'ground' && !game.over
+        s.step = Math.max(s.step, Math.abs(window.player.pos.y - previous))
+        previous = window.player.pos.y
+        if (window.player.onBack?.id === window.other) s.supported++
+        s.minHP = Math.min(s.minHP, window.net.nerve.left)
+        s.ground &&= window.player.mode === 'ground' && !window.game.over
         window.sampler = requestAnimationFrame(sample)
       }
       sample()
@@ -130,7 +133,7 @@ async function cross(moving) {
       await base.keyboard.down('KeyW')
     }
     await walker.keyboard.down('KeyW')
-    await walker.waitForFunction(() => player.pos.z < net.rivals.get(window.other).state.at[2] - 0.028)
+    await walker.waitForFunction(() => window.player.pos.z < window.net.rivals.get(window.other)!.state!.at[2] - 0.028)
   } finally {
     await walker.keyboard.up('KeyW')
     if (moving) {
@@ -140,22 +143,22 @@ async function cross(moving) {
   }
   await both(page =>
     page.waitForFunction(() => {
-      const r = net.rivals.get(window.other)
+      const r = window.net.rivals.get(window.other)
       return (
-        player.vel.length() < 0.001 &&
-        !player.onBack &&
-        Math.abs(player.pos.y - 0.0052) < 0.001 &&
+        window.player.vel.length() < 0.001 &&
+        !window.player.onBack &&
+        Math.abs(window.player.pos.y - 0.0052) < 0.001 &&
         r?.body?.shown &&
-        r.body.pose.speed < 0.001 &&
+        r.body.pose!.speed < 0.001 &&
         Math.abs(r.body.pos.y - 0.0052) < 0.001 &&
-        Math.abs(r.body.pos.z - r.state.at[2]) < 0.001
+        Math.abs(r.body.pos.z - r.state!.at[2]) < 0.001
       )
     }),
   )
   const [a, b] = await both(page =>
     page.evaluate(() => {
       cancelAnimationFrame(window.sampler)
-      return {...window.crossing, z: player.pos.z, deaths: net.nerve.deaths, wins: net.nerve.wins}
+      return {...window.crossing, z: window.player.pos.z, deaths: window.net.nerve.deaths, wins: window.net.nerve.wins}
     }),
   )
   console.log(moving ? 'Overtaking a stalking player' : 'Passing a stationary player', {walker: a, base: b})
@@ -186,17 +189,17 @@ try {
   await cdp.detach()
   if (!external)
     beat = setInterval(() => {
-      const players = [...peers.keys()].map(p => [p.id, ...p.state])
-      const snap = {t: 'snap', time: Date.now(), tick: ++tick, players}
+      const players = [...peers.keys()].map((p): RelayRow => [p.id, ...p.state])
+      const snap: RelayNote = {t: 'snap', time: Date.now(), tick: ++tick, players}
       for (const tell of peers.values()) tell(snap)
     }, 50)
   pages.push(...(await Promise.all(['Pip', 'Fern'].map(open))))
-  const ids = await both(page => page.evaluate(() => net.me))
+  const ids = await both(page => page.evaluate(() => window.net.me))
   await both(async (page, i) => {
     await page.evaluate(
       id => {
         window.other = id
-        const tool = Object.getPrototypeOf(net.swatter)
+        const tool = Object.getPrototypeOf(window.net.swatter) as Pick<Swatter, 'reset' | 'start'>
         tool.reset()
         tool.start = () => {}
       },
@@ -204,8 +207,14 @@ try {
     )
     await page.click('#play')
     await page.waitForFunction(() => {
-      const r = net.rivals.get(window.other)
-      return game.screen === 'play' && net.here === 1 && r?.body?.shown && !r.state.safe && !net.nerve.safe
+      const r = window.net.rivals.get(window.other)
+      return (
+        window.game.screen === 'play' &&
+        window.net.here === 1 &&
+        r?.body?.shown &&
+        !r.state!.safe &&
+        !window.net.nerve.safe
+      )
     })
   })
   await cross(false)
@@ -216,7 +225,12 @@ try {
     errors,
     await both(p =>
       p
-        .evaluate(() => ({sample: window.crossing, pos: player.pos.toArray(), screen: game.screen, nerve: net.nerve}))
+        .evaluate(() => ({
+          sample: window.crossing,
+          pos: window.player.pos.toArray(),
+          screen: window.game.screen,
+          nerve: window.net.nerve,
+        }))
         .catch(() => null),
     ),
   )

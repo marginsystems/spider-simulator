@@ -1,8 +1,8 @@
-// @ts-nocheck
 import {DirectionalLight, Vector3} from 'three'
 import {CLOSE} from './light.ts'
 import {castSize} from './hair.ts'
 import {REMIX} from './remix.config.ts'
+import type {Vector3Tuple} from 'three'
 
 const UP = new Vector3(0, 1, 0),
   at = new Vector3()
@@ -14,7 +14,7 @@ export function createSun() {
     top = new Vector3()
   let half = 0,
     texel = 0
-  function reach(to) {
+  function reach(to: number) {
     if (half === to) return
     half = to
     texel = (half * 2) / close.shadow.mapSize.x
@@ -27,11 +27,11 @@ export function createSun() {
     sun,
     close,
     lights: [sun, sun.target, close, close.target],
-    rise(towards, energy, look) {
+    rise(towards: Vector3, energy: number, look: {sun: number; close: number}) {
       dir.copy(towards)
       side.crossVectors(UP, dir).normalize()
       top.crossVectors(dir, side)
-      sun.color.setRGB(...REMIX.light.sun)
+      sun.color.setRGB(...(REMIX.light.sun as Vector3Tuple))
       sun.intensity = energy
       sun.castShadow = close.castShadow = true
       sun.position
@@ -50,7 +50,7 @@ export function createSun() {
       close.shadow.bias = -0.0004
       reach(0.055)
     },
-    follow(point, to) {
+    follow(point: Vector3, to: number) {
       reach(to)
       at.copy(point)
       for (const axis of [side, top]) {
@@ -64,3 +64,5 @@ export function createSun() {
     },
   }
 }
+
+export type Sun = ReturnType<typeof createSun>

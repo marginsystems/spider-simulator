@@ -1,21 +1,28 @@
-// @ts-nocheck
 import * as T from 'three'
 import {FROM, GRIP, bend} from './plan.ts'
+import type {Swatter} from '../swatter.ts'
+import type {Part} from './bones.ts'
+import type {Placed} from './body.ts'
+
+export type ToolMaterial = T.MeshStandardMaterial &
+  Partial<Pick<T.MeshPhysicalMaterial, 'clearcoat' | 'clearcoatRoughness' | 'isMeshPhysicalMaterial'>>
+type Piece = T.Mesh<T.BufferGeometry, ToolMaterial>
+
 const ROWS = 30,
   RING = 10,
   WIRE = 0.0023,
   START = 0.062,
   END = GRIP - 0.03
-export function createProp(swatter, look = m => m) {
+export function createProp(swatter: Pick<Swatter, 'g'>, look = (m: ToolMaterial) => m) {
   const g = swatter.g,
-    own = g.children.filter(o => o.isMesh),
+    own = g.children.filter((o: Part) => o.isMesh) as Piece[],
     [head, neck, rod] = own,
     was = own.map(o => o.visible),
     group = new T.Group(),
     plastic = look(head.material),
     metal = look(rod.material)
   group.name = 'cook swatter'
-  const mesh = (geometry, material, like) => {
+  const mesh = (geometry: T.BufferGeometry, material: ToolMaterial, like?: T.Object3D) => {
     const o = new T.Mesh(geometry, material)
     if (like) {
       o.position.copy(like.position)
@@ -32,7 +39,7 @@ export function createProp(swatter, look = m => m) {
   const wire = new T.BufferGeometry(),
     at = new Float32Array(ROWS * RING * 3),
     out = new Float32Array(ROWS * RING * 3),
-    index = []
+    index: number[] = []
   for (let r = 0; r < ROWS - 1; r++)
     for (let i = 0; i < RING; i++) {
       const a = r * RING + i,
@@ -43,21 +50,23 @@ export function createProp(swatter, look = m => m) {
   wire.setAttribute('normal', new T.BufferAttribute(out, 3))
   wire.setIndex(index)
   mesh(wire, metal)
-  const line = [
-      [0.0001, -0.07],
-      [0.0042, -0.0695],
-      [0.0062, -0.067],
-      [0.0074, -0.06],
-      [0.0085, -0.04],
-      [0.0095, -0.012],
-      [0.0096, 0.012],
-      [0.009, 0.04],
-      [0.0086, 0.062],
-      [0.0088, 0.072],
-      [0.0078, 0.079],
-      [0.005, 0.0825],
-      [0.0001, 0.0835],
-    ].map(p => new T.Vector2(...p)),
+  const line = (
+      [
+        [0.0001, -0.07],
+        [0.0042, -0.0695],
+        [0.0062, -0.067],
+        [0.0074, -0.06],
+        [0.0085, -0.04],
+        [0.0095, -0.012],
+        [0.0096, 0.012],
+        [0.009, 0.04],
+        [0.0086, 0.062],
+        [0.0088, 0.072],
+        [0.0078, 0.079],
+        [0.005, 0.0825],
+        [0.0001, 0.0835],
+      ] as [radius: number, z: number][]
+    ).map(p => new T.Vector2(...p)),
     handle = mesh(
       new T.LatheGeometry(
         new T.SplineCurve(line).getPoints(48).map(p => new T.Vector2(Math.max(p.x, 0.0001), p.y)),
@@ -66,7 +75,7 @@ export function createProp(swatter, look = m => m) {
       plastic,
     )
   let shape = -1
-  function form(rise) {
+  function form(rise: number) {
     if (Math.abs(rise - shape) < 1e-4) return
     shape = rise
     for (let r = 0; r < ROWS; r++) {
@@ -97,7 +106,7 @@ export function createProp(swatter, look = m => m) {
     take() {
       for (const o of own) o.visible = false
     },
-    follow({at, turn}, rise) {
+    follow({at, turn}: Placed, rise: number) {
       form(rise)
       group.position.copy(at)
       group.quaternion.copy(turn)
@@ -113,3 +122,5 @@ export function createProp(swatter, look = m => m) {
   }
 }
 export {FROM}
+
+export type Prop = ReturnType<typeof createProp>

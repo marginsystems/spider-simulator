@@ -1,12 +1,20 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createRaid, resolveRoaches} from './raiders.ts'
+import type {Raid, RaidEvent, RaidPose} from './raiders.ts'
 
-const pose = (x, z, extra = {}) => ({id: 1, x, y: 0.0052, z, leaping: false, seq: 0, ...extra})
-const leap = (seq, y = 0.012) => ({leaping: true, seq, y})
-function ticks(raid, count, players = []) {
-  const events = []
+const pose = (x: number, z: number, extra: Partial<RaidPose> = {}): RaidPose => ({
+  id: 1,
+  x,
+  y: 0.0052,
+  z,
+  leaping: false,
+  seq: 0,
+  ...extra,
+})
+const leap = (seq: number, y = 0.012) => ({leaping: true, seq, y})
+function ticks(raid: Raid, count: number, players: RaidPose[] = []) {
+  const events: RaidEvent[] = []
   for (let i = 0; i < count; i++) events.push(...raid.step(1 / 60, players))
   return events
 }
@@ -56,7 +64,7 @@ test('a defeated roach pivots and scurries away from a spider when it has room',
 })
 
 test('a fast low sweep hits between snapshots, a high pass or teleport does not', () => {
-  function pass(start, end, y, dt) {
+  function pass(start: number, end: number, y: number, dt: number) {
     const r = createRaid()
     r.step(0.01, [pose(start, -0.09, leap(1, y))])
     return r.step(dt, [pose(end, -0.09, leap(1, y))])
@@ -69,7 +77,7 @@ test('a fast low sweep hits between snapshots, a high pass or teleport does not'
 })
 
 test('the 36 by 13 mm body leaves space just beyond the nose and either flank', () => {
-  const at = (x, z) => createRaid().step(0.01, [pose(0.17 + x, -0.09 + z, leap(1))]).length
+  const at = (x: number, z: number) => createRaid().step(0.01, [pose(0.17 + x, -0.09 + z, leap(1))]).length
   assert.equal(at(0.017, 0), 1)
   assert.equal(at(-0.018, 0), 0)
   assert.equal(at(0, 0.028), 1)
@@ -236,7 +244,7 @@ test('a blocked approach gets a warning and one bite, with a chance to dodge or 
     const raid = createRaid(),
       a = raid.actors[0]
     const p = pose(a.x, a.z + 0.04)
-    const events = []
+    const events: RaidEvent[] = []
     for (let tick = 0; tick < 120; tick++) {
       p.z += tick < 30 ? -0.0015 : response === 'back' ? 0.0015 : 0
       if (tick === 30 && response === 'pounce') Object.assign(p, leap(1))

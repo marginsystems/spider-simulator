@@ -1,15 +1,40 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {createSpider, headShape, headDistance, RIDE} from '../src/spider.ts'
+import type {LimbSize, Pose} from '../src/spider.ts'
+
+interface Bead {
+  p: T.Vector3
+  r: number
+  k: number
+  t: number
+}
+interface Gap {
+  gap: number
+  where: string
+}
+type Posed = Partial<Pose>
+interface Struck {
+  low: number
+  long: number
+  eye: number
+  head: number
+  legs: number
+  wide: number
+  jump: number
+  back: number
+  whole: boolean
+  folds: number[]
+  top?: number
+}
 
 const V = T.Vector3,
   s = createSpider({density: 0.01}),
-  flat = (p, out) => out.copy(p).setY(0)
-const rad = (p, t) => (p.r0 + (p.r1 - p.r0) * t) * (1 + 0.16 * Math.sin(t * Math.PI))
-function beads(owner, bones, parts, frame, n = 9) {
-  const all = []
+  flat = (p: T.Vector3, out: T.Vector3) => out.copy(p).setY(0)
+const rad = (p: LimbSize, t: number) => (p.r0 + (p.r1 - p.r0) * t) * (1 + 0.16 * Math.sin(t * Math.PI))
+function beads(owner: string, bones: T.Object3D[], parts: LimbSize[], frame: T.Matrix4, n = 9) {
+  const all: Bead[] = []
   bones.forEach((g, k) => {
     for (let i = 0; i <= n; i++) {
       const t = i / n
@@ -22,7 +47,7 @@ const inv = new T.Matrix4(),
   q = new V()
 const jawSkin = s.jaws.flatMap(jaw => {
   jaw.updateMatrix()
-  return [jaw, jaw.children[0]].flatMap(m => {
+  return [jaw, jaw.children[0] as T.Mesh].flatMap(m => {
     const p = m.geometry.attributes.position
     return Array.from({length: p.count}, (_, i) => {
       const v = new V().fromBufferAttribute(p, i)
@@ -31,9 +56,9 @@ const jawSkin = s.jaws.flatMap(jaw => {
   })
 })
 const jawBall = new T.Sphere().setFromPoints(jawSkin)
-const worst = {}
-const by = {}
-function note(name, gap, tell) {
+const worst: Record<string, Gap> = {}
+const by: Record<string, Record<string, [gap: number, part: string]>> = {}
+function note(name: string, gap: number, tell: string | (() => string)) {
   if (gap >= worst[name]?.gap && !(process.env.SHOW && gap < 0)) return
   const where = typeof tell === 'function' ? tell() : tell,
     w = where.split(' leg')[0].split(' feeler')[0]
@@ -41,7 +66,7 @@ function note(name, gap, tell) {
     (by[w] ??= {})[name] = [+gap.toFixed(2), where.slice(w.length)]
   if (!(name in worst) || gap < worst[name].gap) worst[name] = {gap: +gap.toFixed(3), where}
 }
-function measure(where) {
+function measure(where: string) {
   s.body.updateMatrix()
   s.head.updateMatrix()
   inv.copy(s.head.matrix).invert()
@@ -60,8 +85,8 @@ function measure(where) {
           b.p.distanceTo(e.p) - b.r - e.r,
           () => `${where} ${l.owner} part ${b.k} at ${b.t.toFixed(2)}, eye ${e.i}`,
         )
-  const loose = b => b.k || b.t > 0.42,
-    free = b => b.k || b.t > 0.5
+  const loose = (b: Bead) => b.k || b.t > 0.42,
+    free = (b: Bead) => b.k || b.t > 0.5
   for (const l of legs)
     for (const b of l.all)
       if (loose(b)) {
@@ -100,7 +125,7 @@ function measure(where) {
         note('feeler to jaw', Math.sqrt(far) - b.r, () => `${where} ${p.owner} part ${b.k} at ${b.t.toFixed(2)}`)
       }
 }
-function run(name, frames, pose, move = 0, turn = 0) {
+function run(name: string, frames: number, pose: Posed | ((t: number) => Posed), move = 0, turn = 0) {
   s.root.position.set(0, RIDE * 0.001, 0)
   s.root.quaternion.identity()
   s.plant(flat)
@@ -152,15 +177,15 @@ run('hit', 90, {hurt: 1})
 run('hit while threatening', 90, t => ({threat: 1, hurt: t > 0.4 ? 1 : 0}))
 run('beaten', 170, {beaten: 1})
 run('beaten out of a threat', 90, t => ({threat: 1, beaten: t > 0.4 ? 1 : 0}))
-const struck = {low: 9, long: 0, eye: 9, head: 9, legs: 9, wide: 0, jump: 0, back: 0, whole: true, folds: []}
+const struck: Struck = {low: 9, long: 0, eye: 9, head: 9, legs: 9, wide: 0, jump: 0, back: 0, whole: true, folds: []}
 for (const [caught, before] of [
   ['standing', {}],
   ['waving', {wave: 1}],
   ['in the air', {grounded: false, flight: 0.3}],
-]) {
+] as [caught: string, before: Posed][]) {
   const v = new V(),
     p = new V(),
-    tail = s.tail.children[0].geometry.attributes.position,
+    tail = (s.tail.children[0] as T.Mesh).geometry.attributes.position,
     whole = tail.array.slice()
   s.root.position.set(0, RIDE * 0.001, 0)
   s.root.quaternion.identity()
@@ -174,8 +199,8 @@ for (const [caught, before] of [
         ].map(p => p.add(s.body.position)),
       ),
     span = () => s.legs.map(l => l.foot.distanceTo(l.root))
-  let last = null,
-    wide = null
+  let last: T.Vector3[][] | null = null,
+    wide: number[] | null = null
   for (let i = 0; i < 280; i++) {
     s.update(1 / 60, {grounded: true, velocity: v, surface: flat, squash: 1})
     s.body.updateMatrix()
@@ -195,7 +220,7 @@ for (const [caught, before] of [
     if (last && i > 6)
       now.forEach((l, a) =>
         l.forEach((q, b) => {
-          struck.jump = Math.max(struck.jump, q.distanceTo(last[a][b]))
+          struck.jump = Math.max(struck.jump, q.distanceTo(last![a][b]))
         }),
       )
     last = now
@@ -218,7 +243,7 @@ for (const [caught, before] of [
           for (const d of all[c]) struck.legs = Math.min(struck.legs, b.p.distanceTo(d.p) - b.r - d.r)
     })
   }
-  struck.folds.push(Math.max(...span().map((x, i) => x / wide[i])))
+  struck.folds.push(Math.max(...span().map((x, i) => x / wide![i])))
   let top = -9
   for (let i = 0; i < tail.count; i++) {
     p.fromBufferAttribute(tail, i)
@@ -262,7 +287,8 @@ test('the distance to the head agrees with the head that is drawn', () => {
   for (let i = 0; i < 400; i++) {
     const y = 1 - (2 * (i + 0.5)) / 400,
       k = Math.sqrt(1 - y * y),
-      at = (a, b, to) => headShape(d.set(Math.cos(i * 2.4 + a) * k, y + b, Math.sin(i * 2.4 + a) * k).normalize(), to)
+      at = (a: number, b: number, to: T.Vector3) =>
+        headShape(d.set(Math.cos(i * 2.4 + a) * k, y + b, Math.sin(i * 2.4 + a) * k).normalize(), to)
     at(0, 0, skin)
     assert.ok(Math.abs(headDistance(skin)) < 0.001, 'skin is at ' + headDistance(skin))
     out.crossVectors(at(0.01, 0, next).sub(skin).clone(), at(0, 0.01, q).sub(skin)).normalize()
@@ -282,11 +308,11 @@ test('limbs do not pass through each other or the head', () => {
 })
 
 test('a hair left out of the shadow map leaves as a whole', () => {
-  let cast
+  let cast!: T.ShaderMaterial
   s.root.traverse(o => {
-    cast ??= o.customDepthMaterial
+    cast ??= o.customDepthMaterial as T.ShaderMaterial
   })
-  const line = cast.vertexShader.match(/kept = ([^;]*);/)[1]
+  const line = cast.vertexShader.match(/kept = ([^;]*);/)![1]
   assert.doesNotMatch(line, /\b(w|t|position)\b/, 'the choice depends on where along the hair it is made')
   assert.doesNotMatch(cast.vertexShader, /-9\./)
 })
@@ -294,7 +320,7 @@ test('a hair left out of the shadow map leaves as a whole', () => {
 test('a swatted spider lies on the table with its limbs whole, and the next round starts unharmed', () => {
   assert.ok(struck.low > 0, 'a joint is ' + struck.low + ' mm above the table')
   assert.ok(struck.long < 0.01, 'a limb changed length by ' + struck.long)
-  assert.ok(struck.top < 3.8, 'the abdomen still stands ' + struck.top + ' mm tall')
+  assert.ok(struck.top! < 3.8, 'the abdomen still stands ' + struck.top + ' mm tall')
   assert.ok(struck.wide > 5, 'the abdomen did not spread')
   assert.ok(struck.whole, 'the shape was not restored')
 })

@@ -1,25 +1,28 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import type {Wait} from '../src/wait.ts'
 
-const things = {},
+const things: Record<string, ReturnType<typeof thing>> = {},
   thing = () => {
-    const set = new Set()
+    const set = new Set<string>()
     return {
       style: {},
       textContent: '',
       disabled: true,
       offsetWidth: 100,
       set,
-      classList: {add: (...k) => k.forEach(c => set.add(c)), remove: (...k) => k.forEach(c => set.delete(c))},
-      attributes: {},
-      setAttribute(k, v) {
+      classList: {
+        add: (...k: string[]) => k.forEach(c => set.add(c)),
+        remove: (...k: string[]) => k.forEach(c => set.delete(c)),
+      },
+      attributes: {} as Record<string, string | number>,
+      setAttribute(k: string, v: string | number) {
         this.attributes[k] = v
       },
       closest: () => null,
     }
   }
-globalThis.document = {querySelector: s => (things[s] ??= thing())}
+globalThis.document = {querySelector: (s: string) => (things[s] ??= thing())} as Document
 const {createWait} = await import('../src/wait.ts')
 const fresh = () => {
     for (const k of Object.keys(things)) delete things[k]
@@ -29,11 +32,11 @@ const fresh = () => {
 
 test('the number follows what has arrived, never goes back and never says a hundred', () => {
   const w = fresh(),
-    seen = []
+    seen: number[] = []
   for (let i = 0; i < 600; i++) {
     w.bytes = Math.min(1, i / 200)
     if (i === 100) w.bytes = 0
-    for (const k in w.jobs) w.jobs[k] = Math.max(0, Math.min(1, (i - 200) / 100))
+    for (const k in w.jobs) w.jobs[k as keyof Wait['jobs']] = Math.max(0, Math.min(1, (i - 200) / 100))
     w.step(1 / 60)
     seen.push(percent())
   }

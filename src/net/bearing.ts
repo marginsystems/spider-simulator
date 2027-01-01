@@ -1,6 +1,14 @@
-// @ts-nocheck
+import type {Vector3Like} from 'three'
+
+export interface Bearing {
+  angle: number
+  label: string
+  cm: number
+  vertical: boolean
+}
+
 const words = ['Ahead', 'Ahead right', 'Right', 'Behind right', 'Behind', 'Behind left', 'Left', 'Ahead left']
-export function bearing(eye, from, to) {
+export function bearing(eye: Pick<Vector3Like, 'x' | 'z'>, from: Vector3Like, to: Vector3Like): Bearing | null {
   const x = to.x - from.x,
     y = to.y - from.y,
     z = to.z - from.z
@@ -14,11 +22,11 @@ export function bearing(eye, from, to) {
   return {angle, label: words[(8 + Math.round((angle * 4) / Math.PI)) % 8], cm: Math.max(1, cm), vertical: false}
 }
 
-export const distance = cm => (cm < 100 ? cm + ' cm' : (cm / 100).toFixed(1) + ' m')
+export const distance = (cm: number) => (cm < 100 ? cm + ' cm' : (cm / 100).toFixed(1) + ' m')
 
-export function point(row, direction) {
-  const arrow = row.firstChild,
-    range = row.querySelector('.range')
+export function point(row: HTMLElement, direction: Bearing | null) {
+  const arrow = row.firstChild as HTMLElement,
+    range = row.querySelector<HTMLElement>('.range')!
   if (!direction) {
     if (arrow.className) {
       arrow.className = ''

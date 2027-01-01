@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
@@ -9,10 +8,16 @@ import {CENTER, SCALE, createGait} from './roach-gait.ts'
 import {createSpiderContact} from './contact.ts'
 import {createSpider} from '../src/spider.ts'
 
+interface Model {
+  materials: Record<string, never>[]
+  images?: {name?: string; mimeType?: string; bufferView: number}[]
+  textures?: {source: number}[]
+}
+
 test('the shipped CK mesh keeps its six feet on the street when idle and three planted in motion', async () => {
   const bytes = await readFile(new URL('./static/street/roach.glb', import.meta.url))
   const end = 20 + bytes.readUInt32LE(12),
-    doc = JSON.parse(bytes.subarray(20, end))
+    doc = JSON.parse(bytes.toString('utf8', 20, end)) as Model
   doc.materials = [{}]
   delete doc.images
   delete doc.textures
@@ -22,15 +27,15 @@ test('the shipped CK mesh keeps its six feet on the street when idle and three p
     .setMeshoptDecoder(MeshoptDecoder)
     .parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), '')
   const root = new T.Group(),
-    mesh = scene.getObjectByProperty('isSkinnedMesh', true)
+    mesh = scene.getObjectByProperty('isSkinnedMesh', true) as T.SkinnedMesh
   root.add(scene)
   scene.scale.setScalar(SCALE)
   scene.position.z = CENTER * SCALE
   const gait = createGait(scene, mesh, animations[0], 0)
   const p = new T.Vector3(),
-    sample = id => mesh.getVertexPosition(id, p).applyMatrix4(mesh.matrixWorld)
+    sample = (id: number) => mesh.getVertexPosition(id, p).applyMatrix4(mesh.matrixWorld)
   const {skinIndex, skinWeight} = mesh.geometry.attributes
-  const legs = Array.from({length: 6}, () => [])
+  const legs = Array.from({length: 6}, (): number[] => [])
   for (let i = 0; i < skinIndex.count; i++) {
     let top = 0
     for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, top)) top = j
@@ -38,11 +43,11 @@ test('the shipped CK mesh keeps its six feet on the street when idle and three p
     if (bone >= 7) legs[Math.floor((bone - 7) / 4)].push(i)
   }
   const component = Array.from({length: skinIndex.count}, (_, i) => i)
-  function find(i) {
+  function find(i: number) {
     while (i !== component[i]) i = component[i]
     return i
   }
-  const faces = mesh.geometry.index.array
+  const faces = mesh.geometry.index!.array
   for (let i = 0; i < faces.length; i += 3) {
     const r = find(faces[i])
     component[find(faces[i + 1])] = r
@@ -84,7 +89,7 @@ test('spider contacts follow the posed feet, including when it waves, and fade a
     s = createSpider({density: 0.05}),
     shadow = createSpiderContact(scene)
   const velocity = new T.Vector3(),
-    surface = (p, out) => out.set(p.x, 0, p.z)
+    surface = (p: T.Vector3, out: T.Vector3) => out.set(p.x, 0, p.z)
   scene.add(s.root)
   s.root.position.set(0.13, 0.0052, -0.25)
   s.root.rotation.y = 1.5

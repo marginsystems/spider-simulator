@@ -1,27 +1,96 @@
-// @ts-nocheck
 import {Matrix4, Vector3} from 'three'
 import {REMIX} from './remix.config.ts'
 import {createStreetSound} from '../adventure/sound.ts'
-export const heard = {flies: [], ear: new Matrix4()}
+import type {StreetSound} from '../adventure/sound.ts'
+import type {Fly} from './flies.ts'
+
+export type Buzzing = Pick<Fly, 'pos' | 'spread' | 'alive' | 'phase'>
+type Graded = 'step' | 'grip' | 'claw' | 'slide' | 'caught' | 'twang' | 'creak' | 'land' | 'snap' | 'bump'
+type Plain =
+  | 'jump'
+  | 'thwip'
+  | 'snapped'
+  | 'warn'
+  | 'lock'
+  | 'swing'
+  | 'thud'
+  | 'slam'
+  | 'squash'
+  | 'alarm'
+  | 'note'
+  | 'shutter'
+  | 'tick'
+  | 'go'
+  | 'strike'
+  | 'struck'
+  | 'clash'
+  | 'beaten'
+  | 'rescue'
+  | 'level'
+  | 'star'
+  | 'heal'
+  | 'shell'
+  | 'shield'
+  | 'legs'
+export type SoundName = Graded | Plain | 'emote'
+export type SoundArgs<N extends SoundName = SoundName> = N extends Graded
+  ? [strength: number]
+  : N extends 'emote'
+    ? [emote?: number]
+    : []
+type Sounds = {[N in SoundName]: (...a: SoundArgs<N>) => void}
+interface Cue {
+  d: number
+  v: number
+  a?: number
+  t?: number
+  to?: AudioNode
+}
+export interface Hiss extends Cue {
+  f0: number
+  f1?: number
+  q?: number
+  type?: BiquadFilterType
+}
+export interface Tone extends Cue {
+  f: number
+  f1?: number
+  type?: OscillatorType
+}
+interface Mixer extends GainNode {
+  verb?: ConvolverNode
+}
+interface Voice {
+  o: OscillatorNode
+  o2: OscillatorNode
+  f: BiquadFilterNode
+  g: GainNode
+  side: StereoPannerNode
+  fly: Buzzing | null
+  loud: number
+}
+type Timer = ReturnType<typeof setTimeout>
+
+export const heard: {flies: Buzzing[]; ear: Matrix4} = {flies: [], ear: new Matrix4()}
 export function createAudio() {
-  let street,
-    ctx,
-    master,
-    out,
-    music,
-    noise,
-    voices = [],
-    fade,
+  let street: StreetSound | undefined,
+    ctx: AudioContext | undefined,
+    master: Mixer | undefined,
+    out: Mixer | undefined,
+    music: GainNode | undefined,
+    noise: AudioBuffer | undefined,
+    voices: Voice[] = [],
+    fade: Timer | undefined,
     on = false,
     wanted = false,
     hushed = false,
     beat = 0,
-    timer,
+    timer: Timer | undefined,
     disposed = false
-  const now = () => ctx.currentTime
+  const now = () => ctx!.currentTime
   function boot() {
     if (disposed) return
-    ctx = new (window.AudioContext || window.webkitAudioContext)()
+    ctx = new (window.AudioContext || window.webkitAudioContext!)()
     out = master = ctx.createGain()
     master.gain.value = 0
     const lim = ctx.createDynamicsCompressor()
@@ -53,32 +122,32 @@ export function createAudio() {
   }
   function rest() {
     if (disposed || !ctx) return
-    if (on && !document.hidden) ctx.resume()
-    else ctx.suspend()
+    if (on && !document.hidden) void ctx.resume()
+    else void ctx.suspend()
   }
-  function voice() {
-    const o = ctx.createOscillator(),
-      o2 = ctx.createOscillator(),
-      f = ctx.createBiquadFilter(),
-      g = ctx.createGain(),
-      side = ctx.createStereoPanner()
+  function voice(): Voice {
+    const o = ctx!.createOscillator(),
+      o2 = ctx!.createOscillator(),
+      f = ctx!.createBiquadFilter(),
+      g = ctx!.createGain(),
+      side = ctx!.createStereoPanner()
     o.type = o2.type = 'sawtooth'
     f.type = 'bandpass'
     f.Q.value = 0.8
     g.gain.value = 0
     o.connect(f)
     o2.connect(f)
-    f.connect(g).connect(side).connect(master)
-    side.connect(master.verb)
+    f.connect(g).connect(side).connect(master!)
+    side.connect(master!.verb!)
     o.start()
     o2.start()
     return {o, o2, f, g, side, fly: null, loud: 0}
   }
   const way = new Vector3(),
     right = new Vector3(),
-    loudness = f =>
+    loudness = (f: Buzzing) =>
       f.alive ? (f.spread * f.spread) / (1 + (way.setFromMatrixPosition(heard.ear).distanceTo(f.pos) / 0.15) ** 1.5) : 0
-  function hum(play) {
+  function hum(play: boolean) {
     for (const v of voices) if (!(v.loud = play && v.fly ? loudness(v.fly) : 0)) v.fly = null
     if (play)
       for (const f of heard.flies) {
@@ -101,40 +170,40 @@ export function createAudio() {
       side.pan.setTargetAtTime((way.dot(right.setFromMatrixColumn(heard.ear, 0)) / d) * 0.85, now(), 0.04)
     }
   }
-  function env(g, a, peak, d, t = now()) {
+  function env(g: GainNode, a: number, peak: number, d: number, t = now()) {
     g.gain.setValueAtTime(0, t)
     g.gain.linearRampToValueAtTime(peak, t + a)
     g.gain.exponentialRampToValueAtTime(0.0001, t + a + d)
   }
-  function hiss({f0, f1 = f0, d, v, q = 1, type = 'bandpass', a = 0.002, t = now(), to = out}) {
-    const s = ctx.createBufferSource(),
-      f = ctx.createBiquadFilter(),
-      g = ctx.createGain()
-    s.buffer = noise
+  function hiss({f0, f1 = f0, d, v, q = 1, type = 'bandpass', a = 0.002, t = now(), to = out!}: Hiss) {
+    const s = ctx!.createBufferSource(),
+      f = ctx!.createBiquadFilter(),
+      g = ctx!.createGain()
+    s.buffer = noise!
     f.type = type
     f.Q.value = q
     f.frequency.setValueAtTime(f0, t)
     f.frequency.exponentialRampToValueAtTime(f1, t + d)
     env(g, a, v, d, t)
     s.connect(f).connect(g).connect(to)
-    if (to === master) g.connect(master.verb)
+    if (to === master) g.connect(master!.verb!)
     s.start(t, Math.random())
     s.stop(t + d + 0.1)
   }
-  function tone({f, f1 = f, d, v, type = 'sine', a = 0.002, t = now(), to = out}) {
-    const o = ctx.createOscillator(),
-      g = ctx.createGain()
+  function tone({f, f1 = f, d, v, type = 'sine', a = 0.002, t = now(), to = out!}: Tone) {
+    const o = ctx!.createOscillator(),
+      g = ctx!.createGain()
     o.type = type
     o.frequency.setValueAtTime(f, t)
     o.frequency.exponentialRampToValueAtTime(f1, t + d)
     env(g, a, v, d, t)
     o.connect(g).connect(to)
-    if (to === master) g.connect(master.verb)
+    if (to === master) g.connect(master!.verb!)
     o.start(t)
     o.stop(t + d + 0.1)
   }
-  const hz = n => 440 * Math.pow(2, (n - 69) / 12)
-  function pluck(n, t, v) {
+  const hz = (n: number) => 440 * Math.pow(2, (n - 69) / 12)
+  function pluck(n: number, t: number, v: number) {
     tone({f: hz(n), d: 0.34, v, type: 'triangle', t, to: music})
     tone({f: hz(n) * 2, d: 0.12, v: v * 0.35, t, to: music})
   }
@@ -160,7 +229,7 @@ export function createAudio() {
       }
     }, 60)
   }
-  const sounds = {
+  const sounds: Sounds = {
     step: v => hiss({f0: 2600 + Math.random() * 2600, d: 0.014, v: 0.035 * v, q: 3}),
     jump: () => {
       hiss({f0: 500, f1: 1900, d: 0.13, v: 0.16, a: 0.01})
@@ -337,26 +406,26 @@ export function createAudio() {
       }
     },
   }
-  const reach = d =>
+  const reach = (d: number) =>
     Math.min(1, (0.05 / Math.max(d, 0.001)) ** (Math.log(4) / Math.log(6))) * Math.min(1, Math.max(0, (1.2 - d) / 0.6))
-  function turn(yes) {
+  function turn(yes: boolean) {
     if (on === yes) return
     if (!yes) street?.silence()
     on = yes
     if (on && !ctx) boot()
-    if (on && ctx) ctx.resume()
-    if (ctx) master.gain.setTargetAtTime(on ? volume : 0, now(), 0.06)
+    if (on && ctx) void ctx.resume()
+    if (ctx) master!.gain.setTargetAtTime(on ? volume : 0, now(), 0.06)
     clearTimeout(fade)
     if (!on) fade = setTimeout(rest, 500)
   }
   return {
-    route(p, yaw, playing, t, speed) {
+    route(p: Vector3 | null, yaw?: number, playing?: boolean, t?: number, speed?: number) {
       if (!on || !ctx || disposed) return
-      if (p && !street) street = createStreetSound(ctx, master, music, REMIX.sound.music, tone, hiss)
-      street?.update(p, yaw, playing, t, speed)
+      if (p && !street) street = createStreetSound(ctx, master!, music!, REMIX.sound.music, tone, hiss)
+      street?.update(p, yaw!, playing!, t!, speed!)
       hum(false)
     },
-    streetEvent(...args) {
+    streetEvent(...args: Parameters<StreetSound['event']>) {
       if (on && !disposed) street?.event(...args)
     },
     get on() {
@@ -367,15 +436,15 @@ export function createAudio() {
       turn((wanted = !wanted))
       return on
     },
-    hush(yes) {
+    hush(yes: boolean) {
       if (disposed) return
       hushed = yes
       turn(wanted && !hushed)
     },
-    play(name, ...a) {
+    play<N extends SoundName>(name: N, ...a: SoundArgs<N>) {
       if (!disposed && on && ctx?.state === 'running') sounds[name](...a)
     },
-    at(name, pos, ...a) {
+    at<N extends SoundName>(name: N, pos: Vector3, ...a: SoundArgs<N>) {
       if (disposed || !on || ctx?.state !== 'running') return
       const d = way.setFromMatrixPosition(heard.ear).subVectors(pos, way).length(),
         loud = reach(d)
@@ -385,8 +454,8 @@ export function createAudio() {
       g.gain.value = loud
       side.pan.value =
         d > 1e-6 ? (way.dot(right.setFromMatrixColumn(heard.ear, 0)) / d) * 0.85 * Math.min(1, d / 0.03) : 0
-      g.connect(side).connect(master)
-      side.connect(master.verb)
+      g.connect(side).connect(master!)
+      side.connect(master!.verb!)
       out = g
       try {
         sounds[name](...a)
@@ -394,7 +463,7 @@ export function createAudio() {
         out = master
       }
     },
-    update({fly = 9, level = 0}) {
+    update({fly = 9, level = 0}: {fly?: number; level?: number}) {
       if (disposed || !on || !ctx) return
       energy += (level - energy) * 0.02
       hum(fly < 2)
@@ -445,3 +514,5 @@ export function createAudio() {
     },
   }
 }
+
+export type Audio = ReturnType<typeof createAudio>

@@ -1,11 +1,18 @@
-// @ts-nocheck
-export function createNews(meter, make = () => document.createElement('span')) {
-  const list = []
+interface Meter extends Pick<ParentNode, 'append'> {
+  querySelector(selector: string): Element | null
+}
+interface Message {
+  text: string
+  sound?: (() => void) | null
+}
+
+export function createNews(meter: Meter, make: () => HTMLElement = () => document.createElement('span')) {
+  const list: Message[] = []
   return {
-    push(text, sound) {
+    push(text: string, sound?: () => void) {
       list.push({text, sound})
     },
-    step(on) {
+    step(on: boolean) {
       if (!on || !list.length || meter.querySelector('span')) return
       const first = list[0],
         flash = make()
@@ -22,3 +29,5 @@ export function createNews(meter, make = () => document.createElement('span')) {
     },
   }
 }
+
+export type News = ReturnType<typeof createNews>

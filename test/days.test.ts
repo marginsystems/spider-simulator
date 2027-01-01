@@ -1,20 +1,28 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createJournal} from '../src/journal.ts'
 import {createSkills} from '../src/skills.ts'
 import {brings, gift, nextCoat, times, WEEK} from '../src/days.ts'
 import {coat} from '../src/coats.ts'
+import type {Stats} from '../src/journal.ts'
 
 const HOUR = 3600_000,
   DAY = 24 * HOUR,
   KEY = 'spider-journal-v1'
-function player(raw, at = Date.parse('2026-12-30T12:00:00Z'), offset = 0) {
-  const data = new Map(raw ? [[KEY, JSON.stringify(raw)]] : []),
+interface Saved {
+  stats: Partial<Stats>
+  training: number[]
+  title: number
+  day: number
+  progress: number
+  spar: number
+}
+function player(raw?: Saved | null, at = Date.parse('2026-12-30T12:00:00Z'), offset = 0) {
+  const data = new Map<string, string>(raw ? [[KEY, JSON.stringify(raw)]] : []),
     clock = {at, offset}
   const open = () =>
     createJournal({
-      storage: () => ({getItem: k => data.get(k), setItem: (k, v) => data.set(k, v)}),
+      storage: () => ({getItem: (k: string) => data.get(k), setItem: (k: string, v: string) => data.set(k, v)}),
       now: () => clock.at,
       offset: () => clock.offset,
     })
@@ -32,32 +40,32 @@ test('it grows every day up to the seventh, and never shrinks after that', () =>
   )
   assert.deepEqual([0, 1, 2, 6, 7].map(nextCoat), [2, 2, 7, 7, 0])
   assert.equal(times(99), WEEK)
-  const name = n => coat(n).name
+  const name = (n: number) => coat(n).name
   assert.deepEqual(
     [2, 3].map(d => brings(d, name)),
     ['the Moonveil coat and +50\u00a0XP', '+75\u00a0XP'],
   )
 })
 test('the first catch, hit or rescue counts the day once, a jump does not', () => {
-  for (const kind of ['fly', 'air', 'hit', 'win', 'rescue']) {
+  for (const kind of ['fly', 'air', 'hit', 'win', 'rescue'] as const) {
     const {book, open} = player()
     assert.equal(book.today, false)
-    assert.equal(book.record('long', 0).played, 0)
-    assert.equal(book.record(kind, 0).played, 1, kind)
+    assert.equal(book.record('long', 0)!.played, 0)
+    assert.equal(book.record(kind, 0)!.played, 1, kind)
     assert.equal(book.today, true)
-    assert.equal(book.record(kind, 0).played, 0)
-    assert.equal(open().record('fly', 0).played, 0, 'nor after a reload')
+    assert.equal(book.record(kind, 0)!.played, 0)
+    assert.equal(open().record('fly', 0)!.played, 0, 'nor after a reload')
   }
 })
 test('two tabs share one day, and days away cost nothing', () => {
   const {book, open, clock} = player(),
     other = open()
-  assert.equal(book.record('fly', 0).played, 1)
-  assert.equal(other.record('fly', 0).played, 0)
+  assert.equal(book.record('fly', 0)!.played, 1)
+  assert.equal(other.record('fly', 0)!.played, 0)
   clock.at += 30 * DAY
   assert.equal(other.today, false)
-  assert.equal(other.record('fly', 0).played, 2)
-  assert.equal(book.record('fly', 0).played, 0)
+  assert.equal(other.record('fly', 0)!.played, 2)
+  assert.equal(book.record('fly', 0)!.played, 0)
 })
 test('the day changes at midnight where the player is', () => {
   const {book, clock} = player(null, Date.parse('2026-12-31T07:30:00Z'), 480)
@@ -72,7 +80,7 @@ test('the day changes at midnight where the player is', () => {
   assert.equal(tokyo.book.today, false)
 })
 test('older saves: each finished hunt was a day, any catch at all makes one, and an empty save none', () => {
-  const save = stats => ({stats, training: [], title: 0, day: 3, progress: 0, spar: 0})
+  const save = (stats: Partial<Stats>) => ({stats, training: [], title: 0, day: 3, progress: 0, spar: 0})
   assert.deepEqual(
     [{catches: 40, days: 4}, {catches: 2, days: 0}, {rescues: 1}, {catches: 0, days: 2}, {catches: 0, days: 0}].map(
       s => player(save(s)).book.stats.played,
@@ -80,7 +88,7 @@ test('older saves: each finished hunt was a day, any catch at all makes one, and
     [4, 1, 1, 2, 0],
   )
   const {book, open} = player(save({catches: 40, days: 4}))
-  assert.equal(book.record('fly', 0).played, 5)
+  assert.equal(book.record('fly', 0)!.played, 5)
   assert.equal(open().stats.played, 5)
 })
 test('who has caught a fly today before the update gets the second day tomorrow, not at once', () => {
@@ -89,9 +97,9 @@ test('who has caught a fly today before the update gets the second day tomorrow,
       {stats: {catches: 3, days: 0}, training: [], title: 0, day: Math.floor(at / DAY), progress: 3, spar: 0},
       at,
     )
-  assert.deepEqual([book.stats.played, book.today, book.record('fly', 0).played], [1, true, 0])
+  assert.deepEqual([book.stats.played, book.today, book.record('fly', 0)!.played], [1, true, 0])
   clock.at += DAY
-  assert.equal(book.record('fly', 0).played, 2)
+  assert.equal(book.record('fly', 0)!.played, 2)
 })
 test('a finished hunt after that is not a second day', () => {
   const {book, open} = player()
@@ -105,11 +113,11 @@ test('a clock that ran ahead does not close the days for good', () => {
   clock.at -= 400 * DAY
   const later = open()
   assert.equal(later.today, false)
-  assert.equal(later.record('fly', 0).played, 2)
+  assert.equal(later.record('fly', 0)!.played, 2)
   assert.equal(later.today, true)
 })
 test('the reward is paid in one piece, and can be worth two levels', () => {
-  const ups = [],
+  const ups: (number | undefined)[] = [],
     skills = createSkills({
       storage() {
         throw Error()

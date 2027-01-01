@@ -1,4 +1,3 @@
-// @ts-nocheck
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync, statSync} from 'node:fs'
@@ -8,6 +7,8 @@ import {MeshoptDecoder} from 'meshoptimizer'
 import {isPhone, LOOKS, files, more} from '../src/phone.ts'
 import {open, pack, rest, smaller, taller, where} from '../src/ktx.ts'
 import {kinds, largest} from '../tools/split.ts'
+import type {Texture} from '@gltf-transform/core'
+import type {Look} from '../src/phone.ts'
 
 await MeshoptDecoder.ready
 const root = (
@@ -16,14 +17,15 @@ const root = (
     .registerDependencies({'meshopt.decoder': MeshoptDecoder})
     .read('public/data/kitchen.glb')
 ).getRoot()
-const load = f => {
+const load = (f: string) => {
     const b = new Uint8Array(readFileSync('public/data/' + f)).buffer
     return where(b).map(([from, to]) => new Uint8Array(b, from, to - from))
   },
   steps = [1, 2, 3].map(n => load(`pictures-${n}.bin`))
-const picture = (n, look) =>
+const picture = (n: number, look: Look) =>
     [...look.first, ...look.later].slice(1).reduce((p, s) => taller(p, steps[s - 1][n]), steps[0][n]),
-  size = file => Math.max(...[20, 24].map(o => new DataView(file.buffer, file.byteOffset).getUint32(o, true)))
+  size = (file: Uint8Array) =>
+    Math.max(...[20, 24].map(o => new DataView(file.buffer, file.byteOffset).getUint32(o, true)))
 
 test('a finger gets the phone version, a mouse the full one, and the address can ask for either', () => {
   assert.equal(isPhone('', true), true)
@@ -61,14 +63,14 @@ test('a phone needs less than 12 MB before the curtains open, and less than 20 i
     [26, 28].map(at => sky.readUInt16LE(at) & 16383),
     [4096, 2048],
   )
-  const mb = list => list.reduce((n, f) => n + statSync('public/data/' + f).size, 0) / 1e6,
+  const mb = (list: string[]) => list.reduce((n, f) => n + statSync('public/data/' + f).size, 0) / 1e6,
     look = LOOKS.phone
   assert.ok(mb(files(look)) < 12, mb(files(look)).toFixed(1) + ' MB')
   assert.ok(mb([...files(look), ...more(look)]) < 20)
 })
 test('every texture has its picture, and on a phone none is larger than it may be', () => {
-  const most = new Map(),
-    number = t => new DataView(t.getImage().slice().buffer).getUint32(0, true)
+  const most = new Map<number, number>(),
+    number = (t: Texture) => new DataView(t.getImage()!.slice().buffer).getUint32(0, true)
   for (const m of root.listMaterials())
     for (const [t, kind] of kinds(m))
       most.set(number(t), Math.max(most.get(number(t)) || 0, largest(m.getName(), kind)))
@@ -87,7 +89,7 @@ test('a picture taken apart and put together again is the same, byte for byte', 
   const whole = steps[0].map((_, n) => picture(n, LOOKS.full)).sort((a, b) => b.length - a.length)[0],
     count = open(whole).sizes.length
   assert.ok(count > 4)
-  const same = (a, b) => assert.ok(Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0)
+  const same = (a: Uint8Array, b: Uint8Array) => assert.ok(Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0)
   same(taller(taller(smaller(whole, 3), rest(whole, 1, 3)), rest(whole, 0, 1)), whole)
   same(taller(smaller(whole, 1), rest(whole, 0, 1)), whole)
   same(taller(whole, new Uint8Array(0)), whole)

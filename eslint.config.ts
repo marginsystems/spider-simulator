@@ -1,11 +1,6 @@
 import js from '@eslint/js'
 import {defineConfig, globalIgnores} from 'eslint/config'
-import {globSync, readFileSync} from 'node:fs'
 import ts from 'typescript-eslint'
-
-const untyped = globSync(['*.ts', '{src,adventure,test,tools}/**/*.ts']).filter(file =>
-  readFileSync(file, 'utf8').startsWith('// @ts-nocheck'),
-)
 
 export default defineConfig(
   globalIgnores(['dist', 'dist-*', 'public', 'adventure/static']),
@@ -18,6 +13,23 @@ export default defineConfig(
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/ban-ts-comment': 'error',
+      '@typescript-eslint/no-unsafe-argument': 'error',
+      '@typescript-eslint/no-unsafe-assignment': 'error',
+      '@typescript-eslint/no-unsafe-call': 'error',
+      '@typescript-eslint/no-unsafe-member-access': 'error',
+      '@typescript-eslint/no-unsafe-return': 'error',
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'TSAsExpression > TSAsExpression',
+          message: 'No double casts. Give the value its real type.',
+        },
+        {
+          selector: 'TSAsExpression > TSNeverKeyword',
+          message: 'A cast to never fits everywhere, like any. Give the value its real type.',
+        },
+        {selector: 'TSEnumDeclaration', message: 'Node.js cannot erase enums. Use a union of strings.'},
+      ],
       '@typescript-eslint/no-unused-vars': ['error', {argsIgnorePattern: '^_', ignoreRestSiblings: true}],
       '@typescript-eslint/no-floating-promises': [
         'error',
@@ -32,23 +44,6 @@ export default defineConfig(
       'no-empty': ['error', {allowEmptyCatch: true}],
       eqeqeq: ['error', 'always', {null: 'ignore'}],
       'prefer-const': 'error',
-    },
-  },
-  {
-    files: untyped.length ? untyped : ['none'],
-    rules: {
-      '@typescript-eslint/ban-ts-comment': 'off',
-      '@typescript-eslint/no-unused-vars': 'off',
-      '@typescript-eslint/no-floating-promises': 'off',
-      '@typescript-eslint/no-unused-expressions': 'off',
-      '@typescript-eslint/no-this-alias': 'off',
-      'no-empty': 'off',
-      'no-regex-spaces': 'off',
-      'no-unexpected-multiline': 'off',
-      'no-useless-assignment': 'off',
-      'no-var': 'off',
-      'prefer-const': 'off',
-      'prefer-rest-params': 'off',
     },
   },
 )

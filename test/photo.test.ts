@@ -1,7 +1,15 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createKeeper, wording} from '../src/photo.ts'
+import type {Answer, Download, KeeperWindow, Request} from '../src/photo.ts'
+
+interface PageOptions {
+  touch?: boolean
+  agent?: string
+  canShare?: boolean
+  share?: () => Promise<void>
+}
+type Page = EventTarget & {-readonly [Key in keyof KeeperWindow]: KeeperWindow[Key]}
 
 test('the print carries a name people chose, and never the number of an account', () => {
   assert.deepEqual(wording({name: 'Pip', title: 'Pouncer', coat: 'Moonveil', level: 7, stars: 2, supporter: true}), {
@@ -22,25 +30,26 @@ test('the print carries a name people chose, and never the number of an account'
   assert.equal(wording({name: 'p-nut', coat: 'Original coat', level: 1}).name, 'p-nut')
 })
 
-function page({touch = false, agent = 'Chrome', canShare = true, share = async () => {}} = {}) {
-  const win = new EventTarget(),
-    out = [],
-    saved = []
+function page({touch = false, agent = 'Chrome', canShare = true, share = async () => {}}: PageOptions = {}) {
+  const win = new EventTarget() as Page,
+    out: Request[] = [],
+    saved: [href: string, name: string][] = []
   win.location = {origin: 'https://play.openwebarcade.com'}
-  win.parent = {postMessage: data => out.push(data)}
+  win.parent = {postMessage: (data: Request) => out.push(data)}
   win.crypto = crypto
   win.File = File
   win.matchMedia = () => ({matches: touch})
   win.navigator = {userAgent: agent, canShare: () => canShare, share}
-  win.URL = {createObjectURL: f => 'blob:' + f.type, revokeObjectURL() {}}
+  win.URL = {createObjectURL: (f: Blob) => 'blob:' + f.type, revokeObjectURL() {}}
   win.document = {
-    createElement: () => ({
-      click() {
-        saved.push([this.href, this.download])
-      },
-    }),
+    createElement: () =>
+      ({
+        click(this: Download) {
+          saved.push([this.href, this.download])
+        },
+      }) as Download,
   }
-  const reply = (data, origin = 'https://openwebarcade.com', source = win.parent) =>
+  const reply = (data: Answer, origin = 'https://openwebarcade.com', source: object = win.parent) =>
     win.dispatchEvent(Object.assign(new Event('message'), {data, source, origin}))
   return {win, out, saved, reply}
 }
@@ -53,19 +62,19 @@ test('on the arcade the page around the game saves it, and only that page may an
   t.after(keeper.dispose)
   assert.deepEqual(keeper.ways, {save: false, share: false})
   const looked = keeper.look(),
-    ask = out.at(-1)
+    ask = out.at(-1)!
   assert.deepEqual([ask.owa, ask.action], ['picture', 'status'])
   reply({...ask, save: true, share: true}, 'https://invalid.example')
   reply({...ask, save: true, share: true}, 'https://openwebarcade.com', {})
   reply({...ask, id: 'other', save: true, share: true})
   reply({...ask, save: true, share: false}, 'https://spider-simulator.openwebarcade.com')
   assert.deepEqual(await looked, {save: true, share: false})
-  for (const result of ['done', 'cancelled', 'failed']) {
+  for (const result of ['done', 'cancelled', 'failed'] as const) {
     const kept = keeper.keep('save', jpeg)
     await soon()
-    const sent = out.at(-1)
+    const sent = out.at(-1)!
     assert.equal(sent.action, 'save')
-    assert.deepEqual([...new Uint8Array(sent.data)], [255, 216, 255, 1])
+    assert.deepEqual([...new Uint8Array(sent.data!)], [255, 216, 255, 1])
     reply({owa: 'picture', id: sent.id, result})
     assert.equal(await kept, result)
   }

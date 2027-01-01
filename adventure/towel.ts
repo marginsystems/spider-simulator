@@ -1,7 +1,15 @@
-// @ts-nocheck
 import * as T from 'three'
 import {lit} from '../src/light.ts'
 import {picture} from './picture.ts'
+import type {Pause, Sent} from './picture.ts'
+
+type Weave = 'map' | 'normalMap' | 'roughnessMap'
+type Maps = Record<Weave, T.Texture>
+type Dye = [red: number, green: number, blue: number]
+type Loose = (t: number, out: T.Vector3) => void
+export type Place = {u: number; s: number; high: number; off: number; normal: T.Vector3}
+type Hang = (renderer: T.WebGLRenderer, pause: Pause, softly?: boolean) => Promise<void>
+export type Towel = T.Group & {fetch: () => Promise<Hang>}
 
 const V = T.Vector3
 const {sin, cos, abs, min, max, PI} = Math,
@@ -15,13 +23,13 @@ export const HALF = W,
 const lower = fold + 0.6975,
   curve = lower + (0.048 * PI) / 2
 export const end = curve + 0.052
-export function cloth(u, s, out = new V()) {
+export function cloth(u: number, s: number, out = new V()) {
   const a = smooth(abs(u), 0.013, W)
   const wrinkle = (0.5 + 0.5 * cos(156 * u + sin(27 * s + 51 * u))) ** 2
   const edge = 0.001 * cos(104 * u) * smooth(abs(s - end / 2), end / 2 - 0.017, end / 2)
   let x = X + u,
-    y,
-    z
+    y: number,
+    z: number
   if (s <= top) {
     y = 0.00084 + 0.00316 * smooth(s, top - 0.022, top)
     z = -0.3 - s
@@ -53,10 +61,10 @@ const base = new V(),
   su = new V(),
   sv = new V(),
   tmp = new V()
-export function locate(p, out = {}) {
+export function locate(p: T.Vector3Like, out: Partial<Place> = {}) {
   const y = p.y,
     z = p.z
-  let s
+  let s: number
   if (z >= -0.469) s = -0.3 - z
   else if (y > -0.0135) s = top + 0.0175 * Math.atan2(-0.469 - z, y + 0.0135)
   else if (y > -0.711) s = fold - 0.0135 - y
@@ -77,17 +85,17 @@ export function locate(p, out = {}) {
   out.s = min(end, max(0, s))
   out.high = tmp.subVectors(p, cloth(u, out.s, base)).dot(normal)
   out.off = max(abs(u) - W, tmp.addScaledVector(normal, -out.high).length())
-  return out
+  return out as Place
 }
 
-export function rise(x, z) {
+export function rise(x: number, z: number) {
   const u = x - X,
     s = -0.3 - z,
     out = max(0, abs(u) - W, -s)
   if (out >= 0.004 || s > top) return 0
   return cloth(min(W, max(-W, u)), max(0, s), base).y * (1 - smooth(out, 0, 0.004))
 }
-export function lift(x, y, z) {
+export function lift(x: number, y: number, z: number) {
   if (y < -0.002 || y > 0.012 || abs(x - X) > W - 0.001 || z > -0.301) return 0
   const more = rise(x, z) - y
   return more > 0.0005 && more < 0.012 ? more : 0
@@ -96,16 +104,16 @@ export function lift(x, y, z) {
 const threads = () =>
   Object.fromEntries(
     Object.entries({map: [147, 170, 206], normalMap: [128, 128, 255], roughnessMap: [168, 168, 168]}).map(
-      ([key, dot]) => {
+      ([key, dot]): [string, T.Texture] => {
         const t = new T.DataTexture(new Uint8Array([...dot, 255]), 1, 1)
         if (key === 'map') t.colorSpace = T.SRGBColorSpace
         t.needsUpdate = true
         return [key, t]
       },
     ),
-  )
+  ) as Maps
 async function fetchThreads() {
-  const load = async (key, name) => {
+  const load = async (key: Weave, name: string): Promise<[Weave, T.Texture]> => {
     const t = await picture(new URL('street/towel/' + name + '.avif', document.baseURI).href, {flip: true, whole: true})
     t.wrapS = t.wrapT = T.RepeatWrapping
     t.anisotropy = 16
@@ -117,7 +125,7 @@ async function fetchThreads() {
 
 const NAP = 0.8,
   SMOOTH = 168 / 255
-function weave(maps, woven) {
+function weave(maps: Maps, woven: T.IUniform<number>) {
   const material = new T.MeshStandardMaterial({
     ...maps,
     side: T.DoubleSide,
@@ -155,10 +163,10 @@ function weave(maps, woven) {
   return material
 }
 
-function ladder(counts) {
+function ladder(counts: number[]) {
   const rows = [0]
   for (const [i, until] of [top, fold, lower, curve, end].entries()) {
-    const from = rows.at(-1)
+    const from = rows.at(-1)!
     for (let j = 1; j <= counts[i]; j++) rows.push(T.MathUtils.lerp(from, until, j / counts[i]))
   }
   return rows
@@ -167,9 +175,9 @@ function ladder(counts) {
 function linen() {
   const p = new V(),
     n = 92,
-    positions = [],
-    uv = [],
-    indices = []
+    positions: number[] = [],
+    uv: number[] = [],
+    indices: number[] = []
   const rows = ladder([45, 15, 107, 21, 17])
   for (const [j, s] of rows.entries())
     for (let i = 0; i <= n; i++) {
@@ -189,7 +197,7 @@ function linen() {
 }
 
 const YARN = 0.00054
-function loose(t, out) {
+function loose(t: number, out: T.Vector3) {
   cloth(-0.012, 0, out)
   return out.set(
     out.x - 0.078 * t + 0.017 * sin(t * 9),
@@ -202,8 +210,8 @@ export function clothShape() {
   const rows = ladder([45, 15, 54, 14, 10]),
     n = 46,
     thick = 0.0005,
-    out = []
-  const sheet = [[], []],
+    out: number[] = []
+  const sheet: [face: T.Vector3Tuple[], back: T.Vector3Tuple[]] = [[], []],
     p = new V(),
     a = new V(),
     b = new V(),
@@ -221,14 +229,15 @@ export function clothShape() {
   const w = n + 1,
     last = (rows.length - 1) * w,
     [face, back] = sheet
-  const quad = (a, b, c, d) => out.push(...a, ...b, ...c, ...a, ...c, ...d)
+  const quad = (a: T.Vector3Tuple, b: T.Vector3Tuple, c: T.Vector3Tuple, d: T.Vector3Tuple) =>
+    out.push(...a, ...b, ...c, ...a, ...c, ...d)
   for (let k = 0; k < last; k += w)
     for (let i = 0; i < n; i++) {
       const j = k + i
       quad(face[j], face[j + 1], face[j + w + 1], face[j + w])
       quad(back[j], back[j + w], back[j + w + 1], back[j + 1])
     }
-  const low = face.slice(0, w).map(([x, y, z]) => [x, -0.0002, z + max(0.003, y * 2)])
+  const low = face.slice(0, w).map(([x, y, z]): T.Vector3Tuple => [x, -0.0002, z + max(0.003, y * 2)])
   for (let i = 0; i < n; i++) {
     quad(low[i], low[i + 1], face[i + 1], face[i])
     quad(face[last + i], face[last + i + 1], back[last + i + 1], back[last + i])
@@ -237,7 +246,7 @@ export function clothShape() {
     quad(back[k], face[k], face[k + w], back[k + w])
     quad(face[k + n], back[k + n], back[k + n + w], face[k + n + w])
   }
-  const ridge = t => {
+  const ridge = (t: number): T.Vector3Tuple[] => {
     loose(t, p)
     b.subVectors(loose(min(1, t + 0.01), a), loose(max(0, t - 0.01), c))
       .setY(0)
@@ -260,9 +269,9 @@ export function clothShape() {
 }
 
 function fringe() {
-  const pos = [],
-    rgb = [],
-    index = [],
+  const pos: number[] = [],
+    rgb: number[] = [],
+    index: number[] = [],
     p = new V(),
     thread = new V()
   let seed = 15167
@@ -270,7 +279,7 @@ function fringe() {
     seed = (seed * 16807) % 2147483647
     return seed / 2147483647
   }
-  function fibre(n, r, tint, f) {
+  function fibre(n: number, r: number, tint: Dye, f: Loose) {
     const fade = 0.68 + rnd() * 0.47
     for (let i = 0; i <= n; i++) {
       const t = i / n,
@@ -288,8 +297,8 @@ function fringe() {
       }
     }
   }
-  const red = [0.5, 0.026, 0.014],
-    white = [0.68, 0.53, 0.37]
+  const red: Dye = [0.5, 0.026, 0.014],
+    white: Dye = [0.68, 0.53, 0.37]
   for (const sign of [1, -1])
     for (let j = 0; j < 318; j++) {
       const u = W * ((2 * (j + rnd())) / 318 - 1)
@@ -318,7 +327,7 @@ function fringe() {
 }
 
 export function createTowel() {
-  const group = new T.Group()
+  const group = new T.Group() as Towel
   group.name = 'The striped tea towel'
   const woven = {value: 0},
     material = weave(threads(), woven)
@@ -337,10 +346,10 @@ export function createTowel() {
       for (const [, t] of all) {
         await pause()
         renderer.initTexture(t)
-        t.userData.sent?.()
+        ;(t.userData as Sent).sent?.()
       }
       for (const [key, t] of all) {
-        material[key].dispose()
+        material[key]!.dispose()
         material[key] = t
       }
       const from = performance.now()

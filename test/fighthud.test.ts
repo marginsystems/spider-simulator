@@ -1,10 +1,31 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
 let changes = 0,
   calm = false
+interface Frame {
+  opacity: number
+  offset?: number
+}
+interface Glow {
+  frames: Frame[]
+  how: {duration: number}
+  cancelled?: boolean
+  cancel(): void
+}
+interface Stage {
+  document?: {querySelector(s: string): Element; createElement(name: string): Element}
+  matchMedia?(query: string): {matches: boolean}
+}
 class Element {
+  declare kids: Element[]
+  declare style: {background?: string}
+  declare names: string
+  declare unseen: boolean
+  declare said: Record<string, string>
+  declare played: Glow[]
+  declare text: string
+  declare parent: Element
   constructor() {
     this.kids = []
     this.style = {}
@@ -38,10 +59,10 @@ class Element {
     this.text = String(v)
   }
   get classList() {
-    const has = n => this.names.split(' ').includes(n)
+    const has = (n: string) => this.names.split(' ').includes(n)
     return {
       contains: has,
-      toggle: (n, on) => {
+      toggle: (n: string, on: boolean) => {
         changes++
         if (on !== has(n))
           this.names = (on ? [...this.names.split(' '), n] : this.names.split(' ').filter(k => k !== n))
@@ -50,19 +71,19 @@ class Element {
       },
     }
   }
-  append(...e) {
+  append(...e: Element[]) {
     changes++
     for (const k of e) {
       k.parent = this
       this.kids.push(k)
     }
   }
-  prepend(e) {
+  prepend(e: Element) {
     changes++
     e.parent = this
     this.kids.unshift(e)
   }
-  replaceChildren(...e) {
+  replaceChildren(...e: Element[]) {
     this.kids = []
     this.append(...e)
   }
@@ -70,12 +91,12 @@ class Element {
     changes++
     this.parent.kids = this.parent.kids.filter(k => k !== this)
   }
-  setAttribute(k, v) {
+  setAttribute(k: string, v: string) {
     changes++
     this.said[k] = v
   }
-  animate(frames, how) {
-    const a = {
+  animate(frames: Frame[], how: Glow['how']) {
+    const a: Glow = {
       frames,
       how,
       cancel() {
@@ -89,15 +110,15 @@ class Element {
 const page = Object.fromEntries(
   ['#nerve', '#hpBar', '#hpValue', '#kd', '#winStreak', '#streakCount', '#struck'].map(id => [id, new Element()]),
 )
-globalThis.document = {querySelector: s => page[s], createElement: () => new Element()}
-globalThis.matchMedia = () => ({matches: calm})
+;(globalThis as Stage).document = {querySelector: s => page[s], createElement: () => new Element()}
+;(globalThis as Stage).matchMedia = () => ({matches: calm})
 const {createNerve, struckFrom, dressTag} = await import('../src/hud.ts')
-const quiet = act => {
+const quiet = (act: () => void) => {
     const was = changes
     act()
     assert.equal(changes, was, 'the page was changed for nothing')
   },
-  full = box => box.children.filter(e => !e.className.includes('lost')).length
+  full = (box: Element) => box.children.filter(e => !e.className.includes('lost')).length
 
 test('health, room stats and shield change independently and only when needed', () => {
   const nerve = createNerve(),
@@ -152,10 +173,10 @@ test('health, room stats and shield change independently and only when needed', 
 })
 test('the glow is on the side the blow came from', () => {
   const el = page['#struck'],
-    where = a => {
+    where = (a: number) => {
       struckFrom(a)
-      return el.style.background
-        .match(/at (\S+)% (\S+)%/)
+      return el.style
+        .background!.match(/at (\S+)% (\S+)%/)!
         .slice(1)
         .map(Number)
     }
@@ -164,21 +185,21 @@ test('the glow is on the side the blow came from', () => {
   assert.deepEqual(where(-Math.PI / 2), [0, 50])
   assert.deepEqual(where(Math.PI), [50, 100])
   assert.equal(el.played.filter(a => !a.cancelled).length, 1, 'glows pile up')
-  assert.ok(el.played.at(-1).how.duration <= 600)
+  assert.ok(el.played.at(-1)!.how.duration <= 600)
   calm = true
   struckFrom(1)
   calm = false
   assert.ok(
-    el.played.at(-1).frames.every(f => f.opacity < 0.5),
+    el.played.at(-1)!.frames.every(f => f.opacity < 0.5),
     'a flash for someone who asked for calm',
   )
 })
 test('a tag wears pips when hurt, a crown in the lead, and is not touched otherwise', () => {
-  const tag = new Element(),
+  const tag = new Element() as Element & HTMLElement,
     kinds = () => tag.children.map(e => e.className)
   tag.className = 'tag recorded'
   tag.append(new Element())
-  const put = (left, safe, leader) => dressTag(tag, {left, most: 3, safe, leader})
+  const put = (left: number, safe: boolean, leader: boolean) => dressTag(tag, {left, most: 3, safe, leader})
   quiet(() => put(3, false, false))
   put(2, false, true)
   assert.deepEqual(kinds(), ['crown', '', 'pips'])

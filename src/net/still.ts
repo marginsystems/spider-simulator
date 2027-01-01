@@ -1,6 +1,15 @@
-// @ts-nocheck
 import {OPEN, createClock} from './wire.ts'
-export function createStill({on, clock = createClock(), now = () => performance.now()}) {
+import type {Clock, WireEvents} from './wire.ts'
+
+export function createStill({
+  on,
+  clock = createClock(),
+  now = () => performance.now(),
+}: {
+  on: WireEvents
+  clock?: Clock
+  now?: () => number
+}) {
   return {
     clock,
     online: true,
@@ -18,3 +27,5 @@ export function createStill({on, clock = createClock(), now = () => performance.
     close() {},
   }
 }
+
+export type Still = ReturnType<typeof createStill>

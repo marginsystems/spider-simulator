@@ -1,4 +1,3 @@
-// @ts-nocheck
 import {$, swap} from './hud.ts'
 import {COATS, coat} from './coats.ts'
 import {createJournal, mastery, titles, untilNext} from './journal.ts'
@@ -11,8 +10,34 @@ import {createArcade} from './arcade.ts'
 import {createNameplate} from './nameplate.ts'
 import {LINKED, PORTAL} from './portal.ts'
 import {createPhoto} from './photo.ts'
+import type {Deed, Stats} from './journal.ts'
+import type {NameplateView} from './nameplate.ts'
+import type {PhotoOptions} from './photo.ts'
+import type {Game, Screen} from './round.ts'
+import type {Skills} from './skills.ts'
+import type {Trials} from './trials.ts'
 
-const counters = [
+type Counter = [key: keyof Stats, one: string, many: string]
+type Fill = (value: number, goal: number, text?: string) => void
+interface RouteRow {
+  el: HTMLElement
+  label: HTMLElement
+  n: HTMLElement
+  fill: Fill
+}
+interface ProfileOptions extends Pick<PhotoOptions, 'take' | 'sound'> {
+  game: Pick<Game, 'screen' | 'coat' | 'cheer' | 'free' | 'mastery' | 'title' | 'lesson' | 'over' | 'reason'>
+  screen: (name: Screen) => void
+  pause: () => void
+  coats: () => void
+  skills: Skills
+  trials: Pick<Trials, 'catches' | 'air' | 'progress'>
+  onOwnership?: (owned: boolean) => void
+  chime: () => void
+  turn?: () => void
+}
+
+const counters: Counter[] = [
   ['catches', 'Catch', 'Catches'],
   ['hits', 'Hit', 'Hits'],
   ['wins', 'Win', 'Wins'],
@@ -29,7 +54,7 @@ const emblems = [
   'M12 2l9 6-9 5-9-5Zm-9 11 9 5 9-5M3 17l9 5 9-5',
   'M12 2l3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1Z',
 ]
-function bar(parent, label) {
+function bar(parent: HTMLElement, label?: string): Fill {
   const el = document.createElement('div'),
     fill = document.createElement('i')
   el.className = 'bar'
@@ -38,26 +63,38 @@ function bar(parent, label) {
   el.append(fill)
   parent.append(el)
   return (value, goal, text = label) => {
-    el.setAttribute('aria-label', text)
+    el.setAttribute('aria-label', text!)
     el.setAttribute('aria-valuemax', goal)
     el.setAttribute('aria-valuenow', value)
     fill.style.transform = 'scaleX(' + value / goal + ')'
   }
 }
-export function createProfile({game, screen, pause, coats, skills, trials, onOwnership, take, sound, chime, turn}) {
+export function createProfile({
+  game,
+  screen,
+  pause,
+  coats,
+  skills,
+  trials,
+  onOwnership,
+  take,
+  sound,
+  chime,
+  turn,
+}: ProfileOptions) {
   const book = createJournal({catches: trials.catches, air: trials.air, coats: COATS.length + 1})
-  const button = $('#mySpider'),
+  const button = $('#mySpider') as HTMLButtonElement,
     back = $('#journalBack')
   const plate = createNameplate($('#journalAccount'))
   let supporter = false
   const badge = {
     say: swap,
-    onOwnership: owned => {
+    onOwnership: (owned: boolean) => {
       supporter = owned
       plate.supporter(owned)
       onOwnership?.(owned)
     },
-    onPreview: on => {
+    onPreview: (on: boolean) => {
       plate.preview(on)
       if (on) game.cheer = 1.7
     },
@@ -74,7 +111,7 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
       game: REMIX.texts.title.join(' '),
       place: REMIX.openKitchen && (!PORTAL || LINKED) ? 'openwebarcade.com' : '',
     },
-    sure: () => Promise.race([arcade?.told, new Promise(done => setTimeout(done, 1500))]),
+    sure: () => Promise.race([arcade?.told, new Promise<void>(done => setTimeout(done, 1500))]),
     words: () => ({
       name: plate.name,
       title: titles[book.title - 1]?.name,
@@ -84,8 +121,8 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
       supporter,
     }),
   })
-  let from = 'menu',
-    opener = null,
+  let from: Screen = 'menu',
+    opener: HTMLElement | null = null,
     worn = -1,
     catches = 0
   const news = createNews($('#level'))
@@ -103,7 +140,7 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
   sized.observe(panel)
   addEventListener('resize', measure)
   game.mastery = book.training
-  const choices = titles.map(t => {
+  const choices: HTMLButtonElement[] = titles.map(t => {
     const b = document.createElement('button')
     b.innerHTML =
       '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' +
@@ -129,7 +166,7 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
     $('#records').append(el)
     return {n, label}
   })
-  const routes = [0, 1].map(() => {
+  const routes: RouteRow[] = [0, 1].map(() => {
     const el = document.createElement('div'),
       row = document.createElement('p'),
       label = document.createElement('span'),
@@ -140,13 +177,13 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
     return {el, label, n, fill: bar(el)}
   })
   const mastered = bar($('#bond'))
-  const called = n => coat(n).name
+  const called = (n: number) => coat(n).name
   const week = Array.from({length: WEEK}, (_, i) => {
     const el = document.createElement('li'),
       {xp, coat: n} = gift(i + 1),
       top = document.createElement('b'),
       what = document.createElement('span')
-    top.textContent = i + 1
+    ;(top as {textContent: string | number}).textContent = i + 1
     if (n) top.insertAdjacentHTML('beforeend', swatch(n))
     what.textContent = xp ? '+' + xp : 'Start'
     el.append(top, what)
@@ -154,13 +191,13 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
     $('#week ol').append(el)
     return el
   })
-  function route({el, label, n, fill}, text, value, goal) {
+  function route({el, label, n, fill}: RouteRow, text: string, value: number, goal: number) {
     label.textContent = text
     n.textContent = value === goal ? '✓' : value + ' / ' + goal
     el.classList.toggle('done', value === goal)
     fill(value, goal, text)
   }
-  const alone = () => !REMIX.openKitchen || skills.peace || $('#table').hidden
+  const alone = () => !REMIX.openKitchen || skills.peace || ($('#table').hidden as boolean)
   function draw(settled = true) {
     const d = book.daily,
       stats = book.stats,
@@ -168,7 +205,7 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
     const max = skills.level === levels.length
     game.title = book.title
     if (!isOpen()) return
-    const say = (el, text) => (settled ? swap(el, text) : (el.textContent = text))
+    const say = (el: HTMLElement, text: string) => (settled ? swap(el, text) : (el.textContent = text))
     const n = (worn = game.coat),
       rank = book.training[n],
       wearing = titles[book.title - 1]
@@ -230,7 +267,7 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
         have = book.earned(t)
       b.disabled = !have
       b.setAttribute('aria-pressed', t.id === book.title)
-      b.querySelector('b').textContent = have ? '✓' : stats[t.key] + '/' + t.goal
+      b.querySelector('b')!.textContent = have ? '✓' : stats[t.key] + '/' + t.goal
       b.style.setProperty('--done', have ? 0 : stats[t.key] / t.goal)
     })
     const save = window.OWA ? 'Saved in this browser. Sign in on Open Web Arcade to sync it.' : 'Saved in this browser.'
@@ -246,16 +283,16 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
     if (!isOpen()) return
     screen(from)
     if (opener?.isConnected && opener !== document.body) opener.focus({preventScroll: true})
-    else document.activeElement?.blur()
+    else (document.activeElement as HTMLElement | null)?.blur()
     opener = null
   }
-  function toggle(part) {
+  function toggle(part?: string | Event) {
     if (isOpen()) return close()
     if (game.screen === 'play') pause()
     if (button.disabled || !['menu', 'pause', 'over'].includes(game.screen)) return
     button.classList.remove('new')
     from = game.screen
-    opener = document.activeElement
+    opener = document.activeElement as HTMLElement | null
     screen('spider')
     arcade?.status()
     photo.ready()
@@ -264,8 +301,8 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
     $('#ledger').scrollTop = typeof part === 'string' ? $('#' + part).offsetTop - 8 : 0
     back.focus({preventScroll: true})
   }
-  function record(kind, live) {
-    const {completed, unlocked, mastered, played} = book.record(kind, game.coat, live)
+  function record(kind: Deed, live?: boolean) {
+    const {completed, unlocked, mastered, played} = book.record(kind, game.coat, live)!
     if (kind !== 'long') skills.gain(kind)
     if (played > 1) {
       skills.gain('day', times(played))
@@ -320,7 +357,7 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
     get solo() {
       return alone()
     },
-    update(camera, player) {
+    update(camera: NameplateView['camera'], player: NameplateView['player']) {
       arcade?.update(game)
       news.step(
         game.screen === 'play' &&
@@ -351,3 +388,5 @@ export function createProfile({game, screen, pause, coats, skills, trials, onOwn
     },
   }
 }
+
+export type Profile = ReturnType<typeof createProfile>

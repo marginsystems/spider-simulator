@@ -1,12 +1,29 @@
-// @ts-nocheck
 import {piece} from './nest-art.ts'
 
-export function nestDrag(panel, buttons, pieces, book, place) {
+interface Hand {
+  button: HTMLButtonElement
+  id: number
+  from?: number
+  places: number[]
+  pointer: number
+  x: number
+  y: number
+  target?: HTMLButtonElement
+}
+export type Place = (index: number, next: number, places: number[], from?: number) => void
+
+export function nestDrag(
+  panel: HTMLDialogElement,
+  buttons: HTMLButtonElement[],
+  pieces: (HTMLButtonElement | null)[],
+  book: {readonly places: number[]},
+  place: Place,
+) {
   const ghost = document.createElement('div')
   ghost.className = 'nestCarry'
   ghost.hidden = true
   panel.append(ghost)
-  let hand,
+  let hand: Hand | null | undefined,
     suppress = false
 
   function reset() {
@@ -17,7 +34,7 @@ export function nestDrag(panel, buttons, pieces, book, place) {
     hand.target?.classList.remove('target')
     hand = null
   }
-  function hit(x, y) {
+  function hit(x: number, y: number) {
     if (!document.elementFromPoint(x, y)?.closest('.nestWeb')) return
     return buttons.find(button => {
       const r = button.getBoundingClientRect()
@@ -28,7 +45,7 @@ export function nestDrag(panel, buttons, pieces, book, place) {
     if (hand || !e.isPrimary) return reset()
     suppress = false
     if (e.button) return
-    const button = e.target.closest('button')
+    const button = (e.target as Element).closest('button')
     if (!button) return
     const places = book.places,
       index = buttons.indexOf(button)
@@ -63,7 +80,7 @@ export function nestDrag(panel, buttons, pieces, book, place) {
       return
     }
     const {from, id, places} = hand
-    const to = buttons.indexOf(hit(e.clientX, e.clientY))
+    const to = buttons.indexOf(hit(e.clientX, e.clientY)!)
     reset()
     if (to >= 0 && places[to] !== id) place(to, id, places, from)
   })
@@ -77,7 +94,7 @@ export function nestDrag(panel, buttons, pieces, book, place) {
     },
     true,
   )
-  for (const event of ['lostpointercapture', 'pointercancel']) {
+  for (const event of ['lostpointercapture', 'pointercancel'] as const) {
     panel.addEventListener(event, e => {
       if (hand?.pointer === e.pointerId) reset()
     })

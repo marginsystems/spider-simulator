@@ -1,7 +1,7 @@
-// @ts-nocheck
 import {MOST} from './fight.ts'
+import type {Nerve} from './fight.ts'
 
-export function createSession(nerve) {
+export function createSession(nerve: Pick<Nerve, 'left'>) {
   let wins = 0,
     deaths = 0,
     streak = 0,
@@ -40,8 +40,10 @@ export function createSession(nerve) {
     get shield() {
       return shield
     },
-    read(most, safe) {
+    read(most: number, safe: boolean) {
       return {left: alive ? nerve.left : 0, most, safe: alive && safe, wins, deaths, streak, shield}
     },
   }
 }
+
+export type Session = ReturnType<typeof createSession>

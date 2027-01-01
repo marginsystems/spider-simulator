@@ -1,14 +1,50 @@
-// @ts-nocheck
 import * as T from 'three'
 import {lit} from './light.ts'
 import {REMIX} from './remix.config.ts'
+import type {MeshBVH} from 'three-mesh-bvh'
+
+export type Phase = 'away' | 'hover' | 'lock' | 'slam' | 'stay' | 'leave'
+export interface Blow {
+  hit: boolean
+  saved: boolean
+  close: boolean
+}
+export interface SwatterEvents {
+  lock(): void
+  swing(): void
+  hit(blow: Blow, at: T.Vector3, top: number): void
+}
+export interface Hideout {
+  covered: boolean
+  roof?: boolean
+  at: T.Vector3
+}
+export interface Stroke {
+  yaw?: number
+  blind?: boolean
+}
+export interface SwatterState {
+  phase: Phase
+  blind: boolean
+  body: boolean
+  bump: number
+  t: number
+  at: T.Vector3
+  ground: number
+  top: number
+  yaw: number
+  g: T.Group
+  danger: number
+  speed?: number
+}
+
 const V = T.Vector3,
   {smoothstep, lerp} = T.MathUtils
 const W = 0.052,
   D = 0.06,
   ROUND = 0.012
 export const HIT = [W + 0.004, D + 0.004]
-export const outline = (x, z) => {
+export const outline = (x: number, z: number) => {
   const qx = Math.abs(x) - HIT[0] + ROUND,
     qz = Math.abs(z) - HIT[1] + ROUND
   return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - ROUND
@@ -16,7 +52,7 @@ export const outline = (x, z) => {
 const TALL = 0.0045,
   HIGH = 0.06
 const LUMP = 0.0052
-export function blow(p, at, yaw, top) {
+export function blow(p: T.Vector3Like, at: Pick<T.Vector3Like, 'x' | 'z'>, yaw: number, top: number): Blow {
   const c = Math.cos(yaw),
     s = Math.sin(yaw),
     x = p.x - at.x,
@@ -30,7 +66,7 @@ export function blow(p, at, yaw, top) {
     close: Math.abs(lx) < W + 0.05 && Math.abs(lz) < D + 0.05 && Math.abs(p.y - top) < 0.12,
   }
 }
-export function createSwatter(scene, bvh) {
+export function createSwatter(scene: T.Scene, bvh: Pick<MeshBVH, 'raycastFirst'>) {
   const plastic = lit(
       new T.MeshPhysicalMaterial({
         color: REMIX.swatter.colour,
@@ -108,7 +144,7 @@ export function createSwatter(scene, bvh) {
   mark.frustumCulled = false
   mark.visible = false
   scene.add(mark)
-  const st = {
+  const st: SwatterState = {
       phase: 'away',
       blind: false,
       body: false,
@@ -127,7 +163,7 @@ export function createSwatter(scene, bvh) {
     last = {on: false, at: new V(), yaw: 0, tilt: 0}
   const cloth = mark.geometry.attributes.position,
     from = 0.41
-  function lands(x0, z0, yaw, lay) {
+  function lands(x0: number, z0: number, yaw: number, lay: boolean) {
     const c = Math.cos(yaw),
       s = Math.sin(yaw)
     let top = -1
@@ -151,7 +187,7 @@ export function createSwatter(scene, bvh) {
     mark.position.set(st.at.x, 0, st.at.z)
     mark.rotation.y = st.yaw
   }
-  function start(p, speed, {yaw = (Math.random() - 0.5) * 0.9, blind = false} = {}) {
+  function start(p: T.Vector3, speed: number, {yaw = (Math.random() - 0.5) * 0.9, blind = false}: Stroke = {}) {
     last.on = st.phase === 'leave'
     if (last.on) {
       last.at.copy(g.position)
@@ -170,14 +206,21 @@ export function createSwatter(scene, bvh) {
     drape()
     st.ground = st.top
   }
-  function update(dt, p, vel, grounded, events, sight = null) {
+  function update(
+    dt: number,
+    p: T.Vector3,
+    vel: T.Vector3,
+    grounded: boolean,
+    events: SwatterEvents,
+    sight: Hideout | null = null,
+  ) {
     if (st.phase === 'away') {
       st.danger = 0
       return
     }
     st.t += dt
-    const hover = 1.35 / st.speed,
-      lock = 0.3 + 0.14 / st.speed,
+    const hover = 1.35 / st.speed!,
+      lock = 0.3 + 0.14 / st.speed!,
       slam = 0.075,
       stay = 0.5
     if (st.phase === 'hover') {
@@ -266,7 +309,7 @@ export function createSwatter(scene, bvh) {
   return Object.assign(st, {
     start,
     update,
-    lands: (x, z, yaw) => lands(x, z, yaw, false),
+    lands: (x: number, z: number, yaw: number) => lands(x, z, yaw, false),
     reset() {
       st.phase = 'away'
       g.visible = mark.visible = false
@@ -274,3 +317,5 @@ export function createSwatter(scene, bvh) {
     },
   })
 }
+
+export type Swatter = ReturnType<typeof createSwatter>

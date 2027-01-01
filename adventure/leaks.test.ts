@@ -1,9 +1,12 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Group, Texture, Vector3} from 'three'
 import {waterSurfaces} from './details.ts'
 import {bead, filmY, footprint, leaks, waterMotion} from './leaks.ts'
+import type {BufferGeometry, InstancedMesh, IUniform, Mesh, ShaderMaterial, Vector4} from 'three'
+import type {Ripples} from './leaks.ts'
+
+type Film = Mesh<BufferGeometry, ShaderMaterial & {uniforms: Ripples & {rings: IUniform<Vector4[]>}}>
 
 test('Walking near the stones sends waves from both sides without splashing dry timber', () => {
   const walk = waterMotion(),
@@ -34,7 +37,7 @@ test('Walking near the stones sends waves from both sides without splashing dry 
 })
 
 test('Standing still decays to a quiet surface and footsteps are independent of frame rate', () => {
-  function trace(rate) {
+  function trace(rate: number) {
     const motion = waterMotion(),
       p = new Vector3(0.135, 0.00465, 1.5)
     for (let i = 0; i <= rate; i++) {
@@ -77,9 +80,9 @@ test('One planar target covers all the pools and each crown and spray shares its
   const {surfaces, update} = waterSurfaces(scene, mirror, {rustic_stone_wall: [new Texture(), new Texture()]})
   assert.equal(surfaces.length, 3)
   for (const plane of surfaces) assert.equal(plane.material.uniforms.mirrorImage.value, mirror.texture)
-  const uniforms = scene.getObjectByName('seep').material.uniforms
-  const drops = scene.getObjectByName('Leaking joints and spray')
-  const crowns = scene.getObjectByName('Splash crowns')
+  const uniforms = (scene.getObjectByName('seep') as Film).material.uniforms
+  const drops = scene.getObjectByName('Leaking joints and spray') as InstancedMesh
+  const crowns = scene.getObjectByName('Splash crowns') as InstancedMesh
   const p = new Vector3()
   for (const [i, leak] of leaks.entries()) {
     const impact = leak.period - leak.offset
@@ -94,5 +97,5 @@ test('One planar target covers all the pools and each crown and spray shares its
     assert.equal(uniforms.activeWaves.value, 1)
   }
   update(5, p.set(0.55, 0.005, -0.72))
-  assert(!drops.visible && !crowns.visible && !scene.getObjectByName('seep').visible)
+  assert(!drops.visible && !crowns.visible && !scene.getObjectByName('seep')!.visible)
 })

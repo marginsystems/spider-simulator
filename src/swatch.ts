@@ -1,10 +1,12 @@
-// @ts-nocheck
-const patch = (colour, d) => `<path fill="#${colour}" d="${d}"/>`
-const pair = shape => shape + `<g transform="scale(-1 1)">${shape}</g>`
-const spots = (colour, centres) =>
+type Spot = [x: number, y: number, r: number]
+type Pattern = [legs: string, head: string, tail: string, marks: string]
+
+const patch = (colour: string, d: string) => `<path fill="#${colour}" d="${d}"/>`
+const pair = (shape: string) => shape + `<g transform="scale(-1 1)">${shape}</g>`
+const spots = (colour: string, centres: Spot[]) =>
   centres.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#${colour}"/>`).join('')
 const ivory = 'fff2d4'
-const patterns = [
+const patterns: Pattern[] = [
   [
     'bd8c65',
     '603e2d',
@@ -127,11 +129,11 @@ const patterns = [
   ],
 ]
 
-export function swatch(n, wave = false) {
+export function swatch(n: number, wave = false) {
   const [legs, head, tail, marks] = patterns[n]
   const front = 'M10 22L18 14L15 4'
   const rest = 'M11 25L25 20L28 12M11 28L26 33L28 42M8 31L19 44L17 56'
-  const draw = limbs => `<path d="${limbs}" fill="none" stroke="#190f0d" stroke-width="8"/>
+  const draw = (limbs: string) => `<path d="${limbs}" fill="none" stroke="#190f0d" stroke-width="8"/>
     <path d="${limbs}" fill="none" stroke="#${legs}" stroke-width="5"/>
     <path d="${limbs}" fill="none" stroke="#221717" stroke-width="5" stroke-dasharray="2 9" opacity="${n === 3 ? 1 : 0.45}"/>`
   const foot = wave ? '<g class="foreleg">' + draw(front) + '</g>' + draw(rest) : draw(front + rest)

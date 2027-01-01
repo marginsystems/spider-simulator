@@ -1,20 +1,39 @@
-// @ts-nocheck
 import {createTrail, EXIT} from './trail.ts'
 import {record} from './travel.ts'
 import './journey.css'
+import type {Vector3} from 'three'
+import type {MeshBVH} from 'three-mesh-bvh'
+import type {Wardrobe} from '../src/coats.ts'
+import type {hint} from '../src/hud.ts'
+import type {Mirror} from '../src/mirror.ts'
+import type {PathContext, WayDown} from './outside.ts'
+import type {TrailContext} from './trail.ts'
+
+export type JourneyContext = PathContext &
+  TrailContext & {
+    bvh: MeshBVH
+    say: typeof hint
+    calm?(hurried: () => boolean): void | Promise<void>
+    clear(): void
+    resume(look: Vector3): void
+    hint?(text: string, ms?: number): void
+    shadeGround?(): void
+    wardrobe?: Wardrobe | null
+    eyesight?: Mirror | null
+  }
 
 const NEAR = 0.4
 
-export function createJourney(context) {
+export function createJourney(context: JourneyContext) {
   const {player, game, net} = context
   const trail = createTrail(context)
-  let memory
+  let memory: Storage | undefined
   try {
     memory = localStorage
   } catch {}
   const book = record(memory)
-  let path = null,
-    coming = null,
+  let path: WayDown | null = null,
+    coming: Promise<WayDown | null> | null = null,
     part = 0,
     again = 0,
     gone = false,
@@ -42,7 +61,7 @@ export function createJourney(context) {
         }
         return path
       })
-      .catch(e => {
+      .catch((e: Error) => {
         coming = null
         again = 6
         part = 0
@@ -55,24 +74,24 @@ export function createJourney(context) {
     player.useGround(context.bvh)
     context.resume(trail.target)
   }
-  function wait(on) {
+  function wait(on: boolean | string) {
     const text = !on ? '' : `The way down is still loading. ${Math.floor(part * 10) * 10} %`
     if (text === said) return
     said = text
     context.say(text, 0)
   }
-  function step(real) {
+  function step(real: number) {
     const playing = game.screen === 'play' && !game.over && net.status === 'online'
     const was = trail.descending
     again = Math.max(0, again - real)
-    if (!path && !coming && !again && playing && near()) prepare()
+    if (!path && !coming && !again && playing && near()) void prepare()
     const edge = trail.update(real, playing, !!path)
     path?.idle(real)
     if (!was && trail.descending) context.clear()
     wait(edge === 'wait' || (said && !path && trail.descending && trail.far > 0.7))
     if (edge === 'floor') {
       trail.reset()
-      path.enter()
+      path!.enter()
     } else if (edge === 'table') release()
     if (!told && playing && !game.lesson && !trail.descending && player.mode === 'ground' && trail.on()) {
       told = true
@@ -102,8 +121,8 @@ export function createJourney(context) {
     get level() {
       return trail.level
     },
-    move(dt) {
-      if (path.update(dt)) trail.climb()
+    move(dt: number) {
+      if (path!.update(dt)) trail.climb()
     },
     cast() {
       path?.cast()
@@ -122,3 +141,5 @@ export function createJourney(context) {
     },
   }
 }
+
+export type Journey = ReturnType<typeof createJourney>

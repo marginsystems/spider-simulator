@@ -1,7 +1,13 @@
-// @ts-nocheck
 import {companion, firsts, marks, nickname} from './companion.ts'
 import {swatch} from './swatch.ts'
+import type {Game} from './round.ts'
 import './keepsakes.css'
+
+interface KeepsakesOptions {
+  game: Pick<Game, 'coat' | 'cheer'>
+  onEvent: (kind: 'named') => void
+  openNest: () => void
+}
 
 const suggestions = [
   'Mochi',
@@ -24,21 +30,22 @@ const patterns = [
   '<path d="M32 52C14 40 27 34 32 41C37 34 50 40 32 52" fill="#ff6486"/>',
 ]
 
-export const petSwatch = (coat, mark, wave) => swatch(coat, wave).replace('</svg>', patterns[mark] + '</svg>')
-export function createKeepsakes({game, onEvent, openNest}) {
+export const petSwatch = (coat: number, mark: number, wave?: boolean) =>
+  swatch(coat, wave).replace('</svg>', patterns[mark] + '</svg>')
+export function createKeepsakes({game, onEvent, openNest}: KeepsakesOptions) {
   const pet = companion(),
-    get = id => document.getElementById(id)
-  const dialog = get('naming'),
-    field = get('petName'),
+    get = (id: string) => document.getElementById(id)!
+  const dialog = get('naming') as HTMLDialogElement,
+    field = get('petName') as HTMLInputElement,
     options = get('markings'),
     edit = get('petEdit')
-  let preview,
+  let preview: number,
     next = Math.floor(Math.random() * suggestions.length)
-  const choose = n => {
+  const choose = (n: number) => {
     preview = n
     for (const [i, button] of buttons.entries()) button.setAttribute('aria-pressed', i === n)
   }
-  const buttons = marks.map((word, i) => {
+  const buttons: HTMLButtonElement[] = marks.map((word, i) => {
     const button = document.createElement('button')
     button.type = 'button'
     button.onclick = () => choose(i)
@@ -47,10 +54,10 @@ export function createKeepsakes({game, onEvent, openNest}) {
     return button
   })
   function draw() {
-    edit.querySelector('strong').textContent = pet.name || 'Name your spider'
-    edit.querySelector('small').textContent = pet.personality + ' · Edit'
+    edit.querySelector('strong')!.textContent = pet.name || 'Name your spider'
+    edit.querySelector('small')!.textContent = pet.personality + ' · Edit'
     get('petStatus').textContent = pet.saved ? '' : 'Storage unavailable. Changes last for this visit.'
-    const list = get('memories').querySelector('ol')
+    const list = get('memories').querySelector('ol')!
     get('memories').hidden = !pet.history.length
     list.replaceChildren(
       ...pet.history.map(([key, date]) => {
@@ -120,3 +127,5 @@ export function createKeepsakes({game, onEvent, openNest}) {
     },
   }
 }
+
+export type Keepsakes = ReturnType<typeof createKeepsakes>

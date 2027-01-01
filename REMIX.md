@@ -137,9 +137,9 @@ export const catSkin = () => lit(new T.MeshStandardMaterial({vertexColors: true,
 -import {bottleFly, bottleSkin, bottleWing, UNIT} from './bottle.ts'
 +import {bottleWing, UNIT} from './bottle.ts'
 +import {catBody, catSkin} from './cat.ts'
--  const model = bottleFly(),
+-  const model: Prey = bottleFly(),
 -    skin = bottleSkin(),
-+  const model = catBody(),
++  const model: Prey = catBody(),
 +    skin = catSkin(),
      wing = bottleWing()
 ```
@@ -185,8 +185,8 @@ Keep the size: `W` and `D` also set what it hits and the red mark on the table. 
 The kitchen is one packed file, `public/data/kitchen.glb`, with its light baked in, so the props cannot be moved one by one. You can add your own in `build()` in `src/world.ts`, for instance a red block that the spider can climb:
 
 ```diff
-   const bulbs = [],
-     settled = []
+   const bulbs: Coating[] = [],
+     settled: string[] = []
 +  const paint = new T.MeshStandardMaterial({color: 0xc03030, roughness: 0.6})
 +  const block = new T.Mesh(new T.BoxGeometry(0.08, 0.05, 0.08), paint)
 +  block.name = 'light:block'

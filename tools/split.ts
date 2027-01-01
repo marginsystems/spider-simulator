@@ -1,4 +1,3 @@
-// @ts-nocheck
 import {NodeIO} from '@gltf-transform/core'
 import {ALL_EXTENSIONS} from '@gltf-transform/extensions'
 import {MeshoptDecoder, MeshoptEncoder} from 'meshoptimizer'
@@ -6,32 +5,37 @@ import {execFileSync} from 'node:child_process'
 import {statSync, writeFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import {pack, rest, smaller} from '../src/ktx.ts'
+import type {Material, Texture} from '@gltf-transform/core'
 
-export const largest = (material, kind) =>
+export type Kind = 'color' | 'normal' | 'data'
+
+export const largest = (material: string, kind: Kind) =>
   /^table/.test(material) ? (kind === 'data' ? 1024 : 2048) : kind === 'data' ? 512 : 1024
-export const kinds = m =>
-  [
-    [m.getBaseColorTexture(), 'color'],
-    [m.getEmissiveTexture(), 'color'],
-    [m.getNormalTexture(), 'normal'],
-    [m.getMetallicRoughnessTexture(), 'data'],
-    [m.getOcclusionTexture(), 'data'],
-  ].filter(([t]) => t)
+export const kinds = (m: Material) =>
+  (
+    [
+      [m.getBaseColorTexture(), 'color'],
+      [m.getEmissiveTexture(), 'color'],
+      [m.getNormalTexture(), 'normal'],
+      [m.getMetallicRoughnessTexture(), 'data'],
+      [m.getOcclusionTexture(), 'data'],
+    ] as [Texture | null, Kind][]
+  ).filter(([t]) => t) as [Texture, Kind][]
 
-async function main(from) {
+async function main(from: string) {
   await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready])
   const io = new NodeIO()
     .registerExtensions(ALL_EXTENSIONS)
     .registerDependencies({'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder})
   const doc = await io.read(from),
     root = doc.getRoot(),
-    most = new Map(),
-    steps = [[], [], []]
+    most = new Map<Texture, number>(),
+    steps: [small: Uint8Array[], first: Uint8Array[], later: Uint8Array[]] = [[], [], []]
   for (const m of root.listMaterials())
     for (const [t, kind] of kinds(m)) most.set(t, Math.max(most.get(t) || 0, largest(m.getName(), kind)))
   root.listTextures().forEach((t, i) => {
-    const file = t.getImage(),
-      phone = Math.max(0, Math.ceil(Math.log2(Math.max(...t.getSize()) / (most.get(t) ?? 512)))),
+    const file = t.getImage() as Uint8Array<ArrayBuffer>,
+      phone = Math.max(0, Math.ceil(Math.log2(Math.max(...t.getSize()!) / (most.get(t) ?? 512)))),
       first = phone + 1
     steps[0].push(smaller(file, first))
     steps[1].push(rest(file, phone, first))

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import * as T from 'three'
 import {pathToFileURL} from 'node:url'
 import {writeFileSync} from 'node:fs'
@@ -10,14 +9,20 @@ import {createTape, encode, decode, createReel} from '../src/net/tape.ts'
 import {createTable, CAUGHT} from '../src/net/table.ts'
 import {seats} from '../src/net/seats.ts'
 import {kitchen} from './beginner.ts'
+import type {Fly} from '../src/flies.ts'
+import type {FlyRecord, Hunter} from '../src/net/table.ts'
+import type {Recording, Step} from '../src/net/tape.ts'
+import type {MeshBVH} from 'three-mesh-bvh'
+
+type Round = {seed: number; tape: Recording}
+type Bot = Round & {name: string; text: string}
 const {createFlies} = await import('../src/flies.ts')
 
 const V = T.Vector3,
   dt = 1 / 60,
-  turned = a => Math.atan2(Math.sin(a), Math.cos(a)),
-  {clamp} = T.MathUtils,
-  mute = new Proxy({}, {get: () => () => {}})
-function seeded(seed, work) {
+  turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)),
+  {clamp} = T.MathUtils
+function seeded<Result>(seed: number, work: () => Result) {
   const was = Math.random
   let s = (seed * 7919) % 2147483647
   Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647
@@ -28,7 +33,7 @@ function seeded(seed, work) {
   }
 }
 
-export const play = (bvh, seed) =>
+export const play = (bvh: MeshBVH, seed: number) =>
   seeded(seed, () => {
     const g = blank(),
       events = {
@@ -51,7 +56,7 @@ export const play = (bvh, seed) =>
     const first = F.reset(null, {from: START.at, look: START.look, shy: 1}),
       ahead = first ? first.pos.clone().sub(START.at) : START.look
     let yaw = Math.atan2(-ahead.x, -ahead.z),
-      near = null,
+      near: Fly | null = null,
       nearest = 9,
       down = 0,
       seen = 0,
@@ -108,7 +113,7 @@ export const play = (bvh, seed) =>
     }
     return tape.end()
   })
-export const again = (bvh, tape, seed) =>
+export const again = (bvh: MeshBVH, tape: Recording, seed: number) =>
   seeded(seed, () => {
     const own = createFlies(new T.Scene(), bvh),
       id = 900_000_001,
@@ -119,10 +124,19 @@ export const again = (bvh, tape, seed) =>
         cast: () => ({catches: tape.catches.map(c => ({...c, by: id})), blows: []}),
         ...seats(own),
       }),
-      me = {id: 1, life: 1, away: false, hunting: true, at: [0.85, 0.004, -0.45], speed: 0, air: false, level: 0},
+      me: Hunter = {
+        id: 1,
+        life: 1,
+        away: false,
+        hunting: true,
+        at: [0.85, 0.004, -0.45],
+        speed: 0,
+        air: false,
+        level: 0,
+      },
       reel = createReel(tape.steps, () => table.round.start)
     let apart = 0
-    const was = []
+    const was: (FlyRecord | null)[] = []
     table.arrive(1, [], t)
     for (let n = 0; n < 78 * 60; n++) {
       t += 1000 * dt
@@ -141,18 +155,18 @@ export const again = (bvh, tape, seed) =>
     }
     return {...table.earned(id), of: tape.catches.length, apart}
   })
-export function cut(bvh, tape, from = 42_000, to = 58_000) {
+export function cut(bvh: MeshBVH, tape: Recording, from = 42_000, to = 58_000): Recording | null {
   const net = createSwatter(new T.Scene(), bvh),
     p = new V(),
-    struck = s =>
+    struck = (s: Step) =>
       [-0.45, -0.22, 0, 0.22, 0.45].every(yaw => {
         net.start(p.fromArray(s.at), 1)
         net.yaw = yaw
-        net.update(0, p, new V(), true, {})
+        net.update(0, p, new V(), true, {lock() {}, swing() {}, hit() {}})
         return blow(p, net.at, yaw, net.top).hit
       })
   const up = new T.Ray(new V(), new V(0, 1, 0)),
-    open = s => {
+    open = (s: Step) => {
       up.origin.fromArray(s.at)
       const hit = bvh.raycastFirst(up, T.DoubleSide)
       return Math.abs(s.at[0]) < 0.86 && Math.abs(s.at[2]) < 0.48 && (!hit || hit.distance > 0.3)
@@ -176,9 +190,9 @@ export function cut(bvh, tape, from = 42_000, to = 58_000) {
 const NAMES = ['Fern', 'Dot', 'Fig', 'Moss', 'Bean', 'Juno'],
   WANTED = [3, 5, 7, 9, 12, 16],
   FLAT = [1, 3]
-export function cast(bvh, rounds = 40) {
-  const all = [],
-    picked = []
+export function cast(bvh: MeshBVH, rounds = 40) {
+  const all: Round[] = [],
+    picked: Bot[] = []
   for (let i = 1; i <= rounds; i++) {
     const tape = play(bvh, i)
     if (tape) all.push({seed: i, tape})
@@ -195,11 +209,11 @@ export function cast(bvh, rounds = 40) {
     const some = all
       .filter(a => !picked.some(p => p.seed === a.seed))
       .map(a => ({...a, tape: FLAT.includes(n) ? cut(bvh, a.tape) : a.tape}))
-      .filter(a => a.tape)
+      .filter((a): a is Round => a.tape !== null)
       .sort((a, b) => Math.abs(a.tape.catches.length - wanted) - Math.abs(b.tape.catches.length - wanted))
     for (const a of some) {
       const text = encode(a.tape),
-        r = again(bvh, decode(text), a.seed + 500)
+        r = again(bvh, decode(text)!, a.seed + 500)
       if (r.caught < r.of) continue
       picked.push({...a, name: NAMES[n], text})
       return
@@ -213,7 +227,7 @@ if (process.argv.includes('--bots')) {
   for (const {name, seed, tape, text} of all)
     console.log(
       name,
-      `round ${seed}, ${tape.catches.length} flies in ${Math.round(tape.steps.at(-1).t / 1000)} s${tape.swatted ? ', swatted' : ''}, ${(text.length / 1024).toFixed(1)} KB`,
+      `round ${seed}, ${tape.catches.length} flies in ${Math.round(tape.steps.at(-1)!.t / 1000)} s${tape.swatted ? ', swatted' : ''}, ${(text.length / 1024).toFixed(1)} KB`,
     )
   writeFileSync(
     new URL('../src/net/bots.ts', import.meta.url),
@@ -222,7 +236,7 @@ if (process.argv.includes('--bots')) {
 } else if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const bvh = await kitchen(),
     n = Number(process.argv[2]) || 12,
-    texts = []
+    texts: string[] = []
   let got = 0,
     all = 0,
     apart = 0
@@ -233,7 +247,7 @@ if (process.argv.includes('--bots')) {
       continue
     }
     const text = encode(tape),
-      r = again(bvh, decode(text), i + 500)
+      r = again(bvh, decode(text)!, i + 500)
     texts.push(text)
     got += r.caught
     all += r.of

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -6,34 +5,69 @@ import {createSpider, RIDE} from '../src/spider.ts'
 import {createRival, createSpace, detail, HAIRS} from '../src/net/rivals.ts'
 import {fuse, stand, LAYER} from '../src/net/fused.ts'
 import {castSize} from '../src/hair.ts'
+import type {FurGeometry, FurPart} from '../src/hair.ts'
+import type {Mould} from '../src/net/fused.ts'
+import type {Footage, Look, Rival} from '../src/net/rivals.ts'
+import type {Spider, Surface} from '../src/spider.ts'
+
+interface Hooks {
+  onBeforeRender(): void
+  onBeforeShadow(): void
+  onBeforeShadow(renderer: null, object: T.Object3D, camera: null, sun: T.Camera): void
+  onAfterShadow(): void
+}
+interface Made extends FurGeometry {
+  index: T.BufferAttribute
+  parameters: {radius: number}
+}
+interface Woven extends T.BufferGeometry {
+  attributes: Record<string, T.BufferAttribute>
+  index: T.BufferAttribute
+  userData: {all: number; few: number}
+  instanceCount: number
+}
+type Hairy = T.Mesh<FurGeometry, T.ShaderMaterial>
+type Part = T.Mesh<Woven, T.Material> &
+  Hooks &
+  Partial<Pick<T.SkinnedMesh, 'isSkinnedMesh' | 'skeleton' | 'boundingSphere'>> &
+  Partial<Pick<T.InstancedMesh, 'isInstancedMesh' | 'count' | 'getMatrixAt'>>
+type Skin = Part & Pick<T.SkinnedMesh, 'skeleton'>
+interface Taken {
+  o: T.Mesh<Made, T.Material> & Hooks
+  kind: 'hair' | T.Material
+  where: () => T.Matrix4
+}
+interface Shown extends Rival {
+  show(more: Partial<Look>, n?: number, from?: T.Vector3): void
+}
 
 const V = T.Vector3,
   M4 = T.Matrix4,
-  ground = (p, out) => out.copy(p).setY(0),
-  hairy = o => !!o.geometry?.isInstancedBufferGeometry
+  ground: Surface = (p, out) => out.copy(p).setY(0),
+  hairy = (o: T.Object3D): o is Hairy => !!(o as Partial<Hairy>).geometry?.isInstancedBufferGeometry
 let s = 5
 const random = () => (s = (s * 16807) % 2147483647) / 2147483647,
-  far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
-function taken(spider) {
-  const list = []
+  far = (a: T.Vector3, b: T.Vector3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
+function taken(spider: Spider) {
+  const list: Taken[] = []
   spider.root.traverse(o => {
-    if (o.isMesh) {
-      const chain = []
-      for (let p = o; p; p = p.parent) chain.push(p)
+    if ((o as Partial<T.Mesh>).isMesh) {
+      const chain: T.Object3D[] = []
+      for (let p: T.Object3D | null = o; p; p = p.parent) chain.push(p)
       list.push({
         o,
-        kind: hairy(o) ? 'hair' : o.material,
+        kind: hairy(o) ? 'hair' : (o as Taken['o']).material,
         where: () =>
           chain.reduceRight((m, p) => {
             if (p.matrixAutoUpdate) p.updateMatrix()
             return m.multiply(p.matrix)
           }, new M4()),
-      })
+      } as Taken)
     }
   })
   return list
 }
-function pose(spider, i) {
+function pose(spider: Spider, i: number) {
   const {root} = spider
   root.position.set(random() - 0.5, 0.1 * random(), random() - 0.5)
   root.quaternion.set(random() - 0.5, random() - 0.5, random() - 0.5, 1).normalize()
@@ -56,17 +90,18 @@ function pose(spider, i) {
   root.updateMatrixWorld(true)
 }
 const whole = {share: 1, thick: 1, simple: false},
-  part = (mesh, n, m) => m.fromArray(mesh.skeleton.boneMatrices, n * 16)
+  part = (mesh: Part, n: number, m: T.Matrix4) => m.fromArray(mesh.skeleton!.boneMatrices, n * 16)
 
 const density = 0.02,
   spider = createSpider({density}),
   before = taken(spider),
   hairs = [...new Set(before.filter(m => m.kind === 'hair').map(m => m.o.geometry))],
-  mould = {},
+  mould: Mould = {},
   drawn = fuse(spider, mould, hairs),
-  meshes = drawn.group.children,
-  dressed = [spider.hide, spider.pale, spider.jaw],
-  of = m => meshes.filter(o => o.material === (mould.fused.worn[dressed.indexOf(m)] || m) && !o.parent?.parent)
+  meshes = drawn.group.children as Part[],
+  dressed: T.Material[] = [spider.hide, spider.pale, spider.jaw],
+  of = (m: T.Material) =>
+    meshes.filter(o => o.material === (mould.fused!.worn[dressed.indexOf(m)] || m) && !o.parent?.parent)
 drawn.dye()
 
 test('fused, a spider is a few meshes, and one of them throws the shadow', () => {
@@ -77,11 +112,11 @@ test('fused, a spider is a few meshes, and one of them throws the shadow', () =>
   assert.equal(seen().filter(o => o.castShadow).length, 1)
   drawn.show(whole, false)
   assert.equal(seen().length, 3)
-  assert.equal(meshes.find(o => o.isInstancedMesh).count, 2, 'from afar only the two big eyes')
+  assert.equal(meshes.find(o => o.isInstancedMesh)!.count, 2, 'from afar only the two big eyes')
   drawn.show(whole, true)
-  assert.equal(meshes.find(o => o.isInstancedMesh).count, 8)
+  assert.equal(meshes.find(o => o.isInstancedMesh)!.count, 8)
   let left = 0
-  spider.root.traverse(o => {
+  spider.root.traverse(() => {
     left++
   })
   assert.ok(left < 40, left + ' things are still moved for every spider')
@@ -93,12 +128,12 @@ test('every corner of every shape is where it was, and faces the same way', () =
     m = new M4(),
     turn = new T.Matrix3(),
     was = new T.Matrix3(),
-    count = {}
+    count: Record<string, number> = {}
   for (let i = 0; i < 12; i++) {
     pose(spider, i)
     drawn.pose()
     for (const material of new Set(before.filter(m => m.kind !== 'hair' && m.kind !== spider.eyes).map(m => m.kind))) {
-      const mesh = of(material)[0],
+      const mesh = of(material as T.Material)[0],
         {position, normal, skinIndex, uv, color} = mesh.geometry.attributes,
         corners = mesh.geometry.userData.all
       let at = 0,
@@ -140,7 +175,7 @@ test('every corner of every shape is where it was, and faces the same way', () =
   assert.deepEqual(count, {SkinnedMesh: 36, Mesh: 24})
 })
 test('the lenses are the same balls, the two big ones first', () => {
-  const lens = meshes.find(o => o.isInstancedMesh),
+  const lens = meshes.find(o => o.isInstancedMesh)!,
     p = new V(),
     q = new V(),
     m = new M4(),
@@ -152,7 +187,7 @@ test('the lenses are the same balls, the two big ones first', () => {
     const world = where(),
       P = o.geometry.attributes.position,
       now = lens.geometry.attributes.position
-    lens.getMatrixAt(i, m)
+    lens.getMatrixAt!(i, m)
     m.premultiply(lens.matrixWorld)
     assert.equal(o.geometry.parameters.radius > 1, i < 2)
     assert.equal(P.count, now.count)
@@ -162,7 +197,12 @@ test('the lenses are the same balls, the two big ones first', () => {
       )
   })
 })
-const strands = (g, m, count, to) => {
+const strands = (
+  g: {attributes: Record<string, T.BufferAttribute>},
+  m: (i: number) => T.Matrix4,
+  count: number,
+  to: number[][],
+) => {
   const {root, normalDir, lean, shape, tint} = g.attributes,
     p = new V(),
     n = new V(),
@@ -176,7 +216,7 @@ const strands = (g, m, count, to) => {
   }
   return to
 }
-const sorted = list => list.sort((a, b) => a[0] - b[0] || a[6] - b[6])
+const sorted = (list: number[][]) => list.sort((a, b) => a[0] - b[0] || a[6] - b[6])
 test('every hair grows where it did, and a part of the coat is the same part of it', () => {
   const coats = meshes.filter(o => hairy(o) && o.parent === drawn.group),
     m = new M4()
@@ -185,8 +225,8 @@ test('every hair grows where it did, and a part of the coat is the same part of 
     drawn.pose()
     for (const share of [1, 0.61, 0.2]) {
       const count = drawn.show({...whole, share}, true),
-        now = [],
-        old = []
+        now: number[][] = [],
+        old: number[][] = []
       for (const {geometry: g} of coats)
         strands(g, i => part(meshes[0], g.attributes.shape.getW(i), m), g.instanceCount, now)
       for (const {o, where} of before.filter(m => m.kind === 'hair')) {
@@ -213,7 +253,7 @@ test('from afar a shape is every second line of itself: it faces the same way an
         userData: {all, few},
         attributes: {position, normal},
       } = g,
-      size = (from, count) => {
+      size = (from: number, count: number) => {
         let sum = 0
         for (let i = from; i < from + count; i += 3) {
           ;[a, b, c].forEach((v, k) => v.fromBufferAttribute(position, index.getX(i + k)))
@@ -237,7 +277,7 @@ test('from afar a shape is every second line of itself: it faces the same way an
   }
 })
 test('no hair and no corner is further away than what decides if it is drawn', () => {
-  const sphere = meshes[0].boundingSphere,
+  const sphere = meshes[0].boundingSphere!,
     m = new M4(),
     p = new V()
   let most = 0
@@ -268,19 +308,20 @@ test('no hair and no corner is further away than what decides if it is drawn', (
 
 const eye = new V(0, 0.02, 0.1),
   all = {intersectsSphere: () => true},
-  state = more => ({
-    here: true,
-    at: [0, RIDE * 0.001, 0],
-    q: [0, 0, 0, 1],
-    mode: 'ground',
-    vel: [0, 0, 0],
-    flight: 0,
-    crouch: 0,
-    ready: 0,
-    ...more,
-  })
-function rival(id, colour = 1) {
-  const r = createRival({scene: new T.Group(), bvh: null, id, colour}),
+  state = (more: Partial<Look>) =>
+    ({
+      here: true,
+      at: [0, RIDE * 0.001, 0],
+      q: [0, 0, 0, 1],
+      mode: 'ground',
+      vel: [0, 0, 0],
+      flight: 0,
+      crouch: 0,
+      ready: 0,
+      ...more,
+    }) as Look
+function rival(id: number, colour = 1) {
+  const r = createRival({scene: new T.Group(), bvh: null, id, colour}) as Shown,
     real = r.spider.update
   r.spider.plant = () => {}
   r.spider.update = (dt, o) => {
@@ -288,18 +329,18 @@ function rival(id, colour = 1) {
     real(dt, {...o, surface: ground, open: null})
   }
   r.show = (more, n = 1, from = eye) => {
-    r.track = {at: () => state(more)}
+    r.track = {at: (() => state(more)) as Footage['at']} as Footage
     for (let i = 0; i < n; i++) r.update(1 / 60, 0, all, from)
   }
   return r
 }
 const [skin, coat] = [
-    r => r.drawn.children.find(o => o.castShadow && o.isSkinnedMesh),
-    r => r.drawn.children.find(o => hairy(o)),
+    (r: Shown) => (r.drawn.children as Part[]).find(o => o.castShadow && o.isSkinnedMesh) as Skin,
+    (r: Shown): Part => (r.drawn.children as Part[]).find(o => hairy(o))!,
   ],
-  places = r => [...skin(r).skeleton.boneMatrices.slice(16, 32)],
-  own = r => r.spider.tail.children,
-  colours = r => coat(r).geometry.attributes.tint
+  places = (r: Shown) => [...skin(r).skeleton.boneMatrices.slice(16, 32)],
+  own = (r: Shown) => r.spider.tail.children as Part[],
+  colours = (r: Shown) => coat(r).geometry.attributes.tint
 
 test('flat, one shows its own abdomen instead, and nobody else gets a flat coat', () => {
   const a = rival(1),
@@ -356,8 +397,9 @@ test('paint reaches every hair that is drawn, and only those of the one that is 
   let same = 0
   for (let i = 0; i < was.length; i++) if (colours(b).array[i] === was[i]) same++
   assert.ok(same < was.length * 0.02, same + ' of ' + was.length)
-  const sum = l => l.reduce((n, t) => n + t.reduce((n, v) => n + v, 0), 0),
-    tints = (...parts) => sum(b.hairs.filter(g => parts.includes(g.userData.part.is)).map(g => g.attributes.tint.array))
+  const sum = (l: T.TypedArray[]) => l.reduce((n, t) => n + (t as Float32Array).reduce((n, v) => n + v, 0), 0),
+    tints = (...parts: FurPart['is'][]) =>
+      sum(b.hairs.filter(g => parts.includes(g.userData.part!.is)).map(g => g.attributes.tint.array))
   assert.ok(Math.abs(sum([colours(b).array]) - tints('head', 'tail') - 2 * tints('leg')) < 0.5)
   assert.ok(
     Math.abs(sum([b.drawn.children.filter(hairy)[1].geometry.attributes.tint.array]) - tints('palp', 'jaw')) < 0.5,
@@ -368,7 +410,7 @@ test('paint reaches every hair that is drawn, and only those of the one that is 
 test('all wear the same few materials, and each its own colours', () => {
   const a = rival(9, 1),
     b = rival(10, 7),
-    worn = r => {
+    worn = (r: Shown) => {
       const m = skin(r).skeleton.boneMatrices.subarray(32 * 16, 33 * 16)
       return [r.spider.hide, r.spider.pale, r.spider.jaw].map((own, i) => {
         ;[own.color.r, own.color.g, own.color.b, own.roughness].forEach((v, k) =>
@@ -378,15 +420,15 @@ test('all wear the same few materials, and each its own colours', () => {
         return [...m.subarray(i * 4, i * 4 + 4), m[12 + i]].join()
       })
     }
-  const shared = new Set(b.drawn.children.map(o => o.material))
-  for (const o of a.drawn.children) if (o.visible) assert.ok(shared.has(o.material))
+  const shared = new Set((b.drawn.children as Part[]).map(o => o.material))
+  for (const o of a.drawn.children as Part[]) if (o.visible) assert.ok(shared.has(o.material))
   assert.notEqual(skin(a).skeleton.boneTexture, skin(b).skeleton.boneTexture)
   const was = worn(a)
   assert.notDeepEqual(worn(b), was)
-  const {version} = skin(b).skeleton.boneTexture
+  const {version} = skin(b).skeleton.boneTexture!
   b.paint(1)
   assert.deepEqual(worn(b), was)
-  assert.ok(skin(b).skeleton.boneTexture.version > version)
+  assert.ok(skin(b).skeleton.boneTexture!.version > version)
   b.show({})
   assert.deepEqual(worn(b), was)
 })
@@ -407,13 +449,13 @@ test('what is drawn of one is up to that one: its shadow is always simple, its s
   assert.deepEqual(range(), [all, few])
   skin(a).onBeforeRender()
   assert.deepEqual(range(), [0, all])
-  const thick = r => skin(r).skeleton.boneMatrices[32 * 16 + 15]
+  const thick = (r: Shown) => skin(r).skeleton.boneMatrices[32 * 16 + 15]
   assert.equal(thick(a), 1)
   assert.ok(thick(b) > 1 && thick(b) < 1.5)
-  const counted = r =>
+  const counted = (r: Shown) =>
     assert.equal(
       r.worn,
-      r.drawn.children.filter(o => hairy(o) && o.visible).reduce((n, o) => n + o.geometry.instanceCount, 0),
+      (r.drawn.children as Part[]).filter(o => hairy(o) && o.visible).reduce((n, o) => n + o.geometry.instanceCount, 0),
       'hairs are drawn that nobody counted',
     )
   counted(a)
@@ -428,13 +470,13 @@ test('what is drawn of one is up to that one: its shadow is always simple, its s
 test('with a few others around all wear their whole coat, in a full kitchen they share what there is', () => {
   const coat = 22_000,
     dots = 1100,
-    seen = n => Array.from({length: n}, (_, i) => 0.1 + 0.012 * i),
-    kitchen = (fit, n, frames) => {
+    seen = (n: number) => Array.from({length: n}, (_, i) => 0.1 + 0.012 * i),
+    kitchen = (fit: (hairs: number) => number, n: number, frames: number) => {
       let space = 1,
-        was = 1,
+        was: number,
         turns = 0,
         least = 1,
-        hairs
+        hairs!: number
       for (let i = 0; i < frames; i++) {
         hairs = seen(n).reduce((sum, far) => sum + coat * detail(far, dots, space).share, 0)
         const next = fit(hairs)
@@ -454,7 +496,7 @@ test('with a few others around all wear their whole coat, in a full kitchen they
   assert.ok(full.least >= 0.95, 'coats fall off')
   const packed = createSpace(HAIRS.full)
   let space = 1,
-    hairs
+    hairs!: number
   for (let i = 0; i < 200; i++) space = packed((hairs = 14 * coat * detail(0.11, dots, space).share))
   assert.ok(hairs <= HAIRS.full * 1.1, `${hairs} hairs of 14 who stand close`)
   const [near, far] = [0.1, 0.3].map(m => detail(m, dots, full.space).share / detail(m, dots).share)
@@ -468,7 +510,7 @@ test('with a few others around all wear their whole coat, in a full kitchen they
 test('from afar it wears less of its coat, and the next one all of it', () => {
   const a = rival(6),
     b = rival(7),
-    n = r => coat(r).geometry.instanceCount
+    n = (r: Shown) => coat(r).geometry.instanceCount
   a.show({})
   b.show({})
   const full = n(a)
@@ -497,7 +539,7 @@ test('it grows, shrinks and goes as one piece', () => {
   assert.ok(a.drawn.visible)
   a.show({here: false})
   assert.ok(!a.drawn.visible)
-  assert.equal(a.drawn.parent.children.length, 1, 'more of it is in the scene')
+  assert.equal(a.drawn.parent!.children.length, 1, 'more of it is in the scene')
 })
 
 test("the player's own spider on a phone: the same hairs in the picture and in the shadow, and the made one comes back", () => {
@@ -506,12 +548,12 @@ test("the player's own spider on a phone: the same hairs in the picture and in t
     fur = made.filter(m => m.kind === 'hair'),
     double = stand(own),
     {group} = double,
-    list = group.children,
+    list = group.children as Part[],
     sun = new T.OrthographicCamera(-0.13, 0.13, 0.13, -0.13, 0.01, 1)
   pose(own, 1)
   own.root.scale.setScalar(0.001)
   own.root.updateMatrixWorld(true)
-  const seen = o => {
+  const seen = (o: T.Object3D | null) => {
     for (; o; o = o.parent) if (!o.visible) return false
     return true
   }

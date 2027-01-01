@@ -1,14 +1,19 @@
-// @ts-nocheck
 import {TURN, HURRY, dip} from './view.ts'
 import * as T from 'three'
+import type {MeshBVH} from 'three-mesh-bvh'
 import {cutaway} from './light.ts'
 import {NOTES} from './notes.ts'
 import {RIDE} from './spider.ts'
+import type {Orbit} from './orbit.ts'
+import type {Player} from './player.ts'
+import type {Game} from './round.ts'
+import type {Spider} from './spider.ts'
+import type {View} from './view.ts'
 
 const V = T.Vector3,
   {clamp, lerp, smoothstep, damp} = T.MathUtils,
   UP = new V(0, 1, 0),
-  wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
+  wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const SIDES = [
   [0, 0],
   [0, 0.4],
@@ -25,7 +30,72 @@ const SIDES = [
   [0, 1.3],
 ]
 
-export function createCamera(camera, orbit) {
+export type FilmedGame = Pick<
+  Game,
+  'screen' | 'note' | 'free' | 'over' | 'reason' | 'look' | 'facing' | 'shake' | 'prey'
+>
+export type FilmedPlayer = Pick<
+  Player,
+  | 'pos'
+  | 'vel'
+  | 'up'
+  | 'forward'
+  | 'mode'
+  | 'charging'
+  | 'leaping'
+  | 'rope'
+  | 'climb'
+  | 'onBack'
+  | 'companion'
+  | 'towerBase'
+  | 'towerTop'
+>
+export type Seen = {
+  game: FilmedGame
+  player: FilmedPlayer
+  spider: Pick<Spider, 'root' | 'head'>
+  view: View
+  bvh: MeshBVH
+  clock: number
+}
+export type Camera = {
+  yaw: number
+  pitch: number
+  dist: number
+  pos: T.Vector3
+  look: T.Vector3
+  fov: number
+  free: number
+  near: number
+  far: number
+  open: number
+  blend: number
+  hold: number
+  held: T.Vector2
+  aim: T.Vector3
+  set?: boolean
+  settle?: number
+  side?: number
+  reach?: number
+  home?: boolean
+  first?: number
+  round?: number
+  lost?: boolean
+  drift?: number
+  swing?: number
+  quick?: number
+  sink?: number
+  cut?: number
+  turn(dx: number, dy: number, k: number): void
+  heading(): number
+  frame(step: number, real: number, seen: Seen): void
+  still(seen: {player: Pick<Player, 'pos' | 'up'>; bvh: Seen['bvh']}): {near: number; far: number; aperture: number}
+}
+
+export function createCamera(
+  camera: T.PerspectiveCamera,
+  orbit: Pick<Orbit, 'yaw' | 'pitch' | 'zoom' | 'step'>,
+): Camera {
   const tmp = new V(),
     tmp2 = new V(),
     at = new V(),
@@ -49,19 +119,19 @@ export function createCamera(camera, orbit) {
     hold: 0,
     held: new T.Vector2(),
     aim: new V(),
-  }
-  const depth = p => {
+  } as Camera
+  const depth = (p: T.Vector3) => {
     camera.updateMatrixWorld()
     return -deep.copy(p).applyMatrix4(camera.matrixWorldInverse).z
   }
-  function focus(real, near, far, open) {
+  function focus(real: number, near: number, far: number, open: number) {
     const k = cam.set ? 12 : 1e3
     cam.set = true
     cam.near = damp(cam.near, Math.max(0.006, near), k, real)
     cam.far = damp(cam.far, Math.max(0.008, far), k, real)
     cam.open = damp(cam.open, open, k / 2, real)
   }
-  function swing(to, k, centre) {
+  function swing(to: T.Vector3, k: number, centre: T.Vector3) {
     tmp2.subVectors(cam.pos, centre)
     const far = tmp2.length()
     cam.pos.lerp(to, k)
@@ -83,7 +153,7 @@ export function createCamera(camera, orbit) {
     const portrait = camera.aspect < 1,
       fly = player.mode !== 'ground'
     cam.settle = Math.min(1, (cam.settle || 0) + real * 0.7)
-    const glide = rate => lerp(1 - Math.exp(-real * rate), 1, smoothstep(cam.settle, 0.45, 1))
+    const glide = (rate: number) => lerp(1 - Math.exp(-real * rate), 1, smoothstep(cam.settle!, 0.45, 1))
     if (game.screen !== 'play') orbit.step(real, -0.2, 1.15, ['menu', 'loading', 'spider'].includes(game.screen))
     if (game.screen === 'notes' || game.screen === 'coats') {
       const fitting = game.screen === 'coats'
@@ -93,7 +163,7 @@ export function createCamera(camera, orbit) {
         rise = Math.asin(clamp(height / Math.hypot(height, away), -1, 1)) + orbit.pitch.x
       at.copy(player.pos).addScaledVector(player.forward, z * 0.001)
       at.y += y * 0.001
-      const seat = (n, out) => {
+      const seat = (n: number, out: T.Vector3) => {
         const a = turned + SIDES[n][0],
           b = Math.min(1.3, rise + SIDES[n][1])
         return out.set(
@@ -102,7 +172,7 @@ export function createCamera(camera, orbit) {
           at.z + Math.cos(a) * Math.cos(b) * d,
         )
       }
-      const clear = n => {
+      const clear = (n: number) => {
         ray.origin.copy(player.pos).addScaledVector(player.up, 0.002)
         ray.direction.subVectors(seat(n, tmp), ray.origin)
         const l = ray.direction.length()
@@ -258,7 +328,7 @@ export function createCamera(camera, orbit) {
       camera.lookAt(tmp2)
       cam.first = damp(
         cam.first || 0,
-        game.look && (game.facing || cam.first > 0.5) && !game.over && game.screen === 'play' ? 1 : 0,
+        game.look && (game.facing || cam.first! > 0.5) && !game.over && game.screen === 'play' ? 1 : 0,
         9,
         real,
       )
@@ -308,7 +378,7 @@ export function createCamera(camera, orbit) {
     camera.updateMatrixWorld()
     if (game.screen !== 'play' && game.screen !== 'over') cam.cut = 0
     tmp.copy(player.pos).applyMatrix4(camera.matrixWorldInverse)
-    cutaway.value.set(tmp.x, tmp.y, tmp.z, cam.cut > 0.02 ? cam.cut * 0.045 : 0)
+    cutaway.value.set(tmp.x, tmp.y, tmp.z, cam.cut! > 0.02 ? cam.cut! * 0.045 : 0)
   }
   cam.still = ({player, bvh}) => {
     at.copy(player.pos).addScaledVector(player.up, 0.001)

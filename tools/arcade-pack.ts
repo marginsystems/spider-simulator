@@ -1,25 +1,55 @@
-// @ts-nocheck
 import {createRequire} from 'node:module'
 import {readFile, writeFile, mkdir} from 'node:fs/promises'
 import {join, dirname, basename, resolve} from 'node:path'
 import {createHash} from 'node:crypto'
 import {strict as assert} from 'node:assert'
 
-const sharp = createRequire(import.meta.url)('sharp')
+type Role = 'Diffuse' | 'nor_gl' | 'arm' | 'light'
+type Job = {folder: string; role: Role; ext: 'jpg' | 'webp' | 'png'}
+type Difference = {psnr: number; mae: number; p99: number; meanDegrees?: number} | {exact: true}
+type Packed = Difference & {
+  old: string
+  path: string
+  width: number
+  height: number
+  quality: number | 'lossless'
+  bytes: number
+  sourceBytes: number
+  sha256: string
+  sourceSha256: string
+}
+type Scan = {distribution?: {path: string; sha256: string; bytes: number; pixels: [number, number]; channels: string}[]}
+interface Picture {
+  metadata(): Promise<{width: number; height: number; hasAlpha: boolean; format: string}>
+  stats(): Promise<{isOpaque: boolean}>
+  extractChannel(channel: number): Picture
+  removeAlpha(): Picture
+  raw(): Picture
+  webp(options: {lossless: boolean; effort: number}): Picture
+  avif(options: {quality: number; effort: number; chromaSubsampling: '4:4:4'}): Picture
+  toBuffer(): Promise<Buffer>
+}
+interface Sharp {
+  (input: Buffer, options?: {raw: {channels: 1 | 3; width: number; height: number}}): Picture
+  cache(on: boolean): void
+  concurrency(threads: number): void
+}
+
+const sharp = createRequire(import.meta.url)('sharp') as Sharp
 sharp.cache(false)
 sharp.concurrency(1)
 const [source = 'adventure/static', destination = 'dist-arcade', mode = 'all'] = process.argv.slice(2)
 assert(['all', '--materials-only', '--light-only'].includes(mode))
 assert.notEqual(resolve(source), resolve(destination), 'Choose a separate output directory to keep original encodings')
-const mb = n => (n / 1048576).toFixed(2)
-const digest = data => createHash('sha256').update(data).digest('hex')
-async function save(path, data) {
+const mb = (n: number) => (n / 1048576).toFixed(2)
+const digest = (data: Buffer) => createHash('sha256').update(data).digest('hex')
+async function save(path: string, data: string | Buffer) {
   const file = join(destination, path)
   await mkdir(dirname(file), {recursive: true})
   await writeFile(file, data)
 }
 
-function compare(input, output, normal) {
+function compare(input: Buffer, output: Buffer, normal: boolean): Difference {
   assert.equal(input.length, output.length)
   let error = 0,
     abs = 0,
@@ -53,7 +83,7 @@ function compare(input, output, normal) {
   }
 }
 
-function target(folder, role) {
+function target(folder: string, role: Role): number | 'lossless' {
   if (role === 'light') return 'lossless'
   if (folder === 'street/towel') return 86
   if (folder === 'path/forest_floor') return 88
@@ -73,19 +103,21 @@ const folders = [
 ]
   .map(name => 'path/' + name)
   .concat('street', 'street/towel')
-const jobs =
+const jobs: Job[] =
   mode === '--light-only'
     ? []
     : folders.flatMap(folder =>
-        (folder === 'street' ? ['nor_gl', 'arm'] : ['Diffuse', 'nor_gl', 'arm']).map(role => ({
-          folder,
-          role,
-          ext: folder === 'street/towel' ? 'jpg' : 'webp',
-        })),
+        (folder === 'street' ? (['nor_gl', 'arm'] as const) : (['Diffuse', 'nor_gl', 'arm'] as const)).map(
+          (role): Job => ({
+            folder,
+            role,
+            ext: folder === 'street/towel' ? 'jpg' : 'webp',
+          }),
+        ),
       )
 if (mode !== '--materials-only') jobs.push({folder: 'path', role: 'light', ext: 'png'})
-const report = []
-async function pack({folder, role, ext}) {
+const report: Packed[] = []
+async function pack({folder, role, ext}: Job) {
   const light = role === 'light'
   const old = join(folder, role + '.' + ext),
     path = join(folder, role + (light ? '.webp' : '.avif'))
@@ -98,14 +130,14 @@ async function pack({folder, role, ext}) {
   }
   const roughness = role === 'arm'
   const channels = roughness ? 1 : 3
-  const decode = m => (roughness ? m.extractChannel(1) : m.removeAlpha()).raw().toBuffer()
+  const decode = (m: Picture) => (roughness ? m.extractChannel(1) : m.removeAlpha()).raw().toBuffer()
   const original = await decode(sourceMap)
   assert.equal(original.length, width * height * channels)
   const quality = target(folder, role)
   const image = sharp(original, {raw: {channels, width, height}})
   const output = light
     ? await image.webp({lossless: true, effort: 5}).toBuffer()
-    : await image.avif({quality, effort: 3, chromaSubsampling: '4:4:4'}).toBuffer()
+    : await image.avif({quality: quality as number, effort: 3, chromaSubsampling: '4:4:4'}).toBuffer()
   const result = sharp(output),
     meta = await result.metadata()
   assert.equal(meta.width, width)
@@ -113,7 +145,7 @@ async function pack({folder, role, ext}) {
   assert.equal(meta.format, light ? 'webp' : 'heif')
   const decoded = await decode(result)
   if (light) assert(original.equals(decoded), 'Light map must match the original decoded RGB')
-  const values = light ? {exact: true} : compare(original, decoded, role === 'nor_gl')
+  const values: Difference = light ? {exact: true} : compare(original, decoded, role === 'nor_gl')
   const row = {
     old,
     path,
@@ -132,14 +164,14 @@ async function pack({folder, role, ext}) {
 }
 await Promise.all(
   Array.from({length: 4}, async () => {
-    while (jobs.length) await pack(jobs.shift())
+    while (jobs.length) await pack(jobs.shift()!)
   }),
 )
 report.sort((a, b) => a.path.localeCompare(b.path))
 for (const folder of folders) {
   if (folder === 'street' || mode === '--light-only') continue
   const file = join(folder, 'scan.json')
-  const scan = JSON.parse(await readFile(join(source, file)))
+  const scan = JSON.parse(await readFile(join(source, file), 'utf8')) as Scan
   scan.distribution = report
     .filter(r => dirname(r.path) === folder)
     .map(r => ({

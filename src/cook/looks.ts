@@ -1,14 +1,52 @@
-// @ts-nocheck
 import * as T from 'three'
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js'
 import {get} from '../fetch.ts'
 import {field, lit} from '../light.ts'
 import {fourBones} from './bones.ts'
-const u = value => ({value})
+import type {Rgb} from '../light.ts'
+import type {Probes} from './probes.ts'
+import type {ToolMaterial} from './prop.ts'
+import type {Shade} from './shade.ts'
+
+export type Garment =
+  'shirt' | 'tee' | 'trousers' | 'arms' | 'head' | 'hair' | 'felt' | 'cuff' | 'sock' | 'sole' | 'mug' | 'coffee'
+interface Look {
+  sun?: number
+  folds?: number
+  cloth?: boolean
+  color?: Rgb
+  pictures?: string
+  map?: string
+  weave?: string
+  tile?: [across: number, down: number]
+  depth?: number
+  rub?: number
+  rough?: number
+  fuzz?: [strength: number, falloff: number]
+  skin?: number
+  cut?: number
+}
+type Pictures = Record<string, T.Texture>
+type Blank = Record<'white' | 'flat' | 'full', T.Texture>
+type Shader = T.WebGLProgramParametersWithUniforms
+type Shared = {shown: T.IUniform<number>; toSun: T.IUniform<T.Vector3>} & Lighting['self'] & Lighting['probes']
+interface Loading {
+  renderer: T.WebGLRenderer
+  from: string
+  alive: () => boolean
+  breathe: () => Promise<void>
+}
+interface Lighting {
+  toSun: T.Vector3
+  self: Partial<Shade['uniforms']>
+  probes: Partial<Probes['uniforms']>
+}
+
+const u = <V>(value: V) => ({value})
 const LINEN = 0.2707,
   DENIM = 0.2702,
   PORES = 0.024
-export const LOOKS = {
+export const LOOKS: Record<Garment, Look> = {
   shirt: {
     sun: 0.08,
     folds: 1.5,
@@ -69,15 +107,16 @@ export const LOOKS = {
 }
 const names = [
   ...new Set(
-    Object.values(LOOKS).flatMap(l =>
-      [...(l.pictures ? ['color', 'normal', 'rough'].map(k => l.pictures + '_' + k) : []), l.map, l.weave].filter(
-        Boolean,
-      ),
+    Object.values(LOOKS).flatMap(
+      l =>
+        [...(l.pictures ? ['color', 'normal', 'rough'].map(k => l.pictures + '_' + k) : []), l.map, l.weave].filter(
+          Boolean,
+        ) as string[],
     ),
   ),
 ]
 
-function one(r, g, b, space) {
+function one(r: number, g: number, b: number, space?: T.ColorSpace) {
   const t = new T.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1)
   if (space) t.colorSpace = space
   t.needsUpdate = true
@@ -102,11 +141,11 @@ float itself(vec3 p, vec3 n) {
     'uniform sampler2D weave; uniform vec2 weaveTile; uniform float weaveDepth, weaveRub, skin, sunny, inner; uniform vec2 fuzz; varying float open;'
 const FADE = `#include <clipping_planes_fragment>
       if (shown < 1. && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) >= shown) discard;`
-const swapper = shader => (a, b) => {
+const swapper = (shader: Shader) => (a: string, b: string) => {
   if (!shader.fragmentShader.includes(a)) throw new Error('Three.js changed: ' + a)
   shader.fragmentShader = shader.fragmentShader.replace(a, b)
 }
-function shaded(like, shared) {
+function shaded(like: ToolMaterial, shared: Shared) {
   const {color, roughness, metalness, clearcoat, clearcoatRoughness} = like,
     m = lit(
       like.isMeshPhysicalMaterial
@@ -134,8 +173,8 @@ function shaded(like, shared) {
   m.customProgramCacheKey = () => 'cook tool' + key
   return m
 }
-function dress(name, look, pictures, blank, shared) {
-  const map = pictures[look.pictures ? look.pictures + '_color' : look.map] ?? blank.white,
+function dress(name: string, look: Look, pictures: Pictures, blank: Blank, shared: Shared) {
+  const map = pictures[look.pictures ? look.pictures + '_color' : look.map!] ?? blank.white,
     m = lit(
       new T.MeshStandardMaterial({
         map,
@@ -152,7 +191,7 @@ function dress(name, look, pictures, blank, shared) {
     ),
     before = m.onBeforeCompile,
     own = {
-      weave: u(pictures[look.weave] ?? blank.flat),
+      weave: u(pictures[look.weave!] ?? blank.flat),
       weaveTile: u(new T.Vector2(...(look.tile ?? [1, 1]))),
       weaveDepth: u(look.weave ? look.depth : 0),
       weaveRub: u(look.weave ? look.rub : 0),
@@ -210,10 +249,10 @@ function dress(name, look, pictures, blank, shared) {
   return fourBones(m, 'cook' + (look.cut ? 'cut' : ''))
 }
 
-export async function loadLooks({renderer, from, alive, breathe}) {
-  const at = p => new URL(p, document.baseURI).href,
+export async function loadLooks({renderer, from, alive, breathe}: Loading) {
+  const at = (p: string) => new URL(p, document.baseURI).href,
     ktx = new KTX2Loader().setTranscoderPath(at('basis/')).detectSupport(renderer),
-    pictures = {},
+    pictures: Record<string, T.CompressedTexture> = {},
     anis = Math.min(8, renderer.capabilities.getMaxAnisotropy())
   let failed = false
   const on = () => alive() && !failed
@@ -222,10 +261,10 @@ export async function loadLooks({renderer, from, alive, breathe}) {
     await Promise.all(
       [0, 1, 2].map(async () => {
         while (queue.length && on()) {
-          const n = queue.shift(),
+          const n = queue.shift()!,
             file = await get(at(from + n + '.ktx2'), {priority: 'low'})
           if (!on()) return
-          const t = await new Promise((ok, no) => ktx.parse(file, ok, no))
+          const t = await new Promise<T.CompressedTexture>((ok, no) => ktx.parse(file, ok, no))
           if (!on()) {
             t.dispose()
             return
@@ -253,16 +292,20 @@ export async function loadLooks({renderer, from, alive, breathe}) {
     ktx.dispose()
   }
 }
-export function createLooks(pictures, {toSun, self, probes}) {
-  const blank = {white: one(255, 255, 255, T.SRGBColorSpace), flat: one(128, 128, 255), full: one(255, 255, 255)},
-    shared = {shown: u(0), toSun: u(toSun), ...self, ...probes},
-    materials = {}
-  for (const [n, l] of Object.entries(LOOKS)) materials[n] = dress(n, l, pictures, blank, shared)
-  const tools = []
+export function createLooks(pictures: Pictures, {toSun, self, probes}: Lighting) {
+  const blank: Blank = {
+      white: one(255, 255, 255, T.SRGBColorSpace),
+      flat: one(128, 128, 255),
+      full: one(255, 255, 255),
+    },
+    shared: Shared = {shown: u(0), toSun: u(toSun), ...self, ...probes},
+    materials = {} as Record<Garment, T.MeshStandardMaterial>
+  for (const [n, l] of Object.entries(LOOKS)) materials[n as Garment] = dress(n, l, pictures, blank, shared)
+  const tools: ToolMaterial[] = []
   return {
     materials,
     shown: shared.shown,
-    tool(like) {
+    tool(like: ToolMaterial) {
       const m = shaded(like, shared)
       tools.push(m)
       return m
@@ -274,3 +317,5 @@ export function createLooks(pictures, {toSun, self, probes}) {
   }
 }
 export {field}
+
+export type Looks = ReturnType<typeof createLooks>

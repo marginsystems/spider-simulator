@@ -1,5 +1,85 @@
-// @ts-nocheck
-const strips = [
+export type RaidPhase = 'prowl' | 'windup' | 'charge' | 'dazed' | 'flee' | 'away'
+type Spot = {x: number; z: number}
+export type Place = {x: number; y: number; z: number}
+type Push = {dx: number; dz: number}
+type Strip = {min: number; max: number; route: [x: number, z: number][]}
+
+export interface RoachActor {
+  x: number
+  y: number
+  z: number
+  yaw: number
+  speed: number
+  phase: RaidPhase
+  hp: number
+  flash: number
+  progress: number
+  visible: boolean
+}
+
+export interface RaidPose extends Place {
+  id: number
+  seq: number
+  leaping: boolean
+}
+
+export interface RaidEvent extends Push {
+  kind: 'hit' | 'win' | 'bump'
+  id: number
+  bot: number
+}
+
+interface Bug {
+  bot: number
+  strip: Strip
+  actor: RoachActor
+  time: number
+  duration: number
+  next: number
+  aim?: number
+  recoil?: Push | null
+  x: number
+  z: number
+}
+
+interface Memory extends Place {
+  age: number
+  safe: number
+  seq: number
+  leaping: boolean
+  spent?: boolean
+  air: number
+}
+
+interface Guest extends Place {
+  id: number
+  leaping: boolean
+  attack?: boolean
+  memory: Memory
+  start: Place
+  px: number
+  py: number
+  pz: number
+}
+
+export type SavedBug = [
+  x: number,
+  z: number,
+  yaw: number,
+  speed: number,
+  phase: number,
+  hp: number,
+  flash: number,
+  progress: number,
+  duration: number,
+  next: number,
+  aim: number,
+  dx: number,
+  dz: number,
+]
+type BugRecord = {actor: RoachActor; state: Pick<Bug, 'time' | 'duration' | 'next' | 'aim' | 'recoil'>}
+
+const strips: Strip[] = [
   {
     min: -0.17,
     max: -0.09,
@@ -20,10 +100,10 @@ const strips = [
   },
 ]
 const {abs, atan2, cos, hypot, max, min, sin} = Math
-const clamp = (v, lo, hi) => max(lo, min(hi, v))
-const mix = (a, b, t) => a + (b - a) * t
-const distance = (a, b) => hypot(b.x - a.x, b.z - a.z)
-const direction = (x, z, fallback) => {
+const clamp = (v: number, lo: number, hi: number) => max(lo, min(hi, v))
+const mix = (a: number, b: number, t: number) => a + (b - a) * t
+const distance = (a: Spot, b: Spot) => hypot(b.x - a.x, b.z - a.z)
+const direction = (x: number, z: number, fallback: number): Push => {
   const d = hypot(x, z)
   return d > 1e-6 ? {dx: x / d, dz: z / d} : {dx: sin(fallback), dz: cos(fallback)}
 }
@@ -31,7 +111,7 @@ const spine = 0.0115,
   solid = 0.013,
   bite = solid + 0.002
 
-export function resolveRoaches(p, actors, leaping) {
+export function resolveRoaches(p: Place, actors: RoachActor[], leaping: boolean) {
   if (leaping || p.y < -0.002 || p.y > 0.015) return
   for (const a of actors) {
     if (!a.visible || !a.hp) continue
@@ -50,32 +130,32 @@ export function resolveRoaches(p, actors, leaping) {
   }
 }
 
-function enter(r, phase, duration) {
+function enter(r: Bug, phase: RaidPhase, duration: number) {
   r.time = 0
   r.duration = duration
   Object.assign(r.actor, {phase, speed: 0, progress: 0, visible: phase !== 'away'})
 }
 
-function spawn(r) {
+function spawn(r: Bug) {
   const [x, z] = r.strip.route[0]
   Object.assign(r.actor, {x, y: 0, z, yaw: r.bot ? -1.1 : 0, hp: 2, flash: 0})
   r.next = 1
   enter(r, 'prowl', 0.34)
 }
 
-function move(r, dx, dz, length) {
+function move(r: Bug, dx: number, dz: number, length: number) {
   const a = r.actor
   a.x = clamp(a.x + dx * length, 0.08, 0.34)
   a.z = clamp(a.z + dz * length, r.strip.min, r.strip.max)
 }
 
-function turnTo(a, aim, limit) {
+function turnTo(a: RoachActor, aim: number, limit: number) {
   const turn = aim - a.yaw
   a.yaw += clamp(atan2(sin(turn), cos(turn)), -limit, limit)
   return cos(aim - a.yaw)
 }
 
-function advance(r, dt, guests, canWarn) {
+function advance(r: Bug, dt: number, guests: Guest[], canWarn: boolean) {
   const a = r.actor,
     {strip} = r,
     x = a.x,
@@ -88,7 +168,7 @@ function advance(r, dt, guests, canWarn) {
     return
   }
   if (a.phase === 'prowl') {
-    let prey,
+    let prey: Guest | undefined,
       nearest = 0.132
     if (canWarn)
       for (const p of guests) {
@@ -127,7 +207,7 @@ function advance(r, dt, guests, canWarn) {
       }
     }
   } else if (a.phase === 'windup') {
-    const facing = turnTo(a, r.aim, 16 * dt)
+    const facing = turnTo(a, r.aim!, 16 * dt)
     if (facing > 0.99 && a.progress > 0.55) move(r, -sin(a.yaw), -cos(a.yaw), 0.06 * dt)
     if (a.progress === 1) enter(r, 'charge', 0.33)
   } else if (a.phase === 'charge') {
@@ -137,13 +217,13 @@ function advance(r, dt, guests, canWarn) {
     if (r.recoil) move(r, r.recoil.dx, r.recoil.dz, 0.19 * dt * max(0, 1 - r.time / 0.18))
     if (a.progress === 1) enter(r, 'prowl', 0.32)
   } else if (a.phase === 'flee') {
-    if (turnTo(a, r.aim, 23 * dt) > 0.8) move(r, sin(a.yaw), cos(a.yaw), 0.41 * dt)
+    if (turnTo(a, r.aim!, 23 * dt) > 0.8) move(r, sin(a.yaw), cos(a.yaw), 0.41 * dt)
     if (a.progress === 1) enter(r, 'away', 6)
   }
   a.speed = hypot(a.x - x, a.z - z) / dt
 }
 
-function contact(r, p, leap) {
+function contact(r: Bug, p: Guest, leap: boolean) {
   const low = -0.002,
     high = leap ? 0.018 : 0.009
   let from = 0,
@@ -179,12 +259,12 @@ function contact(r, p, leap) {
   return abs(cross + t * delta) <= reach && abs((x + t * dx) * sx + (z + t * dz) * sz) <= spine
 }
 
-function recover(r, recoil) {
+function recover(r: Bug, recoil: Push | null) {
   r.recoil = recoil
   enter(r, 'dazed', recoil ? 0.48 : 0.6)
 }
 
-function interact(r, guests, events) {
+function interact(r: Bug, guests: Guest[], events: RaidEvent[]) {
   const a = r.actor,
     bot = r.bot
   if (a.phase === 'away' || a.phase === 'flee') return
@@ -214,8 +294,8 @@ function interact(r, guests, events) {
   if (a.progress === 1) recover(r, null)
 }
 
-function sample(history, players, dt) {
-  const guests = []
+function sample(history: Map<number, Memory>, players: (RaidPose | null)[], dt: number) {
+  const guests: Guest[] = []
   for (const m of history.values()) {
     m.age += dt
     m.safe = max(0, m.safe - dt)
@@ -235,9 +315,9 @@ function sample(history, players, dt) {
     if (old && (!old.age || p.seq < old.seq)) continue
     const jumpCut = old && old.age <= 0.2 && (distance(old, p) > 0.16 || abs(old.y - p.y) > 0.09)
     const continuous = old && old.age <= 0.2 && !jumpCut
-    const start = continuous ? old : p,
+    const start: Place = continuous ? old : p,
       same = old?.seq === p.seq
-    const memory = {
+    const memory: Memory = {
       x: p.x,
       y: p.y,
       z: p.z,
@@ -250,15 +330,15 @@ function sample(history, players, dt) {
     }
     history.set(p.id, memory)
     const attack = memory.air < 0.4 && (p.leaping || (continuous && same && old.leaping))
-    guests.push({id: p.id, leaping: p.leaping, attack, memory, start, x: start.x, y: start.y, z: start.z})
+    guests.push({id: p.id, leaping: p.leaping, attack, memory, start, x: start.x, y: start.y, z: start.z} as Guest)
   }
   for (const [id, m] of history) if (m.age > 2) history.delete(id)
   return guests
 }
 
-const phases = ['prowl', 'windup', 'charge', 'dazed', 'flee', 'away']
-const angle = v => Math.round(atan2(sin(v), cos(v)) * 1e4)
-function saveBug(r) {
+const phases: RaidPhase[] = ['prowl', 'windup', 'charge', 'dazed', 'flee', 'away']
+const angle = (v: number) => Math.round(atan2(sin(v), cos(v)) * 1e4)
+function saveBug(r: Bug): SavedBug {
   const a = r.actor,
     n = Math.round
   return [
@@ -277,9 +357,9 @@ function saveBug(r) {
     n((r.recoil?.dz || 0) * 1000),
   ]
 }
-function readBug(v, strip) {
+function readBug(v: unknown, strip: Strip): BugRecord | undefined {
   if (!Array.isArray(v) || v.length !== 13 || !v.every(Number.isSafeInteger)) return
-  const [x, z, yaw, speed, state, hp, flash, progress, duration, next, aim, dx, dz] = v,
+  const [x, z, yaw, speed, state, hp, flash, progress, duration, next, aim, dx, dz] = v as SavedBug,
     phase = phases[state]
   if (
     !phase ||
@@ -329,11 +409,11 @@ function readBug(v, strip) {
 }
 
 export function createRaid() {
-  const history = new Map()
-  const bugs = strips.map((strip, bot) => ({bot, strip, actor: {}}))
+  const history = new Map<number, Memory>()
+  const bugs = strips.map((strip, bot) => ({bot, strip, actor: {}}) as Bug)
   bugs.forEach(spawn)
-  function step(seconds, players = []) {
-    const events = []
+  function step(seconds: number, players: (RaidPose | null)[] = []) {
+    const events: RaidEvent[] = []
     if (!Number.isFinite(seconds) || seconds <= 0) return events
     const dt = min(0.2, seconds),
       steps = Math.ceil(dt * 120),
@@ -357,11 +437,11 @@ export function createRaid() {
     }
     return events
   }
-  function restore(rows) {
+  function restore(rows: unknown) {
     if (!Array.isArray(rows) || rows.length !== bugs.length) return false
     const records = bugs.map((r, i) => readBug(rows[i], r.strip))
     if (!records.every(Boolean)) return false
-    records.forEach(({actor, state}, i) => {
+    ;(records as BugRecord[]).forEach(({actor, state}, i) => {
       Object.assign(bugs[i].actor, actor)
       Object.assign(bugs[i], state)
     })
@@ -370,3 +450,5 @@ export function createRaid() {
   }
   return {step, actors: bugs.map(r => r.actor), save: () => bugs.map(saveBug), restore}
 }
+
+export type Raid = ReturnType<typeof createRaid>

@@ -1,13 +1,88 @@
-// @ts-nocheck
 import {$, swap} from './hud.ts'
 import {fromArcade} from './arcade.ts'
+import type {PurchaseRequest, SaveRequest} from './arcade.ts'
+
+interface Words {
+  name?: string
+  title?: string
+  coat: string
+  level: number
+  stars?: number
+  supporter?: boolean
+}
+interface Wording {
+  name: string
+  title: string
+  line: string
+  supporter: boolean
+}
+interface Origin {
+  game: string
+  place: string
+}
+interface Writing {
+  right?: boolean
+  tight?: number
+  most?: number
+}
+interface Ways {
+  save: boolean
+  share: boolean
+}
+type Action = 'save' | 'share'
+export type Kept = 'done' | 'cancelled' | 'failed'
+export interface Request {
+  owa: 'picture'
+  id: string
+  action: Action | 'status'
+  data?: ArrayBuffer
+}
+export interface Answer extends Partial<Ways> {
+  owa: 'picture'
+  id: string
+  result?: Kept
+}
+export interface Download {
+  href: string
+  download: string
+  click(): void
+}
+export interface KeeperWindow {
+  readonly location: {readonly origin: string}
+  readonly parent: {postMessage(message: Request | PurchaseRequest | SaveRequest, target: string): void}
+  readonly crypto: Pick<Crypto, 'getRandomValues'>
+  readonly File: typeof File
+  readonly URL: Pick<typeof URL, 'createObjectURL' | 'revokeObjectURL'>
+  readonly document: {createElement(tag: 'a'): Download}
+  readonly navigator: {
+    readonly userAgent: string
+    readonly platform?: string
+    readonly maxTouchPoints?: number
+    canShare?(data: ShareData): boolean
+    share(data: ShareData): Promise<void>
+  }
+  matchMedia?(query: string): {readonly matches: boolean}
+  addEventListener(
+    type: 'message',
+    listener: (event: MessageEvent<Answer | null>) => void,
+    options: AddEventListenerOptions,
+  ): void
+}
+export interface PhotoOptions {
+  take: () => Promise<HTMLCanvasElement>
+  words: () => Words
+  sure: () => Promise<void>
+  from: Origin
+  hosted: boolean
+  sound: () => void
+}
 
 const PAPER = '#fff6e6',
   BUTTER = '#ffd98a'
-export const PRINT = [1200, 1500]
+export const PRINT: [width: number, height: number] = [1200, 1500]
 const HEART = 'M10 17C7 14 1 10 1 5.5a5 5 0 0 1 9-3 5 5 0 0 1 9 3C19 10 13 14 10 17Z'
 
-export function wording({name = '', title = '', coat, level, stars = 0, supporter = false}) {
+export function wording({name = '', title = '', coat, level, stars = 0, supporter = false}: Words): Wording {
   return {
     name: /^(p-[0-9a-f]{8,}|Guest-[0-9A-F]{4,})$/.test(name) || !name ? 'My spider' : name,
     title,
@@ -15,11 +90,11 @@ export function wording({name = '', title = '', coat, level, stars = 0, supporte
     supporter,
   }
 }
-export function print(shot, {name, title, line, supporter}, {game, place}) {
+export function print(shot: HTMLCanvasElement, {name, title, line, supporter}: Wording, {game, place}: Origin) {
   const [W, H] = PRINT,
     edge = 68,
     sheet = document.createElement('canvas'),
-    g = sheet.getContext('2d')
+    g = sheet.getContext('2d')!
   sheet.width = W
   sheet.height = H
   g.imageSmoothingQuality = 'high'
@@ -36,8 +111,15 @@ export function print(shot, {name, title, line, supporter}, {game, place}) {
   g.shadowColor = '#140600b0'
   g.shadowBlur = 14
   g.shadowOffsetY = 2
-  const say = (text, x, y, font, color, {right = false, tight = 0, most = 1e4} = {}) => {
-    let size = Number(font.match(/(\d+)px/)[1])
+  const say = (
+    text: string,
+    x: number,
+    y: number,
+    font: string,
+    color: string,
+    {right = false, tight = 0, most = 1e4}: Writing = {},
+  ) => {
+    let size = Number(font.match(/(\d+)px/)![1])
     const face = font.replace(/\d+px/, '$px')
     g.font = font
     if ('letterSpacing' in g) g.letterSpacing = tight * size + 'px'
@@ -76,7 +158,8 @@ export function print(shot, {name, title, line, supporter}, {game, place}) {
     gold.addColorStop(1, '#ffc567')
     g.fillStyle = gold
     g.beginPath()
-    g.roundRect ? g.roundRect(x, above - 40, wide, 54, 9) : g.rect(x, above - 40, wide, 54)
+    if (g.roundRect) g.roundRect(x, above - 40, wide, 54, 9)
+    else g.rect(x, above - 40, wide, 54)
     g.fill()
     g.shadowColor = 'transparent'
     g.textAlign = 'left'
@@ -93,18 +176,18 @@ export function print(shot, {name, title, line, supporter}, {game, place}) {
   return sheet
 }
 
-export function createKeeper(win, hosted) {
+export function createKeeper(win: KeeperWindow, hosted: boolean) {
   const nav = win.navigator,
     touch = !!win.matchMedia?.('(pointer:coarse)').matches,
     end = new AbortController(),
-    asked = new Map()
-  const file = blob => new win.File([blob], 'my-spider.jpg', {type: 'image/jpeg'})
-  let ways = {save: false, share: false}
-  function ask(action, more = {}, wait = 4000) {
+    asked = new Map<string, (answer: Answer | null) => void>()
+  const file = (blob: BlobPart) => new win.File([blob], 'my-spider.jpg', {type: 'image/jpeg'})
+  let ways: Ways = {save: false, share: false}
+  function ask(action: Request['action'], more: Pick<Request, 'data'> = {}, wait = 4000) {
     const id = win.crypto.getRandomValues(new Uint32Array(4)).join('-')
-    return new Promise(done => {
+    return new Promise<Answer | null>(done => {
       const timer = setInterval(() => {
-        if ((wait -= 250) <= 0) asked.get(id)(null)
+        if ((wait -= 250) <= 0) asked.get(id)!(null)
       }, 250)
       asked.set(id, answer => {
         clearInterval(timer)
@@ -136,10 +219,10 @@ export function createKeeper(win, hosted) {
       try {
         share = touch && !!nav.canShare?.({files: [file('')]})
       } catch {}
-      const apple = /iP(hone|ad|od)/.test(nav.userAgent) || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1)
+      const apple = /iP(hone|ad|od)/.test(nav.userAgent) || (nav.platform === 'MacIntel' && nav.maxTouchPoints! > 1)
       return (ways = {save: !(apple && share), share})
     },
-    async keep(action, blob) {
+    async keep(action: Action, blob: Blob): Promise<Kept> {
       if (hosted)
         return (
           (await ask(action, {data: await blob.arrayBuffer()}, action === 'share' ? 6e5 : 4000))?.result || 'failed'
@@ -147,7 +230,7 @@ export function createKeeper(win, hosted) {
       if (action === 'share')
         return nav.share({files: [file(blob)]}).then(
           () => 'done',
-          e => (e?.name === 'AbortError' ? 'cancelled' : 'failed'),
+          (e: Error | undefined) => (e?.name === 'AbortError' ? 'cancelled' : 'failed'),
         )
       const a = win.document.createElement('a'),
         url = win.URL.createObjectURL(blob)
@@ -164,24 +247,24 @@ export function createKeeper(win, hosted) {
   }
 }
 
-export function createPhoto({take, words, sure, from, hosted, sound}) {
-  const button = $('#snap'),
-    panel = $('#photo'),
-    image = $('#print'),
-    save = $('#printSave'),
-    share = $('#printShare'),
+export function createPhoto({take, words, sure, from, hosted, sound}: PhotoOptions) {
+  const button = $('#snap') as HTMLButtonElement,
+    panel = $('#photo') as HTMLDialogElement,
+    image = $('#print') as HTMLImageElement,
+    save = $('#printSave') as HTMLButtonElement,
+    share = $('#printShare') as HTMLButtonElement,
     note = $('#photo p')
   const keeper = createKeeper(window, hosted),
     touch = matchMedia('(pointer:coarse)').matches
   const byHand = touch ? 'Hold a finger on the picture to save it.' : 'Right-click the picture to save it.'
-  let blob = null,
+  let blob: Blob | null = null,
     url = '',
     gone = false,
-    looked = null
+    looked: Promise<Ways> | null = null
   function flash() {
     const light = document.createElement('div')
     light.id = 'flash'
-    document.querySelector('#shade').after(light)
+    document.querySelector('#shade')!.after(light)
     light.onanimationend = () => light.remove()
   }
   async function shoot() {
@@ -198,7 +281,7 @@ export function createPhoto({take, words, sure, from, hosted, sound}) {
         ),
       ).catch(() => {})
       const sheet = print(shot, said, from)
-      const next = await new Promise(done => sheet.toBlob(done, 'image/jpeg', 0.92))
+      const next = await new Promise<Blob | null>(done => sheet.toBlob(done, 'image/jpeg', 0.92))
       if (!next) throw Error('The picture could not be written')
       if (gone) return
       URL.revokeObjectURL(url)
@@ -221,7 +304,7 @@ export function createPhoto({take, words, sure, from, hosted, sound}) {
       button.disabled = false
     }
   }
-  async function hand(action, b) {
+  async function hand(action: Action, b: HTMLButtonElement) {
     if (!blob || b.disabled) return
     b.disabled = true
     const how = await keeper.keep(action, blob)
@@ -251,3 +334,6 @@ export function createPhoto({take, words, sure, from, hosted, sound}) {
     },
   }
 }
+
+export type Keeper = ReturnType<typeof createKeeper>
+export type Photo = ReturnType<typeof createPhoto>

@@ -1,10 +1,15 @@
-// @ts-nocheck
 import * as T from 'three'
 import {litUp} from './light.ts'
 import {GLOW} from './stage.ts'
 import {LOOK} from './phone.ts'
 
-function film(renderer, scene) {
+export interface Shot {
+  texture: T.Texture
+  dispose(): void
+}
+type Shoot = (renderer: T.WebGLRenderer, scene: T.Scene) => Shot
+
+function film(renderer: T.WebGLRenderer, scene: T.Scene) {
   const probe = new T.WebGLCubeRenderTarget(LOOK.film, {
       type: T.HalfFloatType,
       generateMipmaps: true,
@@ -23,9 +28,15 @@ function film(renderer, scene) {
   return shot
 }
 
-export function createRoom(renderer, scene, sun, shoot = film, fixed = scene.children) {
+export function createRoom(
+  renderer: T.WebGLRenderer,
+  scene: T.Scene,
+  sun: T.DirectionalLight,
+  shoot: Shoot = film,
+  fixed = scene.children,
+) {
   const room = new Set(fixed)
-  let shot = null,
+  let shot: Shot | null = null,
     disposed = false
   sun.shadow.autoUpdate = false
   function picture() {
@@ -58,3 +69,5 @@ export function createRoom(renderer, scene, sun, shoot = film, fixed = scene.chi
     },
   }
 }
+
+export type Room = ReturnType<typeof createRoom>

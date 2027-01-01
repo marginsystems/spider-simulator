@@ -1,6 +1,72 @@
-// @ts-nocheck
 import * as T from 'three'
 import {FLOOR, GRIP, ease} from './plan.ts'
+import type {GLTF} from 'three/addons/loaders/GLTFLoader.js'
+import type {Foot, Place} from './plan.ts'
+
+export type CookFile = Pick<GLTF, 'scene' | 'animations'>
+export interface Placed {
+  at: T.Vector3
+  turn: T.Quaternion
+}
+interface Rest extends Placed {
+  world: T.Quaternion
+}
+type Joint = T.Object3D & {isBone?: true}
+interface Reel {
+  evaluate(time: number): Float32Array
+}
+type Reeled = T.KeyframeTrack & {createInterpolant(result: Float32Array): Reel}
+interface Track {
+  bone: T.Object3D
+  what: string
+  play: Reel
+}
+interface Clip {
+  length: number
+  tracks: Track[]
+  middle?: T.Vector3
+}
+type ClipName = 'hold' | 'sip' | 'fist'
+type Limb = 'Clavicle' | 'UpperArm' | 'Forearm' | 'Hand' | 'Thigh' | 'Calf' | 'Foot' | 'Toe0'
+type Half = Record<Limb, T.Object3D>
+type Hinge = 'armL' | 'armR' | 'legL' | 'legR'
+interface Breakfast {
+  hold: number
+  sip: number
+  sipping: number
+  body: Place
+  carried: Placed
+  rise: number
+}
+interface Reach {
+  prop: Placed
+  rise: number
+  feet: Foot[]
+  dip: number
+  up: number
+  watch: T.Vector3
+  heed: number
+  startle: number
+  blink: number
+  sipping: number
+  smile?: number
+  effort?: number
+  doubt?: number
+}
+interface Say {
+  miss: number
+  left: number
+  lean: number
+  wrist: number
+  twist: number
+  foot: [left: number, right: number]
+  gap?: number
+  flex?: number
+  off?: number
+  turn?: number
+  strain?: number
+}
+
 const V = T.Vector3,
   Q = T.Quaternion,
   {clamp} = T.MathUtils,
@@ -26,62 +92,62 @@ const a = new V(),
   m = new T.Matrix4(),
   one = new V(1, 1, 1)
 
-export function createBody(gltf, {roll = -0.55} = {}) {
-  const root = gltf.scene.getObjectByName('cook'),
-    bones = {},
-    clips = {}
-  root.traverse(o => {
+export function createBody(gltf: CookFile, {roll = -0.55}: {roll?: number} = {}) {
+  const root = gltf.scene.getObjectByName('cook')!,
+    bones: Record<string, T.Object3D> = {},
+    clips = {} as Record<ClipName, Clip>
+  root.traverse((o: Joint) => {
     if (o.isBone || /^grip/.test(o.name)) bones[o.name] = o
   })
-  const order = []
-  root.traverse(o => {
+  const order: T.Object3D[] = []
+  root.traverse((o: Joint) => {
     if (o.isBone) order.push(o)
   })
   root.position.set(0, 0, 0)
   root.quaternion.identity()
   root.updateMatrixWorld(true)
-  const rest = new Map(
+  const rest = new Map<string, Rest>(
     order.map(o => [
       o.name,
       {at: o.position.clone(), turn: o.quaternion.clone(), world: o.getWorldQuaternion(new Q())},
     ]),
   )
   for (const clip of gltf.animations) {
-    const tracks = clip.tracks
+    const tracks = (clip.tracks as Reeled[])
       .map(t => {
         const [name, what] = t.name.split('.'),
           bone = bones[name]
         return {bone, what, play: t.createInterpolant(new Float32Array(t.getValueSize()))}
       })
       .filter(t => t.bone)
-    clips[clip.name] = {length: clip.duration, tracks}
+    clips[clip.name as ClipName] = {length: clip.duration, tracks}
   }
-  for (const n of ['hold', 'sip']) {
+  for (const n of ['hold', 'sip'] as const) {
     const s = clips[n],
-      hips = s.tracks.find(t => t.what === 'position'),
+      hips = s.tracks.find(t => t.what === 'position')!,
       sum = new V()
     for (let i = 0; i < 40; i++) sum.add(a.fromArray(hips.play.evaluate((s.length * i) / 40)))
     s.middle = sum.divideScalar(40)
   }
-  const L = {},
-    R = {}
+  const L = {} as Half,
+    R = {} as Half
   for (const [side, o] of [
     ['L', L],
     ['R', R],
-  ])
-    for (const n of ['Clavicle', 'UpperArm', 'Forearm', 'Hand', 'Thigh', 'Calf', 'Foot', 'Toe0'])
+  ] as const)
+    for (const n of ['Clavicle', 'UpperArm', 'Forearm', 'Hand', 'Thigh', 'Calf', 'Foot', 'Toe0'] as const)
       o[n] = bones[side + '_' + n]
   const {Pelvis, Spine, Spine1, Spine2, Neck, Head} = bones
-  const at = (o, v) => v.setFromMatrixPosition(o.matrixWorld),
-    turned = (o, w) => w.setFromRotationMatrix(o.matrixWorld)
-  const fresh = (...list) => {
+  const at = (o: T.Object3D, v: T.Vector3) => v.setFromMatrixPosition(o.matrixWorld),
+    turned = (o: T.Object3D, w: T.Quaternion) => w.setFromRotationMatrix(o.matrixWorld)
+  const fresh = (...list: T.Object3D[]) => {
     for (const o of list) {
       o.updateMatrix()
-      o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix)
+      o.matrixWorld.multiplyMatrices(o.parent!.matrixWorld, o.matrix)
     }
   }
-  const stand = (o, w) => {
-    o.quaternion.copy(turned(o.parent, r).invert().multiply(w))
+  const stand = (o: T.Object3D, w: T.Quaternion) => {
+    o.quaternion.copy(turned(o.parent!, r).invert().multiply(w))
     fresh(o)
   }
 
@@ -98,10 +164,19 @@ export function createBody(gltf, {roll = -0.55} = {}) {
   const ungrip = grip.clone().invert()
   for (const t of clips.fist.tracks) t.bone.quaternion.fromArray(t.play.evaluate(0))
   const fist = new Set(clips.fist.tracks.map(t => t.bone))
-  for (const n of ['hold', 'sip']) clips[n].tracks = clips[n].tracks.filter(t => !fist.has(t.bone))
+  for (const n of ['hold', 'sip'] as const) clips[n].tracks = clips[n].tracks.filter(t => !fist.has(t.bone))
 
-  const hinge = {}
-  function limb(A, B, C, l1, l2, goal, pole, sign) {
+  const hinge = {} as Record<Hinge, number>
+  function limb(
+    A: T.Object3D,
+    B: T.Object3D,
+    C: T.Object3D,
+    l1: number,
+    l2: number,
+    goal: T.Vector3,
+    pole: T.Vector3,
+    sign: number,
+  ) {
     at(A, a)
     d.subVectors(goal, a)
     const far = d.length(),
@@ -127,7 +202,7 @@ export function createBody(gltf, {roll = -0.55} = {}) {
     ['armR', R.UpperArm, R.Forearm, R.Hand],
     ['legL', L.Thigh, L.Calf, L.Foot],
     ['legR', R.Thigh, R.Calf, R.Foot],
-  ]) {
+  ] as const) {
     at(A, a)
     at(B, b)
     at(C, c)
@@ -136,26 +211,28 @@ export function createBody(gltf, {roll = -0.55} = {}) {
     z.crossVectors(e, d).normalize()
     hinge[n] = Math.sign(z.dot(x.set(0, 0, 1).applyQuaternion(turned(A, q)))) || 1
   }
-  function play(name, t, weight) {
+  function play(name: ClipName, t: number, weight: number) {
     const s = clips[name]
     for (const k of s.tracks) {
       const v = k.play.evaluate(clamp(t, 0, s.length))
       if (k.what === 'quaternion') {
         q.fromArray(v)
-        weight >= 1 ? k.bone.quaternion.copy(q) : k.bone.quaternion.slerp(q, weight)
+        if (weight >= 1) k.bone.quaternion.copy(q)
+        else k.bone.quaternion.slerp(q, weight)
       } else {
         a.fromArray(v)
-          .sub(s.middle)
-          .add(b.set(0, s.middle.y, 0))
-        weight >= 1 ? k.bone.position.copy(a) : k.bone.position.lerp(a, weight)
+          .sub(s.middle!)
+          .add(b.set(0, s.middle!.y, 0))
+        if (weight >= 1) k.bone.position.copy(a)
+        else k.bone.position.lerp(a, weight)
       }
     }
   }
-  const faceAxis = new V(0, 0, 1).applyQuaternion(rest.get('Head').world.clone().invert()),
-    crown = new V(0, 1, 0).applyQuaternion(rest.get('Head').world.clone().invert())
+  const faceAxis = new V(0, 0, 1).applyQuaternion(rest.get('Head')!.world.clone().invert()),
+    crown = new V(0, 1, 0).applyQuaternion(rest.get('Head')!.world.clone().invert())
   const eyeAxis = {
-    L: new V(0, 0, 1).applyQuaternion(rest.get('LEye').world.clone().invert()),
-    R: new V(0, 0, 1).applyQuaternion(rest.get('REye').world.clone().invert()),
+    L: new V(0, 0, 1).applyQuaternion(rest.get('LEye')!.world.clone().invert()),
+    R: new V(0, 0, 1).applyQuaternion(rest.get('REye')!.world.clone().invert()),
   }
   const mug = new V(),
     mugTurn = new Q(),
@@ -176,17 +253,17 @@ export function createBody(gltf, {roll = -0.55} = {}) {
     rod = new T.Matrix4(),
     idleRod = new T.Matrix4(),
     size = new V()
-  const nudge = (n, right, up, forward) => {
+  const nudge = (n: string, right: number, up: number, forward: number) => {
     const o = bones[n]
     if (!o) return
-    const k = rest.get(n)
-    undo.copy(rest.get(o.parent.name)?.world ?? neutral.identity()).invert()
+    const k = rest.get(n)!
+    undo.copy(rest.get(o.parent!.name)?.world ?? neutral.identity()).invert()
     o.position.copy(k.at).add(b.set(-right, up, forward).applyQuaternion(undo))
   }
   const keepL = new T.Matrix4(),
     keepR = new T.Matrix4()
   let heading = 0
-  const say = {miss: 0, left: 0, lean: 0, wrist: 0, twist: 0, foot: [0, 0]}
+  const say: Say = {miss: 0, left: 0, lean: 0, wrist: 0, twist: 0, foot: [0, 0]}
 
   const ROLL = new T.Matrix4().makeRotationZ(roll)
   const carriedAt = new V(-0.285, 1.13, 0.215),
@@ -194,15 +271,15 @@ export function createBody(gltf, {roll = -0.55} = {}) {
       .setFromEuler(new T.Euler(1.16, 0, 0.14, 'YXZ'))
       .multiply(q.setFromAxisAngle(z.set(0, 0, 1), -roll))
 
-  function pose({hold, sip, sipping, body, carried, rise}) {
+  function pose({hold, sip, sipping, body, carried, rise}: Breakfast) {
     heading = body.yaw
     root.position.set(body.x, FLOOR, body.z)
     root.quaternion.setFromAxisAngle(UP, Math.PI + body.yaw)
     root.updateMatrix()
     root.matrixWorld.copy(root.matrix)
     for (const [n, k] of rest) if (!fist.has(bones[n])) bones[n].quaternion.copy(k.turn)
-    L.Clavicle.position.copy(rest.get('L_Clavicle').at)
-    R.Clavicle.position.copy(rest.get('R_Clavicle').at)
+    L.Clavicle.position.copy(rest.get('L_Clavicle')!.at)
+    R.Clavicle.position.copy(rest.get('R_Clavicle')!.at)
     play('hold', hold, 1)
     if (sipping > 0) play('sip', sip, sipping)
     fresh(...order)
@@ -222,7 +299,7 @@ export function createBody(gltf, {roll = -0.55} = {}) {
     carried.at.sub(b.set(0, 0.002 + rise, GRIP).applyQuaternion(carried.turn))
   }
   const FACING = new Q().setFromAxisAngle(UP, Math.PI)
-  function bow(turn, dip) {
+  function bow(turn: T.Quaternion, dip: number) {
     const angle = 2 * Math.acos(Math.min(1, Math.abs(turn.w)))
     part.identity().slerp(turn, 0.46)
     Pelvis.position.copy(root.worldToLocal(a.copy(pelvis).add(b.set(0, -dip - 0.05 * ease(angle, 0.3, 1), 0))))
@@ -237,7 +314,21 @@ export function createBody(gltf, {roll = -0.55} = {}) {
     })
     fresh(Neck, R.Clavicle, R.UpperArm)
   }
-  function solve({prop, rise, feet, dip, up, watch, heed, startle, blink, sipping, smile = 0, effort = 0, doubt = 0}) {
+  function solve({
+    prop,
+    rise,
+    feet,
+    dip,
+    up,
+    watch,
+    heed,
+    startle,
+    blink,
+    sipping,
+    smile = 0,
+    effort = 0,
+    doubt = 0,
+  }: Reach) {
     rod.compose(prop.at, prop.turn, one)
     m.makeTranslation(0, 0.002 + rise, GRIP)
     rod.multiply(m).multiply(ROLL).multiply(ungrip)
@@ -297,9 +388,9 @@ export function createBody(gltf, {roll = -0.55} = {}) {
     knee = new V(),
     undo = new Q(),
     DEG = Math.PI / 180,
-    own = 2 * Math.atan2(rest.get('R_Hand').turn.x, rest.get('R_Hand').turn.w)
-  let swing = null
-  function strain(angle, l, h, s, k, tell) {
+    own = 2 * Math.atan2(rest.get('R_Hand')!.turn.x, rest.get('R_Hand')!.turn.w)
+  let swing: number | null = null
+  function strain(angle: number, l: number, h: number, s: number, k: number, tell?: boolean) {
     knee
       .copy(way)
       .multiplyScalar(l)
@@ -334,7 +425,7 @@ export function createBody(gltf, {roll = -0.55} = {}) {
       (Math.max(0, Math.abs(t) - 60) / 35) ** 2
     )
   }
-  function elbow(s, k) {
+  function elbow(s: number, k: number) {
     at(R.UpperArm, a)
     way.subVectors(hand, a)
     const n = clamp(way.length(), 0.1, UPPER + FORE - 0.001)
@@ -346,7 +437,7 @@ export function createBody(gltf, {roll = -0.55} = {}) {
     over.normalize()
     side.crossVectors(way, over)
     undo.copy(handTurn).invert()
-    let best = swing,
+    let best = swing!,
       least = Infinity
     const from = swing === null ? 0 : swing - 0.36,
       count = swing === null ? 48 : 12,
@@ -372,12 +463,12 @@ export function createBody(gltf, {roll = -0.55} = {}) {
     say.strain = least
   }
   const fingers = new Set(order.filter(o => /Finger/.test(o.name)))
-  function share(F, H, want) {
+  function share(F: T.Object3D, H: T.Object3D, want: T.Quaternion) {
     turned(F, q)
     part.copy(q).invert().multiply(want)
     const k = Math.sign(part.w) || 1,
       twist = 2 * Math.atan2(part.x * k, part.w * k),
-      base = rest.get(H.name).turn,
+      base = rest.get(H.name)!.turn,
       own = 2 * Math.atan2(base.x, base.w)
     let t = twist - own
     t -= Math.round(t / (2 * Math.PI)) * 2 * Math.PI
@@ -392,12 +483,20 @@ export function createBody(gltf, {roll = -0.55} = {}) {
         .angleTo(y.set(1, 0, 0).applyQuaternion(turned(F, q)))
     }
   }
-  function face(watch, heed, startle, blink, smile, effort, doubt) {
+  function face(
+    watch: T.Vector3,
+    heed: number,
+    startle: number,
+    blink: number,
+    smile: number,
+    effort: number,
+    doubt: number,
+  ) {
     fresh(Neck, Head)
     at(Head, a)
     turned(Head, whole)
     look.subVectors(watch, a).normalize()
-    turned(Spine2, q).multiply(part.copy(rest.get('Spine2').world).invert())
+    turned(Spine2, q).multiply(part.copy(rest.get('Spine2')!.world).invert())
     b.set(0, 0, 1).applyQuaternion(q)
     const off = look.angleTo(b)
     if (off > 1.25) look.lerp(b, 1 - 1.25 / off).normalize()
@@ -417,14 +516,14 @@ export function createBody(gltf, {roll = -0.55} = {}) {
     for (const [o, kept] of [
       [L.Clavicle, keepL],
       [R.Clavicle, keepR],
-    ]) {
+    ] as const) {
       m.copy(Neck.matrixWorld).invert().multiply(kept).decompose(o.position, o.quaternion, size)
       fresh(o)
     }
-    for (const s of ['L', 'R']) {
+    for (const s of ['L', 'R'] as const) {
       const o = bones[s + 'Eye']
       if (!o) continue
-      o.quaternion.copy(rest.get(o.name).turn)
+      o.quaternion.copy(rest.get(o.name)!.turn)
       fresh(o)
       at(o, a)
       turned(o, whole)
@@ -441,23 +540,23 @@ export function createBody(gltf, {roll = -0.55} = {}) {
       )
       const lid = bones[s + 'EyeBlinkTop'],
         low = bones[s + 'EyeBlinkBottom'],
-        r0 = rest.get(lid.name).at
+        r0 = rest.get(lid.name)!.at
       lid.position.copy(r0).x += -0.0095 * blink + 0.0018 * startle
-      low.position.copy(rest.get(low.name).at).x += 0.0015 * blink
+      low.position.copy(rest.get(low.name)!.at).x += 0.0015 * blink
       for (const n of ['InnerEyebrow', 'OuterEyebrow']) {
         const w = bones[s + n]
-        w.position.copy(rest.get(w.name).at).x +=
+        w.position.copy(rest.get(w.name)!.at).x +=
           0.0065 * startle + (s === 'R' ? 0.0055 : n === 'InnerEyebrow' ? -0.0012 : 0) * doubt
       }
     }
-    bones.MMiddleEyebrow.position.copy(rest.get('MMiddleEyebrow').at).x += 0.005 * startle
+    bones.MMiddleEyebrow.position.copy(rest.get('MMiddleEyebrow')!.at).x += 0.005 * startle
     bones.MJaw.quaternion
-      .copy(rest.get('MJaw').turn)
+      .copy(rest.get('MJaw')!.turn)
       .multiply(q.setFromAxisAngle(z.set(0, 0, 1), -0.05 * startle * (1 - effort)))
     for (const [n, side] of [
       ['RMouthCorner', 1],
       ['LMouthCorner', -1],
-    ])
+    ] as const)
       nudge(
         n,
         side * (0.0032 * smile - 0.0026 * startle + 0.0022 * effort),
@@ -467,14 +566,14 @@ export function createBody(gltf, {roll = -0.55} = {}) {
     for (const [n, side] of [
       ['RCheek', 1],
       ['LCheek', -1],
-    ])
+    ] as const)
       nudge(n, side * 0.0008 * smile, 0.0022 * smile + 0.001 * effort, 0.0008 * smile)
     nudge('MUpperLip', 0, 0.0008 * startle - 0.001 * effort, 0.0008 * startle)
   }
   const FROMFACE = new Q().setFromRotationMatrix(m.makeBasis(x.crossVectors(crown, faceAxis), crown, faceAxis)).invert()
-  function leg(S, name, f, i) {
+  function leg(S: Half, name: Hinge, f: Foot, i: number) {
     fresh(S.Thigh, S.Calf, S.Foot)
-    const base = rest.get(S.Foot.name).world
+    const base = rest.get(S.Foot.name)!.world
     whole.setFromAxisAngle(UP, Math.PI + f.yaw)
     let pitch = f.k < 1 ? Math.sin(Math.PI * Math.min(1, f.k * 1.6)) * 0.28 * Math.min(1, f.long * 3) : 0
     at(S.Thigh, a)
@@ -493,12 +592,12 @@ export function createBody(gltf, {roll = -0.55} = {}) {
       .addScaledVector(b.set(1, 0, 0).applyQuaternion(whole), i ? -0.12 : 0.12)
     say.foot[i] = limb(S.Thigh, S.Calf, S.Foot, THIGH, CALF, wrist, pole, hinge[name])
     stand(S.Foot, q.copy(part).multiply(whole).multiply(base))
-    S.Toe0.quaternion.copy(rest.get(S.Toe0.name).turn)
+    S.Toe0.quaternion.copy(rest.get(S.Toe0.name)!.turn)
     fresh(S.Toe0)
-    if (pitch > 0) stand(S.Toe0, q.copy(whole).multiply(rest.get(S.Toe0.name).world))
+    if (pitch > 0) stand(S.Toe0, q.copy(whole).multiply(rest.get(S.Toe0.name)!.world))
   }
   const BALL = 0.135
-  function toe(out, f, pitch) {
+  function toe(out: T.Vector3, f: Foot, pitch: number) {
     const s = Math.sin(pitch),
       k = Math.cos(pitch),
       back = BALL - BALL * k,
@@ -507,7 +606,7 @@ export function createBody(gltf, {roll = -0.55} = {}) {
       high = 0.102
     return out.set(f.x + fx * (back + high * s), FLOOR + f.lift + high * k + BALL * s, f.z + fz * (back + high * s))
   }
-  function held(out, rise) {
+  function held(out: Placed, rise: number) {
     fresh(R.Hand)
     rod
       .multiplyMatrices(R.Hand.matrixWorld, grip)
@@ -527,6 +626,8 @@ export function createBody(gltf, {roll = -0.55} = {}) {
     jump() {
       swing = null
     },
-    at: (n, v) => at(bones[n], v),
+    at: (n: string, v: T.Vector3) => at(bones[n], v),
   }
 }
+
+export type Body = ReturnType<typeof createBody>

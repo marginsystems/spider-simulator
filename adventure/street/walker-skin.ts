@@ -1,9 +1,17 @@
-// @ts-nocheck
 import * as T from 'three'
+import type {Skinned} from './skin.ts'
 
-const prepared = new WeakMap()
+type PreparedSkin = {
+  geometry: T.BufferGeometry
+  material: T.MeshStandardMaterial
+  depth?: T.MeshDepthMaterial
+  joints: number[]
+  palette?: Float32Array
+}
 
-function animateMaterial(material, palette) {
+const prepared = new WeakMap<T.Material, PreparedSkin>()
+
+function animateMaterial(material: T.Material, palette: Float32Array) {
   const count = palette.length / 16
   const key = material.customProgramCacheKey()
   const previous = material.onBeforeCompile
@@ -46,9 +54,9 @@ function animateMaterial(material, palette) {
   }
 }
 
-function prepare(part) {
-  const joints = [],
-    slots = new Map()
+function prepare(part: Skinned): PreparedSkin {
+  const joints: number[] = [],
+    slots = new Map<number, number>()
   const source = part.geometry,
     {skinIndex, skinWeight} = source.attributes
   const ids = new Uint8Array(4 * skinIndex.count)
@@ -57,7 +65,7 @@ function prepare(part) {
       if (!skinWeight.getComponent(i, k)) continue
       const bone = skinIndex.getComponent(i, k)
       if (!slots.has(bone)) slots.set(bone, joints.push(bone) - 1)
-      ids[i * 4 + k] = slots.get(bone)
+      ids[i * 4 + k] = slots.get(bone)!
     }
   const geometry = new T.BufferGeometry(),
     material = part.material.clone()
@@ -76,9 +84,9 @@ function prepare(part) {
   return {geometry, material, depth, joints, palette}
 }
 
-export function walkerSkin(part) {
+export function walkerSkin(part: Skinned) {
   if (!prepared.has(part.material)) prepared.set(part.material, prepare(part))
-  const {geometry, material, depth, joints, palette} = prepared.get(part.material)
+  const {geometry, material, depth, joints, palette} = prepared.get(part.material)!
   const mesh = new T.Mesh(geometry, material),
     matrix = new T.Matrix4()
   mesh.name = part.name + ' posed'
@@ -87,7 +95,7 @@ export function walkerSkin(part) {
   if (depth) mesh.customDepthMaterial = depth
   mesh.matrixAutoUpdate = false
   part.visible = false
-  part.parent.add(mesh)
+  part.parent!.add(mesh)
   const {bones, boneInverses} = part.skeleton
   return () => {
     mesh.matrix.copy(part.matrix)

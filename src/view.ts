@@ -1,8 +1,8 @@
-// @ts-nocheck
 import * as T from 'three'
+import type {HitPointInfo, MeshBVH} from 'three-mesh-bvh'
 const V = T.Vector3,
-  clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
-  wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
+  clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x)),
+  wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 export const TURN = 1.1,
   TILT = 0.9,
   HURRY = 1.35
@@ -21,7 +21,8 @@ const TIGHT = 0.03,
   FRAME = 0.3,
   EASE = 0.4,
   SLIDE = 0.3
-export const dip = (pitch, first = 1) => pitch + (Math.atan(Math.sin(Math.max(-0.6, pitch - 0.2))) - pitch) * first
+export const dip = (pitch: number, first = 1) =>
+  pitch + (Math.atan(Math.sin(Math.max(-0.6, pitch - 0.2))) - pitch) * first
 const PLACES = [
   [0, 0],
   [0, 0.45],
@@ -40,7 +41,46 @@ const PLACES = [
   [Math.PI, 0.3],
 ]
 
-export function spring(s, to, time, most, dt) {
+type Spring = {x: number; v: number}
+export type Wish = {
+  pos: T.Vector3
+  centre?: T.Vector3 | null
+  normal: T.Vector3
+  vel?: T.Vector3 | null
+  yaw: number
+  pitch: number
+  dist: number
+  low?: number
+  quick?: number
+}
+export type View = {
+  pos: T.Vector3
+  look: T.Vector3
+  focus: T.Vector3
+  dir: T.Vector3
+  turn: Spring
+  tilt: Spring
+  arm: number
+  pull: number
+  rise: number
+  slip: T.Vector3
+  bow: T.Vector3
+  aim: T.Vector3
+  push: T.Vector3
+  stuck: number
+  place: number
+  bad: number
+  good: number
+  hidden: number
+  lost: number
+  rush: number
+  cut: number
+  fresh: boolean
+  reset(): void
+  step(dt: number, wish: Wish): void
+}
+
+export function spring(s: Spring, to: number, time: number, most: number, dt: number) {
   if (dt <= 0) return s.x
   const w = 2 / time,
     x = w * dt,
@@ -53,7 +93,7 @@ export function spring(s, to, time, most, dt) {
   return s.x
 }
 
-export function createView(bvh) {
+export function createView(bvh: Pick<MeshBVH, 'raycast' | 'raycastFirst' | 'closestPointToPoint'>): View {
   const ray = new T.Ray(),
     dir = new V(),
     d = new V(),
@@ -64,7 +104,7 @@ export function createView(bvh) {
     next = new V(),
     lie = new V(),
     over = new V(),
-    hit = {point: new V()},
+    hit = {point: new V()} as HitPointInfo,
     pos0 = new V()
   const s = {
     pos: new V(),
@@ -89,16 +129,16 @@ export function createView(bvh) {
     rush: 0,
     cut: 0,
     fresh: true,
-  }
-  const cast = (from, to, far) => {
+  } as View
+  const cast = (from: T.Vector3, to: T.Vector3, far: number) => {
     ray.origin.copy(from)
     ray.direction.copy(to)
     const h = bvh.raycastFirst(ray, T.DoubleSide, 0, far + 1e-6)
     return h && h.distance < far ? h.distance : far
   }
-  const point = (yaw, pitch, out) =>
+  const point = (yaw: number, pitch: number, out: T.Vector3) =>
     out.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
-  const past = (from, to, far) => {
+  const past = (from: T.Vector3, to: T.Vector3, far: number) => {
     d.set(-to.z, 0, to.x).normalize()
     over.crossVectors(to, d)
     for (const v of [d, over]) {
@@ -118,13 +158,13 @@ export function createView(bvh) {
   const edge = new V(),
     out = new V(),
     lens = new V()
-  const thick = (from, to, far) => {
+  const thick = (from: T.Vector3, to: T.Vector3, far: number) => {
     ray.origin.copy(from)
     ray.direction.copy(to)
     let into = -1
     if (!bvh.raycastFirst(ray, T.DoubleSide, 0, far)) return far
     for (const h of bvh.raycast(ray, T.DoubleSide, 0, far).sort((p, q) => p.distance - q.distance)) {
-      if (h.face.normal.dot(to) < 0) {
+      if (h.face!.normal.dot(to) < 0) {
         if (into < 0) into = h.distance
       } else if (into >= 0) {
         if (h.distance - into > WALL) return into
@@ -139,20 +179,20 @@ export function createView(bvh) {
       new V(0.62, 0.43, -0.66).normalize(),
     ],
     gap = new V()
-  const inside = p => {
+  const inside = (p: T.Vector3) => {
     let n = 0
     ray.origin.copy(p)
     for (const v of AROUND) {
       ray.direction.copy(v)
       const h = bvh.raycastFirst(ray, T.DoubleSide)
-      if (h && h.face.normal.dot(v) > 0) n++
+      if (h && h.face!.normal.dot(v) > 0) n++
     }
     return n > 1
   }
-  const free = p => {
+  const free = (p: T.Vector3) => {
     for (let i = 0; i < 3; i++) {
       const within = inside(p)
-      if (!within && !(bvh.closestPointToPoint(p, hit, 0, CLEAR)?.distance < CLEAR)) return
+      if (!within && !((bvh.closestPointToPoint(p, hit, 0, CLEAR)?.distance as number) < CLEAR)) return
       if (within) bvh.closestPointToPoint(p, hit)
       gap.subVectors(p, hit.point)
       if (within) gap.negate()
@@ -161,11 +201,11 @@ export function createView(bvh) {
     }
   }
   const go = new V(),
-    toward = (v, to, part, most) => {
+    toward = (v: T.Vector3, to: T.Vector3, part: number, most: number) => {
       go.subVectors(to, v).multiplyScalar(part)
       v.add(go.clampLength(0, most))
     }
-  const sees = (o, arm) => {
+  const sees = (o: number, arm: number) => {
     lens.copy(s.focus).addScaledVector(out, o).addScaledVector(s.dir, arm)
     for (const from of [pos0, next]) {
       edge.subVectors(lens, from)
@@ -195,7 +235,7 @@ export function createView(bvh) {
       bvh.closestPointToPoint(next, hit)
       tmp.subVectors(next, hit.point)
       const l = tmp.length(),
-        ride = d.subVectors(pos, bvh.closestPointToPoint(pos, hit).point).length()
+        ride = d.subVectors(pos, bvh.closestPointToPoint(pos, hit)!.point).length()
       if (l > 1e-5) {
         tmp.divideScalar(l)
         if (tmp.dot(normal) < -0.2) tmp.negate()
@@ -246,7 +286,7 @@ export function createView(bvh) {
       else aside = yaw + s.turn.x - PLACES[s.place][0]
     }
     const reach = dist + HEAD,
-      open = i => {
+      open = (i: number) => {
         const [y, p] = PLACES[i]
         point(aside + y, clamp(high + p, -1.3, 1.35), d)
         return Math.min(cast(s.focus, d, reach), cast(pos, d, reach), cast(next, d, reach)) / reach
@@ -310,7 +350,7 @@ export function createView(bvh) {
         }
     }
     const bend = Math.max(0, Math.atan2(slip, arm) - KEEP * 0.5),
-      blend = k => (s.fresh ? 1 : 1 - Math.exp(-dt * k))
+      blend = (k: number) => (s.fresh ? 1 : 1 - Math.exp(-dt * k))
     const held = s.arm
     s.arm += s.fresh
       ? arm - s.arm

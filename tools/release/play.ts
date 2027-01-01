@@ -1,12 +1,12 @@
-// @ts-nocheck
 import {kitchen} from './relay.ts'
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 import {spawn} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
+import type {AddressInfo} from 'node:net'
 const root = path.dirname(fileURLToPath(import.meta.url))
-const types = {
+const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
   '.css': 'text/css',
@@ -23,9 +23,9 @@ const types = {
   '.txt': 'text/plain; charset=utf-8',
 }
 const server = http.createServer((req, res) => {
-  let name
+  let name: string
   try {
-    name = decodeURIComponent(new URL(req.url, 'http://localhost').pathname)
+    name = decodeURIComponent(new URL(req.url!, 'http://localhost').pathname)
   } catch {
     res.writeHead(400).end()
     return
@@ -42,15 +42,15 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res)
 })
 kitchen(server)
-server.on('error', e => {
+server.on('error', (e: NodeJS.ErrnoException) => {
   if (e.code === 'EADDRINUSE') server.listen(0, '127.0.0.1')
   else throw e
 })
 server.on('listening', () => {
-  const url = `http://localhost:${server.address().port}/`
+  const url = `http://localhost:${(server.address() as AddressInfo).port}/`
   console.log(`Spider Simulator is running at ${url}\nPress Ctrl+C to stop.`)
   if (process.argv.includes('--no-open')) return
-  const [cmd, args] =
+  const [cmd, args]: [string, string[]] =
     process.platform === 'darwin'
       ? ['open', [url]]
       : process.platform === 'win32'
