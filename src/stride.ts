@@ -38,7 +38,7 @@ interface Foot {
   off: Vector3
   half: number
   was: number
-  mode: 'held' | 'clock' | 'free'
+  mode: 'held' | 'clock' | 'free' | 'freed'
 }
 
 const wrap = (x: number) => x - Math.floor(x)
@@ -99,7 +99,7 @@ export function createStride(legs: Leg[]) {
       if (f.mode !== 'clock') return
       l.from.copy(f.start).applyMatrix4(matrix)
       l.time = max(l.time, 0.08)
-      f.mode = 'free'
+      f.mode = 'freed'
     })
   }
 
@@ -231,11 +231,12 @@ export function createStride(legs: Leg[]) {
 
     legs.forEach((l, i) => {
       const f = feet[i]
-      if (f.mode === 'free') {
+      if (f.mode === 'free' || f.mode === 'freed') {
+        const freed = f.mode === 'freed'
         l.step = min(1, l.step + min(dt / l.time, 0.5))
-        if (l.ideal.distanceTo(l.to) < 5 * unit) l.to.copy(l.ideal)
-        l.planted.lerpVectors(l.from, l.to, ease(l.step))
-        l.lift = l.step < 1 ? sin(PI * l.step) * lerp(1.7, HIGH[l.row], run) : 0
+        if (!freed && l.ideal.distanceTo(l.to) < 5 * unit) l.to.copy(l.ideal)
+        l.planted.lerpVectors(l.from, l.to, freed ? glide(l.step) : ease(l.step))
+        l.lift = l.step < 1 ? sin(PI * (freed ? l.step ** 0.9 : l.step)) * lerp(freed ? 1.8 : 1.7, HIGH[l.row], run) : 0
         if (l.step >= 1) {
           f.mode = 'held'
           taken++

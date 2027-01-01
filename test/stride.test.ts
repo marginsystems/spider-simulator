@@ -30,7 +30,9 @@ function walk(speed: number, hz: number, seconds = 1.5, turn = 0) {
   v.set(Math.sin(turn), 0, Math.cos(turn)).multiplyScalar(speed)
   const dt = 1 / hz,
     was = s.legs.map(l => l.planted.clone()),
-    down = s.legs.map(() => true)
+    down = s.legs.map(() => true),
+    each = s.legs.map(() => 0),
+    peak = s.legs.map(() => -1)
   let lift = 0,
     slide = 0,
     held = 0,
@@ -40,7 +42,8 @@ function walk(speed: number, hz: number, seconds = 1.5, turn = 0) {
     low = Infinity,
     high = -Infinity,
     gap = 0,
-    jump = 0
+    jump = 0,
+    flat = 0
   const last = s.legs.map(l => l.foot.clone())
   for (let i = 0; i < hz * seconds; i++) {
     go(dt)
@@ -49,6 +52,10 @@ function walk(speed: number, hz: number, seconds = 1.5, turn = 0) {
       const end = tip(l)
       if (i > hz * 0.4) {
         lift = Math.max(lift, l.lift || 0)
+        if (l.step >= 1 && !down[k]) {
+          each[k]++
+          if (peak[k] >= 0 && peak[k] < 1) flat++
+        }
         jump = Math.max(jump, l.foot.distanceTo(last[k]))
         if (l.step >= 1) {
           gap = Math.max(gap, Math.abs(end.y + RIDE))
@@ -62,6 +69,8 @@ function walk(speed: number, hz: number, seconds = 1.5, turn = 0) {
           high = Math.max(high, l.foot.z)
         }
       }
+      if (l.step < 1)
+        peak[k] = down[k] ? (i > hz * 0.4 ? l.lift || 0 : -1) : peak[k] < 0 ? -1 : Math.max(peak[k], l.lift || 0)
       down[k] = l.step >= 1
       was[k].copy(l.planted)
       last[k].copy(l.foot)
@@ -80,6 +89,8 @@ function walk(speed: number, hz: number, seconds = 1.5, turn = 0) {
     stroke: high - low,
     gap,
     jump,
+    flat,
+    least: Math.min(...each),
   }
 }
 
@@ -91,6 +102,8 @@ test('every step shows a raised foot, however slowly the frames come', () => {
       assert.ok(w.lift > 2.2, say)
       assert.ok(w.cadence > 4 && w.cadence < 1 / QUICKEST + 1, say)
       assert.ok(w.raised > 0.45, say)
+      assert.ok(w.least > 2, say)
+      assert.equal(w.flat, 0, say)
       assert.ok(w.stroke > 4, say)
       assert.ok(w.gap < 0.5, say)
     }
@@ -167,6 +180,19 @@ test('a paused frame holds the legs, and after a leap they walk on', () => {
   for (let i = 0; i < 40; i++) go(1 / 60)
   assert.ok(s.stride.taken() > 24)
   for (const l of s.legs) assert.ok(Number.isFinite(l.foot.length()) && l.foot.distanceTo(l.rest) < 8)
+})
+
+test('a foot in the air goes on along its way when the spider stops short', () => {
+  stand()
+  v.set(0, 0, 0.2)
+  for (let i = 0; i < 40; i++) go(1 / 60)
+  for (let i = 0; i < 10 && !s.legs.some(l => l.step > 0.3 && l.step < 0.7); i++) go(1 / 60)
+  const up = s.legs.filter(l => l.step < 1)
+  assert.ok(up.length)
+  const was = up.map(l => l.foot.clone())
+  v.set(0, 0, 0)
+  go(1 / 2000)
+  up.forEach((l, k) => assert.ok(l.foot.distanceTo(was[k]) < 0.25, `a foot jumps ${l.foot.distanceTo(was[k])} mm`))
 })
 
 interface Bead {
