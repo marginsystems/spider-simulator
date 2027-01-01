@@ -1,4 +1,5 @@
 // @ts-nocheck
+// The same CK rig and gait as Cockroach Simulator. Distances below are metres.
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'

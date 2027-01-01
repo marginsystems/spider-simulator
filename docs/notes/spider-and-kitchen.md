@@ -130,7 +130,7 @@ What the code of the animal, the flies, the camera, the light and the room does 
 - The 32 matrices of a fly stand in a small texture of its own (`boneTexture`), which is filled in just before that fly is drawn.
 - `heard.ear` is copied from the camera of a render only if that camera has no parent: the six cameras of a reflection belong to a parent, the player's does not. So flies are heard from where they are seen.
 - `seat` looks for somewhere level: the table, a croissant, the top of a book.
-- `room` = 0.13 m: no fly sits this close to where the menu films the spider or to where a round begins.
+- `room` = 0.13 m: no fly sits this close to where the menu films the spider. While `reset` places the flies for the start of a round it is 0.22 m around the point where the round begins, and 0.13 m again after that.
 - `ahead` and `greet`: a round begins with a fly in plain sight, a short walk ahead, down on the table, with room for a leap all the way, which is beside the apple. The round begins looking at it, so it is visible on a narrow screen too. It stays a while.
 - `ahead` checks the line of sight twice, at 4 mm for the spider and at 30 mm for the lens above it.
 - `ahead` probes the way at 2 cm height with a limit of 0.019 m, because the table itself is 2 cm below.

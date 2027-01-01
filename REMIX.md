@@ -230,16 +230,18 @@ The name has to begin with `light:`, or it looks for baked light and stays black
 ## Check your remix
 
 1. `npm run build`, then `npm run preview`, and open `http://localhost:5198`. The spider appears within seconds, the kitchen fades in, and the button starts a round at once.
-2. Catch something. Then start a new round, walk out into the open and sit still: after 13 seconds or more a red mark appears and the round ends under the swatter. Beside or under something it may miss. Play another until the clock runs out. In a player's first round the clock waits up to `round.lessonSeconds` for the first catch, and the swatter waits with it. An agent needs a browser with WebGL 2: any Chromium with `--mute-audio --use-angle=swiftshader --enable-unsafe-swiftshader` works without a graphics card, but draws slowly. Run `npm run dev`, open `/?test&phone=1&fur=.2` in a small window, start a round, and paste this in the page for ten seconds of play without drawing:
+2. Catch something. Then start a new round, walk out into the open and sit still: after 13 seconds or more a red mark appears and the round ends under the swatter. Beside or under something it may miss. Play another until the clock runs out. In a player's first round the clock waits up to `round.lessonSeconds` for the first catch, and the swatter waits with it.
 
-```js
-const {pilot} = await import('/tools/pilot.ts'), play = pilot(), draw = lens.render
-window.__manual = 1; lens.render = () => {}
-for (let i = 0; i < 600; i++) { play(1 / 60); tick(1 / 60) }
-lens.render = draw; tick(1 / 60)
-```
+   An agent needs a browser with WebGL 2: any Chromium with `--mute-audio --use-angle=swiftshader --enable-unsafe-swiftshader` works without a graphics card, but draws slowly. Run `npm run dev`, open `/?test&phone=1&fur=.2` in a small window, start a round, and paste this in the page for ten seconds of play without drawing:
 
-To reach the end of a round, call only `tick(1 / 60)` until `game.over`: `play` keeps winning time back. `game`, `player`, `flies` and `swatter` are there to look at. For a close look at an animal: `const p = flies.flies[0].pos; shot([p.x + .03, p.y + .02, p.z + .03], [p.x, p.y, p.z], 34, .045)`. That is where the lens is, what it looks at, how wide it sees in degrees and how far away it is sharp, in metres. Pick one that sits (`trip` is 1) in the light, and step back for bigger animals.
+   ```js
+   const {pilot} = await import('/tools/pilot.ts'), play = pilot(), draw = lens.render
+   window.__manual = 1; lens.render = () => {}
+   for (let i = 0; i < 600; i++) { play(1 / 60); tick(1 / 60) }
+   lens.render = draw; tick(1 / 60)
+   ```
+
+   To reach the end of a round, call only `tick(1 / 60)` until `game.over`: `play` keeps winning time back. `game`, `player`, `flies` and `swatter` are there to look at. For a close look at an animal: `const p = flies.flies[0].pos; shot([p.x + .03, p.y + .02, p.z + .03], [p.x, p.y, p.z], 34, .045)`. That is where the lens is, what it looks at, how wide it sees in degrees and how far away it is sharp, in metres. Pick one that sits (`trip` is 1) in the light, and step back for bigger animals.
 
 3. Open `http://localhost:5198/?phone=1` as well. The browser console stays free of errors.
 4. `npm run check`: types, lint, format and tests. Some tests hold the original's own numbers: if you changed the rules, `test/round.test.ts` tells you which one, and that number in the test may change with it. The same goes for `test/crawl.test.ts` and `test/still.test.ts` when you change how it leaps or walks, and for `test/beginner.test.ts` when there are fewer flies. `test/remix.test.ts` only checks this guide. `npm run check:game` plays the original with its shared kitchen, so it does not fit a remix.
