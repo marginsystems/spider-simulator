@@ -1,5 +1,4 @@
 #!/bin/bash
-# Remote machines only. build.sh grip | look <view>... | make
 set -e
 export CLIPS="m_drink_idle m_drink_drinking m_umbrella_idle_01"; bash tools/cook/fetch.sh /tmp/src; O=.cook-out/build; mkdir -p $O; N=${1:?}; shift
 B="blender -b --factory-startup --python-exit-code 1 -P tools/cook/build.py -- /tmp/src $O"

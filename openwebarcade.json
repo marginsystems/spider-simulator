@@ -1,14 +1,14 @@
 {
- "title": "Spider Simulator",
- "summary": "Name your jumping spider, catch flies and decorate a silk nest. Follow Pip off the breakfast table and into the street.",
- "description": "You’re a jumping spider on a breakfast table. The apple is a hill, the plate is a cliff, and the fly in front of you is breakfast. Creep up slowly, hold your pounce until the target locks, then let go.\n\nPress Play to join the open kitchen as a guest. Follow the little gold spider down the towel whenever you like. Climb the copper pipes, pounce on roaches, and run between footsteps to find Pip’s silk nest. Three earrings lie hidden in the stone maze beside it. A red mark means the swatter is coming. Jump clear or duck under a plate.\n\nWalk onto another spider’s back to ride along. Climb a moving stack up to eight spiders high. The bottom spider steers. Jump off at any time. In a duel, three hits win. Catch a fly to heal, or switch on Peaceful mode in Skills to hunt alongside other spiders. Race for the teal shell to block one swat or the violet legs to run 25% faster and jump farther. Each pickup goes to one spider in the room, with fresh drops every 30 seconds.\n\nGive your spider a nickname and markings in My spider. Wear your first coat after one catch. Earn treasures on three daily missions. Tap Nest when a prize appears, then drag it onto your web. Tap your spider for a wave. At level 3, weave a long strand to snare a fly. Catch one on a friend’s line and you both earn a bonus. Guest progress stays in your browser. Sign in for cloud saves.",
- "developer": "Margin Systems",
- "developer_url": "https://github.com/marginsystems",
- "engine": "three-js",
- "genre": "arcade",
- "license": "mit",
- "source_url": "https://github.com/marginsystems/spider-simulator",
- "license_url": "https://github.com/marginsystems/spider-simulator/blob/main/LICENSE",
- "controls": "Steer with the stick, drag to look and release Pounce to jump. Tap Wear for a coat or Nest to hang a prize.\n\nMove with WASD or arrows. Shift to creep. Look with the mouse. Hold Space to aim, release to jump. E for spider vision, 1–4 for gestures, K for Skills, J for My spider, N for your nest, V to wear, Esc to pause.\n\nWalk into a pipe support to climb. Press F or tap Cast silk at the spool.",
- "cover": "cover.jpg"
+  "title": "Spider Simulator",
+  "summary": "Name your jumping spider, catch flies and decorate a silk nest. Follow Pip off the breakfast table and into the street.",
+  "description": "You’re a jumping spider on a breakfast table. The apple is a hill, the plate is a cliff, and the fly in front of you is breakfast. Creep up slowly, hold your pounce until the target locks, then let go.\n\nPress Play to join the open kitchen as a guest. Follow the little gold spider down the towel whenever you like. Climb the copper pipes, pounce on roaches, and run between footsteps to find Pip’s silk nest. Three earrings lie hidden in the stone maze beside it. A red mark means the swatter is coming. Jump clear or duck under a plate.\n\nWalk onto another spider’s back to ride along. Climb a moving stack up to eight spiders high. The bottom spider steers. Jump off at any time. In a duel, three hits win. Catch a fly to heal, or switch on Peaceful mode in Skills to hunt alongside other spiders. Race for the teal shell to block one swat or the violet legs to run 25% faster and jump farther. Each pickup goes to one spider in the room, with fresh drops every 30 seconds.\n\nGive your spider a nickname and markings in My spider. Wear your first coat after one catch. Earn treasures on three daily missions. Tap Nest when a prize appears, then drag it onto your web. Tap your spider for a wave. At level 3, weave a long strand to snare a fly. Catch one on a friend’s line and you both earn a bonus. Guest progress stays in your browser. Sign in for cloud saves.",
+  "developer": "Margin Systems",
+  "developer_url": "https://github.com/marginsystems",
+  "engine": "three-js",
+  "genre": "arcade",
+  "license": "mit",
+  "source_url": "https://github.com/marginsystems/spider-simulator",
+  "license_url": "https://github.com/marginsystems/spider-simulator/blob/main/LICENSE",
+  "controls": "Steer with the stick, drag to look and release Pounce to jump. Tap Wear for a coat or Nest to hang a prize.\n\nMove with WASD or arrows. Shift to creep. Look with the mouse. Hold Space to aim, release to jump. E for spider vision, 1–4 for gestures, K for Skills, J for My spider, N for your nest, V to wear, Esc to pause.\n\nWalk into a pipe support to climb. Press F or tap Cast silk at the spool.",
+  "cover": "cover.jpg"
 }

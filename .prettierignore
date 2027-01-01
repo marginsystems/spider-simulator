@@ -1,0 +1,13 @@
+dist
+dist-*
+node_modules
+package-lock.json
+public
+adventure/static
+assets-src
+index.html
+*.zip
+*.css
+adventure/maze.json
+adventure/street/*.json
+tools/cook/grip.json

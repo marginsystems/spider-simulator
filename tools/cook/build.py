@@ -7,7 +7,6 @@ from mathutils.bvhtree import BVHTree
 D, OUT = sys.argv[sys.argv.index('--') + 1:][:2]; FINE = '--phone' not in sys.argv; rng = np.random.default_rng(7); say = lambda *a: print('##', *a, flush=True)
 rig, body = R.load(D); sc = bpy.context.scene; rig.name = 'cook'; bone = lambda n: rig.data.bones['Bip01 ' + n]
 
-# ---------------------------------------------------------------- what it wears, told apart by its place in the picture
 def part_of(f, uv, me):
     m = me.materials[f.material_index].name
     if 'head' in m: return 'head'
@@ -32,7 +31,6 @@ parts = {k: cut(body, v, k) for k, v in groups.items()}
 shoes = parts.pop('shoes'); feet = {s: np.array([v.co[:] for v in shoes.data.vertices if (v.co.x < 0) == (s == 'R')]) for s in 'LR'}; bpy.data.objects.remove(shoes)
 for s, p in feet.items(): say('shoe', s, p.min(0).round(3), p.max(0).round(3))
 
-# Rounded off without getting thinner: the net is moved until the smooth surface passes through the old corners again.
 def rounder(ob, level):
     bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); bpy.context.view_layer.objects.active = ob
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.remove_doubles(threshold=1e-5); bpy.ops.mesh.tris_convert_to_quads(face_threshold=.9, shape_threshold=.9, uvs=True); bpy.ops.object.mode_set(mode='OBJECT')
@@ -47,15 +45,12 @@ def rounder(ob, level):
     while ob.modifiers[0] != m: bpy.ops.object.modifier_move_up(modifier='round')
     bpy.ops.object.modifier_apply(modifier='round')
     for a in ob.modifiers: a.show_viewport = True
-# House trousers stop short of the shoe, so that the sock and the fleece show.
 for v in parts['trousers'].data.vertices: v.co.z += .042 * (1 - (lambda t: t * t * (3 - 2 * t))(min(1, max(0, (v.co.z - .05) / .42))))
 for k, level in (('arms', 2), ('shirt', 2), ('trousers', 2), ('tee', 1), ('head', 1)): rounder(parts[k], max(1, level - (not FINE)) if k != 'tee' else 1)
 
-# The arms get a picture of their own, twice as large: left and right side by side.
 for l in parts['arms'].data.uv_layers[0].data:
     u, v = l.uv.x, 1 - l.uv.y; l.uv = ((u / .28 if u < .5 else 1 + (u - .72) / .28) / 2, 1 - (v - .72) / .28)
 
-# ---------------------------------------------------------------- new things on the same bones
 def make(name, verts, faces, weights, uvs=None, smooth=True):
     me = bpy.data.meshes.new(name); me.from_pydata([tuple(v) for v in verts], [], faces); me.validate(); o = bpy.data.objects.new(name, me); sc.collection.objects.link(o)
     me.materials.append(bpy.data.materials.get(name) or bpy.data.materials.new(name)); l = me.uv_layers.new(name='UVMap')
@@ -88,7 +83,6 @@ def slipper(side):
             a = i / N * math.tau; rx, ry, rz = rim(a); ox, oy = ring(a, .001); f = step(ox, long * .42, long * .75); far = math.hypot(ox - rx, oy - ry)
             c1 = (rx + (ox - rx) * (.42 if f else .3), ry + (oy - ry) * (.55 + .1 * f), rz + .002 + .006 * f * (1 - f)); c2 = (ox + (ox - rx) * .03, oy + (oy - ry) * .04, .030 + .012 * f)
             b = ((1 - s) ** 3, 3 * s * (1 - s) ** 2, 3 * s * s * (1 - s), s ** 3); q = [b[0] * u + b[1] * v + b[2] * w + b[3] * x for u, v, w, x in zip((rx, ry, rz), c1, c2, (ox, oy, .010))]
-            # Worn felt is never quite even, and it creases where the toes bend.
             wave = math.sin(a * 5 + s * 4) * .0007 + math.sin(a * 11 - s * 7) * .0004 - .0016 * math.exp(-((q[0] / long - .66) / .025) ** 2) * math.sin(math.pi * s) * max(0, 1 - abs(q[1]) / .045); q[2] += wave * min(1, 4 * s) * (1 - s ** 6)
             V.append(spot(*q)); W.append(weight(q[0]))
     felt = make('felt', V, grid(S + 1, N), W)
@@ -97,20 +91,20 @@ def slipper(side):
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.unwrap(method='ANGLE_BASED', margin=0); bpy.ops.object.mode_set(mode='OBJECT')
     felt.data.calc_loop_triangles(); lay = felt.data.uv_layers[0].data; tri = lambda t: ((lay[t.loops[1]].uv - lay[t.loops[0]].uv).cross(lay[t.loops[2]].uv - lay[t.loops[0]].uv))
     flat = sum(abs(tri(t)) for t in felt.data.loop_triangles) / 2; area = sum(t.area for t in felt.data.loop_triangles); k = math.sqrt(area / flat)
-    for l in lay: l.uv = (l.uv[0] * k / .3148, l.uv[1] * k / .3901) # the size of the scanned cloth, m
-    V, W, U = [], [], [] # the sole: a slab with round edges, and the inside of the shoe
+    for l in lay: l.uv = (l.uv[0] * k / .3148, l.uv[1] * k / .3901)
+    V, W, U = [], [], []
     for z, g in ((.0, -.004), (.0012, -.0012), (.004, .0016), (.009, .0022), (.0125, .0012), (.0135, -.002)):
         for i in range(N): a = i / N * math.tau; x, y = ring(a, g); V.append(spot(x, y, z)); W.append(weight(x)); U.append((i / N * 7, z * 12))
     faces = grid(6, N); base = len(V)
     for z in (0, .0135):
         x = long / 2; V.append(spot(x, 0, z)); W.append(weight(x)); U.append((0, 0)); row = 0 if z == 0 else 5 * N; faces += [(base + (z > 0), row + i, row + (i + 1) % N) for i in range(N)]
     sole = make('sole', V, faces, W, U)
-    V, W, U, M = [], [], [], 12 # the fleece rim
+    V, W, U, M = [], [], [], 12
     for i in range(N):
         a = i / N * math.tau; c, d = Vector(rim(a)), (Vector(rim(a + .02)) - Vector(rim(a - .02))).normalized(); n = d.cross(Vector((0, 0, 1))).normalized(); up = n.cross(d)
         for j in range(M): b = j / M * math.tau; r = .0078 * (1 + .07 * math.sin(i * 1.9 + j * 2.3) + .05 * math.sin(i * 3.7 - j)); q = c + (n * math.cos(b) + up * math.sin(b) * 1.15) * r; V.append(spot(*q)); W.append(weight(q.x)); U.append((i / N * 1.5, j / M * .18))
     cuff = make('cuff', V, [(i * M + j, i * M + (j + 1) % M, ((i + 1) % N) * M + (j + 1) % M, ((i + 1) % N) * M + j) for i in range(N) for j in range(M)], W, U)
-    V, W, U, K, rows = [], [], [], 28, 12 # a sock, from inside the shoe up into the trouser leg
+    V, W, U, K, rows = [], [], [], 28, 12
     calf = bone(side + ' Calf').head_local; ax = (ankle - Vector((0, 0, 0))).dot(ahead) - heel; ay = ankle.dot(out) - mid
     for r in range(rows):
         s = r / (rows - 1); z = .018 + s * .19; k = step(s, 0, .42); cx = (.088 * (1 - k) + (ax + .004) * k) + (calf - ankle).dot(ahead) * max(0, s - .4) * .25; cy = ay * k + (calf - ankle).dot(out) * max(0, s - .4) * .25; lx, ly = .070 * (1 - k) + .040 * k, .029 * (1 - k) + .033 * k; w = step(z, .085, .125)
@@ -125,18 +119,15 @@ def join(name, obs):
 for i, k in enumerate(('felt', 'sole', 'cuff', 'sock')): parts[k] = join(k, [extra[i], extra[i + 4]])
 bpy.data.objects.remove(body)
 
-# ---------------------------------------------------------------- performances
-SIP = (118, 292) # the first sip of the drinking take: the cup leaves the belt, is drunk from, and comes back
+SIP = (118, 292)
 hold, hips = R.perform(D, rig, 'm_drink_idle', 1, 541, 2, True); sip, shift = R.perform(D, rig, 'm_drink_drinking', *SIP, 2, True)
 fist = R.perform(D, rig, 'm_umbrella_idle_01', 300, 300, 1, True)[0][0]; 
 gap = lambda a, b: max(2 * math.degrees(math.acos(min(1, abs(a[n].dot(b[n]))))) for n in a if 'Finger' not in n)
 say('sip starts', round(gap(hold[0], sip[0]), 1), 'degrees from holding, ends', round(gap(hold[0], sip[-1]), 1)); say('hold ends', round(gap(hold[0], hold[-1]), 1), 'from its start')
-# The end of the long take is brought round to its beginning, so that it can go on for ever.
 B = 24
 for i in range(B):
     k = step(i, 0, B - 1); j = len(hold) - B + i; hold[j] = {n: q.slerp(hold[0][n], k) for n, q in hold[j].items()}; hips[j] = hips[j].lerp(hips[0], k)
 
-# ---------------------------------------------------------------- the fist round the swatter, the hand round the mug
 finger = lambda s, i, j=0: rig.pose.bones[f'Bip01 {s} Finger{i}{j or ""}']
 def surface(names):
     e = parts['arms'].evaluated_get(bpy.context.evaluated_depsgraph_get()); ids = {parts['arms'].vertex_groups[n].index for n in names if n in parts['arms'].vertex_groups}
@@ -154,7 +145,6 @@ def tunnel(s, axis, at, reach, walk, radius=None):
         q = room(a2, p2)
         if q > score: a, p, score = a2, p2, q
     return Vector(a), Vector(p), score
-# Looking for the grip takes minutes, so it is kept in grip.json; --grip <slant> <seed> looks for it again.
 ROD, KEPT = .0095, next((x[7:] for x in sys.argv if x.startswith('--kept=')), 'tools/cook/grip.json')
 if '--grip' in sys.argv:
     grip, gp, ga, gb = grasp.close(rig, parts['arms'], R.local(rig, fist), ROD, say, seeds=(int(sys.argv[sys.argv.index('--grip') + 2]),), slant=float(sys.argv[sys.argv.index('--grip') + 1])); json.dump({'joints': {n: [round(k, 5) for k in q] for n, q in grip.items()}, 'at': [round(k, 5) for k in gp], 'ahead': [round(k, 5) for k in ga], 'back': [round(k, 5) for k in gb]}, open(OUT + '/grip-' + '-'.join(sys.argv[sys.argv.index('--grip') + 1:][:2]) + '.json', 'w'), indent=1); sys.exit()
@@ -162,7 +152,6 @@ kept = json.load(open(KEPT)); grip = {n: Quaternion(q) for n, q in kept['joints'
 for n, q in grip.items(): b = rig.pose.bones[n]; b.rotation_mode = 'QUATERNION'; b.rotation_quaternion = q
 bpy.context.view_layer.update(); H = rig.pose.bones['Bip01 R Hand'].matrix @ rig.data.bones['Bip01 R Hand'].matrix_local.inverted(); p, a, back = H @ gp, (H.to_3x3() @ ga).normalized(), (H.to_3x3() @ gb).normalized()
 marks = {'grip': p, 'gripAhead': p + a * .1, 'gripBack': p + back * .1}
-# The cup stands upright in the other hand.
 pts = [finger('L', i, j).head for i in (1, 2, 3, 4) for j in (0, 1, 2)] + [finger('L', 0, j).head for j in (1, 2)]
 xy = np.array([q[:2] for q in pts]); A = np.c_[2 * xy, np.ones(len(xy))]; s = np.linalg.lstsq(A, (xy ** 2).sum(1), rcond=None)[0]; ring = math.sqrt(s[2] + s[0] ** 2 + s[1] ** 2); say('round the cup', s[:2].round(3), 'radius', round(ring, 3), 'finger heights', [round(q.z, 3) for q in pts])
 palmL = sum((finger('L', i).head for i in (1, 2, 3, 4)), Vector()) / 4; tips = sum((finger('L', i, 2).tail for i in (1, 2, 3, 4)), Vector()) / 4; say('left palm', palmL.to_tuple(3), 'tips', tips.to_tuple(3), 'thumb', finger('L', 0, 2).tail.to_tuple(3))
@@ -179,19 +168,18 @@ def smooth(line, k=3):
     out = []
     for i in range(len(line) - 1): p0, p1, p2, p3 = (np.array(line[min(max(j, 0), len(line) - 1)]) for j in (i - 1, i, i + 1, i + 2)); out += [tuple(.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3)) for t in np.arange(k) / k]
     return [(max(r, .0008), z) for r, z in out + [line[-1]]]
-V, faces, U = lathe('mug', smooth(line)); base = len(V); H, M = 22, 12 # and its handle, on the side away from the palm
+V, faces, U = lathe('mug', smooth(line)); base = len(V); H, M = 22, 12
 for i in range(H):
     t = i / (H - 1) * math.pi; q = Vector((R0 - .002 + math.sin(t) ** .8 * .027, 0, .048 + math.cos(t) * .027)); d = Vector((math.cos(t) * .027, 0, -math.sin(t) * .027)).normalized(); n = d.cross(Vector((0, 1, 0)))
     for j in range(M): b = j / M * math.tau; k = 1 + .35 * abs(math.cos(t)) ** 3; V.append(tuple(q + (Vector((0, 1, 0)) * math.cos(b) * .0062 + n * math.sin(b) * .0042) * k)); U.append((j / M * .25, i / H * .7))
 faces += grid(H, M, True, base)
 away = c - palmL; turn = math.atan2(away.y, away.x) + .5; place = Matrix.Translation(Vector((c.x, c.y, c.z - HIGH * .52))) @ Matrix.Rotation(turn, 4, 'Z'); hl = {'Bip01 L Hand': 1.0}
-rest = rig.data.bones['Bip01 L Hand'].matrix_local @ rig.pose.bones['Bip01 L Hand'].matrix.inverted() # skinned like everything else, so it is moved back to where the hand rests
+rest = rig.data.bones['Bip01 L Hand'].matrix_local @ rig.pose.bones['Bip01 L Hand'].matrix.inverted()
 parts['mug'] = make('mug', [rest @ place @ Vector(v) for v in V], faces, [hl] * len(V), U)
 cv, cf, cu = lathe('coffee', [(.0008, .076), (R0 * .5, .076), (R0 - th - .0012, .0762), (R0 - th - .0002, .0775)]); parts['coffee'] = make('coffee', [rest @ place @ Vector(v) for v in cv], cf, [hl] * len(cv), cu)
 for n, q in marks.items(): o = bpy.data.objects.new(n, None); sc.collection.objects.link(o); o.parent = rig; o.parent_type = 'BONE'; o.parent_bone = 'Bip01 R Hand'; bpy.context.view_layer.update(); o.matrix_world = Matrix.Translation(q)
 mouth = rig.pose.bones['Bip01 MUpperLip'].head
 
-# ---------------------------------------------------------------- pictures to check by eye
 def swatch(name, color, rough=.6):
     m = bpy.data.materials[name]; m.use_nodes = True; b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'); b.inputs['Base Color'].default_value = (*color, 1); b.inputs['Roughness'].default_value = rough
 for n, col in {'arms': (.6, .38, .28), 'shirt': (.35, .5, .68), 'trousers': (.06, .07, .09), 'head': (.6, .38, .28), 'hair': (.03, .02, .02), 'tee': (.7, .7, .7), 'felt': (.25, .15, .12), 'sole': (.05, .05, .05), 'cuff': (.7, .62, .5), 'sock': (.2, .2, .22), 'mug': (.75, .7, .6), 'coffee': (.05, .02, .01)}.items(): swatch(n, col, .25 if n in ('mug', 'coffee') else .6)
@@ -202,9 +190,6 @@ if want:
     views = {'fistA': (p, back * .36 + a * .1, 60), 'fistB': (p, back * -.3 + a * .2, 60), 'fistC': (p, a * .36 + back * .06, 60), 'fistD': (p, a.cross(back) * .36 + a * .06, 60), 'fistE': (p, a.cross(back) * -.36 + a * .06, 60), 'mugA': (c, (.2, -.4, .12), 60), 'mugB': (c, (-.36, -.2, .1), 60), 'shoeA': ((-.13, -.06, .05), (-.36, -.42, .16), 55), 'shoeB': ((0, -.06, .06), (.1, -.7, .06), 50), 'shoeC': ((-.13, -.06, .05), (-.05, -.15, .55), 55), 'whole': ((0, 0, .92), (.9, -3, .3), 48)}
     shoot(f'{OUT}/{want}.png', *views[want]); sys.exit()
 
-# ---------------------------------------------------------------- how closed in every point is
-# Under the arms, the collar, the chin and the hair less light comes in. Looked for in the pose they stand in most of the time, and only
-# close by, because the arms move. One number for each corner: 1 is open air.
 def closed_in(far=.22, rays=80):
     dep = bpy.context.evaluated_depsgraph_get(); V, F, spots, base = [], [], {}, 0
     for k, o in parts.items():
@@ -223,8 +208,6 @@ def closed_in(far=.22, rays=80):
         me.attributes.new('_SHADE', 'FLOAT', 'POINT').data.foreach_set('value', out.astype('f')); say(k, 'open', np.percentile(out, (2, 25, 50, 90)).round(2))
 closed_in()
 
-# ---------------------------------------------------------------- out
-# The performances go into a file of their own, as turns against the rest, and pack.mjs puts them back in.
 takes = {}
 def record(name, turns, hips):
     out, last = {}, {}
@@ -237,7 +220,6 @@ bpy.context.view_layer.update()
 for b in rig.data.bones: b.name = R.short(b.name)
 sc.render.fps = 30; bpy.ops.object.select_all(action='SELECT')
 bpy.ops.export_scene.gltf(filepath=OUT + ('/cook.glb' if FINE else '/cook-phone.glb'), export_format='GLB', use_selection=True, export_yup=True, export_animations=False, export_materials='EXPORT', export_image_format='NONE', export_skins=True, export_def_bones=False, export_tangents=False, export_influence_nb=4, export_attributes=True)
-# How many metres one step of the picture covers, along and across, so that cloth can be laid on in its real size.
 tris, size = 0, {}
 for k, o in parts.items():
     me = o.data; me.calc_loop_triangles(); tris += len(me.loop_triangles); lay = me.uv_layers[0].data; du, dv, A = 0, 0, 0

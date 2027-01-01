@@ -1,6 +1,4 @@
 #!/bin/bash
-# The bounce light where the cook stands: the kitchen is built from its originals by blender/world.py, in a folder of its own, and
-# baked by the method of blender/bake.py, only for another grid. Remote machines only. Writes public/data/cook/probes.bin.
 set -eo pipefail
 R=$PWD; K=/tmp/kitchen; mkdir -p $K/assets-src
 cat > /tmp/originals.mjs <<'J'

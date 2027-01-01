@@ -1,5 +1,4 @@
 #!/bin/bash
-# The originals, from one fixed commit of Microsoft Rocketbox (MIT). Remote machines only. Usage: fetch.sh <folder>
 set -e
 RB=https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9
 mkdir -p "$1"; cd "$1"

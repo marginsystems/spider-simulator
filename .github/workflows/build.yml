@@ -6,7 +6,6 @@ on:
     tags: ['v*']
 permissions:
   contents: read
-# A release only builds and packages: its commit is on main, and main only takes what passed "tests".
 jobs:
   test:
     if: github.ref_type != 'tag'
@@ -18,7 +17,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
+      - run: npm run check
   rooms:
     if: github.ref_type != 'tag'
     runs-on: ubuntu-latest
@@ -35,7 +34,6 @@ jobs:
     if: github.ref_type != 'tag'
     runs-on: ubuntu-latest
     strategy:
-      # Every part runs to its end, so one run shows everything that is wrong.
       fail-fast: false
       matrix:
         part: [panels, hunt, company, screens]
@@ -47,7 +45,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npm run check -- ${{ matrix.part }}
+      - run: npm run check:game -- ${{ matrix.part }}
   build:
     runs-on: ubuntu-latest
     steps:
@@ -60,16 +58,13 @@ jobs:
       - run: npm run build
       - name: Package the playable build
         run: |
-          mkdir -p dist/node_modules
-          cp -R node_modules/ws dist/node_modules/
-          cp tools/release/Play.command tools/release/relay.mjs tools/release/play.mjs tools/release/HOW-TO-PLAY.txt LICENSE dist/
+          node tools/release/pack.ts
           cd dist && zip -qr ../spider-simulator.zip .
       - uses: actions/upload-artifact@v4
         with:
           name: spider-simulator
           path: spider-simulator.zip
           compression-level: 0
-  # The one check main asks for. It also runs when something above failed, since a skipped check counts as passed.
   tests:
     if: always() && github.ref_type != 'tag'
     needs: [test, rooms, check, build]

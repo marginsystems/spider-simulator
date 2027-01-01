@@ -1,4 +1,3 @@
-/* The swatches belong to the same field guide as the close-up of the living animal. */
 #extras button, #closet button {
   border:0; color:var(--paper); cursor:pointer; font:700 15px/1 Barlow,sans-serif;
   background:#24140d80; border-radius:7px; transition:background .2s,transform .3s var(--spring)
@@ -25,7 +24,6 @@
 #collection svg {display:block;width:24px;height:24px}
 body:not([data-screen=play]) #pause {display:none}
 [data-screen=coats] :is(#menu,#maker),[data-screen=spider] :is(#menu,#maker) {transform:translate(-40px,-50%);opacity:0;pointer-events:none}
-/* Close-ups darken the side with the words a little more. A layer of its own fades in, since a gradient cannot change by degrees. */
 #shade::before,#shade::after {content:"";position:absolute;inset:0;opacity:0;transition:opacity .4s}
 #shade::before {background:linear-gradient(90deg,#140a056b,#140a0540 32%,transparent 67%)}
 [data-screen=coats] #shade::before,[data-screen=spider] #shade::after {opacity:1}
@@ -37,7 +35,6 @@ body:not([data-screen=play]) #pause {display:none}
 [data-screen=coats] #closet {transform:translateY(-50%);opacity:1;pointer-events:auto}
 #coatCount {font-size:14px;letter-spacing:.09em;text-transform:uppercase;color:#fff2d4d9;font-weight:700}
 #species {font:800 clamp(32px,3.65vw,58px)/1.02 Fraunces,serif;color:var(--butter);letter-spacing:-.045em;margin:.18em 0 .1em -.025em;text-wrap:balance}
-/* Reserve the second line so a longer species name never moves the next button under a finger. */
 @media(min-height:541px) and (min-aspect-ratio:1/1) {
   #coatHeading {min-height:calc(22px + 2.32 * clamp(32px,3.65vw,58px));display:flex;flex-direction:column;justify-content:flex-end}
 }
@@ -94,7 +91,6 @@ body:not([data-screen=play]) #pause {display:none}
   #shade::before {background:linear-gradient(0deg,#140a0599,#140a0548 43%,transparent 78%)}
   #closet {top:auto;bottom:max(24px,env(safe-area-inset-bottom));left:50%;width:min(415px,calc(100vw - 2 * var(--pad)));transform:translate(-50%,30px)}
   [data-screen=coats] #closet {transform:translateX(-50%)}
-  /* Under the spider it stood in the way of the hunt. Here the numbers of a jump and the facts take turns with it. */
   #tracker {top:156px;bottom:auto;left:max(24px,env(safe-area-inset-left));transform:none;white-space:normal;max-width:calc(100vw - 150px)}
   .arcade #tracker {margin-top:0}
   body:has(#card.on) #tracker {opacity:0;transition:opacity .1s}

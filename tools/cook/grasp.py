@@ -49,7 +49,6 @@ def close(rig, arms, sample, radius, say=print, seeds=(3, 4, 5), slant=.42):
         if i: d = unit(head[N(i, j + 1)] - head[n]) if j < 2 else unit(P[own == names.index(n)].mean(0) - head[n]); axis[n] = np.linalg.inv(B[n][:3, :3]) @ unit(np.cross(d, palm))
         else: q = sample[n]; q = -q if q.w < 0 else q; axis[n] = np.array(q.axis); say('thumb', j, 'recorded turn', round(math.degrees(q.angle)), axis[n].round(2))
     link = {n: np.linalg.inv(B[HAND if j == 0 else N(i, j - 1)]) @ B[n] for (i, j), n in zip(J, names[1:])}; undo = {n: np.linalg.inv(B[n]) for n in names}
-    # Each finger: knuckle, middle joint (the last joint follows it), sideways. The thumb: three ways at its root, then two joints.
     lo = np.radians([20, 30, -8] * 4 + [-60, -60, -60, -15, -10]); hi = np.radians([95, 112, 8] * 4 + [60, 60, 60, 60, 75]); side = {N(i): np.linalg.inv(B[N(i)][:3, :3]) @ palm for i in range(1, 5)}
     def joints(x):
         a = x[5:]; out = {}
@@ -59,20 +58,20 @@ def close(rig, arms, sample, radius, say=print, seeds=(3, 4, 5), slant=.42):
         q = joints(x); M = np.empty((16, 4, 4)); M[0] = np.eye(4); at = {HAND: B[HAND]}
         for k, ((i, j), n) in enumerate(zip(J, names[1:])): m = np.eye(4); m[:3, :3] = q[n]; at[n] = at[HAND if j == 0 else N(i, j - 1)] @ link[n] @ m; M[k + 1] = at[n] @ undo[n]
         T = np.tensordot(W, M[:, :3], 1); p = np.einsum('nij,nj->ni', T[:, :, :3], P) + T[:, :, 3]; return (p, np.einsum('nij,nj->ni', T[:, :, :3], norm)) if want else p
-    middle = np.mean(kn, 0) - fwd * .018 + palm * .024 # a rod lies across the roots of the fingers
+    middle = np.mean(kn, 0) - fwd * .018 + palm * .024
     rest_axis = unit(across * math.cos(slant) + fwd * math.sin(slant)); u1, u2 = fwd, palm
     def rod(x): a = unit(rest_axis + x[0] * unit(np.cross(rest_axis, palm)) + x[1] * palm); return middle + x[2] * u1 + x[3] * u2, a
     seg = [np.where(own == k)[0] for k in range(16)]; some = np.random.default_rng(1).permutation(len(P)); thin = [s[np.isin(s, some[:len(P) // 3])] for s in seg]
     root = np.where((own == 0) & ((P - head[HAND]) @ palm > .004) & ((P - head[HAND]) @ fwd > .02))[0]
     def cost(x, tell=False):
         p, nn = skin(x, True); c, a = rod(x); d = p - c; t = d @ a; r = np.linalg.norm(d - np.outer(t, a), axis=1); gap = r - radius; bad = 0
-        inside = np.minimum(gap + .0012, 0); bad += (inside ** 2).sum() * 4e4 / len(p) * 60 # flesh gives a millimetre
+        inside = np.minimum(gap + .0012, 0); bad += (inside ** 2).sum() * 4e4 / len(p) * 60
         reach = []
         for i in range(1, 5):
             for j, k in ((0, .25), (1, 1), (2, 1)): m = np.sort(gap[seg[1 + i * 3 + j]])[:6].mean(); reach.append(m); bad += k * max(0, m - .0003) ** 2 * 4e4
         for j, k in ((1, .4), (2, 1)): m = np.sort(gap[seg[1 + j]])[:6].mean(); reach.append(m); bad += k * max(0, m - .0005) ** 2 * 3e4
         m = np.sort(gap[root])[:20].mean(); reach.append(m); bad += 1.5 * max(0, m) ** 2 * 4e4
-        deep = 0 # fingers in the palm, the thumb in the fingers, neighbours in each other
+        deep = 0
         for A, Bs in ((thin[2], (4, 5, 7, 8)), (thin[3], (4, 5, 6, 7, 8, 9)), (thin[6], (0,)), (thin[9], (0,)), (thin[12], (0,)), (thin[15], (0,)), (thin[5], (8,)), (thin[8], (11,)), (thin[11], (14,)), (thin[6], (9,)), (thin[9], (12,)), (thin[12], (15,))):
             Bv = np.concatenate([thin[b] for b in Bs]); Bv = root if Bs == (0,) else Bv
             if not len(A) or not len(Bv): continue
