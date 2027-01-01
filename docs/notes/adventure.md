@@ -140,6 +140,7 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - three.js specializes standard materials for the size of the filtered cube. The street's environment therefore matches the kitchen's reflection atlas (`LOOK.film`). Turning toward the vent then only updates uniforms and never recompiles every visible material.
 - `kitchenMap` is read again on the way out, because the room may have been filmed again since.
 - `surroundings`: the cabinet hides the trees from the table. Once the vent is in sight, the garden and the road are culled separately for each view.
+- `glide`: the body moves in steps of 1/120 s and is drawn between the last two, so that it runs evenly at any frame rate. `pace` is how far it really got, so the legs rest while the spider pushes against a wall.
 - `floorAt`: feet are requested in world coordinates, also when their rig is parented to the offset passage. It probes the same triangles as the player's spider.
 - `orbit` sweeps from the player to the desired eye. It retracts at once, to keep pillars, the back of the towel and low rails out of the shot, and eases out when an obstruction passes instead of popping to full distance.
 - Over the stone maze the camera rises smoothly over the partitions without losing the mouse yaw.

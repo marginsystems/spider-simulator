@@ -565,6 +565,20 @@ What the code of the animal, the flies, the camera, the light and the room does 
 - Beside a strand that sweeps by, the past still shows the strand where it was: a dotted second line. So the past only counts there while next to nothing moves, and where it agrees with what is there now: the same light and, against a blurred background, as much silk.
 - `broken`: one NaN pixel would stay black for good and grow every frame, like an ink stain, until all is black. So none ever gets into the past. The test looks at the bits, since a compiler may assume that x always equals x.
 
+## `src/stride.ts`
+
+- The gait of everybody who walks below the table (`roam` in `Pose`): the player, Pip and visitors. Lengths are millimetres of the body, times are seconds. The table keeps the gait in `src/spider.ts`.
+- Why it exists: at full speed the table's gait swings a foot in 0.036 s, about twelve steps a second for each leg. The way down draws several million triangles a frame. At 30 frames a second such a swing shows 0.6 mm of its lift, and below 28 it begins and ends within one frame, so the legs stand still and the spider glides.
+- One clock drives both sets of four feet, half a turn apart. Where a foot stands follows from that clock, so the legs move alike at every frame rate.
+- `QUICKEST` = 0.11 s is the shortest turn of the clock. `MOST` = 0.27 is the largest part of a turn that one frame may cover, so every swing is drawn at least once with the foot in the air.
+- `LONGEST` = 7.4 mm is as far as a foot travels while it stands. Neighbouring feet are 7 mm apart. `SHIFT` and `WIDE` move the resting places at a run, leg II forward most of all, so that this length fits without legs crossing. Sideways and backwards it is `ASIDE`.
+- `FLOAT` lengthens the swing at a run, which shortens the time a foot stands. What the legs still cannot cover, the standing feet give way: 14 % of the speed at 0.2 m/s and 60 frames a second, nothing up to about 0.1 m/s.
+- `grown`: the first steps after a start are shorter. `off` is how far a foot stood from where the clock wants it, and fades.
+- `glide`: a raised foot sets off a little late, which keeps it clear of the neighbour in front.
+- `stretch` straightens a leg that reaches far, so that the hind feet touch the ground at the end of a step.
+- Below 8 mm/s the clock stops. Swings under way finish, and feet out of place take one last step, as on the table.
+- `beat` and `lean` lift and rock the body with each step. `taken` counts the feet set down since it was last asked.
+
 ## `src/sun.ts`
 
 - One shadow map covers the whole table, and a close one follows the animal so that every hair shows.

@@ -675,6 +675,10 @@ What each tool does, the command that runs it, and what the tests protect, as fa
 - Less than a second after letting go nothing moves any more.
 - A leg with nothing under it: half of the animal hangs over nothing, there is no foothold behind z = 0.
 
+## `test/stride.test.ts`
+
+- `room` measures the gap between neighbouring legs, feelers, head and eyes the way `test/anatomy.test.ts` does. The start and the stop follow the acceleration of `src/player.ts`.
+
 ## `test/sun.test.ts`
 
 - Shadows keep still while the close map moves, and the line of the loading screen only goes forward.
