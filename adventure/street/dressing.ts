@@ -28,13 +28,13 @@ export function dress(scene: T.Object3D, assets: T.Object3D[], shadow: ShadowMak
       }
     })
     scene.add(obj)
-    let sh = shadow((box.max.x - box.min.x) * scale * 1.48, (box.max.z - box.min.z) * scale * 1.48, 0.83)
+    const sh = shadow((box.max.x - box.min.x) * scale * 1.48, (box.max.z - box.min.z) * scale * 1.48, 0.83)
     sh.position.set(x, 0.0007, z)
     return obj
   }
   put(can, -0.83, -0.24, 0.082, -0.87, Math.PI / 2)
   put(can, 1.16, -3.1, 0.097, 0.44, Math.PI / 2)
-  for (let side of [-1, 1]) {
+  for (const side of [-1, 1]) {
     put(lamp, side * 1.94, -7.48, 4.9, side * 1.57)
     for (let i = 0; i < 3; i++)
       put(bag, side * (0.84 + 0.38 * i), -7.33 + random() * 0.33, 0.36 + random() * 0.26, random() * 6)
@@ -43,9 +43,9 @@ export function dress(scene: T.Object3D, assets: T.Object3D[], shadow: ShadowMak
   const grit = new T.InstancedMesh(stones, new T.MeshStandardMaterial({roughness: 0.88}), 3200)
   const m = new T.Object3D()
   for (let i = 0; i < 3200; i++) {
-    let x = (random() - 0.5) * 3.4,
-      z = 0.4 - random() * 7.45,
-      r = 0.00055 + random() ** 4 * 0.0029
+    const x = (random() - 0.5) * 3.4,
+      z = 0.4 - random() * 7.45
+    let r = 0.00055 + random() ** 4 * 0.0029
     if (wet(x, z) || (Math.abs(x) < 0.65 && z > -0.4)) r *= 0.09
     m.scale.set(r, r * 0.61, r * 1.24)
     m.rotation.set(random(), random() * 6, 0)
@@ -67,8 +67,8 @@ export function dress(scene: T.Object3D, assets: T.Object3D[], shadow: ShadowMak
     geo.scale(sc, sc, sc)
     const litter = new T.InstancedMesh(geo, o.material, 13)
     for (let j = 0; j < 13; j++) {
-      let x = (random() - 0.5) * 2.55,
-        z = random() * -6.78
+      let x = (random() - 0.5) * 2.55
+      const z = random() * -6.78
       if (Math.abs(x) < 0.68 && z > -2.1) x = (x < 0 ? -1 : 1) * (0.7 + Math.abs(x))
       if (wet(x, z) || Math.abs(x) < 0.09) x *= 1.72
       const factor = 0.35 + random() * 0.84

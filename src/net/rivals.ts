@@ -245,8 +245,8 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}: 
         carrying || (p.mode === 'ground' && p.flight > 0)
           ? 1
           : p.riding
-            ? 1 + ((far > NEAR) as never)
-            : 1 + (thrift as number) + ((far > NEAR) as never) + ((far > WIDE) as never),
+            ? 1 + Number(far > NEAR)
+            : 1 + (thrift as number) + Number(far > NEAR) + Number(far > WIDE),
       back = root.visible && !was
     was = root.visible
     if (!fresh && !p.cut && !back && (!root.visible || ++turn % every)) {

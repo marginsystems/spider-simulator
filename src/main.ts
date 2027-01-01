@@ -143,7 +143,7 @@ interface Lessons {
 }
 
 const V = T.Vector3,
-  {clamp, lerp, smoothstep, damp} = T.MathUtils,
+  {clamp, smoothstep, damp} = T.MathUtils,
   {texts} = REMIX
 const query = new URLSearchParams(location.search),
   TEST = import.meta.env.DEV && query.has('test'),
@@ -341,7 +341,6 @@ let clock = 0,
 const strands: DrawnLine[] = []
 const tmp = new V(),
   tmp2 = new V(),
-  spin = new V(),
   at = new V()
 
 const portal = createPortal(window, yes => {

@@ -42,7 +42,7 @@ export type Claw = {
 }
 
 export function createGait(legs: Leg[]) {
-  const feet = legs.map((leg, i): Claw => ({
+  const feet = legs.map((leg): Claw => ({
     leg,
     on: GROUND,
     a: 0,
@@ -252,7 +252,6 @@ export function createGait(legs: Leg[]) {
           lazy = 1.2 + random() * 2.6
           const f = feet[Math.floor(random() * 8)]
           if (f.on === SILK) {
-            worst = f
             lift(f, LAZY + 0.05)
             f.fid = (random() - 0.5) * 0.0042
             worst = null

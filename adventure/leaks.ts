@@ -11,7 +11,7 @@ export const leaks: Leak[] = [
   {x: -0.116, z: 1.378, period: 1.64, offset: 0.38, r: 0.00265},
   {x: -0.116, z: 1.001, period: 2.32, offset: 1.75, r: 0.00215},
 ]
-const {min, max, sin, cos, hypot, sqrt} = Math
+const {min, sin, cos, hypot, sqrt} = Math
 const g = 9.81
 const capillary = 0.053
 const limit = 12

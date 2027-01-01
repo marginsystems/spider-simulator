@@ -99,7 +99,7 @@ const half = (n: number) => {
   for (let i = 0; i < n - 1; i += 2) list.push(i)
   return [...list, n - 1]
 }
-function sparse({index, attributes: {position, normal}, userData: {line}}: Lined) {
+function sparse({attributes: {position, normal}, userData: {line}}: Lined) {
   const out: number[] = [],
     down = half(position.count / line),
     along = half(line),

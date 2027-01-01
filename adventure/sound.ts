@@ -47,7 +47,7 @@ export type Happening = 'step' | 'scuttle' | 'shell' | Reaction
 declare function Error(status: number): Error
 
 const {smoothstep, lerp, clamp} = MathUtils
-const {min, max, sin, cos, hypot} = Math
+const {max, sin, cos, hypot} = Math
 export function acoustics(x: number, z: number, yaw: number) {
   const d = hypot(x, z - 0.49)
   const open = 1 - smoothstep(z, 0.25, 1.62)

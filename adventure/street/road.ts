@@ -10,7 +10,7 @@ export const wet = (x: number, z: number) => {
 export function street(scene: T.Object3D, images: T.Texture[], reflection: T.WebGLRenderTarget) {
   const [map, norm, arm, light] = images
   map.colorSpace = T.SRGBColorSpace
-  for (let a of [map, norm, arm]) {
+  for (const a of [map, norm, arm]) {
     a.wrapS = a.wrapT = T.RepeatWrapping
     a.anisotropy = 16
     a.repeat.set(61, 61)

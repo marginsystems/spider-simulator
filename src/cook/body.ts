@@ -251,7 +251,6 @@ export function createBody(gltf: CookFile, {roll = -0.55}: {roll?: number} = {})
     neutral = new Q(),
     wrist = new V(),
     rod = new T.Matrix4(),
-    idleRod = new T.Matrix4(),
     size = new V()
   const nudge = (n: string, right: number, up: number, forward: number) => {
     const o = bones[n]

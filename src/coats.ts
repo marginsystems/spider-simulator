@@ -291,8 +291,7 @@ export const COATS: Coat[] = [
     jaws: 0xd8b070,
     dye: ((red, straw, tan) => ({
       head(o, p, n, r) {
-        const s = abs(p.x),
-          top = ramp(p.z, 2.6, 3.4) * ramp(n.y, 0.1, 0.5)
+        const top = ramp(p.z, 2.6, 3.4) * ramp(n.y, 0.1, 0.5)
         o.copy(tan)
           .lerp(straw, r * 0.5)
           .lerp(WHITE, top)
@@ -593,13 +592,13 @@ export const COATS: Coat[] = [
     skin: [0x252451, 0.38, 0.4],
     jaws: 0xb2deff,
     dye: ((night, lilac, ice) => ({
-      head(o, p, n, r) {
+      head(o, p) {
         const edge = abs(p.x) + ragged(p)
         o.copy(night)
           .lerp(lilac, max(ramp(edge, 1.6, 3.6), 0.9 * ramp(p.z, 3.4, 7.3)))
           .lerp(ice, ramp(-p.y, -0.1, 1.4))
       },
-      tail(o, p, n, r) {
+      tail(o, p, n) {
         const x = abs(p.x),
           z = p.z + ragged(p) * 0.5
         const moon = spot(x, z, 0, -6.3, 3.1, 3.4) * (1 - spot(x, z, 0, -4.8, 2.65, 2.5))

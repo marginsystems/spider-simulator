@@ -265,7 +265,6 @@ export function guestColour(colour: number, all: Worn[], notes: Set<string>) {
 }
 
 export function join({
-  room,
   spider,
   dev,
   game,
@@ -659,7 +658,7 @@ export function join({
         .filter(
           r => !used.includes(r) && !(r.swatted && cast.blows.some(b => Math.abs(b.t - r.steps.at(-1)!.t) < 6000)),
         )
-        .sort((a, b) => (taken.includes(a.name) as never) - (taken.includes(b.name) as never) || a.used - b.used)[0]
+        .sort((a, b) => Number(taken.includes(a.name)) - Number(taken.includes(b.name)) || a.used - b.used)[0]
       if (!round) break
       const id = GUEST + guests.length,
         last = round.steps.at(-1)!

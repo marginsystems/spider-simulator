@@ -151,7 +151,7 @@ export function tuck(trousers: Skinned, female: boolean, index: number) {
     const x = a.getX(i),
       y = a.getY(i),
       z = a.getZ(i)
-    let hem = y
+    const hem = y
     const taper = (tall ? 0.56 : 0.24) * (1 - T.MathUtils.smoothstep(y, height * 0.7, height + 0.055))
     a.setXYZ(
       i,

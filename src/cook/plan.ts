@@ -121,7 +121,6 @@ export function solid(feet: Foot[], out: Shoe[] = []) {
 }
 
 const APART = 0.112,
-  STEP = 0.25,
   OFF = 0.085
 export function createFeet() {
   const make = (side: Side): Foot => ({

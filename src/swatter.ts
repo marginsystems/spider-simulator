@@ -264,8 +264,7 @@ export function createSwatter(scene: T.Scene, bvh: Pick<MeshBVH, 'raycastFirst'>
     }
     const ph = st.phase,
       high = 0.27
-    let y = high,
-      tilt = 0.5
+    let y: number, tilt: number
     if (ph === 'hover') {
       const k = smoothstep(st.t, 0, 0.5)
       y = lerp(0.75, high, k) + Math.sin(st.t * 7) * 0.004

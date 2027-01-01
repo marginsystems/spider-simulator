@@ -199,7 +199,6 @@ export function createMoves(ground: Ground) {
 
   function pose(f: Posed, dt: number, time: number, model: PreyShape, out: Float32Array, open: number) {
     const s = f.moves,
-      {g} = f,
       flying = f.alive && f.trip < 1,
       unit = UNIT * f.pop || UNIT,
       go = (k: Eased, to: number, rate: number) => {
@@ -463,7 +462,7 @@ export function createMoves(ground: Ground) {
         .set(m * 0.75, 0.6, pair === 0 ? 0.35 : 0)
         .lerp(pole.set(m * 0.4, 1, pair === 0 ? 0.15 : pair === 2 ? -0.12 : 0), ease(o.down))
       if (pair === 0) knee.lerp(pole.set(m, 0.55, -0.1), Math.max(front, 0) * 0.8).normalize()
-      let bow = DOWN
+      const bow = DOWN
       if (cleans > 0.004) {
         const c = ease(clamp(cleans, 0, 1)),
           turn = rub + (m < 0 ? Math.PI : 0)

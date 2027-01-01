@@ -202,7 +202,7 @@ export function pack({
   const flags =
     MODES.indexOf(mode) |
     ((here as number) << 2) |
-    ((!!chosen as never) << 3) |
+    (Number(!!chosen) << 3) |
     ((flat as number) << 4) |
     ((away as number) << 5) |
     ((over as number) << 6) |

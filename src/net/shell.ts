@@ -6,9 +6,9 @@ import {LINES, PLATES, LAP, LAMPS, sweep, side, unfolds, eased} from '../fit.ts'
 
 type Row = [w: number, lift: number, look?: {tone?: T.Color; rim?: number; lamp?: number}]
 
-const {cos, sin, abs, exp, sign, max, min, PI} = Math,
+const {cos, sin, abs, exp, max, min, PI} = Math,
   {clamp, lerp, smoothstep} = T.MathUtils
-const {steel, brass, dark, shell: paint} = TONES
+const {brass, dark, shell: paint} = TONES
 
 const HALF = 26,
   CREASES = [0.52, 1.08]

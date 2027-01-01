@@ -68,9 +68,9 @@ export function createBrawler({bvh, pose, skill = 0.5, random = Math.random}: Br
     knocked = false,
     gone = false
   let crouch = 0,
-    lock = 0,
-    error = new V(),
-    lead = 1,
+    lock = 0
+  const error = new V()
+  let lead = 1,
     again = 0,
     blind = false,
     struck = false,

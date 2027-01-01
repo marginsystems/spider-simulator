@@ -8,7 +8,7 @@ import type {Neighbour} from './walkover.ts'
 const V = T.Vector3,
   Q = T.Quaternion,
   {lerp, smoothstep, clamp} = T.MathUtils,
-  {PI, abs, sign, min, max, exp, sqrt} = Math,
+  {PI, abs, sign, min, max, exp} = Math,
   UP = new V(0, 1, 0),
   Y = UP,
   NONE = new Q()
@@ -298,8 +298,7 @@ export function climb(player: Rider, dt: number, input: T.Vector2, yaw: number, 
   const a = spot(r),
     t = a / length,
     slack = 4 * t * (1 - t),
-    k = lerp(70, 27, slack),
-    on = hold(r)
+    k = lerp(70, 27, slack)
   tmp
     .copy(u)
     .multiplyScalar(u.y)

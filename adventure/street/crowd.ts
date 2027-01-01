@@ -51,7 +51,7 @@ export function shadows(scene: T.Object3D): ShadowMaker {
   c.width = c.height = 128
   const g = c.getContext('2d')!,
     grad = g.createRadialGradient(64, 64, 0, 64, 64, 64)
-  for (let [p, a] of [
+  for (const [p, a] of [
     [0, 1],
     [0.38, 0.82],
     [0.78, 0.19],
