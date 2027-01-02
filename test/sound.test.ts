@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {createAudio, heard} from '../src/audio.ts'
+import {createAudio, heard, keepSound, soundWanted} from '../src/audio.ts'
 import type {Buzzing, SoundName} from '../src/audio.ts'
 
 type Kind =
@@ -311,4 +311,52 @@ test('star chimes higher than level, shield rings higher than shell, and all sta
     assert.equal(sent(() => audio.at(name, new T.Vector3(0.1, 0, 0), 2)).now.length, 0, name)
   }
   audio.toggle()
+})
+test('the first press starts the sound, and the switch shows it before that', () => {
+  const played = card,
+    fresh = createAudio(true)
+  assert.equal(fresh.on, true)
+  assert.equal(card, played, 'it plays before the first press')
+  fresh.hush(true)
+  fresh.hush(false)
+  assert.equal(card, played, 'the switch of the site counts as a press')
+  fresh.wake()
+  const mine = card
+  assert.notEqual(mine, played)
+  assert.equal(mine.state, 'running')
+  mine.state = 'suspended'
+  fresh.wake()
+  assert.equal(mine.state, 'running', 'the next press does not bring it back')
+  assert.equal(card, mine, 'every press makes another one')
+  fresh.dispose()
+  card = played
+})
+test('a player who turned the sound off loads none of it', () => {
+  const played = card,
+    fresh = createAudio(soundWanted(() => ({getItem: () => 'off'})))
+  fresh.wake()
+  assert.equal(fresh.on, false)
+  assert.equal(card, played)
+  assert.equal(fresh.toggle(), true)
+  assert.notEqual(card, played)
+  fresh.dispose()
+  card = played
+})
+test('the sound is on until it is turned off, and the choice stays', () => {
+  const kept = new Map<string, string>(),
+    store = () => ({
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem: (k: string, v: string) => void kept.set(k, v),
+    }),
+    none = () => {
+      throw new Error('no storage in this frame')
+    }
+  assert.equal(soundWanted(store), true)
+  keepSound(false, store)
+  assert.deepEqual([...kept], [['spider-sound', 'off']])
+  assert.equal(soundWanted(store), false)
+  keepSound(true, store)
+  assert.equal(soundWanted(store), true)
+  assert.equal(soundWanted(none), true)
+  keepSound(false, none)
 })

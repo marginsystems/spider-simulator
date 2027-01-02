@@ -356,7 +356,7 @@ Facts and reasons behind the page, the rules of a round, the saves, the loading 
 - `swatter.firstSeconds`: it never comes before this, 0 to 60, and 9999 means never.
 - `swatter.patience`: seconds you may stay in one place, at the start and after a minute and a half, 2 to 20. `swatter.rest`: least seconds between two blows, at the start and later, 1 to 30. `swatter.speed`: how fast it comes down, at the start and later, .4 to 2.5.
 - `light.sun` is the colour of the sunlight. How strong it is stands in `public/data/level.json`. `light.bulbs`: the strings of lights over the table. `light.exposure`: .4 is dusk, 1.4 is noon.
-- `sound.volume`: everything, once the player turns the sound on, 0 to 1. `sound.music`: the music alone, 0 to 1. `sound.beat`: seconds from note to note, less is faster, .1 to .4.
+- `sound.volume`: everything together, 0 to 1. `sound.music`: the music alone, 0 to 1. `sound.beat`: seconds from note to note, less is faster, .1 to .4.
 - `sound.tune`: 32 steps, piano keys as MIDI numbers, 60 is middle C, 0 is a rest. `sound.bass`: 16 notes, one for every second step.
 
 ## `src/room.ts`

@@ -37,7 +37,7 @@ The browser checks need a build first and take the installed Chrome. `CHROME=/pa
 
 ## Testing
 
-- **Always muted.** Start every browser with `--mute-audio` before the first page opens. The checks assert it. The game itself starts muted too.
+- **Always muted.** Start every browser with `--mute-audio` before the first page opens. The checks assert it. With `?test` the game itself starts without sound too.
 - A new test file is named after the file it tests: `src/hunt.ts` has `test/hunt.test.ts`.
 - Drawing without a graphics card takes minutes. The checks replace the draw calls with a counter, shaders are still built.
 - `npm run dev` with `/?test` puts `game`, `player`, `flies`, `swatter`, `lens`, `shot()` and `tick()` on `window`. `/?phone=1` shows the phone version.
