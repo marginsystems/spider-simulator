@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises'
 import * as T from 'three'
 import {createRoachArt} from './roach-art.ts'
 import {createRaid} from './raiders.ts'
+import {standStill} from './standstill.ts'
 import {ORIGIN} from './world.ts'
 import type {RaidPhase} from './raiders.ts'
 import type {Part, Skinned, Solid} from './street/skin.ts'
@@ -38,6 +39,7 @@ test('both visible shell meshes follow the shipped rig in the translated street'
     camera = new T.PerspectiveCamera(58, 1.8, 0.001, 10)
   stage.position.copy(ORIGIN)
   scene.add(stage)
+  standStill(scene)
   stage.traverse((o: Part) => {
     if (o.name.endsWith(' posed')) (o as Solid).geometry.computeBoundingSphere()
   })

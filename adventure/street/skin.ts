@@ -44,11 +44,11 @@ export function deform(part: Skinned) {
   if (part.boundingSphere) g.boundingSphere = part.boundingSphere.clone()
   part.visible = false
   part.parent!.add(drawn)
-  drawn.matrixAutoUpdate = false
+  drawn.matrixAutoUpdate = drawn.matrixWorldAutoUpdate = false
   const palette = skeleton.bones.map(() => new T.Matrix4())
   function apply() {
     drawn.matrix.copy(part.matrix)
-    drawn.matrixWorldNeedsUpdate = true
+    drawn.matrixWorld.multiplyMatrices(drawn.parent!.matrixWorld, drawn.matrix)
     for (let j = 0; j < palette.length; j++) {
       palette[j]
         .multiplyMatrices(part.bindMatrixInverse, skeleton.bones[j].matrixWorld)

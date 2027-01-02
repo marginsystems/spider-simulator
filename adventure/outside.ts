@@ -14,6 +14,7 @@ import {createRoachArt} from './roach-art.ts'
 import {createStreet} from './street/index.ts'
 import {waterView} from './optics.ts'
 import {createStillShade} from './still-shade.ts'
+import {standStill} from './standstill.ts'
 import {createSpiderContact} from './contact.ts'
 import {createPassage, illuminate} from './passage.ts'
 import {createGarden} from './garden.ts'
@@ -294,10 +295,7 @@ async function build(
   const shade = createStillShade(lens.renderer, world, camera, sun, fixtures, [garden, street.stage])
   undo.push(shade.dispose)
   world.add(scene)
-  scene.updateMatrixWorld(true)
-  scene.traverse(o => {
-    if (!o.matrixAutoUpdate) o.matrixWorldAutoUpdate = false
-  })
+  standStill(scene)
   scene.visible = false
   camera.layers.enable(4)
   for (const light of [sun, close]) light.shadow.camera.layers.enable(4)

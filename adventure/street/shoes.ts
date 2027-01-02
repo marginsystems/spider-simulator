@@ -48,7 +48,7 @@ export function poseShoes(part: Skinned) {
     shoe.name = 'Footwear posed'
     shoe.userData.pedestrian = true
     shoe.castShadow = shoe.receiveShadow = true
-    shoe.matrixAutoUpdate = false
+    shoe.matrixAutoUpdate = shoe.matrixWorldAutoUpdate = false
     part.parent!.add(shoe)
     return {shoe, index}
   })
@@ -61,7 +61,7 @@ export function poseShoes(part: Skinned) {
         .multiply(skeleton.bones[index].matrixWorld)
         .multiply(skeleton.boneInverses[index])
         .multiply(part.bindMatrix)
-      shoe.matrixWorldNeedsUpdate = true
+      shoe.matrixWorld.multiplyMatrices(shoe.parent!.matrixWorld, shoe.matrix)
     }
   }
 }

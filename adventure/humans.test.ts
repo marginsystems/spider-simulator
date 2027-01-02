@@ -8,6 +8,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {crowd} from './street/crowd.ts'
 import {footfalls, sampleWalker} from './street/footfalls.ts'
 import {itinerary} from './street/traffic.ts'
+import {standStill} from './standstill.ts'
 import soles from './street/soles.json' with {type: 'json'}
 import {ORIGIN} from './world.ts'
 import type {WalkerSample, WalkerShape} from './street/footfalls.ts'
@@ -63,7 +64,7 @@ test('walkers draw both shoes and a complete posed body on the translated street
   const walkers = await crowd(stage, cast, await data('walk.bin'), null, {splash() {}}, shoes)
   stage.position.copy(ORIGIN)
   scene.add(stage)
-  scene.updateMatrixWorld(true)
+  standStill(scene)
   const seen = new Set<string>()
   for (const time of [0, 0.182, 1.32, 3.09, 6.9, 12.2]) {
     eye.position.copy(ORIGIN).add(new T.Vector3(0, 0.05, 0.3))
