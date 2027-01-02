@@ -141,6 +141,10 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - `reflectCamera` reflects the rolled camera about the street. The water shader flips Y when it reads the picture.
 - `waterView`: only the water needs a second viewpoint. It draws the same world into a texture with the dimensions of the main lens and never resizes the canvas.
 - The road shader samples its mirror only in the wet patches. Their boxes are 1.21 times the puddle size, to include the largest displacement of the noisy shoreline on both axes.
+- `sheets` are the boxes around the water of `adventure/details.ts`. The bounding ball of the long channel reached far out onto the street.
+- `walled`: water behind the far curb, or behind the house wall or the cupboard beside their openings, needs no mirror. The walls are taken a little smaller and the openings a little larger than `route.py` builds them. The lines of sight to the four corners bound all others where they cross a wall.
+- `crop`: only the part of the mirror under visible water is drawn, with room for the largest shift a wave can cause (0.1 of the picture for the water indoors). The mirror is upside down. A box that reaches behind the lens is cut off at the near plane first.
+- `cull`: what lies outside that part of the mirror is not drawn into it. The lens of the mirror stays as it is, because the hairs take their width from it.
 
 ## `adventure/outside.ts`
 
@@ -279,6 +283,15 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - A download that failed is not a spoken line. It keeps its place across a retry.
 - The drops of condensation sound at exactly the same room times as the splashes in `leaks.ts`.
 
+## `adventure/still-shade.ts`
+
+- Below the table the sun's large shadow map follows the player and is drawn every frame. Trees, rocks and walls are up to 4 million of its triangles and never move. Their depth is kept in a picture of the same size, and each frame only that picture and whatever moves are drawn.
+- `DRIFT` = 0.2 m is how far the player gets before the map moves along. The map is 2.6 by 2 m.
+- While the direction of the light changes, on the way through the vent, everything is drawn as before.
+- `back` writes the kept depth into the map, colour and depth alike, so that what moves is hidden behind what stands as before.
+- `AGAIN`: after 300 frames the kept picture is renewed anyway. It is also drawn again when the browser gives the graphics context back.
+- `fixtures` in `adventure/outside.ts` is everything that stood there before anybody arrived. Roaches, walkers, earrings, spiders and the silk bridge move.
+
 ## `adventure/towel.ts`
 
 - `cloth(u, s)` has one continuous material coordinate `s`, in metres, from the top fringe to the floor. The same surface guides the climbing gait through both rounded hems.
@@ -354,6 +367,7 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 ## `adventure/street/dressing.ts`
 
 - An object is grounded by the actual surface of the tilted model, not by the upright one.
+- `spare`: grit and litter are 180,000 triangles spread over the whole street, and the close shadow map around the spider covers a quarter of a metre. That map alone draws a second set that holds only the pieces within `NEARBY` = 0.6 m of the spider, gathered again every 10 cm. The map reaches less than 0.3 m from the spider along the ground. Every other view draws the whole set as before.
 
 ## `adventure/street/footfalls.ts`
 
@@ -384,7 +398,7 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 
 ## `adventure/street/road.ts`
 
-- `clipMirror` reflects only the rows that ground pixels can read. It uses the largest signed slope that can occur at once per puddle, including both harmonics.
+- `spread` is how far, as a share of the picture, a wave can shift what a puddle reads from the mirror. It uses the largest signed slope that can occur at once per puddle, including both harmonics.
 - Road shader: the atlas, paint and ripple origins all belong to the street. Fresnel uses the unshifted vector from camera to fragment in world space.
 - Road shader: a pair of worn paint dashes marks the protected centre between the two streams of walkers.
 - Road shader: the two footfalls in each impulse share a phase. The signed surface gradients are summed before lighting, so crests can reinforce or cancel.

@@ -13,6 +13,7 @@ export interface FurPart {
 export type FurData = {
   widest: number
   lots: Float32Array
+  bound?: T.Sphere
   part?: FurPart
   shared?: boolean
 }
@@ -271,7 +272,9 @@ export const grow = (count: number, sample: Sampler, random: Random) => once(() 
 function grown(count: number, sample: Sampler, random: Random) {
   const g = strand() as FurGeometry,
     data: Record<string, number[]> = {root: [], normalDir: [], lean: [], tint: [], shape: [], under: []}
-  let widest = 0
+  let widest = 0,
+    longest = 0
+  const box = new T.Box3()
   const out: Strand = {
     root: new T.Vector3(),
     normal: new T.Vector3(),
@@ -293,6 +296,8 @@ function grown(count: number, sample: Sampler, random: Random) {
     data.tint.push(out.tint.r, out.tint.g, out.tint.b)
     data.shape.push(out.length, out.width, random())
     widest = Math.max(widest, out.width)
+    longest = Math.max(longest, out.length)
+    box.expandByPoint(out.root)
   }
   const M = 2 ** 20,
     order = new Float64Array(made),
@@ -310,7 +315,9 @@ function grown(count: number, sample: Sampler, random: Random) {
     g.setAttribute(k, new T.InstancedBufferAttribute(all, 3))
   }
   g.instanceCount = made
-  g.userData = {widest, lots}
+  const bound = box.getBoundingSphere(new T.Sphere())
+  bound.radius = Math.max(0, bound.radius) * 1.5 + longest * 1.5 + 2
+  g.userData = {widest, lots, bound}
   return g
 }
 export function furMesh(geometry: FurGeometry) {
@@ -318,8 +325,9 @@ export function furMesh(geometry: FurGeometry) {
     mesh = new T.Mesh(geometry, look)
   mesh.customDepthMaterial = cast
   mesh.castShadow = mesh.receiveShadow = true
-  mesh.frustumCulled = false
-  const {lots} = geometry.userData
+  const {lots, bound} = geometry.userData
+  if (bound) geometry.boundingSphere = bound
+  mesh.frustumCulled = !!bound
   mesh.onBeforeShadow = (renderer, object, camera, sun) => {
     geometry.instanceCount = shaded(geometry, mesh.matrixWorld, sun)
   }

@@ -106,7 +106,8 @@ export async function createStreet({
   const shadow = shadows(stage)
   const drops = waterFX(stage)
   await rest()
-  dress(stage, props, shadow)
+  const litter = dress(stage, props, shadow)
+  const fixtures = [...stage.children]
   await rest()
   let clock = 0,
     lastWet = false,
@@ -160,13 +161,14 @@ export async function createStreet({
     lastWet = touching
     previous.copy(p)
     drops.tick(dt)
+    litter(p)
     road.update(clock, renderer.domElement.width, renderer.domElement.height)
-    road.clipMirror(camera)
     return hit
   }
   return {
     update,
     stage,
+    fixtures,
     hemi,
     sun,
     road,
