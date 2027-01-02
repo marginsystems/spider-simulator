@@ -230,6 +230,7 @@ export function createPip(world: Object3D, ground: Ground, make = () => createSp
       crouch: motion.crouch,
       lookPitch: -0.13 * motion.wave,
       sparing: true,
+      roam: true,
     })
     wind.value.copy(savedWind)
     puff.value = savedPuff
