@@ -296,6 +296,7 @@ function contactShadows(scene: T.Object3D, marks: Mark[]) {
   })
   shadow.renderOrder = 2
   shadow.name = 'Crumbs, spool and riverbank contact'
+  shadow.matrixAutoUpdate = false
   scene.add(shadow)
   return shadow
 }
@@ -448,7 +449,7 @@ async function scatter(scene: T.Object3D, kitchen: T.Object3D, marks: Mark[], re
       marks.push([x, 0.00018, z, w * 1.87, d * 2.16, yaw, 0.86])
     }
   }
-  add(scene, 'Torn croissant crumbs', mergeGeometries(pieces), source.material)
+  add(scene, 'Torn croissant crumbs', mergeGeometries(pieces), source.material).matrixAutoUpdate = false
 }
 
 function bobbin(scene: T.Object3D, textures: Scans, marks: Mark[]) {
@@ -552,6 +553,10 @@ function bobbin(scene: T.Object3D, textures: Scans, marks: Mark[]) {
   )
   const turnings = new T.TubeGeometry(new T.CatmullRomCurve3(line), 1500, 0.000085, 6, false)
   add(spool, 'Wound silk and loose end', turnings, satin)
+  spool.updateMatrixWorld(true)
+  spool.traverse(o => {
+    o.matrixAutoUpdate = false
+  })
   for (const x of [-0.0052, 0.0052])
     marks.push([0.036 + x * cos(0.23), 0.00007, 1.214 - x * sin(0.23), 0.0027, 0.0046, 0.23, 0.91])
   marks.push([0.036, 0.00006, 1.214, 0.011, 0.008, 0.23, 0.51])
@@ -695,9 +700,14 @@ function gutters(scene: T.Object3D, textures: Scans) {
   const inside = new T.MeshBasicMaterial({side: T.BackSide, color: 0x101619})
   for (const side of [-1, 1]) {
     const at = 1.6 * side
-    add(road.parent!, 'Galvanized slot grille', grille, steel).position.x = at
+    const slot = add(road.parent!, 'Galvanized slot grille', grille, steel)
+    slot.position.x = at
+    slot.updateMatrix()
+    slot.matrixAutoUpdate = false
     const pit = add(road.parent!, 'Storm drain shaft', well, inside)
     pit.position.set(at, -0.0365, -0.995)
+    pit.updateMatrix()
+    pit.matrixAutoUpdate = false
     pit.castShadow = false
   }
 }

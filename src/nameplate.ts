@@ -19,6 +19,7 @@ export function createNameplate(account: Pick<Node, 'textContent'>) {
   plate.append(document.querySelector('#support .supporter')!.cloneNode(true))
   let owned = false,
     tried = false,
+    shown = false,
     gone: ReturnType<typeof setTimeout> | 0 = 0
   const own = () => account.textContent!.replace(/^(Playing as|Guest ·) /, '')
   const wear = () => plate.classList.toggle('badged', owned || tried)
@@ -35,22 +36,26 @@ export function createNameplate(account: Pick<Node, 'textContent'>) {
       wear()
     },
     update({camera, player, title, badge, on}: NameplateView) {
-      const text = own()
-      if (text) name.textContent = text
+      if (!on && !shown && !plate.isConnected) return
+      const text = on ? own() : ''
+      if (text && name.textContent !== text) name.textContent = text
       const show = on && !!text
-      if (show) {
-        clearTimeout(gone)
-        gone = 0
-        if (!plate.isConnected) document.querySelector('#shade')!.after(plate)
-      } else if (plate.isConnected && !gone)
-        gone = setTimeout(() => {
-          plate.remove()
+      if (show !== shown) {
+        shown = show
+        if (show) {
+          clearTimeout(gone)
           gone = 0
-        }, 300)
-      plate.classList.toggle('on', show)
+          if (!plate.isConnected) document.querySelector('#shade')!.after(plate)
+        } else if (plate.isConnected && !gone)
+          gone = setTimeout(() => {
+            plate.remove()
+            gone = 0
+          }, 300)
+        plate.classList.toggle('on', show)
+      }
       if (!show) return
-      plate.dataset.title = title
-      plate.dataset.badge = badge
+      if (plate.dataset.title !== title) plate.dataset.title = title
+      if (plate.dataset.badge !== badge) plate.dataset.badge = badge
       top.copy(player.pos)
       top.y += 0.0078
       top.project(camera)
@@ -59,6 +64,7 @@ export function createNameplate(account: Pick<Node, 'textContent'>) {
       plate.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`
     },
     dispose() {
+      shown = false
       clearTimeout(gone)
       plate.remove()
     },

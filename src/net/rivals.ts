@@ -97,10 +97,18 @@ function shuffle(g: FurGeometry, random: () => number) {
   }
 }
 
-export function detail(far: number, dots: number, space = 1): Detail {
+export function detail(far: number, dots: number, space = 1, out?: Detail): Detail {
   const afar = 1 - 0.8 * smoothstep(far, NEAR, WIDE),
     share = Math.max(0.12, afar * space ** (0.2 + smoothstep(far, 0.1, 0.25)))
-  return {share, thick: afar ** -0.3 * (share / afar) ** -0.55, simple: dots / far < 9000}
+  const thick = afar ** -0.3 * (share / afar) ** -0.55,
+    simple = dots / far < 9000
+  if (out) {
+    out.share = share
+    out.thick = thick
+    out.simple = simple
+    return out
+  }
+  return {share, thick, simple}
 }
 export function createSpace(most: number) {
   let space = 1
@@ -180,6 +188,8 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}: 
   }
   paint(colour)
   const velocity = new V(),
+    air = new V(),
+    how: Detail = {share: 1, thick: 1, simple: false},
     seat = createSeat(),
     sphere = new T.Sphere(new V(), 0.02)
   let owed = 0,
@@ -261,7 +271,7 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}: 
     root.quaternion.fromArray(p.q)
     ghost.up.set(0, 1, 0).applyQuaternion(root.quaternion)
     ghost.forward.set(0, 0, 1).applyQuaternion(root.quaternion)
-    me.worn = drawn.show(detail(far, dots, space), far < close)
+    me.worn = drawn.show(detail(far, dots, space, how), far < close)
     if (me.flat && !p.flat) {
       spider.whole()
       fresh = true
@@ -277,8 +287,8 @@ export function createRival({scene, bvh, id, name, colour = 0, thrift = false}: 
       if (!p.beaten) spider.plant(ghost.surface)
       fresh = false
     }
-    const air = wind.value.clone(),
-      up = puff.value,
+    air.copy(wind.value)
+    const up = puff.value,
       ground = p.mode === 'ground' || p.mode === 'push'
     me.hung = p.mode === 'reel' ? me.hung + owed : 0
     const climbs = me.hung > CATCH

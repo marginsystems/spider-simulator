@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {unpack} from './pictures.ts'
+import {flipBitmap, unpack, unpackAside} from './pictures.ts'
 import {PHONE} from './phone.ts'
 
 interface Canvas {
@@ -13,18 +13,20 @@ interface Cube {
   dispose(): void
 }
 interface SkyTools {
-  decode?: (file: Blob) => Promise<ImageBitmap>
+  decode?: (file: Blob, flip?: boolean) => Promise<ImageBitmap>
   createCanvas?: () => Canvas
   makeCube?: (size: number) => Cube
+  direct?: boolean
 }
 
 export function createSky(
   renderer: {domElement: EventTarget},
   file: Blob | null,
   {
-    decode = unpack,
+    decode = (blob: Blob, flip = false) => (PHONE && flip ? unpackAside(blob, true) : unpack(blob, flip)),
     createCanvas = () => document.createElement('canvas'),
     makeCube = size => new T.WebGLCubeRenderTarget(size, {depthBuffer: false}),
+    direct = flipBitmap,
   }: SkyTools = {},
 ) {
   let cube: Cube | null = null,
@@ -37,24 +39,43 @@ export function createSky(
   }
   renderer?.domElement?.addEventListener?.('webglcontextrestored', onRestored)
   async function upload(turn: number) {
-    const b = await decode(file!)
+    const b = await decode(file!, direct)
     if (disposed || turn !== resets) {
       b?.close?.()
       return
     }
     cube ||= makeCube(PHONE ? b.width / 4 : b.height)
-    const canvas = createCanvas()
-    canvas.width = b.width
-    canvas.height = b.height
-    canvas.getContext('2d')!.drawImage(b, 0, 0)
-    b.close?.()
-    const panorama = Object.assign(new T.CanvasTexture(canvas as HTMLCanvasElement), {
-      mapping: T.EquirectangularReflectionMapping,
-      colorSpace: T.SRGBColorSpace,
-    })
-    cube.fromEquirectangularTexture(renderer as T.WebGLRenderer, panorama)
-    panorama.dispose()
-    canvas.width = canvas.height = 0
+    if (direct) {
+      const panorama = Object.assign(new T.Texture(b), {
+        flipY: false,
+        mapping: T.EquirectangularReflectionMapping,
+        colorSpace: T.SRGBColorSpace,
+        needsUpdate: true,
+      })
+      try {
+        cube.fromEquirectangularTexture(renderer as T.WebGLRenderer, panorama)
+      } finally {
+        panorama.dispose()
+        b?.close?.()
+        panorama.image = null
+      }
+    } else {
+      const canvas = createCanvas()
+      canvas.width = b.width
+      canvas.height = b.height
+      canvas.getContext('2d')!.drawImage(b, 0, 0)
+      b?.close?.()
+      const panorama = Object.assign(new T.CanvasTexture(canvas as HTMLCanvasElement), {
+        mapping: T.EquirectangularReflectionMapping,
+        colorSpace: T.SRGBColorSpace,
+      })
+      try {
+        cube.fromEquirectangularTexture(renderer as T.WebGLRenderer, panorama)
+      } finally {
+        panorama.dispose()
+        canvas.width = canvas.height = 0
+      }
+    }
     full = turn
   }
   return {

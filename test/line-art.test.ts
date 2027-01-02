@@ -119,3 +119,30 @@ test('only silk leaves the mark that keeps it sharp in front of the lens', () =>
   disposeScene(scene)
   disposeScene(air)
 })
+
+test('createSilk skips dynamic buffer uploads when idle and resumes when threads are active', () => {
+  const scene = new T.Scene(),
+    silk = createSilk(scene),
+    mesh = scene.children[0] as T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial>,
+    from = mesh.geometry.attributes.from as T.InstancedBufferAttribute,
+    look = mesh.geometry.attributes.look as T.InstancedBufferAttribute
+  const v0 = from.version,
+    l0 = look.version
+  silk.update(0.016, 1)
+  silk.update(0.016, 2)
+  assert.equal(from.version, v0)
+  assert.equal(look.version, l0)
+  assert.equal(mesh.visible, false)
+  silk.leave(new V(0, 0, 0), new V(0, 0.1, 0), 0.001, 0.05)
+  silk.update(0.016, 3)
+  assert.equal(mesh.visible, true)
+  assert.ok(from.version > v0 && look.version > l0)
+  silk.update(0.1, 4)
+  assert.equal(mesh.visible, false)
+  const v1 = from.version,
+    l1 = look.version
+  silk.update(0.016, 5)
+  assert.equal(from.version, v1)
+  assert.equal(look.version, l1)
+  disposeScene(scene)
+})

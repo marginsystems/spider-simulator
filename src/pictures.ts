@@ -1,4 +1,6 @@
 import {CompressedTexture} from 'three'
+import {PHONE} from './phone.ts'
+import type {Order, Shrunk} from '../adventure/shrink.ts'
 import type {Emptiable} from './fetch.ts'
 
 export interface Pixels {
@@ -45,7 +47,39 @@ interface Gltf {
   associations: Iterable<[owner: object, reference: {textures?: number} | undefined]>
 }
 
-export const unpack = (file: Blob) => createImageBitmap(file, {colorSpaceConversion: 'none', premultiplyAlpha: 'none'})
+const agent = typeof navigator === 'undefined' ? '' : navigator.userAgent
+const old =
+  (/^((?!chrome|android).)*safari/i.test(agent) && Number(agent.match(/Version\/(\d+)/)?.[1] ?? 0) < 17) ||
+  Number(agent.match(/Firefox\/(\d+)/)?.[1] ?? 98) < 98
+export const flipBitmap = typeof createImageBitmap !== 'undefined' && !old
+
+export const unpack = (file: Blob, flip = false) =>
+  createImageBitmap(file, {
+    ...(flip && {imageOrientation: 'flipY'}),
+    colorSpaceConversion: 'none',
+    premultiplyAlpha: 'none',
+  })
+export async function unpackAside(file: Blob, flip = false): Promise<ImageBitmap> {
+  const order: Order = {file, flip, most: Infinity, size: null}
+  if (typeof Worker !== 'undefined')
+    try {
+      const {default: Shrinker} = await import('../adventure/shrinker.ts?worker&inline'),
+        worker = new Shrinker()
+      try {
+        return await new Promise<ImageBitmap>((done, failed) => {
+          worker.onerror = worker.onmessageerror = () => failed(new Error('The worker stopped'))
+          worker.onmessage = ({data: {image, why}}: MessageEvent<Shrunk>) =>
+            image ? done(image) : failed(new Error(why))
+          worker.postMessage(order)
+        })
+      } finally {
+        worker.terminate()
+      }
+    } catch (e) {
+      console.info('Unpacked beside the game:', (e as Error).message)
+    }
+  return unpack(file, flip)
+}
 export const later = {
   load(url: string, done: (texture: CompressedTexture) => void) {
     done(new CompressedTexture([], 1, 1))
@@ -95,10 +129,10 @@ export const packed = <X extends Pictured, B>(
     }
   },
 })
-export const plain = <X extends {image?: Closable; needsUpdate?: boolean}>(
+export const plain = <X extends {image?: Closable | null; needsUpdate?: boolean}>(
   texture: X,
   file: Blob,
-  decode: (file: Blob) => Promise<Closable> = unpack,
+  decode: (file: Blob) => Promise<Closable> = PHONE ? blob => unpackAside(blob, false) : unpack,
 ) => ({
   texture,
   read() {
@@ -113,6 +147,7 @@ export const plain = <X extends {image?: Closable; needsUpdate?: boolean}>(
   },
   drop() {
     texture.image!.close()
+    texture.image = null
   },
 })
 

@@ -196,6 +196,7 @@ async function buildExtension(
     ) as [Street | undefined, Passage | undefined, Garden | undefined],
     failed = parts.find(part => part.status === 'rejected')
   if (failed) {
+    street?.dispose()
     roaches.dispose()
     garden?.dispose?.()
     water.dispose()
@@ -271,6 +272,7 @@ async function build(
   const {scene, street, path, garden, roaches, water} = await buildExtension(ctx, rest, tally)
   undo.push(() => {
     giveBack(scene, ctx.kitchen)
+    street.dispose()
     roaches.dispose()
     garden.dispose?.()
     water.dispose()
@@ -292,6 +294,10 @@ async function build(
   const shade = createStillShade(lens.renderer, world, camera, sun, fixtures, [garden, street.stage])
   undo.push(shade.dispose)
   world.add(scene)
+  scene.updateMatrixWorld(true)
+  scene.traverse(o => {
+    if (!o.matrixAutoUpdate) o.matrixWorldAutoUpdate = false
+  })
   scene.visible = false
   camera.layers.enable(4)
   for (const light of [sun, close]) light.shadow.camera.layers.enable(4)
@@ -369,14 +375,16 @@ async function build(
   let kitchenMap = world.environment
   const roomYaw = world.environmentRotation.y
   const film = () => {
-    const cube = new T.WebGLCubeRenderTarget(LOOK.film, {type: T.HalfFloatType}),
+    const cube = new T.WebGLCubeRenderTarget(LOOK.film, {type: T.HalfFloatType, depthBuffer: false}),
       filter = new T.PMREMGenerator(lens.renderer)
     try {
+      if (scene.environment) scene.environment.needsUpdate = true
       cube.fromEquirectangularTexture(lens.renderer, scene.environment!)
       return filter.fromCubemap(cube.texture)
     } finally {
       cube.dispose()
       filter.dispose()
+      scene.environment?.dispose()
     }
   }
   let streetMap = film()
@@ -446,6 +454,8 @@ async function build(
     if (p.y < 0.24) {
       water.fit()
       path.update(frame.time, p, camera)
+    } else if (p.y > 0.32) {
+      water.shrink()
     }
   }
   const silk = createSling(scene, hero)
@@ -505,6 +515,7 @@ async function build(
     weave.hidden = true
     game.trail = ''
     returning = false
+    water.shrink()
   }
   const lastPhase: RaidPhase[] = []
   function event(e: RaidEvent, ours: boolean) {
@@ -748,7 +759,7 @@ async function build(
       pin(ring, target || player.aim, camera, target ? 0.011 : 0.001)
     }
   }
-  const ready = new Set<T.Texture>()
+  const ready = new Set<T.Texture>([street.road.light])
   scene.traverse((o: Clad) => {
     if (!o.material) return
     for (const m of ([] as Palette[]).concat(o.material))
@@ -783,7 +794,6 @@ async function build(
   })
   await rest()
   performance.mark?.('way: drawn')
-  water.fit()
   street.stage.visible = garden.visible = false
   for (const part of [street.stage, garden]) {
     const go = part.updateMatrixWorld
@@ -829,11 +839,18 @@ async function build(
           scene,
         )
     },
-    restored() {
+    async restored(goesOn = () => {}) {
       const old = streetMap
       streetMap = film()
       if (world.environment === old.texture) world.environment = streetMap.texture
       old.dispose()
+      try {
+        const swapped = await street.restoreSky()
+        goesOn()
+        if (swapped && world.background === swapped.old) world.background = swapped.next
+      } catch (e) {
+        console.error(e)
+      }
     },
     exposure() {
       return T.MathUtils.lerp(1.48, 1.04, smoothstep(-p.z, -0.76, -0.22))

@@ -99,10 +99,8 @@ export function createLens(
     depthTexture: new T.DepthTexture(4, 4, T.UnsignedIntType),
   })
   const beams = new T.WebGLRenderTarget(4, 4, half),
-    beams2 = beams.clone(),
-    pre = new T.WebGLRenderTarget(4, 4, half),
-    rough = pre.clone(),
-    bokeh = pre.clone()
+    scratch = beams.clone(),
+    pre = new T.WebGLRenderTarget(4, 4, half)
   const mips = Array.from({length: 5}, () => new T.WebGLRenderTarget(4, 4, half)),
     ups = Array.from({length: 4}, () => new T.WebGLRenderTarget(4, 4, half))
   const near = camera.near,
@@ -201,7 +199,7 @@ export function createLens(
   }`,
   )
   const mFill = pass(
-    {map: u(rough.texture), step: u(new T.Vector2())},
+    {map: u(scratch.texture), step: u(new T.Vector2())},
     `
   uniform sampler2D map;uniform vec2 step;
   void main(){
@@ -225,7 +223,7 @@ export function createLens(
       held,
       pixel: common.pixel,
       beams: u(beams.texture),
-      bokeh: u(bokeh.texture),
+      bokeh: u(pre.texture),
       bloom: u(ups[0].texture),
       speed: u(0),
       fade: u(0),
@@ -306,7 +304,7 @@ export function createLens(
     steady.resize(w, h)
     const hw = w >> 1,
       hh = h >> 1
-    for (const t of [pre, rough, bokeh, beams, beams2]) t.setSize(hw, hh)
+    for (const t of [pre, scratch, beams]) t.setSize(hw, hh)
     mips.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 2)), Math.max(1, h >> (i + 2))))
     ups.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 2)), Math.max(1, h >> (i + 2))))
     common.pixel.value.set(1 / w, 1 / h)
@@ -329,6 +327,9 @@ export function createLens(
       draw(W, H)
       sheet.getContext('2d')!.drawImage(renderer.domElement, 0, 0)
       return sheet
+    } catch (e) {
+      sheet.width = sheet.height = 0
+      throw e
     } finally {
       stale = true
       steady.forget()
@@ -376,16 +377,12 @@ export function createLens(
     mSoft.uniforms.paired.value = W % 2 === 0
     mSoft.uniforms.map.value = beams.texture
     mSoft.uniforms.step.value.set(2 / W, 0)
-    draw(mSoft, beams2)
+    draw(mSoft, scratch)
     mSoft.uniforms.paired.value = H % 2 === 0
-    mSoft.uniforms.map.value = beams2.texture
+    mSoft.uniforms.map.value = scratch.texture
     mSoft.uniforms.step.value.set(0, 2 / H)
     draw(mSoft, beams)
-    mBokeh.uniforms.eyes.value = eyes
     draw(mPre, pre)
-    draw(mBokeh, rough)
-    mFill.uniforms.step.value.set(1 / rough.width, 1 / rough.height)
-    draw(mFill, bokeh)
     let from = pre
     mips.forEach((t, i) => {
       mDown.uniforms.map.value = from.texture
@@ -394,6 +391,10 @@ export function createLens(
       draw(mDown, t)
       from = t
     })
+    mBokeh.uniforms.eyes.value = eyes
+    draw(mBokeh, scratch)
+    mFill.uniforms.step.value.set(1 / scratch.width, 1 / scratch.height)
+    draw(mFill, pre)
     for (let i = 3; i >= 0; i--) {
       mUp.uniforms.map.value = (i === 3 ? mips[4] : ups[i + 1]).texture
       mUp.uniforms.base.value = mips[i].texture
@@ -501,7 +502,7 @@ export function createLens(
     steady.dispose()
     frame.depthTexture?.dispose()
     frame.dispose()
-    for (const t of [beams, beams2, pre, rough, bokeh, ...mips, ...ups]) t.dispose()
+    for (const t of [beams, pre, scratch, ...mips, ...ups]) t.dispose()
     for (const m of [mBeam, mSoft, mPre, mBokeh, mFill, mDown, mUp, mEnd]) m.dispose()
     quad.geometry.dispose()
   }

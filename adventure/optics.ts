@@ -5,6 +5,19 @@ import {leaks} from './leaks.ts'
 import type {Lens} from '../src/lens.ts'
 
 type Counts = Pick<Int32Array, 'includes'>
+type WaterContext = {
+  readonly RENDERBUFFER: number
+  readonly RGBA16F: number
+  readonly DEPTH_COMPONENT24: number
+  readonly SAMPLES: number
+  getInternalformatParameter(target: number, internalformat: number, pname: number): unknown
+}
+type WaterLens = {
+  renderer: Pick<T.WebGLRenderer, 'getRenderTarget' | 'setRenderTarget' | 'render' | 'shadowMap'> & {
+    getContext(): WebGLRenderingContext | WebGL2RenderingContext | WaterContext
+  }
+  size: Lens['size']
+}
 
 export function smoothing(look: {samples: number; phone: boolean}, color: Counts, depth: Counts) {
   const common = (n: number) => color.includes(n) && depth.includes(n)
@@ -173,14 +186,9 @@ export function createSight() {
   }
 }
 
-export function waterView(
-  lens: Pick<Lens, 'renderer' | 'size'>,
-  scene: T.Scene,
-  camera: T.PerspectiveCamera,
-  phone: boolean,
-) {
+export function waterView(lens: WaterLens, scene: T.Scene, camera: T.PerspectiveCamera, phone: boolean) {
   const {renderer} = lens,
-    gl = renderer.getContext() as WebGL2RenderingContext
+    gl = renderer.getContext() as WaterContext
   const counts = (format: number) => gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) as Int32Array
   const {samples, scale} = smoothing({samples: 4, phone}, counts(gl.RGBA16F), counts(gl.DEPTH_COMPONENT24))
   const mirror = camera.clone(),
@@ -190,6 +198,12 @@ export function waterView(
   function fit() {
     const [w, h] = lens.size()
     reflection.setSize(w * scale, h * scale)
+  }
+  function shrink() {
+    if (reflection.width > 1 || reflection.height > 1) {
+      reflection.scissorTest = false
+      reflection.setSize(1, 1)
+    }
   }
   const sight = createSight()
   const part: Pane = {left: -1, right: 1, bottom: -1, top: 1},
@@ -240,5 +254,5 @@ export function waterView(
       for (const o of shown) o.visible = true
     }
   }
-  return {reflection, reflect, fit, dispose: () => reflection.dispose()}
+  return {reflection, reflect, fit, shrink, dispose: () => reflection.dispose()}
 }

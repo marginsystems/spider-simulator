@@ -140,7 +140,7 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 
 - `smoothing`: colour and depth must agree on the sample count. On phones never supersize both HDR targets, filter the full-size composite (FXAA) there instead.
 - `reflectCamera` reflects the rolled camera about the street. The water shader flips Y when it reads the picture.
-- `waterView`: only the water needs a second viewpoint. It draws the same world into a texture with the dimensions of the main lens and never resizes the canvas.
+- `waterView`: only the water needs a second viewpoint. It draws the same world into a texture with the dimensions of the main lens and never resizes the canvas. The target starts at 1x1, grows on `fit()` only while the spider is low enough to see water (`p.y < 0.24`), and shrinks back to 1x1 via `shrink()` when returning above `p.y > 0.32` or leaving the way down.
 - The road shader samples its mirror only in the wet patches. Their boxes are 1.21 times the puddle size, to include the largest displacement of the noisy shoreline on both axes.
 - `sheets` are the boxes around the water of `adventure/details.ts`. The bounding ball of the long channel reached far out onto the street.
 - `walled`: water behind the far curb, or behind the house wall or the cupboard beside their openings, needs no mirror. The walls are taken a little smaller and the openings a little larger than `route.py` builds them. The lines of sight to the four corners bound all others where they cross a wall.
@@ -158,7 +158,9 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - `underfoot`: whoever is at breakfast stands on this floor too, wherever the last strike left them.
 - `damage`: a boot stays planted for part of the stride. So the spider is pulled clear on its silk, and not landed inside a second collider.
 - The same material variants stay in play as the light changes.
-- three.js specializes standard materials for the size of the filtered cube. The street's environment therefore matches the kitchen's reflection atlas (`LOOK.film`). Turning toward the vent then only updates uniforms and never recompiles every visible material.
+- three.js specializes standard materials for the size of the filtered cube. The street's environment therefore matches the kitchen's reflection atlas (`LOOK.film`). Turning toward the vent then only updates uniforms and never recompiles every visible material. `film()` uses `{depthBuffer: false}` on its temporary cube target and disposes `scene.environment` (`sky.hdr`) right after baking `streetMap` so the GPU copy is not held alongside the PMREM; `restored()` marks `needsUpdate` and re-bakes cleanly.
+- `street/light.webp` is bound only inside `road.ts`'s `onBeforeCompile` uniforms, so `outside.ts` seeds `ready` with `street.road.light` for `send()`/`sendAgain()` and `street.dispose()` frees it on teardown.
+- Static meshes below the table freeze `matrixAutoUpdate = false` on creation, and `outside.ts` freezes `matrixWorldAutoUpdate = false` on those static nodes only after `scene.position.copy(ORIGIN)`, `path.decorate()`, and `scene.updateMatrixWorld(true)`, keeping `scene`, `street.stage`, `beam`, walkers, roaches, earrings, silk, and visitors dynamic.
 - `kitchenMap` is read again on the way out, because the room may have been filmed again since.
 - `surroundings`: the cabinet hides the trees from the table. Once the vent is in sight, the garden and the road are culled separately for each view.
 - `glide`: the body moves in steps of 1/120 s and is drawn between the last two, so that it runs evenly at any frame rate. `pace` is how far it really got, so the legs rest while the spider pushes against a wall.
@@ -195,6 +197,7 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - `send` puts the pictures on the graphics card and closes them on a phone. `sendAgain` unpacks them once more after a graphics reset. A picture that fails twice stays away alone, and every picture that is back gives the restore another 6 seconds (`goesOn`). The way down is thrown away at a reset when nobody is in it, and loads again on the next visit.
 - `flip` turns it upside down like any three.js texture. `size` is the size it has to have.
 - `old` lists the browsers three.js leaves out too, because their `ImageBitmap` ignores the options: Safari before 17 and Firefox before 98.
+- `adventure/shrink.ts`: when `most` is `Infinity` (`share === 1`), `full` is returned directly without creating a second full-size `ImageBitmap` copy.
 - `userData.sent`: once the picture is on the graphics card, a computer keeps only the file. It is unpacked again if the card ever loses it.
 
 ## `adventure/pip.ts`
@@ -362,7 +365,7 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - Body parts are culled separately, each with a sphere that has room for both gaits and the head turn.
 - `present` recycles a walker only after the whole body has cleared the lens. The reflection has the same footprint, mirrored across the pavement, so the box reaches as far down as up.
 - `present` tests the original lane bounds in stage space, including the reflected feet.
-- `present` culls with the camera's actual frustum, for portrait and landscape. Euler Y cannot be used: orbiting can face back toward the curb while it is near zero.
+- `present` culls with the camera's actual frustum, for portrait and landscape. Euler Y cannot be used: orbiting can face back toward the curb while it is near zero. The camera projection matrix is already updated when FOV or viewport changes, so `present` does not call `camera.updateProjectionMatrix()` every frame.
 - Both contact patches stay with their copy of a walker, even on the far side of the crossing or at the wrap seam between repeated walkers.
 - A step has two impacts: the heel strike, then the pressure wave when the forefoot comes down (`roll`).
 - The landing forecast inverts the same distance curve (`travel`), to account for a changing pace.
@@ -373,6 +376,7 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 
 - An object is grounded by the actual surface of the tilted model, not by the upright one.
 - `spare`: grit and litter are 180,000 triangles spread over the whole street, and the close shadow map around the spider covers a quarter of a metre. That map alone draws a second set that holds only the pieces within `NEARBY` = 0.6 m of the spider, gathered again every 10 cm. The map reaches less than 0.3 m from the spider along the ground. Every other view draws the whole set as before.
+- `waterFX`: `drops.instanceMatrix.needsUpdate` is skipped while no splash particles are active (`drops.count === 0`).
 
 ## `adventure/street/footfalls.ts`
 
@@ -390,6 +394,7 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - The reference `sun` stays detached. The kitchen's sun casts shadows across both.
 - three.js uses the hemisphere light's world position as the sky direction, so the stage offset is subtracted from it.
 - `road.update` gets the size of the main canvas, because `gl_FragCoord` belongs to the main framebuffer, even if the mirror is supersampled.
+- `skyCube`: `london.webp` is converted once into a `{depthBuffer: false}` `WebGLCubeRenderTarget` of face size `image.height` and the temporary 2D panorama and its `ImageBitmap` are immediately disposed/closed. `restoreSky()` rebuilds it on `webglcontextrestored` and `outside.ts` re-points `world.background` when it matched the previous cube texture.
 
 ## `adventure/street/probes.ts`
 

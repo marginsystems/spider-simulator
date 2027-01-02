@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {createSight, walled, pools, sheets, pane, narrowTo, cull} from './optics.ts'
+import {createSight, walled, pools, sheets, pane, narrowTo, cull, waterView} from './optics.ts'
+import {skyCube} from './street/index.ts'
 import {footprint} from './leaks.ts'
 import {wet} from './street/road.ts'
 import {ORIGIN} from './world.ts'
@@ -94,4 +95,63 @@ test('only what lies in the mirrored part is drawn into it', () => {
   )
   assert.deepEqual(cull(root, frustum, []), [high])
   assert.ok(low.visible && !high.visible && free.visible)
+})
+
+test('waterView starts at 1x1, grows on fit, and shrinks back to 1x1 when leaving water', () => {
+  const gl = {
+    RENDERBUFFER: 1 as const,
+    RGBA16F: 2 as const,
+    DEPTH_COMPONENT24: 3 as const,
+    SAMPLES: 4 as const,
+    getInternalformatParameter: () => new Int32Array([4, 2]),
+  }
+  const renderer = {
+    shadowMap: {autoUpdate: true} as T.WebGLShadowMap,
+    getContext: () => gl,
+    getRenderTarget: () => null,
+    setRenderTarget() {},
+    render() {},
+  }
+  const water = waterView({renderer, size: () => [640, 360]}, new T.Scene(), new T.PerspectiveCamera(), true)
+  assert.deepEqual([water.reflection.width, water.reflection.height], [1, 1])
+  water.fit()
+  assert.deepEqual([water.reflection.width, water.reflection.height], [640, 360])
+  water.reflection.scissorTest = true
+  water.shrink()
+  assert.deepEqual([water.reflection.width, water.reflection.height], [1, 1])
+  assert.equal(water.reflection.scissorTest, false)
+  water.dispose()
+})
+
+test('skyCube bakes a depthless cubemap from image height and immediately frees the 2D panorama', () => {
+  let closed = 0,
+    disposed = 0,
+    baked: T.Texture | null = null
+  const orig = T.WebGLCubeRenderTarget.prototype.fromEquirectangularTexture
+  T.WebGLCubeRenderTarget.prototype.fromEquirectangularTexture = function (_r, texture) {
+    baked = texture
+    return this
+  }
+  try {
+    const panorama = new T.Texture()
+    panorama.image = {
+      width: 2048,
+      height: 1024,
+      close() {
+        closed++
+      },
+    }
+    panorama.addEventListener('dispose', () => disposed++)
+    const cube = skyCube({} as T.WebGLRenderer, panorama)
+    assert.equal(cube.width, 1024)
+    assert.equal(cube.height, 1024)
+    assert.equal(cube.depthBuffer, false)
+    assert.equal(baked, panorama)
+    assert.equal(disposed, 1)
+    assert.equal(closed, 1)
+    assert.equal(panorama.image, null)
+    cube.dispose()
+  } finally {
+    T.WebGLCubeRenderTarget.prototype.fromEquirectangularTexture = orig
+  }
 })

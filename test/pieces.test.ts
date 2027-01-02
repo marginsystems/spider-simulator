@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
+import {existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {getPieces, piece, pieces, PIECE} from '../src/fetch.ts'
@@ -82,4 +82,12 @@ test('a missing piece fails, and no more are asked for', async () => {
 test('a file that was not there when the game was built is not taken for an empty one', async () => {
   serve(() => {})
   await assert.rejects(getPieces('a/world.glb', {whole: 0}), /Missing.*world\.glb/)
+})
+test('index.html mobile preloads match every emitted piece of pictures-1.bin and phone/light.webp', () => {
+  const html = readFileSync('index.html', 'utf8')
+  const count = pieces(statSync('public/data/pictures-1.bin').size)
+  for (let i = 0; i < count; i++) assert.ok(html.includes(`data/pictures-1.${i}.bin`), `missing pictures-1.${i}.bin`)
+  assert.ok(!html.includes('data/pictures-1.bin"'), 'pictures-1.bin is cut up and removed by tools/pieces.ts')
+  assert.ok(html.includes('data/phone/light.webp'))
+  assert.ok(existsSync('public/data/phone/light.webp'))
 })

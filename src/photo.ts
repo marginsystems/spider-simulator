@@ -272,16 +272,20 @@ export function createPhoto({take, words, sure, from, hosted, sound}: PhotoOptio
     button.disabled = true
     sound()
     flash()
+    let shot: HTMLCanvasElement | undefined, sheet: HTMLCanvasElement | undefined
     try {
-      const [shot, ways] = await Promise.all([take(), (looked ??= keeper.look()), sure()]),
+      const [taken, ways] = await Promise.all([take(), (looked ??= keeper.look()), sure()]),
         said = wording(words())
+      shot = taken
       await Promise.all(
         ['800 40px Fraunces', 'italic 600 40px Fraunces', '500 40px Barlow', '700 40px Barlow'].map(f =>
           document.fonts.load(f, said.name),
         ),
       ).catch(() => {})
-      const sheet = print(shot, said, from)
-      const next = await new Promise<Blob | null>(done => sheet.toBlob(done, 'image/jpeg', 0.92))
+      sheet = print(shot, said, from)
+      shot.width = shot.height = 0
+      const next = await new Promise<Blob | null>(done => sheet!.toBlob(done, 'image/jpeg', 0.92))
+      sheet.width = sheet.height = 0
       if (!next) throw Error('The picture could not be written')
       if (gone) return
       URL.revokeObjectURL(url)
@@ -301,6 +305,8 @@ export function createPhoto({take, words, sure, from, hosted, sound}: PhotoOptio
       button.focus({preventScroll: true})
       panel.showModal()
     } finally {
+      if (shot) shot.width = shot.height = 0
+      if (sheet) sheet.width = sheet.height = 0
       button.disabled = false
     }
   }

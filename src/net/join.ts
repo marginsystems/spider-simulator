@@ -297,6 +297,8 @@ export function join({
   const rivals = new Map<number, Other>(),
     leaving = new Set<Other>(),
     names = new Map<number, string>(),
+    streetPlayers = new Map<number, StreetSpider>(),
+    streetSpiders = new Map<number, StreetSpider>(),
     people: Hunter[] = [],
     frustum = new T.Frustum(),
     m4 = new T.Matrix4(),
@@ -494,6 +496,7 @@ export function join({
     const r = rivals.get(id)
     if (!r) return
     rivals.delete(id)
+    streetSpiders.delete(id)
     fight.forget(id, r.recorded)
     if (r.body && !instantly) leaving.add(r)
     else drop(r)
@@ -512,6 +515,11 @@ export function join({
   }
   const live = () => [...rivals.values()].filter((r): r is Visitor => !r.recorded),
     others = () => live().filter(r => r.here),
+    hasOthers = () => {
+      for (const r of rivals.values()) if (!r.recorded && r.here) return true
+      return false
+    },
+    isWatched = () => game.screen === 'play' || game.screen === 'pause' || game.screen === 'over',
     clear = () => {
       for (const r of live()) part(r.id, true)
     }
@@ -525,7 +533,12 @@ export function join({
   }
   function embody(real: number) {
     if ((due -= real) > 0) return
-    const r = others().find(r => !r.body && !r.street)
+    let r: Visitor | undefined
+    for (const o of rivals.values())
+      if (!o.recorded && o.here && !o.body && !o.street) {
+        r = o
+        break
+      }
     if (!r) return
     due = BETWEEN
     dressBody(r)
@@ -533,8 +546,8 @@ export function join({
   }
   const more = (r: Other, real: number) => (!seed || seed.drawn.parent ? real / GROW : r.grown ? 0 : 1e-6)
   function grow(real: number, t: number) {
-    for (const r of live())
-      if (r.body) {
+    for (const r of rivals.values())
+      if (!r.recorded && r.body) {
         const p = r.state!
         if (p.flat || p.beaten) r.fell ||= t
         else if (r.fell) r.fell = r.grown = 0
@@ -705,8 +718,9 @@ export function join({
   }
   function act(real: number, t: number) {
     prepare(real)
-    const company = others().length > 0
-    for (const g of [...guests]) {
+    const company = hasOthers()
+    for (let i = guests.length - 1; i >= 0; i--) {
+      const g = guests[i]
       if (
         !g.out &&
         (company || (g.fell ? t - g.fell > LIE : g.brawl ? t - g.calm > CALM : t - table.round.start > g.end + 500))
@@ -717,7 +731,7 @@ export function join({
       if (g.brawl) scrap(g, real, t)
       g.grown = Math.min(1, g.grown + (g.out ? -real / SHRINK : more(g, real)))
       if (g.grown <= 0) {
-        guests.splice(guests.indexOf(g), 1)
+        guests.splice(i, 1)
         part(g.id, true)
         continue
       }
@@ -767,6 +781,14 @@ export function join({
     },
     ALONE: Notice = ['No connection · You hunt alone for now', true]
   const menu = document.querySelector<HTMLElement>('#menu')!
+  let menuRight = 0
+  const measureMenu = () => {
+    menuRight = menu.offsetLeft + menu.offsetWidth
+  }
+  measureMenu()
+  const menuSized = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measureMenu) : null
+  menuSized?.observe(menu)
+  addEventListener('resize', measureMenu, {signal: ends.signal})
   function identity(text: string) {
     document.querySelector('#journalAccount')!.textContent = text
   }
@@ -898,7 +920,8 @@ export function join({
         air: g.state.mode !== 'ground',
         level: 1,
       })
-    for (const r of others()) {
+    for (const r of rivals.values()) {
+      if (r.recorded || !r.here) continue
       const p = r.state!,
         a = r.earlier,
         speed = a
@@ -1058,7 +1081,7 @@ export function join({
     held.length = 0
   }
   function poseVisitors(real: number, t: number) {
-    const watched = ['play', 'pause', 'over'].includes(game.screen)
+    const watched = isWatched()
     for (const r of rivals.values()) {
       if (!r.street || !r.tag) continue
       const p = r.here && !r.state!.flat && !r.state!.beaten && r.street.at(t)
@@ -1163,9 +1186,9 @@ export function join({
   }
 
   const side = new V(),
-    dir = new V()
-  let foes: Aim[] = [],
-    first: Other | null = null,
+    dir = new V(),
+    foes: Aim[] = []
+  let first: Other | null = null,
     taught = false,
     lost = false
   const called = (id: number) => {
@@ -1294,7 +1317,7 @@ export function join({
 
   function meetings(real: number, t: number) {
     const hunting = !street && playing() && run.entered
-    foes = []
+    foes.length = 0
     let close = THREAT
     game.threat = hunting && game.signal === 3 ? 1 : 0
     game.hurt = Math.max(0, (game.hurt || 0) - real)
@@ -1477,7 +1500,8 @@ export function join({
     crossing.visit(on, here(), ++leap)
     fight.reset()
     player.companion = null
-    player.crowd = foes = []
+    player.crowd.length = 0
+    foes.length = 0
     game.threat = game.hurt = 0
     sent = 0
     tool.reset()
@@ -1497,35 +1521,49 @@ export function join({
       sent = 0
     }
   }
+  const roadPoses: Passer[] = []
   function road(t: number) {
-    const poses: Passer[] = []
+    roadPoses.length = 0
     if (street && run.entered && playing() && !run.away)
-      poses.push({id: me, t, at: routeAt(), seq: leap, leaping: !!player.leaping})
+      roadPoses.push({id: me, t, at: routeAt(), seq: leap, leaping: !!player.leaping})
     for (const r of rivals.values()) {
       const p = r.street?.newest
-      if (p && r.here && !p.flat && !p.beaten) poses.push({...p, id: r.id})
+      if (p && r.here && !p.flat && !p.beaten) roadPoses.push({...p, id: r.id})
     }
-    crossing.step(t, poses)
+    crossing.step(t, roadPoses)
   }
   function streetView() {
-    const players = new Map<number, StreetSpider>(),
-      view = crossing.view()
+    streetPlayers.clear()
+    const view = crossing.view()
     for (const r of rivals.values()) {
       if (!r.here || !r.street || r.state!.flat || r.state!.beaten) continue
       const p = r.street.at(now)
       if (!p) continue
-      players.set(r.id, {
-        name: r.name,
-        colour: r.colour,
-        pos: new V().fromArray(p.at),
-        q: new T.Quaternion().fromArray(p.q),
-        vel: new V().fromArray(p.vel).clampLength(0, 1.5),
-        flight: p.mode === 'air' ? p.flight : 0,
-        charge: p.ready,
-        riding: p.riding,
-      })
+      let s = streetSpiders.get(r.id)
+      if (!s) {
+        s = {
+          name: r.name,
+          colour: r.colour,
+          pos: new V(),
+          q: new T.Quaternion(),
+          vel: new V(),
+          flight: 0,
+          charge: 0,
+          riding: undefined,
+        }
+        streetSpiders.set(r.id, s)
+      }
+      s.name = r.name
+      s.colour = r.colour
+      s.pos.fromArray(p.at)
+      s.q.fromArray(p.q)
+      s.vel.fromArray(p.vel).clampLength(0, 1.5)
+      s.flight = p.mode === 'air' ? p.flight : 0
+      s.charge = p.ready
+      s.riding = p.riding
+      streetPlayers.set(r.id, s)
     }
-    return {...view, players}
+    return {...view, players: streetPlayers}
   }
 
   function step(real: number) {
@@ -1594,6 +1632,9 @@ export function join({
     poseVisitors(real, t)
     standings()
   }
+  const bodies: Bodied[] = [],
+    members: Climber[] = [],
+    noLines: RoomLine[] = []
   function poseRivals(real: number, t: number) {
     player.companion = null
     player.crowd.length = 0
@@ -1608,8 +1649,11 @@ export function join({
     frustum.setFromProjectionMatrix(m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     const dots = (camera.projectionMatrix.elements[5] * hairScreen.value.y) / 2
     let hairs = 0
-    const bodies = [...rivals.values(), ...leaving].filter(r => r.body) as Bodied[]
-    const hunting = playing() && run.entered
+    bodies.length = 0
+    for (const r of rivals.values()) if (r.body) bodies.push(r as Bodied)
+    for (const r of leaving) if (r.body) bodies.push(r as Bodied)
+    const hunting = playing() && run.entered,
+      watched = isWatched()
     Object.assign(self, {
       id: me,
       walkable: hunting && player.mode === 'ground' && !player.down && !player.climb,
@@ -1617,7 +1661,8 @@ export function join({
       stackLevel: player.stackClaim,
       backStep: player.backStep,
     })
-    const members: Climber[] = [self]
+    members.length = 0
+    members.push(self)
     for (const r of bodies) {
       const p = (r.sample = r.body.track.at(t))
       const s = (r.solid ||= {
@@ -1681,8 +1726,9 @@ export function join({
       player.towerBase = base!.pos
       player.towerTop = summit.copy(base!.pos).addScaledVector(base!.up, RISE * (self.tower!.length - 1))
     }
-    const margin =
-      playing() || innerWidth < innerHeight ? -1.05 : (2 * (menu.offsetLeft + menu.offsetWidth)) / innerWidth - 1
+    const viewWidth = pane.w || innerWidth,
+      viewHeight = pane.h || innerHeight
+    const margin = playing() || viewWidth < viewHeight ? -1.05 : (2 * menuRight) / viewWidth - 1
     for (const r of bodies) {
       const s = r.solid!
       r.body.eating = table.flies.some(f => f?.kind === CAUGHT && f.by === r.id && t - table.round.start - f.t < 1500)
@@ -1693,7 +1739,7 @@ export function join({
         camera.position,
         dots,
         space,
-        r.here && !r.recorded ? roomLines : [],
+        r.here && !r.recorded ? roomLines : noLines,
         !!s.tower,
         player,
         r.sample,
@@ -1716,13 +1762,7 @@ export function join({
         .addScaledVector(UP, 0.013 + (player.onBack === r.solid ? 0.012 * player.backStep : 0))
         .project(camera)
       const near =
-        r.body.shown &&
-        v.z < 1 &&
-        v.x > margin &&
-        v.x < 1.05 &&
-        Math.abs(v.y) < 1.05 &&
-        ['play', 'pause', 'over'].includes(game.screen) &&
-        r.grown > 0.9
+        r.body.shown && v.z < 1 && v.x > margin && v.x < 1.05 && Math.abs(v.y) < 1.05 && watched && r.grown > 0.9
       if (street) r.mode = r.body.pose?.mode
       else if (r.grown > 0.9 && r.body.shown) listen(r, real)
       if (!r.tag) continue
@@ -1754,10 +1794,7 @@ export function join({
       hang(
         r,
         r.body.display,
-        r.body.shown &&
-          r.grown > 0.9 &&
-          ['play', 'pause', 'over'].includes(game.screen) &&
-          !((s.tower?.length as number) > 2 && s !== s.tower!.at(-1)),
+        r.body.shown && r.grown > 0.9 && watched && !((s.tower?.length as number) > 2 && s !== s.tower!.at(-1)),
         label,
       )
     }
@@ -1884,7 +1921,7 @@ export function join({
         onScare: () => void,
       ) {
         if (street) return {near: null, nearest: Infinity}
-        if (!run.entered && !others().length) return own.update(dt, time, at, how, onCatch, onScare)
+        if (!run.entered && !hasOthers()) return own.update(dt, time, at, how, onCatch, onScare)
         const t = now
         scared = false
         mirror(dt, t)
@@ -2013,11 +2050,15 @@ export function join({
     legs.dispose()
     legSupply.dispose()
     player.bionic = false
-    player.crowd = foes = []
+    player.crowd.length = 0
+    foes.length = 0
     game.threat = game.hurt = 0
     identity('')
     wire.close()
     ends.abort()
+    menuSized?.disconnect()
+    streetSpiders.clear()
+    streetPlayers.clear()
     clearTimeout(news)
     clearTimeout(moving)
     clearTimeout(clearing)
@@ -2102,7 +2143,8 @@ export function join({
       player.bionic = false
       run.entered = false
       sent = 0
-      player.crowd = foes = []
+      player.crowd.length = 0
+      foes.length = 0
     },
     get here() {
       return others().length

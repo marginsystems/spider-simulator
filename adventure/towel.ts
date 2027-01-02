@@ -340,6 +340,11 @@ export function createTowel() {
     part.receiveShadow = part.castShadow = true
     group.add(part)
   }
+  group.updateMatrixWorld(true)
+  group.traverse(o => {
+    o.matrixAutoUpdate = false
+    o.matrixWorldAutoUpdate = false
+  })
   group.fetch = async () => {
     const all = await fetchThreads()
     return async (renderer, pause, softly) => {

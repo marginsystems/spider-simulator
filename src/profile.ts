@@ -126,6 +126,9 @@ export function createProfile({
     worn = -1,
     catches = 0
   const news = createNews($('#level'))
+  const coarse = matchMedia('(pointer:coarse)').matches,
+    tracker = $('#tracker'),
+    plateView: NameplateView = {camera: null!, player: null!, on: false, title: '', badge: ''}
   const isOpen = () => game.screen === 'spider'
   const panel = $('#journal')
   function measure() {
@@ -360,21 +363,22 @@ export function createProfile({
     update(camera: NameplateView['camera'], player: NameplateView['player']) {
       arcade?.update(game)
       news.step(
-        game.screen === 'play' &&
-          !(
-            matchMedia('(pointer:coarse)').matches &&
-            (game.lesson || (!$('#tracker').hidden && $('#tracker').classList.contains('won')))
-          ),
+        game.screen === 'play' && !(coarse && (game.lesson || (!tracker.hidden && tracker.classList.contains('won')))),
       )
-      if (isOpen() && worn !== game.coat) draw(false)
-      const {level, stars} = skills
-      plate.update({
-        camera,
-        player,
-        on: isOpen(),
-        title: titles[book.title - 1]?.name || '',
-        badge: 'Lv ' + level + (stars ? ' ' + '★'.repeat(Math.min(3, stars)) : ''),
-      })
+      const open = isOpen()
+      if (open) {
+        if (worn !== game.coat) draw(false)
+        const {level, stars} = skills
+        plateView.camera = camera
+        plateView.player = player
+        plateView.on = true
+        plateView.title = titles[book.title - 1]?.name || ''
+        plateView.badge = 'Lv ' + level + (stars ? ' ' + '★'.repeat(Math.min(3, stars)) : '')
+        plate.update(plateView)
+      } else if (plateView.on) {
+        plateView.on = false
+        plate.update(plateView)
+      }
     },
     dispose() {
       plate.dispose()

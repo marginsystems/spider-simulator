@@ -155,12 +155,15 @@ export function street(scene: T.Object3D, images: T.Texture[], reflection: T.Web
   const plane = new T.Mesh(new T.PlaneGeometry(60, 60), base)
   plane.rotation.x = -Math.PI / 2
   plane.position.z = -29.8825
+  plane.updateMatrix()
+  plane.matrixAutoUpdate = false
   plane.renderOrder = 5
   plane.receiveShadow = true
   plane.userData.road = true
   scene.add(plane)
   return {
     plane,
+    light,
     spread,
     update(t: number, w: number, h: number) {
       if (t < clock.value) for (const ring of rings) ring.z = -50

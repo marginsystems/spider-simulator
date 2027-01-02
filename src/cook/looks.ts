@@ -3,6 +3,7 @@ import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js'
 import {get} from '../fetch.ts'
 import {field, lit} from '../light.ts'
 import {fourBones} from './bones.ts'
+import type {Emptiable} from '../fetch.ts'
 import type {Rgb} from '../light.ts'
 import type {Probes} from './probes.ts'
 import type {ToolMaterial} from './prop.ts'
@@ -35,6 +36,10 @@ interface Loading {
   from: string
   alive: () => boolean
   breathe: () => Promise<void>
+}
+interface Restoring extends Loading {
+  pictures: Record<string, T.CompressedTexture>
+  goesOn?: () => void
 }
 interface Lighting {
   toSun: T.Vector3
@@ -249,12 +254,20 @@ function dress(name: string, look: Look, pictures: Pictures, blank: Blank, share
   return fourBones(m, 'cook' + (look.cut ? 'cut' : ''))
 }
 
+export function dropMipmaps(texture: Pick<T.CompressedTexture, 'mipmaps'>) {
+  for (const m of texture.mipmaps as {data: {buffer?: Emptiable} | null}[]) {
+    if (m.data?.buffer?.byteLength) m.data.buffer.transfer?.(0)
+    m.data = null
+  }
+}
+
 export async function loadLooks({renderer, from, alive, breathe}: Loading) {
   const at = (p: string) => new URL(p, document.baseURI).href,
     ktx = new KTX2Loader().setTranscoderPath(at('basis/')).detectSupport(renderer),
     pictures: Record<string, T.CompressedTexture> = {},
     anis = Math.min(8, renderer.capabilities.getMaxAnisotropy())
-  let failed = false
+  let failed = false,
+    line = Promise.resolve()
   const on = () => alive() && !failed
   try {
     const queue = names.slice()
@@ -266,6 +279,7 @@ export async function loadLooks({renderer, from, alive, breathe}: Loading) {
           if (!on()) return
           const t = await new Promise<T.CompressedTexture>((ok, no) => ktx.parse(file, ok, no))
           if (!on()) {
+            dropMipmaps(t)
             t.dispose()
             return
           }
@@ -275,19 +289,69 @@ export async function loadLooks({renderer, from, alive, breathe}: Loading) {
           t.wrapS = t.wrapT = T.RepeatWrapping
           t.needsUpdate = true
           pictures[n] = t
+          await (line = line.then(async () => {
+            if (!on()) return
+            renderer.initTexture(t)
+            dropMipmaps(t)
+            await breathe()
+          }))
         }
       }),
     )
-    for (const t of Object.values(pictures)) {
-      if (!alive()) break
-      renderer.initTexture(t)
-      await breathe()
-    }
+    await line
     return pictures
   } catch (e) {
     failed = true
-    for (const t of Object.values(pictures)) t.dispose()
+    for (const t of Object.values(pictures)) {
+      dropMipmaps(t)
+      t.dispose()
+    }
     throw e
+  } finally {
+    ktx.dispose()
+  }
+}
+
+export async function restoreLooks({renderer, from, pictures, alive, breathe, goesOn}: Restoring) {
+  const at = (p: string) => new URL(p, document.baseURI).href,
+    ktx = new KTX2Loader().setTranscoderPath(at('basis/')).detectSupport(renderer),
+    queue = Object.entries(pictures)
+  let line = Promise.resolve()
+  try {
+    await Promise.all(
+      [0, 1, 2].map(async () => {
+        while (queue.length && alive()) {
+          const [n, target] = queue.shift()!,
+            file = await get(at(from + n + '.ktx2'), {priority: 'auto'})
+          if (!alive()) return
+          const fresh = await new Promise<T.CompressedTexture>((ok, no) => ktx.parse(file, ok, no))
+          if (!alive()) {
+            dropMipmaps(fresh)
+            fresh.dispose()
+            return
+          }
+          await (line = line.then(async () => {
+            if (!alive()) {
+              dropMipmaps(fresh)
+              fresh.dispose()
+              return
+            }
+            Object.assign(target, {
+              image: fresh.image,
+              mipmaps: fresh.mipmaps,
+              format: fresh.format,
+              type: fresh.type,
+              needsUpdate: true,
+            })
+            renderer.initTexture(target)
+            dropMipmaps(target)
+            goesOn?.()
+            await breathe()
+          }))
+        }
+      }),
+    )
+    await line
   } finally {
     ktx.dispose()
   }

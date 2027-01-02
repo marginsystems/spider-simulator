@@ -67,19 +67,28 @@ export function createStrands(scene: T.Object3D, count: number) {
 }
 
 export function createSilk(scene: T.Object3D) {
-  const {set, look, upload} = createStrands(scene, MAX)
+  const {mesh, set, look, upload} = createStrands(scene, MAX)
   const left: LooseThread[] = [],
     end = new T.Vector3(),
     SHOWN = 0.5,
     THIN = 0.00006
+  let active = false,
+    dirty = false,
+    lead = false
   const lines = createLines(scene)
   return {
     lines,
     follow(player: Spinner, tail: T.Vector3, hands: T.Vector3) {
       const on = player.mode === 'reel' || (player.leaping && player.mode !== 'ground')
-      look.setY(0, 0)
-      look.setY(1, 0)
-      if (!on) return
+      if (!on) {
+        if (lead) {
+          look.setY(0, 0)
+          look.setY(1, 0)
+          lead = false
+          dirty = true
+        }
+        return
+      }
       end.copy(tail).lerp(hands, player.haul)
       const lip = player.over(end),
         held = player.rope ? T.MathUtils.smoothstep(player.rope.t, 0, 0.3) : 0,
@@ -87,21 +96,35 @@ export function createSilk(scene: T.Object3D) {
         thick = THIN * (1 + 1.4 * held)
       set(0, lip || player.tie, end, 0, seen, 0, thick)
       if (lip) set(1, player.tie, lip, 0, seen, 0, thick)
+      else look.setY(1, 0)
+      lead = dirty = true
     },
     leave(a: T.Vector3, b: T.Vector3, sag: number, life = Infinity) {
       if (left.length >= MAX - 2) left.shift()
       left.push({a: a.clone(), from: end.clone(), to: b.clone(), b: end.clone(), sag, life, age: 0})
+      dirty = true
     },
     clear() {
+      if (left.length || lead || active) dirty = true
       left.length = 0
       look.setY(0, 0)
       look.setY(1, 0)
+      lead = false
       lines([])
     },
     update(dt: number, time: number) {
+      const had = active
       for (let i = left.length - 1; i >= 0; i--) {
         left[i].age += dt
-        if (left[i].age > left[i].life) left.splice(i, 1)
+        if (left[i].age > left[i].life) {
+          left.splice(i, 1)
+          dirty = true
+        }
+      }
+      const now = lead || left.length > 0
+      if (!now && !had && !dirty) {
+        mesh.visible = false
+        return
       }
       for (let i = 0; i < MAX - 2; i++) {
         const s = left[i]
@@ -118,7 +141,10 @@ export function createSilk(scene: T.Object3D) {
           )
         } else look.setY(i + 2, 0)
       }
-      upload(time)
+      active = now
+      dirty = false
+      mesh.visible = now
+      if (now || had) upload(time)
     },
   }
 }

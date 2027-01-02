@@ -7,6 +7,7 @@ import {lit} from '../src/light.ts'
 import {createGait, SCALE, CENTER} from './roach-gait.ts'
 import {contactPatches} from './contact.ts'
 import {small} from './picture.ts'
+import {withMeshopt} from '../src/world.ts'
 import {deform} from './street/skin.ts'
 import type {Closable} from './picture.ts'
 import type {RoachActor} from './raiders.ts'
@@ -26,7 +27,8 @@ async function read(url: string): Promise<RoachModel> {
     try {
       const response = await fetch(url, {signal: controller.signal})
       if (!response.ok) throw new Error(`Cockroach model unavailable (${response.status})`)
-      const {scene, animations} = await loader.parseAsync(await response.arrayBuffer(), '')
+      const data = await response.arrayBuffer()
+      const {scene, animations} = await withMeshopt(() => loader.parseAsync(data, ''))
       return {scene, clip: animations[0]}
     } catch (e) {
       if (attempt) throw e

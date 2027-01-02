@@ -16,9 +16,14 @@ export async function shrink({file, flip, most, size}: Order) {
     },
     full = await createImageBitmap(file, how),
     {width, height} = full
+  let kept = false
   try {
     if (size && (width !== size[0] || height !== size[1])) throw new Error('Expected a picture of ' + size.join(' by '))
     const share = most === Infinity ? 1 : Math.max(2, width / most)
+    if (share === 1) {
+      kept = true
+      return full
+    }
     return await createImageBitmap(full, {
       ...how,
       imageOrientation: 'none',
@@ -27,6 +32,6 @@ export async function shrink({file, flip, most, size}: Order) {
       resizeQuality: 'high',
     })
   } finally {
-    full.close()
+    if (!kept) full.close()
   }
 }
