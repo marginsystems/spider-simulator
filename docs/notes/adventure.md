@@ -479,6 +479,7 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - The breakfast chair (`chair_x`) is tucked left of the cloth. The entire .204 m wide hanging towel and the follow camera's orbit must stay clear of the seat, even at the selvage.
 - The spoon is stamped: rolled, dished cross sections, an underside and a burnished rim.
 - The stones at the base of the house leave a clear garden route all the way back through the grille.
+- The garden path is one slab. The scan on it has joints of its own. It used to be five slabs, and every joint was a black bar across the picture: a slot 0.4 mm wide with a notch of 0.48 mm on both sides, because the bevel has three segments but no `profile`, and then it cuts the edges inwards. In `route.glb` those four joints were closed by hand, without a new bake, so its light atlas still has five tops. `path.test.ts` walks over the whole path in steps of 0.05 mm.
 - The dividers in the far gutter come from `maze.json`. The physics reads the same layout.
 - The canopy boxes are stable occluders for the bake. The detailed scanned leaves are instanced at runtime.
 - `proxy` boxes stand for surfaces of the original kitchen GLB, which supplies them at runtime. The floor bake gets their occlusion and bounced light without drawing a second copy.
