@@ -24,10 +24,7 @@ export function street(scene: T.Object3D, images: T.Texture[], reflection: T.Web
   })
   const rings = Array.from({length: 20}, () => new T.Vector4(0, 0, -50, 0))
   const strength = new Float64Array(pools.length)
-  function clipMirror(camera: T.Camera) {
-    const e = camera.matrixWorld.elements,
-      p = camera.projectionMatrix.elements
-    const horizon = e[5] > 0 ? ((e[9] + Math.abs(e[1]) / p[0]) * p[5]) / e[5] : 1
+  function spread() {
     strength.fill(0)
     for (let i = 0; i < active.value; i++) {
       const wave = packed[i]
@@ -36,14 +33,7 @@ export function street(scene: T.Object3D, images: T.Texture[], reflection: T.Web
           strength[j] += 0.145 * Math.exp(-1.9 * (clock.value - wave.z))
       }
     }
-    const margin = 0.31 * (0.003 + Math.max(...strength))
-    const y = T.MathUtils.clamp(
-      Math.floor((0.5 - 0.5 * horizon - margin) * reflection.height) - 4,
-      0,
-      reflection.height,
-    )
-    reflection.scissorTest = true
-    reflection.scissor.set(0, y, reflection.width, reflection.height - y)
+    return 0.31 * (0.006 + 1.1 * Math.max(...strength))
   }
   const active = {value: 0},
     packed = rings.map(v => v.clone())
@@ -171,7 +161,7 @@ export function street(scene: T.Object3D, images: T.Texture[], reflection: T.Web
   scene.add(plane)
   return {
     plane,
-    clipMirror,
+    spread,
     update(t: number, w: number, h: number) {
       if (t < clock.value) for (const ring of rings) ring.z = -50
       clock.value = t

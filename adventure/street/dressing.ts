@@ -3,8 +3,60 @@ import {wet} from './road.ts'
 import type {Part} from './skin.ts'
 export type ShadowMaker = (w: number, h: number, opacity?: number) => T.Object3D
 
+export const NEARBY = 0.6
+const STEP = 0.1,
+  NARROW = 0.3
+
+export function spare(scene: T.Object3D, whole: T.InstancedMesh) {
+  const all = whole.count,
+    places = whole.instanceMatrix.array,
+    few = new T.InstancedMesh(whole.geometry, whole.material, all),
+    centre = new T.Vector3(Infinity, 0, 0),
+    at = new T.Vector3()
+  let known = false,
+    kept = 0
+  few.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  few.castShadow = true
+  few.frustumCulled = false
+  few.count = 0
+  few.onBeforeRender = () => {
+    few.count = 0
+  }
+  const narrow = (eye: T.Camera) => known && (eye as T.OrthographicCamera).right < NARROW
+  whole.onBeforeShadow = (renderer, object, camera, eye) => {
+    whole.count = narrow(eye) ? 0 : all
+  }
+  whole.onAfterShadow = () => {
+    whole.count = all
+  }
+  few.onBeforeShadow = (renderer, object, camera, eye) => {
+    few.count = narrow(eye) ? kept : 0
+  }
+  few.onAfterShadow = () => {
+    few.count = 0
+  }
+  scene.add(few)
+  return (p: T.Vector3Like) => {
+    if (known && Math.hypot(p.x - centre.x, p.z - centre.z) < STEP) return
+    centre.set(p.x, 0, p.z)
+    known = true
+    kept = 0
+    for (let i = 0; i < all; i++) {
+      at.set(places[i * 16 + 12], 0, places[i * 16 + 14])
+      if (at.distanceTo(centre) > NEARBY) continue
+      for (let k = 0; k < 16; k++) few.instanceMatrix.array[kept * 16 + k] = places[i * 16 + k]
+      kept++
+    }
+    if (!kept) return
+    few.instanceMatrix.clearUpdateRanges()
+    few.instanceMatrix.addUpdateRange(0, kept * 16)
+    few.instanceMatrix.needsUpdate = true
+  }
+}
+
 export function dress(scene: T.Object3D, assets: T.Object3D[], shadow: ShadowMaker) {
   const [chips, can, bag, lamp] = assets
+  const followers: ((p: T.Vector3Like) => void)[] = []
   let seed = 191
   function random() {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
@@ -56,6 +108,7 @@ export function dress(scene: T.Object3D, assets: T.Object3D[], shadow: ShadowMak
   }
   grit.castShadow = grit.receiveShadow = true
   scene.add(grit)
+  followers.push(spare(scene, grit))
   chips.updateMatrixWorld(true)
   chips.traverse((o: Part) => {
     if (!o.isMesh) return
@@ -80,7 +133,11 @@ export function dress(scene: T.Object3D, assets: T.Object3D[], shadow: ShadowMak
     }
     litter.castShadow = litter.receiveShadow = true
     scene.add(litter)
+    followers.push(spare(scene, litter))
   })
+  return (p: T.Vector3Like) => {
+    for (const follow of followers) follow(p)
+  }
 }
 type Drop = {x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number}
 
