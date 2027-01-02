@@ -1,5 +1,7 @@
 import {createTrail, EXIT} from './trail.ts'
 import {record} from './travel.ts'
+import {sendAgain} from './picture.ts'
+import {PHONE} from '../src/phone.ts'
 import './journey.css'
 import type {Vector3} from 'three'
 import type {MeshBVH} from 'three-mesh-bvh'
@@ -69,6 +71,15 @@ export function createJourney(context: JourneyContext) {
         return null
       }))
   }
+  async function restore() {
+    if (PHONE && path && !net.street) {
+      path.dispose()
+      path = coming = null
+      part = 0
+    }
+    await sendAgain(context.lens.renderer)
+    path?.restored()
+  }
   function release() {
     trail.reset()
     player.useGround(context.bvh)
@@ -101,6 +112,7 @@ export function createJourney(context: JourneyContext) {
   return {
     step,
     prepare,
+    restore,
     exit: EXIT,
     get ready() {
       return !!path

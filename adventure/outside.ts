@@ -33,7 +33,8 @@ import type {Garden} from './garden.ts'
 import type {Earn} from './gutter.ts'
 import type {Lamps} from './lamps.ts'
 import type {Passage} from './passage.ts'
-import type {Pause, Rest, Sent, Slot, Tally} from './picture.ts'
+import {send} from './picture.ts'
+import type {Pause, Rest, Slot, Tally} from './picture.ts'
 import type {Company} from './pip.ts'
 import type {RaidEvent, RaidPhase, RoachActor} from './raiders.ts'
 import type {RoachArt} from './roach-art.ts'
@@ -367,16 +368,18 @@ async function build(
   const streetOrigin = new V(-2, 0.015, -7.5).add(ORIGIN).toArray()
   let kitchenMap = world.environment
   const roomYaw = world.environmentRotation.y
-  const cube = new T.WebGLCubeRenderTarget(LOOK.film, {type: T.HalfFloatType})
-  const filter = new T.PMREMGenerator(lens.renderer)
-  let streetMap: T.WebGLRenderTarget
-  try {
-    cube.fromEquirectangularTexture(lens.renderer, scene.environment!)
-    streetMap = filter.fromCubemap(cube.texture)
-  } finally {
-    cube.dispose()
-    filter.dispose()
+  const film = () => {
+    const cube = new T.WebGLCubeRenderTarget(LOOK.film, {type: T.HalfFloatType}),
+      filter = new T.PMREMGenerator(lens.renderer)
+    try {
+      cube.fromEquirectangularTexture(lens.renderer, scene.environment!)
+      return filter.fromCubemap(cube.texture)
+    } finally {
+      cube.dispose()
+      filter.dispose()
+    }
   }
+  let streetMap = film()
   undo.push(() => streetMap.dispose())
   await rest()
   const shadow = createSpiderContact(world)
@@ -752,12 +755,11 @@ async function build(
       for (const t of Object.values(m)) if (t?.isTexture && !t.isRenderTargetTexture) ready.add(t)
   })
   performance.mark?.('way: built')
-  let sent = 0
-  for (const t of ready) {
+  const loads = send(lens.renderer, ready)
+  for (const [i, load] of loads.entries()) {
     await rest()
-    lens.renderer.initTexture(t)
-    ;(t.userData as Sent).sent?.()
-    onPart(0.7 + (0.05 * ++sent) / ready.size)
+    load()
+    onPart(0.7 + (0.05 * (i + 1)) / loads.length)
   }
   const meshes = [scene, ...pip.parts].flatMap(drawables)
   let drawn = 0
@@ -826,6 +828,12 @@ async function build(
           street.road.spread(),
           scene,
         )
+    },
+    restored() {
+      const old = streetMap
+      streetMap = film()
+      if (world.environment === old.texture) world.environment = streetMap.texture
+      old.dispose()
     },
     exposure() {
       return T.MathUtils.lerp(1.48, 1.04, smoothstep(-p.z, -0.76, -0.22))

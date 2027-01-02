@@ -8,7 +8,7 @@ import {street, wet} from './road.ts'
 import {waterFX, dress} from './dressing.ts'
 import {tarmac} from './tarmac.ts'
 import {loadProbes, lightActors} from './probes.ts'
-import {picture} from '../picture.ts'
+import {picture, small} from '../picture.ts'
 import type {Rest, Size, Tally} from '../picture.ts'
 import type {Place} from '../raiders.ts'
 import type {Part} from './skin.ts'
@@ -43,8 +43,8 @@ interface StreetOptions {
 
 async function loadStreet(tally?: Tally) {
   const asset = (name: string) => new URL('street/' + name, document.baseURI).href
-  const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  const image = (name: string, size?: Size) => picture(asset(name), {flip: true, size, tally})
+  const gltf = small(new GLTFLoader()).setMeshoptDecoder(MeshoptDecoder)
+  const image = (name: string, size?: Size, most?: number) => picture(asset(name), {flip: true, size, most, tally})
   const model = async (name: string) => (await gltf.loadAsync(asset(name), tally?.(name))).scene
   const motion = async () => {
     const response = await fetch(asset('walk.bin'))

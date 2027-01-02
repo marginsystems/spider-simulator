@@ -6,6 +6,7 @@ import {clone} from 'three/addons/utils/SkeletonUtils.js'
 import {lit} from '../src/light.ts'
 import {createGait, SCALE, CENTER} from './roach-gait.ts'
 import {contactPatches} from './contact.ts'
+import {small} from './picture.ts'
 import {deform} from './street/skin.ts'
 import type {Closable} from './picture.ts'
 import type {RoachActor} from './raiders.ts'
@@ -18,7 +19,7 @@ type Source = {users: number; ready: Promise<RoachModel>}
 const sources = new Map<string, Source>()
 
 async function read(url: string): Promise<RoachModel> {
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const loader = small(new GLTFLoader()).setMeshoptDecoder(MeshoptDecoder)
   for (let attempt = 0; ; attempt++) {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 60000)

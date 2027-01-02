@@ -135,7 +135,7 @@ export async function createPassage(
     if (!r.ok) throw Error('Missing ' + n)
     return r
   }
-  const load = (n: string) => picture(asset(n), {tally})
+  const load = (n: string, most?: number) => picture(asset(n), {most, tally})
   const textures = {} as Scans
   const [model, atlas, probes, level] = await Promise.all([
     new GLTFLoader().loadAsync(asset('route.glb'), tally?.('route.glb')),
@@ -144,7 +144,7 @@ export async function createPassage(
     get('route.json').then(r => r.json() as Promise<Level>),
     ...Array.from(new Set(Object.values(floorMaps)), async name => {
       const maps = (textures[name] = (await Promise.all(
-        ['Diffuse', 'nor_gl', 'arm'].map(k => load(name + '/' + k + '.avif')),
+        ['Diffuse', 'nor_gl', 'arm'].map(k => load(name + '/' + k + '.avif', k === 'Diffuse' ? 2048 : 1024)),
       )) as Maps)
       maps[0].colorSpace = T.SRGBColorSpace
       for (const t of maps) {

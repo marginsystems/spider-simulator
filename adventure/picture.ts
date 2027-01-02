@@ -1,6 +1,9 @@
-import {FileLoader, Texture, TextureLoader} from 'three'
-import type {Loader} from 'three'
+import {FileLoader, ImageBitmapLoader, Texture, TextureLoader} from 'three'
+import type {Loader, WebGLRenderer} from 'three'
+import type {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {LOOK} from '../src/phone.ts'
+import {shrink} from './shrink.ts'
+import type {Order, Shrunk} from './shrink.ts'
 
 export type Tally = (name: string) => (event: ProgressEvent) => void
 export type Pause = () => Promise<void>
@@ -14,22 +17,46 @@ interface PictureOptions {
   flip?: boolean
   size?: Size | null
   whole?: boolean
+  most?: number
   tally?: Tally
 }
+type Again = () => Promise<ImageBitmap>
+type Card = Pick<WebGLRenderer, 'initTexture'>
 
 const agent = typeof navigator === 'undefined' ? '' : navigator.userAgent
+export const lanes = (n: number) => {
+  const ends = Array.from({length: n}, () => Promise.resolve())
+  let turn = 0
+  return <X>(work: () => Promise<X>) => {
+    const lane = turn++ % n,
+      run = ends[lane].then(work)
+    ends[lane] = run.then(
+      () => {},
+      () => {},
+    )
+    return run
+  }
+}
+const inTurn = lanes(2)
+const known = new WeakMap<object, Again>()
+const gone = new Map<Texture['source'], {again: Again; worn: Set<Texture>}>()
 const old =
   (/^((?!chrome|android).)*safari/i.test(agent) && Number(agent.match(/Version\/(\d+)/)?.[1] ?? 0) < 17) ||
   Number(agent.match(/Firefox\/(\d+)/)?.[1] ?? 98) < 98
+const able = typeof createImageBitmap !== 'undefined' && !old
 
 export async function picture(
   url: string,
-  {flip = false, size = null, whole = false, tally}: PictureOptions = {},
+  {flip = false, size = null, whole = false, most = 2048, tally}: PictureOptions = {},
 ): Promise<Texture> {
-  const file = (await (new FileLoader().setResponseType('blob') as Loader).loadAsync(url, tally?.(url))) as Blob
-  if (typeof createImageBitmap !== 'undefined' && !old)
+  const fetched = async (heard?: (event: ProgressEvent) => void) =>
+    (await (new FileLoader().setResponseType('blob') as Loader).loadAsync(url, heard)) as Blob
+  const file = await fetched(tally?.(url))
+  if (able)
     try {
-      return await unpacked(file, flip, size, whole)
+      if (!LOOK.from) return await unpacked(file, flip, size)
+      const open = (from: Blob) => shrunk({file: from, flip, most: whole ? Infinity : most, size})
+      return dressed(remember(await open(file), async () => open(await fetched())))
     } catch (e) {
       console.info('Unpacked in place instead:', (e as Error).message)
     }
@@ -58,44 +85,122 @@ function halved(image: HTMLImageElement) {
   g.drawImage(image, 0, 0, small.width, small.height)
   return small
 }
-async function unpacked(file: Blob, flip: boolean, size: Size | null, whole: boolean) {
-  const how: ImageBitmapOptions = {
+async function aside(order: Order) {
+  const {default: Shrinker} = await import('./shrinker.ts?worker&inline'),
+    worker = new Shrinker()
+  try {
+    return await new Promise<ImageBitmap>((done, failed) => {
+      worker.onerror = worker.onmessageerror = () => failed(new Error('The worker stopped'))
+      worker.onmessage = ({data: {image, why}}: MessageEvent<Shrunk>) => (image ? done(image) : failed(new Error(why)))
+      worker.postMessage(order)
+    })
+  } finally {
+    worker.terminate()
+  }
+}
+const shrunk = (order: Order) =>
+  inTurn(() =>
+    aside(order).catch((e: Error) => {
+      console.info('Unpacked beside the game:', e.message)
+      return shrink(order)
+    }),
+  )
+const dressed = (image: ImageBitmap) => Object.assign(new Texture(), {image, flipY: false, needsUpdate: true})
+function remember(image: ImageBitmap, open: Again) {
+  known.set(image, async () => remember(await open(), open))
+  return image
+}
+async function unpacked(file: Blob, flip: boolean, size: Size | null) {
+  const image = await createImageBitmap(file, {
     imageOrientation: flip ? 'flipY' : 'none',
     premultiplyAlpha: 'none',
     colorSpaceConversion: 'none',
-  }
-  let image = await createImageBitmap(file, how)
+  })
   try {
     check(image, size)
-    if (LOOK.from && !whole) {
-      const {width, height} = image,
-        full = image
-      image = await createImageBitmap(full, {
-        ...how,
-        imageOrientation: 'none',
-        resizeWidth: width / 2,
-        resizeHeight: height / 2,
-        resizeQuality: 'high',
-      })
-      full.close()
-    }
   } catch (e) {
     image.close()
     throw e
   }
-  const texture = Object.assign(new Texture(), {image, flipY: false, needsUpdate: true})
-  if (!LOOK.from)
-    texture.userData.sent = () => {
-      const still = new Image(),
-        from = URL.createObjectURL(file)
-      still.onload = () => {
-        URL.revokeObjectURL(from)
-        if (texture.image !== image) return
-        texture.image = still
-        texture.flipY = flip
-        image.close()
-      }
-      still.src = from
+  const texture = dressed(image)
+  texture.userData.sent = () => {
+    const still = new Image(),
+      from = URL.createObjectURL(file)
+    still.onload = () => {
+      URL.revokeObjectURL(from)
+      if (texture.image !== image) return
+      texture.image = still
+      texture.flipY = flip
+      image.close()
     }
+    still.src = from
+  }
   return texture
+}
+
+class SmallPictures extends ImageBitmapLoader {
+  override load(
+    url: string,
+    onLoad?: (image: ImageBitmap) => void,
+    _onProgress?: (event: ProgressEvent) => void,
+    onError?: (error: unknown) => void,
+  ) {
+    void (async () => {
+      const file = await (await fetch(url)).blob(),
+        open = () => shrunk({file, flip: false, most: 1024, size: null})
+      return remember(await open(), open)
+    })().then(onLoad, onError)
+  }
+}
+export function small(loader: GLTFLoader) {
+  return LOOK.from && able
+    ? loader.register(parser => {
+        parser.textureLoader = new SmallPictures()
+        return {name: 'small pictures'}
+      })
+    : loader
+}
+
+export function send(card: Card, textures: Iterable<Texture>) {
+  const shared = new Map<Texture['source'], Set<Texture>>()
+  for (const t of textures) shared.set(t.source, (shared.get(t.source) ?? new Set()).add(t))
+  return [...shared.values()].map(worn => () => {
+    for (const t of worn) {
+      card.initTexture(t)
+      ;(t.userData as Sent).sent?.()
+    }
+    letGo(worn)
+  })
+}
+function letGo(worn: Set<Texture>) {
+  const [first] = worn,
+    image = first.image as ImageBitmap | null,
+    again = image && known.get(image)
+  if (!again) return
+  const {source} = first
+  gone.set(source, {again, worn})
+  for (const t of worn)
+    t.addEventListener('dispose', function left() {
+      t.removeEventListener('dispose', left)
+      worn.delete(t)
+      if (!worn.size && gone.get(source)?.worn === worn) gone.delete(source)
+    })
+  first.image = null
+  image.close()
+}
+export async function sendAgain(card: Card) {
+  await Promise.all(
+    [...gone.values()].map(async ({again, worn}) => {
+      const image = await again(),
+        [first] = worn
+      if (!first) return image.close()
+      first.image = image
+      for (const t of worn) {
+        t.needsUpdate = true
+        card.initTexture(t)
+      }
+      first.image = null
+      image.close()
+    }),
+  )
 }
