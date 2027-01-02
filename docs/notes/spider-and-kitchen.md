@@ -584,6 +584,7 @@ What the code of the animal, the flies, the camera, the light and the room does 
 - One shadow map covers the whole table, and a close one follows the animal so that every hair shows.
 - `reach`: in a portrait the close map covers only the animal. In play it covers its surroundings.
 - `rise`: `towards` points at the sun, `look` has the size of both maps.
+- `turn` aims the close map along the sun of the street while the player is outside, so that the fine shadow of the legs falls the same way as the coarse one. `null` aims it back at the kitchen window.
 - The depth of the first map goes from over the ceiling to the far corner of the floor. Whatever lies before or behind that counts as sunlit for three.js.
 - `follow`: the close map moves by whole texels, so the edges of shadows stand still while it does.
 

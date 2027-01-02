@@ -70,7 +70,9 @@ test('shipped garden geometry clears the path, Pip and the walker lanes', async 
         p.applyMatrix4(m)
         if (!Number.isFinite(p.lengthSq())) assert.fail('Invalid vertex in ' + o.name)
         if (p.y > 0 && p.y < 0.035 && p.z >= 0.115 && p.z <= 0.45) edge = Math.min(edge, Math.abs(p.x))
-        if (p.y < 0.2 && p.z < -0.3) {
+        if (p.y < 0.2 && p.z < -0.3 && o.isInstancedMesh && m.elements[12] < -0.1 && m.elements[13] > 0.06) {
+          if (p.z > -2.06 || p.z < -2.32 || p.y < 0.06) assert.fail('Kerb planting out of bounds ' + p.toArray())
+        } else if (p.y < 0.2 && p.z < -0.3) {
           if (p.x > 0.275) {
             if (p.z >= -1.65 || p.z <= -2.25) assert.fail('Gutter planting out of bounds ' + p.toArray())
           } else {
