@@ -378,6 +378,10 @@ What each tool does, the command that runs it, and what the tests protect, as fa
 
 - The first half minute decides whether someone stays, so a beginner needs a fly in sight and a catch soon.
 
+## `test/bent.ts`
+
+- `bend` takes the palette out of the patched shader of a body and bends its corners the way the shader does. The tests of the walkers and the roaches compare that with the rig.
+
 ## `test/brawler.test.ts`
 
 - A rival that was hit fights back on the real table: it finds its foe, can be dodged and never gets lost.
