@@ -11,8 +11,9 @@ import {itinerary} from './street/traffic.ts'
 import {standStill} from './standstill.ts'
 import soles from './street/soles.json' with {type: 'json'}
 import {ORIGIN} from './world.ts'
+import {bend} from '../test/bent.ts'
 import type {WalkerSample, WalkerShape} from './street/footfalls.ts'
-import type {Part, Skinned, Solid} from './street/skin.ts'
+import type {Part, Skinned} from './street/skin.ts'
 
 async function data(name: string) {
   const b = await readFile(new URL('static/street/' + name, import.meta.url))
@@ -36,25 +37,6 @@ async function fixtures(t: TestContext) {
 }
 const point = new T.Vector3(),
   expected = new T.Vector3()
-const rest = new T.Vector3(),
-  weighted = new T.Vector3(),
-  transform = new T.Matrix4()
-
-type Patched = {vertexShader: string; fragmentShader: string; uniforms: {walkPose?: T.IUniform<Float32Array>}}
-
-function paletteFor(part: Solid) {
-  const read = (material: T.Material, source: {vertexShader: string; fragmentShader: string}) => {
-    const shader: Patched = {vertexShader: source.vertexShader, fragmentShader: source.fragmentShader, uniforms: {}}
-    ;(material.onBeforeCompile as (shader: Patched) => void)(shader)
-    assert.match(shader.vertexShader, /mat4 pose=/)
-    assert.match(shader.vertexShader, /transformed=\(pose\*vec4\(transformed,1\.\)\)\.xyz/)
-    return shader.uniforms.walkPose!.value
-  }
-  const palette = read(part.material, T.ShaderLib.standard)
-  assert.equal(palette, read(part.customDepthMaterial!, T.ShaderLib.depth))
-  assert.ok(palette.length <= 39 * 16)
-  return palette
-}
 
 test('walkers draw both shoes and a complete posed body on the translated street', async t => {
   const [cast, shoes] = await fixtures(t)
@@ -84,7 +66,7 @@ test('walkers draw both shoes and a complete posed body on the translated street
       actor.traverseVisible((o: Part) => {
         if (o.name === 'Sole contact') {
           contacts++
-          assert.ok(Math.abs(o.getWorldPosition(point).y - ORIGIN.y - 0.00018) < 1e-6)
+          assert.ok(Math.abs(point.setFromMatrixPosition(o.matrixWorld).y - ORIGIN.y - 0.00018) < 1e-6)
         }
         if (!o.isMesh || !o.name.endsWith(' posed')) return
         assert.ok(!o.isSkinnedMesh && o.castShadow && o.receiveShadow)
@@ -92,23 +74,14 @@ test('walkers draw both shoes and a complete posed body on the translated street
           source = actor.getObjectByName(name) as Skinned
         parts.add(name)
         const {attributes, index, drawRange} = o.geometry
-        const palette = attributes.walkJoints && paletteFor(o)
+        const bent = attributes.walkJoints && bend(o)
         assert.equal((attributes.position as T.BufferAttribute).usage, T.StaticDrawUsage)
         if (name === 'Footwear') soles++
         const end = Math.min(index!.count, drawRange.start + drawRange.count)
         for (let j = drawRange.start; j < end; j += name === 'Footwear' ? 1 : 31) {
           const i = index!.getX(j)
-          point.fromBufferAttribute(attributes.position, i)
-          if (palette) {
-            rest.copy(point)
-            point.set(0, 0, 0)
-            for (let k = 0; k < 4; k++) {
-              const slot = attributes.walkJoints.getComponent(i, k)
-              const weight = attributes.walkWeights.getComponent(i, k)
-              transform.fromArray(palette, slot * 16)
-              point.addScaledVector(weighted.copy(rest).applyMatrix4(transform), weight)
-            }
-          }
+          if (bent) bent(i, point)
+          else point.fromBufferAttribute(attributes.position, i)
           point.applyMatrix4(o.matrixWorld)
           if (name === 'Footwear') low = Math.min(low, point.y - ORIGIN.y)
           if (name === 'Head') high = Math.max(high, point.y - ORIGIN.y)

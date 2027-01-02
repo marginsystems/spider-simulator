@@ -146,6 +146,7 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - `walled`: water behind the far curb, or behind the house wall or the cupboard beside their openings, needs no mirror. The walls are taken a little smaller and the openings a little larger than `route.py` builds them. The lines of sight to the four corners bound all others where they cross a wall.
 - `crop`: only the part of the mirror under visible water is drawn, with room for the largest shift a wave can cause (0.1 of the picture for the water indoors). The mirror is upside down. A box that reaches behind the lens is cut off at the near plane first.
 - `cull`: what lies outside that part of the mirror is not drawn into it. The lens of the mirror stays as it is, because the hairs take their width from it.
+- The mirror is the first picture of a frame, and nothing moves between it and the main one. So `reflect` works out all world matrices once for both. It tells whether it drew anything, and `src/lens.ts` goes by that (`settled`).
 
 ## `adventure/outside.ts`
 
@@ -249,13 +250,13 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - The model has a 60 s timeout, because it shares the line with everything else out there and on a slow one that takes a while.
 - `borrow`: room joins that overlap share the download and the textures. Each live insect has its own skeleton, mixer and material. The source is disposed only once.
 - `anisotropy` is set to 16. The renderer clamps it to what the hardware can do.
-- All passes draw the walkers' posed mesh (`deform`). The original skeleton still drives the gait and the jaws, but the renderer gets final local vertices, with the street offset applied once by their parent.
+- The roaches are bent on the graphics card like the walkers (`ownSkin`). The original skeleton still drives the gait and the jaws. Bending both on the processor took 4 ms of every frame and sent 1.3 MB of corners.
 - IK reads the skinned vertices in world space. The contact patches share the actor's translated parent, so their offsets must stay local.
-- The loading draw sees empty dynamic buffers. So the bounds are taken from the actual first pose, times 1.35 for the stride and the moving antennae.
+- `reach`: the corners in the file are not where the roach is drawn. So the bounds are taken from the actual first pose, times 1.35 for the stride and the moving antennae.
 
 ## `adventure/roach-art.test.ts`
 
-- The test first asks for bounds before any patrol is active, as the warm-up does.
+- The bounds must be there before any patrol is active, because the warm-up draws the roaches first.
 - The jaw checks run with zero time and zero speed. That freezes the authored gait and the world transform and isolates the reaction.
 - Turning back to the spawn heading while hidden is not a footstep: the six feet must be planted the same on respawn.
 
@@ -294,7 +295,7 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 ## `adventure/standstill.ts`
 
 - three.js works out the world matrix of every object in every pass. What never moves is left out of that (`matrixWorldAutoUpdate`), and a switched off `matrixAutoUpdate` is the sign for it.
-- Whatever writes its own `matrix` each frame carries the same sign. It has to write `matrixWorld` as well, or it stays where it was when the way down was built. `walkerSkin`, `poseShoes` and `deform` do. All walkers and both roaches once stood on one spot for that reason, so their tests run `standStill` before they look.
+- Whatever writes its own `matrix` each frame carries the same sign. It has to write `matrixWorld` as well, or it stays where it was when the way down was built. `walkerSkin`, `ownSkin` and `poseShoes` do. All walkers and both roaches once stood on one spot for that reason, so their tests run `standStill` before they look.
 
 ## `adventure/still-shade.ts`
 
@@ -371,6 +372,7 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - `present` recycles a walker only after the whole body has cleared the lens. The reflection has the same footprint, mirrored across the pavement, so the box reaches as far down as up.
 - `present` tests the original lane bounds in stage space, including the reflected feet.
 - `present` culls with the camera's actual frustum, for portrait and landscape. Euler Y cannot be used: orbiting can face back toward the curb while it is near zero. The camera projection matrix is already updated when FOV or viewport changes, so `present` does not call `camera.updateProjectionMatrix()` every frame.
+- `settle` works out the matrices of a walker once it is posed. Anywhere else `updateMatrixWorld` stops at the walker, or three.js would do the same work again for every picture.
 - Both contact patches stay with their copy of a walker, even on the far side of the crossing or at the wrap seam between repeated walkers.
 - A step has two impacts: the heel strike, then the pressure wave when the forefoot comes down (`roll`).
 - The landing forecast inverts the same distance curve (`travel`), to account for a changing pace.
@@ -426,10 +428,6 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - `pair` makes one real scan into two feet in one skinned draw and keeps the source UVs and normals. Mirroring one axis also reverses the winding of every face, so the index is swapped back.
 - `finishes`: material overrides are in the millimetre frame of the unmirrored scan. The tread and the wear in the photographed rubber are kept.
 
-## `adventure/street/skin.ts`
-
-- `deform` resolves the rig once per pose. The main, reflected and shadow passes all use the same vertex buffers, with the parent translation applied once.
-
 ## `adventure/street/tarmac.ts`
 
 - Adds to the road shader what the surfaces of the kitchen already have. One texel of the asphalt scan is a quarter of a millimetre, so small stones and sand are drawn on top near the lens. Each size fades before it can shimmer, and water covers both.
@@ -453,6 +451,8 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - The same animated walker can appear twice across the street's wrap seam.
 - The palette has room for 16 joints or for 39, so that all garments share two shader programs. Each number of its own would be one more program for the graphics card to build.
 - Hair and eyes follow a single bone and need no palette.
+- `walkerSkin` clones the material. `ownSkin` is for a body that has its own one already, like the shell of a roach with its colours and its light, and can be disposed.
+- Nothing is drawn on the bones of such a body, so they are hidden. Their matrices are still worked out, but three.js no longer visits them in every pass to see what to draw. They were 520 of the 1,315 objects at the curb.
 
 ## `adventure/art.py`
 

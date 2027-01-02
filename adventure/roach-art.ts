@@ -8,7 +8,7 @@ import {createGait, SCALE, CENTER} from './roach-gait.ts'
 import {contactPatches} from './contact.ts'
 import {small} from './picture.ts'
 import {withMeshopt} from '../src/world.ts'
-import {deform} from './street/skin.ts'
+import {ownSkin} from './street/walker-skin.ts'
 import type {Closable} from './picture.ts'
 import type {RoachActor} from './raiders.ts'
 import type {Part, Skinned} from './street/skin.ts'
@@ -97,6 +97,16 @@ function shell(source: T.MeshStandardMaterial) {
   return m
 }
 
+function reach(body: Skinned) {
+  const box = new T.Box3(),
+    corner = new T.Vector3()
+  for (let i = 0; i < body.geometry.attributes.position.count; i += 7)
+    box.expandByPoint(body.getVertexPosition(i, corner))
+  const sphere = box.getBoundingSphere(new T.Sphere())
+  sphere.radius *= 1.35
+  return sphere
+}
+
 function raider({scene, clip}: RoachModel, index: number, stage: T.Object3D) {
   const root = new T.Group(),
     model = clone(scene)
@@ -108,12 +118,12 @@ function raider({scene, clip}: RoachModel, index: number, stage: T.Object3D) {
   body.material = shell(body.material)
   body.castShadow = body.receiveShadow = true
   const gait = createGait(model, body, clip, index)
-  const pose = deform(body)
-  const drawn = pose.mesh
-  let placed = false
   const shadow = contactPatches(stage, 9),
     center = new T.Vector3()
   root.add(model)
+  gait.update(0, 0, 0)
+  body.boundingSphere = reach(body)
+  const skin = ownSkin(body)
   function update(dt: number, actor: RoachActor | undefined, origin: T.Vector3) {
     root.visible = !!actor?.visible && actor.phase !== 'away'
     if (!root.visible) {
@@ -125,12 +135,7 @@ function raider({scene, clip}: RoachModel, index: number, stage: T.Object3D) {
     root.position.set(x, y, z)
     root.rotation.y = yaw
     gait.update(dt, speed, origin.y + y, actor)
-    pose()
-    if (!placed) {
-      drawn.geometry.computeBoundingSphere()
-      drawn.geometry.boundingSphere!.radius *= 1.35
-      placed = true
-    }
+    skin.pose()
     shadow.mesh.count = 0
     for (let j = -1; j <= 1; j++) {
       center.set(0, 0, j * 0.0105).applyMatrix4(root.matrix)
@@ -146,9 +151,8 @@ function raider({scene, clip}: RoachModel, index: number, stage: T.Object3D) {
     root.removeFromParent()
     gait.dispose()
     shadow.dispose()
-    drawn.geometry.dispose()
+    skin.dispose()
     body.skeleton.dispose()
-    body.material.dispose()
   }
   return {root, update, dispose}
 }

@@ -233,6 +233,7 @@ What the code of the animal, the flies, the camera, the light and the room does 
 - Non-overlapping half-res `HalfFloatType` targets are aliased: `mSoft` and `mBokeh` share one `scratch` target, and the `mips` downsample reads `pre` before `mBokeh` so `mFill` writes the finished bokeh back into `pre` (bound as `mEnd.uniforms.bokeh`) with zero read-write feedback loops, freeing 2 half-res render targets (15 total).
 - The view through its eyes: six wide eyes give a soft picture in which anything that moves lights up. Two big eyes are sharp, five degrees across, and free to wander.
 - The grain at the end is just enough to hide banding, and it stands still.
+- `settled`: the mirror of the same frame has worked out all world matrices already, so this picture does not do it again.
 - `stale`: a new size empties the canvas. So it is only taken on right before drawing, or the player would see the canvas black.
 - `size` is asked for on the way to a `render`, so it takes on a new size too.
 - `still` draws one picture of w by h, or as near to that as a phone can go: on a phone it never takes more memory than the window does. `draw` gets the real size. Call it right before a frame, which then takes the window's own size again in the same go.

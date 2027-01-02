@@ -54,7 +54,7 @@ function animateMaterial(material: T.Material, palette: Float32Array) {
   }
 }
 
-function prepare(part: Skinned): PreparedSkin {
+function prepare(part: Skinned, material = part.material.clone()): PreparedSkin {
   const joints: number[] = [],
     slots = new Map<number, number>()
   const source = part.geometry,
@@ -67,8 +67,7 @@ function prepare(part: Skinned): PreparedSkin {
       if (!slots.has(bone)) slots.set(bone, joints.push(bone) - 1)
       ids[i * 4 + k] = slots.get(bone)!
     }
-  const geometry = new T.BufferGeometry(),
-    material = part.material.clone()
+  const geometry = new T.BufferGeometry()
   geometry.setIndex(source.index)
   for (const [key, attr] of Object.entries(source.attributes)) {
     if (key !== 'skinWeight' && key !== 'skinIndex') geometry.setAttribute(key, attr)
@@ -84,19 +83,18 @@ function prepare(part: Skinned): PreparedSkin {
   return {geometry, material, depth, joints, palette}
 }
 
-export function walkerSkin(part: Skinned) {
-  if (!prepared.has(part.material)) prepared.set(part.material, prepare(part))
-  const {geometry, material, depth, joints, palette} = prepared.get(part.material)!
+function wear(part: Skinned, {geometry, material, depth, joints, palette}: PreparedSkin) {
   const mesh = new T.Mesh(geometry, material),
     matrix = new T.Matrix4()
   mesh.name = part.name + ' posed'
-  mesh.userData.pedestrian = true
+  mesh.userData.pedestrian = part.userData.pedestrian
   mesh.castShadow = mesh.receiveShadow = true
   if (depth) mesh.customDepthMaterial = depth
   mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false
   part.visible = false
   part.parent!.add(mesh)
   const {bones, boneInverses} = part.skeleton
+  for (const bone of bones) bone.visible = false
   return () => {
     mesh.matrix.copy(part.matrix)
     for (let i = 0; i < joints.length; i++) {
@@ -109,5 +107,22 @@ export function walkerSkin(part: Skinned) {
       else mesh.matrix.multiply(matrix)
     }
     mesh.matrixWorld.multiplyMatrices(mesh.parent!.matrixWorld, mesh.matrix)
+  }
+}
+
+export function walkerSkin(part: Skinned) {
+  if (!prepared.has(part.material)) prepared.set(part.material, prepare(part))
+  return wear(part, prepared.get(part.material)!)
+}
+
+export function ownSkin(part: Skinned) {
+  const skin = prepare(part, part.material)
+  return {
+    pose: wear(part, skin),
+    dispose() {
+      skin.geometry.dispose()
+      skin.material.dispose()
+      skin.depth?.dispose()
+    },
   }
 }

@@ -6,6 +6,7 @@ import {createRoachArt} from './roach-art.ts'
 import {createRaid} from './raiders.ts'
 import {standStill} from './standstill.ts'
 import {ORIGIN} from './world.ts'
+import {bend} from '../test/bent.ts'
 import type {RaidPhase} from './raiders.ts'
 import type {Part, Skinned, Solid} from './street/skin.ts'
 
@@ -41,7 +42,7 @@ test('both visible shell meshes follow the shipped rig in the translated street'
   scene.add(stage)
   standStill(scene)
   stage.traverse((o: Part) => {
-    if (o.name.endsWith(' posed')) (o as Solid).geometry.computeBoundingSphere()
+    if (o.name.endsWith(' posed')) assert.ok((o as Solid).geometry.boundingSphere, 'bounds before the first patrol')
   })
   const p = new T.Vector3(),
     expected = new T.Vector3(),
@@ -81,15 +82,15 @@ test('both visible shell meshes follow the shipped rig in the translated street'
         new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
       )
       assert.ok(frustum.intersectsObject(mesh))
+      assert.equal(g.attributes.tangent, rig.geometry.attributes.tangent)
+      const bent = bend(mesh)
       bounds.makeEmpty()
       for (let i = 0; i < g.attributes.position.count; i += 17) {
         rig.getVertexPosition(i, expected).applyMatrix4(rig.matrixWorld)
-        p.fromBufferAttribute(g.attributes.position, i)
-        assert.ok(g.boundingSphere!.containsPoint(p))
+        assert.ok(g.boundingSphere!.containsPoint(bent(i, p)))
         p.applyMatrix4(mesh.matrixWorld)
         if (p.distanceTo(expected) > 0.00001) assert.fail('street transform applied twice')
         bounds.expandByPoint(p.sub(center))
-        assert.equal(g.attributes.tangent.getW(i), rig.geometry.attributes.tangent.getW(i))
       }
       assert.ok(bounds.min.y > -0.0001 && bounds.min.y < 0.002 && bounds.max.y > 0.008)
       assert.ok(bounds.max.x > 0.011 && bounds.min.x < -0.011)
