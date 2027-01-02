@@ -1760,7 +1760,9 @@ function survive(canvas: HTMLCanvasElement) {
       cam.dawn = game.still = 0
       eyesight?.forget()
       lens.forget()
-      room?.picture()
+      const film = () => room?.picture()
+      if (journey) journey.indoors(film)
+      else film()
     },
     onStuck: stuck,
   })

@@ -198,7 +198,7 @@ Facts and reasons behind the page, the rules of a round, the saves, the loading 
 
 ### Start and recovery
 
-- A graphics reset wipes every picture on the card. The game waits (`steady`: nothing may be drawn before the pictures are back), then takes them again and fades back in. `room.picture()` comes last: if it fails, the round still goes on.
+- A graphics reset wipes every picture on the card. The game waits (`steady`: nothing may be drawn before the pictures are back), then takes them again and fades back in. `room.picture()` comes last: if it fails, the round still goes on. Away from the table it needs the kitchen's light back for a moment, see `indoors` in `adventure/threshold.ts`.
 - `mark` writes `boot: ` performance marks for `tools/start-time.ts`.
 - `software(...)`: without the graphics card loading alone takes minutes, so that is said right away.
 - `start` order: first the spider, alone, on a level bit of nothing. Then the kitchen, built out of sight: its shapes come first and are put together while the driver is still busy with the spider. While the pictures are on their way, all shaders are built and everything is drawn once where nobody sees it.

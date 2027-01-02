@@ -8,7 +8,6 @@ import {ORIGIN} from './world.ts'
 import {createPip, NEST} from './pip.ts'
 import {LOOK} from '../src/phone.ts'
 import {caster, compileView, drawables, slices} from '../src/warmup.ts'
-import {field} from '../src/light.ts'
 import {disposeScene} from '../src/lifecycle.ts'
 import {createRoachArt} from './roach-art.ts'
 import {createStreet} from './street/index.ts'
@@ -16,7 +15,8 @@ import {waterView} from './optics.ts'
 import {createStillShade} from './still-shade.ts'
 import {standStill} from './standstill.ts'
 import {createSpiderContact} from './contact.ts'
-import {createPassage, illuminate} from './passage.ts'
+import {createThreshold} from './threshold.ts'
+import {createPassage} from './passage.ts'
 import {createGarden} from './garden.ts'
 import {constrain, letter, hemCrossed, inDrain} from './travel.ts'
 import {WAIT} from './trail.ts'
@@ -325,7 +325,6 @@ async function build(
     checkpoint = 0,
     hurt = 0,
     skipUntil = 0,
-    lit: 'kitchen' | 'pipes' | 'street' | null = null,
     returning = false
   const collect = scavenger(scene, book, ctx)
   const reunited = book.far >= 7
@@ -351,27 +350,7 @@ async function build(
       toast('Roach bite · −1 HP', true, 1150)
     }
   }
-  const kitchen: Parameters<typeof illuminate> = [
-    field.probeA.value,
-    field.probeB.value,
-    field.probeOrigin.value.toArray(),
-    field.probeStep.value.toArray(),
-    field.probeCount.value.toArray(),
-    field.probeRange.value,
-  ]
-  const sunlight = sun.position.clone().sub(sun.target.position).normalize()
-  const outDir = street.sun.position.clone().normalize(),
-    lightDir = new V()
-  undo.push(() => daylight.turn(null))
-  const closeDir = new V()
-  const originalColor = sun.color.clone(),
-    kitchenTarget = sun.target.position.clone()
-  const backdrop = world.background,
-    skyYaw = world.backgroundRotation.y
   const mirrorHidden = [street.road.plane, ...path.hidden]
-  const streetOrigin = new V(-2, 0.015, -7.5).add(ORIGIN).toArray()
-  let kitchenMap = world.environment
-  const roomYaw = world.environmentRotation.y
   const film = () => {
     const cube = new T.WebGLCubeRenderTarget(LOOK.film, {type: T.HalfFloatType, depthBuffer: false}),
       filter = new T.PMREMGenerator(lens.renderer)
@@ -385,61 +364,20 @@ async function build(
       scene.environment?.dispose()
     }
   }
-  let streetMap = film()
-  undo.push(() => streetMap.dispose())
+  const threshold = createThreshold({
+    world,
+    kitchen: ctx.kitchen,
+    outdoors: scene,
+    street,
+    path,
+    daylight,
+    shade,
+    film,
+  })
+  undo.push(threshold.dispose)
   await rest()
   const shadow = createSpiderContact(world)
   undo.push(shadow.dispose)
-  let indoorPower: number | null = null,
-    exterior = false
-  function light() {
-    const amount = smoothstep(-p.z, -0.58, -0.16)
-    const outside = amount > 0.01
-    if (outside !== exterior) {
-      exterior = outside
-      if (outside) kitchenMap = world.environment
-      world.environment = outside ? streetMap.texture : kitchenMap
-      world.environmentRotation.y = outside ? scene.environmentRotation.y : roomYaw
-      world.background = outside ? scene.background : backdrop
-      world.backgroundRotation.y = outside ? scene.backgroundRotation.y : skyYaw
-      world.backgroundIntensity = outside ? scene.backgroundIntensity : (world.userData as {sky: number}).sky
-    }
-    const zone = p.y > 0.17 && p.z > 1.65 ? 'kitchen' : p.z > 0.126 || p.z < -1.73 ? 'pipes' : 'street'
-    if (zone !== lit) {
-      lit = zone
-      if (zone === 'kitchen') illuminate(...kitchen)
-      else if (zone === 'pipes') path.activate()
-      else
-        illuminate(
-          street.probes.streetDirection.value,
-          street.probes.streetColor.value,
-          streetOrigin,
-          [0.125, 0.25, 0.25],
-          [33, 9, 33],
-          1,
-        )
-    }
-    if (indoorPower === null && p.y < 0.25) indoorPower = sun.intensity
-    world.environmentIntensity = T.MathUtils.lerp(1, scene.environmentIntensity, amount)
-    daylight.turn(
-      indoorPower !== null && amount > 0 ? closeDir.lerpVectors(sunlight, outDir, amount).normalize() : null,
-    )
-    street.hemi.intensity = 0.59 * amount
-    if (indoorPower !== null) {
-      lightDir.lerpVectors(sunlight, outDir, amount).normalize()
-      const follows = smoothstep(0.55 - p.y, 0, 0.48)
-      sun.target.position.lerpVectors(kitchenTarget, player.pos, follows)
-      shade.settle(sun.target.position, lightDir, follows === 1)
-      sun.position.copy(sun.target.position).addScaledVector(lightDir, 2.2)
-      sun.color.lerpColors(originalColor, street.sun.color, amount)
-      sun.intensity = T.MathUtils.lerp(indoorPower, street.sun.intensity, amount)
-      sun.shadow.needsUpdate = true
-      if (p.y > 0.66) {
-        indoorPower = null
-        shade.rest()
-      }
-    }
-  }
   function surroundings(dt: number, frame: StreetFrame) {
     local()
     street.stage.visible = p.z < 1.58
@@ -448,7 +386,7 @@ async function build(
     visitors(dt, frame.players)
     pip.update(dt, ctx, frame)
     if (p.z < 1.62) roaches.update(dt, frame.actors)
-    if (p.y < 0.6 || indoorPower !== null || lit !== 'kitchen') light()
+    threshold.update(player.pos)
     if (p.y < 0.24) {
       water.fit()
       path.update(frame.time, p, camera)
@@ -839,11 +777,9 @@ async function build(
         )
       )
     },
+    indoors: threshold.indoors,
     async restored(goesOn = () => {}) {
-      const old = streetMap
-      streetMap = film()
-      if (world.environment === old.texture) world.environment = streetMap.texture
-      old.dispose()
+      threshold.renew()
       try {
         const swapped = await street.restoreSky()
         goesOn()
