@@ -82,6 +82,7 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - The lower margins of the hammocks are threaded together so that the sides grip the asphalt.
 - Leaves use `alphaTest` and `alphaToCoverage` instead of transparency. That avoids sorting overlapping fronds, and MSAA softens the edge.
 - The clusters along the damp wall are the same scanned stone as the other rocks.
+- Ferns grow in small groups on top of the far kerb and in the beds beyond both trees, where the walls stood bare. None of them stands where the way leads.
 
 ## `adventure/garden.test.ts`
 
@@ -414,6 +415,13 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 ## `adventure/street/skin.ts`
 
 - `deform` resolves the rig once per pose. The main, reflected and shadow passes all use the same vertex buffers, with the parent translation applied once.
+
+## `adventure/street/tarmac.ts`
+
+- Adds to the road shader what the surfaces of the kitchen already have. One texel of the asphalt scan is a quarter of a millimetre, so small stones and sand are drawn on top near the lens. Each size fades before it can shimmer, and water covers both.
+- A broad, faint variation breaks up the repeat of the scan, which comes back every metre.
+- `blockers` are the body and feet of the spider, as on the table. They take ambient light off the road under it. Only fragments within 4 cm look at them.
+- Dust gathers at the foot of the far kerb (z = -2.1155), and the corner between road and kerb is darker.
 
 ## `adventure/street/traffic.ts`
 

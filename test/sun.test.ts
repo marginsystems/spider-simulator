@@ -47,3 +47,20 @@ test('it stays on the animal, and leaves the point it is given alone', () => {
   s.follow(p, 0.13)
   assert.equal(s.close.shadow.camera.right, 0.13)
 })
+test('the close shadow turns with the sun outside and back again', () => {
+  const s = risen(),
+    p = new Vector3(0.4, -0.75, -3),
+    other = new Vector3(-0.4, 0.6, -0.7).normalize(),
+    way = () => s.close.position.clone().sub(s.close.target.position).normalize()
+  s.turn(other)
+  s.follow(p, 0.13)
+  assert.ok(way().distanceTo(other) < 1e-6)
+  const spot = p.clone().add(new Vector3(0.01, 0, 0.01)),
+    from = texel(s, spot)
+  s.follow(p.clone().add(new Vector3(0.0031, 0, 0.0017)), 0.13)
+  const to = texel(s, spot)
+  for (const k of [0, 1]) assert.ok(Math.abs(to[k] - from[k] - Math.round(to[k] - from[k])) < 0.01)
+  s.turn(null)
+  s.follow(p, 0.13)
+  assert.ok(way().distanceTo(DIR) < 1e-6)
+})

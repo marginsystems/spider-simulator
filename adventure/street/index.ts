@@ -6,6 +6,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {crowd, shadows} from './crowd.ts'
 import {street, wet} from './road.ts'
 import {waterFX, dress} from './dressing.ts'
+import {tarmac} from './tarmac.ts'
 import {loadProbes, lightActors} from './probes.ts'
 import {picture} from '../picture.ts'
 import type {Rest, Size, Tally} from '../picture.ts'
@@ -103,6 +104,7 @@ export async function createStreet({
   if (!hemi.parent) stage.add(hemi)
   const origin = new T.Vector3()
   const road = street(stage, ground, reflection)
+  tarmac(road.plane.material)
   const shadow = shadows(stage)
   const drops = waterFX(stage)
   await rest()

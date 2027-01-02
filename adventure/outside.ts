@@ -357,6 +357,8 @@ async function build(
   const sunlight = sun.position.clone().sub(sun.target.position).normalize()
   const outDir = street.sun.position.clone().normalize(),
     lightDir = new V()
+  undo.push(() => daylight.turn(null))
+  const closeDir = new V()
   const originalColor = sun.color.clone(),
     kitchenTarget = sun.target.position.clone()
   const backdrop = world.background,
@@ -410,6 +412,9 @@ async function build(
     }
     if (indoorPower === null && p.y < 0.25) indoorPower = sun.intensity
     world.environmentIntensity = T.MathUtils.lerp(1, scene.environmentIntensity, amount)
+    daylight.turn(
+      indoorPower !== null && amount > 0 ? closeDir.lerpVectors(sunlight, outDir, amount).normalize() : null,
+    )
     street.hemi.intensity = 0.59 * amount
     if (indoorPower !== null) {
       lightDir.lerpVectors(sunlight, outDir, amount).normalize()

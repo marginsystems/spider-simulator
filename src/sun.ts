@@ -10,6 +10,7 @@ export function createSun() {
   const sun = new DirectionalLight(0xffffff, 1),
     close = new DirectionalLight(0x000000, 1),
     dir = new Vector3(),
+    home = new Vector3(),
     side = new Vector3(),
     top = new Vector3()
   let half = 0,
@@ -23,14 +24,18 @@ export function createSun() {
     close.shadow.intensity = CLOSE.soft(half)
     close.shadow.normalBias = half * 0.0009
   }
+  function aim(towards: Vector3) {
+    dir.copy(towards)
+    side.crossVectors(UP, dir).normalize()
+    top.crossVectors(dir, side)
+  }
   return {
     sun,
     close,
     lights: [sun, sun.target, close, close.target],
     rise(towards: Vector3, energy: number, look: {sun: number; close: number}) {
-      dir.copy(towards)
-      side.crossVectors(UP, dir).normalize()
-      top.crossVectors(dir, side)
+      home.copy(towards)
+      aim(towards)
       sun.color.setRGB(...(REMIX.light.sun as Vector3Tuple))
       sun.intensity = energy
       sun.castShadow = close.castShadow = true
@@ -49,6 +54,10 @@ export function createSun() {
       Object.assign(close.shadow.camera, {near: CLOSE.near, far: CLOSE.far})
       close.shadow.bias = -0.0004
       reach(0.055)
+    },
+    turn(towards: Vector3 | null) {
+      const want = towards ?? home
+      if (!dir.equals(want)) aim(want)
     },
     follow(point: Vector3, to: number) {
       reach(to)
