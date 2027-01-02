@@ -554,10 +554,31 @@ async function build(
         surface: floorAt,
         riding,
         grounded: !p.flight && !riding,
+        roam: true,
       })
     }
   }
 
+  let tread = 0
+  const shown = new V(),
+    before = new V(),
+    pace = new V(),
+    turned = new T.Quaternion(),
+    facing = new T.Quaternion()
+  function glide(dt: number) {
+    if (before.distanceToSquared(player.pos) > 0.0004) {
+      before.copy(player.pos)
+      shown.copy(player.pos)
+      turned.copy(player.orientation)
+    }
+    const k = clamp(accumulator * 120, 0, 1)
+    pace.copy(shown)
+    shown.lerpVectors(before, player.pos, k)
+    facing.slerpQuaternions(turned, player.orientation, k)
+    if (player.mode !== 'ground' || silk.active) pace.copy(player.vel)
+    else if (dt > 0) pace.subVectors(shown, pace).divideScalar(dt).clampLength(0, player.vel.length())
+    else pace.set(0, 0, 0)
+  }
   function story(dt: number, time: number) {
     const {x, z} = p
     if (!found && pip.arrived && p.distanceTo(NEST) < 0.061) {
@@ -618,6 +639,8 @@ async function build(
       accumulator += dt
       while (accumulator >= 1 / 120) {
         const last = p.z
+        before.copy(player.pos)
+        turned.copy(player.orientation)
         if (silk.active) cross(1 / 120)
         else {
           target = player.charging ? aim(frame.actors) : null
@@ -662,12 +685,14 @@ async function build(
     }
     hurt = Math.max(0, hurt - dt)
     const riding = player.streamRide
+    const bracing = player.charging ? smoothstep(player.ready, 0, 0.14) : 0
+    glide(playing ? dt : 0)
     pose(
       hero,
       playing ? dt : 0,
-      player.pos,
-      player.orientation,
-      player.vel,
+      shown,
+      facing,
+      pace,
       player.mode === 'air' ? player.airTime / Math.max(0.02, player.flight) : 0,
       silk.active ? 0 : player.charge,
       !silk.active && game.wave! > 0 ? 1 : 0,
@@ -679,9 +704,16 @@ async function build(
         open: player.open,
         surface: player.foothold,
         riding,
-        crouch: silk.active ? silk.brace * 0.72 : player.charge,
+        crouch: silk.active ? silk.brace * 0.72 : clamp(Math.max(bracing, player.landing), 0, 1),
+        ready: silk.active ? 0 : bracing,
+        roam: true,
       },
     )
+    tread += dt
+    if (hero.stride.taken() && playing && tread > 0.05 && pace.length() > 0.02) {
+      tread = 0
+      audio.play('step', clamp(pace.length() / 0.19, 0, 1))
+    }
     silk.draw(playing ? dt : 0)
     if (playing && riding) {
       clawTime += dt

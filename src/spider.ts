@@ -6,6 +6,7 @@ import {mirror, mirrorGLSL} from './mirror.ts'
 import {underShell, underLeg} from './fit.ts'
 import {REMIX} from './remix.config.ts'
 import {createGait} from './silk-gait.ts'
+import {createStride} from './stride.ts'
 import type {LegPose} from './crushed.ts'
 import type {FurGeometry, FurPart, Random, Strand} from './hair.ts'
 import type {Rgb, Triple} from './light.ts'
@@ -122,6 +123,7 @@ export interface Pose {
   sparing?: boolean
   backStep?: number
   carry?: T.Vector3 | null
+  roam?: boolean
 }
 export interface Solid {
   on: T.Object3D
@@ -907,7 +909,8 @@ export function createSpider({density = 1, seed = 7} = {}) {
     swayV = new V(),
     pose = new V(),
     weight = new V(),
-    gait = createGait(legs)
+    gait = createGait(legs),
+    stride = createStride(legs)
   const ghost = {at: new V(), p: new V(), q: new T.Quaternion(), s: new V(), h: new T.Quaternion(), r: new V()},
     state = {
       dead: 0,
@@ -977,6 +980,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
       sparing = false,
       backStep = 0,
       carry = null,
+      roam = false,
     }: Pose,
   ) {
     state.clock += dt
@@ -1029,12 +1033,16 @@ export function createSpider({density = 1, seed = 7} = {}) {
     pose.set(clamp(-v.x * 0.0016, -0.5, 0.5), 0, clamp(-v.z * 0.0016, -0.6, 0.6))
     swayV.addScaledVector(pose.sub(sway), dt * 260).multiplyScalar(Math.exp(-dt * 15))
     sway.addScaledVector(swayV, dt)
-    const bob = grounded ? Math.sin(time * 46) * 0.1 * Math.min(1, speed / 90) : 0
+    const bob = !grounded
+      ? 0
+      : roam
+        ? stride.beat * 0.42 - 0.2 * state.haste
+        : Math.sin(time * 46) * 0.1 * Math.min(1, speed / 90)
     const rock = Math.sin(time * 41) * shake
     state.haste += (Math.min(1, speed / 60) - state.haste) * (1 - Math.exp(-dt * 20))
     const lean = rear * (1 - state.haste * 0.8)
     body.position.set(
-      sway.x + rock * 0.5 + Math.sin(time * 2.7) * 0.75 * lean,
+      sway.x + rock * 0.5 + Math.sin(time * 2.7) * 0.75 * lean + (roam ? stride.lean * 0.22 : 0),
       bob +
         Math.sin(time * 2.1) * 0.06 * alive +
         rear * 1.5 +
@@ -1123,7 +1131,24 @@ export function createSpider({density = 1, seed = 7} = {}) {
         l.lift = 0
         l.straight *= Math.exp(-dt * 24)
       }
-    else if (grounded) {
+    else if (grounded && roam) {
+      stride.step({
+        dt,
+        pace: v.multiplyScalar(0.001 / root.scale.x),
+        matrix: root.matrixWorld,
+        inverse,
+        surface,
+        ready,
+        push: !!push,
+        landed: state.air > 0.5,
+        sparing,
+      })
+      for (const l of legs)
+        l.straight =
+          push && l.row > 1
+            ? Math.min(0.85, l.straight + dt * 60)
+            : Math.max(l.row > 1 ? reach * 0.85 : 0, stride.stretch(l), l.straight * Math.exp(-dt * 24))
+    } else if (grounded) {
       const span = lerp(2.4, 3.9, lead),
         swing = lerp(0.11, 0.036, lead),
         stride = Math.min(5.4, Math.max(span, speed * swing) / 2),
@@ -1185,6 +1210,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
             : Math.max(l.row > 1 ? reach * 0.85 : 0, l.straight * Math.exp(-dt * 24))
       }
     }
+    if (!roam || !grounded || state.beaten) stride.reset()
     if (silk) gait.step(dt, silk, root.matrixWorld, inverse, surface, body.position)
     state.air += ((grounded ? 0 : 1) - state.air) * (grounded ? 1 : 1 - Math.exp(-dt * 18))
     if (silk)
@@ -1499,6 +1525,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
   }
   function plant(surface: Surface) {
     root.updateMatrixWorld(true)
+    stride.reset()
     for (const l of legs) {
       want.copy(l.rest).applyMatrix4(root.matrixWorld)
       surface(want, l.planted)
@@ -1533,6 +1560,7 @@ export function createSpider({density = 1, seed = 7} = {}) {
     eyes: eyeMat,
     legs,
     gait,
+    stride,
     update,
     plant,
     whole,
