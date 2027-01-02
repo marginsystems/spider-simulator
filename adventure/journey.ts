@@ -80,6 +80,10 @@ export function createJourney(context: JourneyContext) {
     await sendAgain(context.lens.renderer, goesOn)
     await path?.restored(goesOn)
   }
+  function indoors(work: () => void) {
+    if (path) path.indoors(work)
+    else work()
+  }
   function release() {
     trail.reset()
     player.useGround(context.bvh)
@@ -113,6 +117,7 @@ export function createJourney(context: JourneyContext) {
     step,
     prepare,
     restore,
+    indoors,
     exit: EXIT,
     get ready() {
       return !!path

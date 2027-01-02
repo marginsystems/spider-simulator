@@ -158,11 +158,9 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - The downloads count for the first 0.7 of `onPart`. Building takes the rest.
 - `underfoot`: whoever is at breakfast stands on this floor too, wherever the last strike left them.
 - `damage`: a boot stays planted for part of the stride. So the spider is pulled clear on its silk, and not landed inside a second collider.
-- The same material variants stay in play as the light changes.
 - three.js specializes standard materials for the size of the filtered cube. The street's environment therefore matches the kitchen's reflection atlas (`LOOK.film`). Turning toward the vent then only updates uniforms and never recompiles every visible material. `film()` uses `{depthBuffer: false}` on its temporary cube target and disposes `scene.environment` (`sky.hdr`) right after baking `streetMap` so the GPU copy is not held alongside the PMREM; `restored()` marks `needsUpdate` and re-bakes cleanly.
 - `street/light.webp` is bound only inside `road.ts`'s `onBeforeCompile` uniforms, so `outside.ts` seeds `ready` with `street.road.light` for `send()`/`sendAgain()` and `street.dispose()` frees it on teardown.
 - Static meshes below the table freeze `matrixAutoUpdate = false` on creation, and `standStill` freezes `matrixWorldAutoUpdate = false` on those static nodes only after `scene.position.copy(ORIGIN)` and `path.decorate()`, keeping `scene`, `street.stage`, `beam`, earrings, silk, and visitors dynamic. The posed bodies of walkers and roaches set their own world matrix.
-- `kitchenMap` is read again on the way out, because the room may have been filmed again since.
 - `surroundings`: the cabinet hides the trees from the table. Once the vent is in sight, the garden and the road are culled separately for each view.
 - `glide`: the body moves in steps of 1/120 s and is drawn between the last two, so that it runs evenly at any frame rate. `pace` is how far it really got, so the legs rest while the spider pushes against a wall.
 - `floorAt`: feet are requested in world coordinates, also when their rig is parented to the offset passage. It probes the same triangles as the player's spider.
@@ -305,6 +303,14 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - `back` writes the kept depth into the map, colour and depth alike, so that what moves is hidden behind what stands as before.
 - `AGAIN`: after 300 frames the kept picture is renewed anyway. It is also drawn again when the browser gives the graphics context back.
 - `fixtures` in `adventure/outside.ts` is everything that stood there before anybody arrived. Roaches, walkers, earrings, spiders and the silk bridge move.
+
+## `adventure/threshold.ts`
+
+- The light on the way from the kitchen to the street and back. The same material variants stay in play as it changes.
+- `p` is the spider in the coordinates of the way down. `amount` goes from 0 behind the vent to 1 in the garden. The films, the skies and their turns change over at once, at .01.
+- `kitchenMap` is read again on the way out, because the room may have been filmed again since.
+- `indoors`: a graphics reset wipes the film of the kitchen too, and it is taken again wherever the spider is. In the street the kitchen is hidden and its sun stands outside. So for this one film everything goes back to how it looks from the table, and out again afterwards. Without that the film showed nothing but sky and lit the street until the spider went home. There the old film came back, which was gone by then, and the kitchen had no reflections left.
+- `dispose`: on a phone a reset throws the way down away while the spider may still hang on the towel, with the sun following it. The next way down takes the sun where it finds it for the kitchen's own. So it goes home first.
 
 ## `adventure/towel.ts`
 
