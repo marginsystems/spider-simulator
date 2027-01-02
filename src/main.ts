@@ -27,7 +27,7 @@ import {edge, hanging, sighted} from './hunt.ts'
 import {createSilk} from './silk.ts'
 import {createFlies} from './flies.ts'
 import {createSwatter} from './swatter.ts'
-import {createAudio} from './audio.ts'
+import {createAudio, keepSound, soundWanted} from './audio.ts'
 import {createInput} from './input.ts'
 import {
   $,
@@ -161,7 +161,7 @@ if (TEST) {
 }
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(58, 1, 0.0035, 14)
-const audio = createAudio(),
+const audio = createAudio(!TEST && soundWanted()),
   orbit = createOrbit(),
   cam: Camera & {dusk?: number; dawn?: number; grey?: number} = createCamera(camera, orbit)
 const daylight = createSun(),
@@ -894,7 +894,7 @@ const onResize = () => {
 }
 addEventListener('resize', onResize)
 function sound() {
-  audio.toggle()
+  if (!audio.hushed) keepSound(audio.toggle())
   soundButton()
 }
 function soundButton() {
@@ -956,6 +956,17 @@ const hands = createInput({
   },
 })
 $('#sound').onclick = sound
+soundButton()
+for (const press of ['pointerup', 'click', 'keydown'])
+  addEventListener(
+    press,
+    e => {
+      const onSwitch =
+        e instanceof KeyboardEvent ? e.code === 'KeyM' : e.target instanceof Element && e.target.closest('#sound')
+      if (!onSwitch && game.screen !== 'loading') audio.wake()
+    },
+    true,
+  )
 $('#pause').onclick = pause
 $('#play').onclick = begin
 

@@ -72,7 +72,20 @@ interface Voice {
 type Timer = ReturnType<typeof setTimeout>
 
 export const heard: {flies: Buzzing[]; ear: Matrix4} = {flies: [], ear: new Matrix4()}
-export function createAudio() {
+const CHOICE = 'spider-sound'
+export function soundWanted(storage: () => Pick<Storage, 'getItem'> = () => localStorage) {
+  try {
+    return storage().getItem(CHOICE) !== 'off'
+  } catch {
+    return true
+  }
+}
+export function keepSound(yes: boolean, storage: () => Pick<Storage, 'setItem'> = () => localStorage) {
+  try {
+    storage().setItem(CHOICE, yes ? 'on' : 'off')
+  } catch {}
+}
+export function createAudio(wanted = false) {
   let street: StreetSound | undefined,
     ctx: AudioContext | undefined,
     master: Mixer | undefined,
@@ -81,8 +94,8 @@ export function createAudio() {
     noise: AudioBuffer | undefined,
     voices: Voice[] = [],
     fade: Timer | undefined,
-    on = false,
-    wanted = false,
+    on = wanted,
+    pressed = false,
     hushed = false,
     beat = 0,
     timer: Timer | undefined,
@@ -412,7 +425,7 @@ export function createAudio() {
     if (on === yes) return
     if (!yes) street?.silence()
     on = yes
-    if (on && !ctx) boot()
+    if (on && !ctx && pressed) boot()
     if (on && ctx) void ctx.resume()
     if (ctx) master!.gain.setTargetAtTime(on ? volume : 0, now(), 0.06)
     clearTimeout(fade)
@@ -431,7 +444,20 @@ export function createAudio() {
     get on() {
       return on
     },
+    get hushed() {
+      return hushed
+    },
+    wake() {
+      pressed = true
+      if (disposed || !on || ctx?.state === 'running') return
+      if (!ctx) {
+        boot()
+        master!.gain.setTargetAtTime(volume, now(), 0.06)
+      }
+      rest()
+    },
     toggle() {
+      pressed = true
       if (disposed || hushed) return on
       turn((wanted = !wanted))
       return on

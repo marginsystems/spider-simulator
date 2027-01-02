@@ -140,7 +140,7 @@ Under cover they lose sight of you. After a few seconds they strike blind: once 
 | Pause | Escape or P | Pause button |
 | Sound | M | Speaker button |
 
-The game starts muted.
+Sound starts with your first press. The game remembers when you turn it off.
 
 ## The real spider
 

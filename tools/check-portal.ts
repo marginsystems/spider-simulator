@@ -116,7 +116,6 @@ try {
     const pressed = () => game.getAttribute('#sound', 'aria-pressed'),
       press = () => game.evaluate(() => document.querySelector<HTMLButtonElement>('#sound')!.click()),
       mute = (yes: boolean) => game.evaluate(yes => window.settle({muteAudio: yes}), yes)
-    await press()
     assert.equal(await pressed(), 'true')
     await mute(true)
     assert.equal(await pressed(), 'false')

@@ -4,7 +4,8 @@ What the code of the animal, the flies, the camera, the light and the room does 
 
 ## `src/audio.ts`
 
-- Nothing plays until the player turns the sound on.
+- The sound is on unless the player turned it off last time, which `spider-sound` in `localStorage` keeps as `on` or `off`. With `?test` it starts off.
+- `wake` hears every press. A browser plays nothing before the first one, and a finger only counts once it lifts, so a context made too early is woken by the next press.
 - `heard.flies` are the flies that may be heard. `heard.ear` is where the listener is, and its first column is which way is right.
 - `boot`: the reverb stands for a small bright room, with an impulse of 0.9 s.
 - `rest`: out of sight the game is silent and the audio context is suspended, so the sound card may sleep. The same function wakes it after a phone call, which on a phone stops the context for good otherwise.

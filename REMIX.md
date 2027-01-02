@@ -225,7 +225,7 @@ The name has to begin with `light:`, or it looks for baked light and stays black
 - Phones load other files: `src/phone.ts` picks them and `public/data/phone/` holds two of them. Look at your remix with `?phone=1` too.
 - These look unused and are needed: `public/basis/`, `public/data/probes.bin`, `src/net/` and `tools/pieces.ts`, which cuts the big files into pieces during the build.
 - Saves work on the arcade: it keeps `localStorage` for each game and player. Still, nothing may depend on it: every read and write in the code is allowed to fail.
-- The game starts muted. Keep it that way, and keep the field notes' sources next to their facts.
+- The sound starts with the player's first press, and the speaker button and M turn it off for good. Keep that, and keep the field notes' sources next to their facts.
 
 ## Check your remix
 
