@@ -13,6 +13,7 @@ import {disposeScene} from '../src/lifecycle.ts'
 import {createRoachArt} from './roach-art.ts'
 import {createStreet} from './street/index.ts'
 import {waterView} from './optics.ts'
+import {createStillShade} from './still-shade.ts'
 import {createSpiderContact} from './contact.ts'
 import {createPassage, illuminate} from './passage.ts'
 import {createGarden} from './garden.ts'
@@ -282,6 +283,13 @@ async function build(
   await rest()
   street.stage.userData.step = (dx, dz) => audio.streetEvent('step', dx, dz, cam.yaw)
   const {sun, close} = daylight
+  const fixtures = [
+    garden,
+    ...street.fixtures,
+    ...scene.children.filter(o => o !== garden && o !== street.stage && !o.name.startsWith('Crumb raider')),
+  ]
+  const shade = createStillShade(lens.renderer, world, camera, sun, fixtures, [garden, street.stage])
+  undo.push(shade.dispose)
   world.add(scene)
   scene.visible = false
   camera.layers.enable(4)
@@ -410,12 +418,17 @@ async function build(
     street.hemi.intensity = 0.59 * amount
     if (indoorPower !== null) {
       lightDir.lerpVectors(sunlight, outDir, amount).normalize()
-      sun.target.position.lerpVectors(kitchenTarget, player.pos, smoothstep(0.55 - p.y, 0, 0.48))
+      const follows = smoothstep(0.55 - p.y, 0, 0.48)
+      sun.target.position.lerpVectors(kitchenTarget, player.pos, follows)
+      shade.settle(sun.target.position, lightDir, follows === 1)
       sun.position.copy(sun.target.position).addScaledVector(lightDir, 2.2)
       sun.color.lerpColors(originalColor, street.sun.color, amount)
       sun.intensity = T.MathUtils.lerp(indoorPower, street.sun.intensity, amount)
       sun.shadow.needsUpdate = true
-      if (p.y > 0.66) indoorPower = null
+      if (p.y > 0.66) {
+        indoorPower = null
+        shade.rest()
+      }
     }
   }
   function surroundings(dt: number, frame: StreetFrame) {
@@ -428,7 +441,6 @@ async function build(
     if (p.z < 1.62) roaches.update(dt, frame.actors)
     if (p.y < 0.6 || indoorPower !== null || lit !== 'kitchen') light()
     if (p.y < 0.24) {
-      water.reflection.scissorTest = false
       water.fit()
       path.update(frame.time, p, camera)
     }
@@ -806,7 +818,14 @@ async function build(
       surroundings(dt, net.streetView())
     },
     reflect() {
-      if (p.y < 0.24) water.reflect(mirrorHidden, path.surfaces, street.stage.visible && street.road.plane.visible)
+      if (p.y < 0.24)
+        water.reflect(
+          mirrorHidden,
+          path.surfaces,
+          street.stage.visible && street.road.plane.visible,
+          street.road.spread(),
+          scene,
+        )
     },
     exposure() {
       return T.MathUtils.lerp(1.48, 1.04, smoothstep(-p.z, -0.76, -0.22))

@@ -191,6 +191,7 @@ What the code of the animal, the flies, the camera, the light and the room does 
 - `fusedLook` and `fusedCast` are the same materials for everybody. `plainLook` is for a spider that wears no metal, whatever the player wears.
 - `lot` in the script and `fract(shape.z * 57.31)` in the shader must give the same number. Hairs are stored in that order, so those that never cast a shadow are not even sent.
 - `shaded` returns how many hairs of a piece cast a shadow.
+- `bound` is the ball around a piece of coat, with room for the longest hair and for a swatted abdomen. Each view and each shadow map leaves out the coats outside it.
 - `alike(list, make)`: growing a coat takes a while, and so do the shapes under it. For spiders that differ only in colour, the first one fills the empty list and all others share those shapes and hairs, each with a tint of its own. This depends on `once` and `grow` being called in the same order each time.
 - `grow`: `sample(i, out)` fills `{root, normal, lean, tint, length, width}`, and `under` where metal can cover the hair. Returning `false` skips the hair.
 - `grown` sorts plain numbers, with the place of the hair packed behind its lot (`M` = 2 ** 20). A hundred thousand hairs take a few milliseconds that way.
