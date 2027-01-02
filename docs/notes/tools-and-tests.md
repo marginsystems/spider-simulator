@@ -181,6 +181,7 @@ What each tool does, the command that runs it, and what the tests protect, as fa
 - `CHROME=/path/to/chrome` picks the browser, otherwise it is the installed Chrome. `CHECK_OUT_DIR` picks another build than `dist`.
 - `BOXES` is the game's box on the arcade's page, on windows 1280, 1366, 1536 and 1720 wide: 793x446, 857x482, 966x543 and 1083x609.
 - `open`: these browsers have no graphics card and say so, and the game would tell the player. They therefore name one, unless `soft` is set.
+- `open` holds the four panels still that slide into place (`#menu`, `#notes`, `#closet`, `#journal`). The spring takes 0.8 s, and after a change of the window size Play travels more than 130 px. Playwright presses as soon as a button has the same place in two frames, which is also true for the first two of the spring. On a slow machine Play then left between the finger and the click, and `screens` waited two minutes for a round that never began.
 - `expected` takes out errors that a check caused itself.
 - `panels` covers what is beside the animal: My spider, the Supporter badge and Coats.
 - `hunt` covers loading, a first hunt with its facts and tips, and files or graphics that go missing.
