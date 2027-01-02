@@ -160,7 +160,7 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - The same material variants stay in play as the light changes.
 - three.js specializes standard materials for the size of the filtered cube. The street's environment therefore matches the kitchen's reflection atlas (`LOOK.film`). Turning toward the vent then only updates uniforms and never recompiles every visible material. `film()` uses `{depthBuffer: false}` on its temporary cube target and disposes `scene.environment` (`sky.hdr`) right after baking `streetMap` so the GPU copy is not held alongside the PMREM; `restored()` marks `needsUpdate` and re-bakes cleanly.
 - `street/light.webp` is bound only inside `road.ts`'s `onBeforeCompile` uniforms, so `outside.ts` seeds `ready` with `street.road.light` for `send()`/`sendAgain()` and `street.dispose()` frees it on teardown.
-- Static meshes below the table freeze `matrixAutoUpdate = false` on creation, and `outside.ts` freezes `matrixWorldAutoUpdate = false` on those static nodes only after `scene.position.copy(ORIGIN)`, `path.decorate()`, and `scene.updateMatrixWorld(true)`, keeping `scene`, `street.stage`, `beam`, walkers, roaches, earrings, silk, and visitors dynamic.
+- Static meshes below the table freeze `matrixAutoUpdate = false` on creation, and `standStill` freezes `matrixWorldAutoUpdate = false` on those static nodes only after `scene.position.copy(ORIGIN)` and `path.decorate()`, keeping `scene`, `street.stage`, `beam`, earrings, silk, and visitors dynamic. The posed bodies of walkers and roaches set their own world matrix.
 - `kitchenMap` is read again on the way out, because the room may have been filmed again since.
 - `surroundings`: the cabinet hides the trees from the table. Once the vent is in sight, the garden and the road are culled separately for each view.
 - `glide`: the body moves in steps of 1/120 s and is drawn between the last two, so that it runs evenly at any frame rate. `pace` is how far it really got, so the legs rest while the spider pushes against a wall.
@@ -290,6 +290,11 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - `scuttle` is a short dry scrape and uneven footfalls from the nearby shell.
 - A download that failed is not a spoken line. It keeps its place across a retry.
 - The drops of condensation sound at exactly the same room times as the splashes in `leaks.ts`.
+
+## `adventure/standstill.ts`
+
+- three.js works out the world matrix of every object in every pass. What never moves is left out of that (`matrixWorldAutoUpdate`), and a switched off `matrixAutoUpdate` is the sign for it.
+- Whatever writes its own `matrix` each frame carries the same sign. It has to write `matrixWorld` as well, or it stays where it was when the way down was built. `walkerSkin`, `poseShoes` and `deform` do. All walkers and both roaches once stood on one spot for that reason, so their tests run `standStill` before they look.
 
 ## `adventure/still-shade.ts`
 

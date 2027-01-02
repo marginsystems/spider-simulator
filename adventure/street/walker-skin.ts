@@ -93,13 +93,12 @@ export function walkerSkin(part: Skinned) {
   mesh.userData.pedestrian = true
   mesh.castShadow = mesh.receiveShadow = true
   if (depth) mesh.customDepthMaterial = depth
-  mesh.matrixAutoUpdate = false
+  mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false
   part.visible = false
   part.parent!.add(mesh)
   const {bones, boneInverses} = part.skeleton
   return () => {
     mesh.matrix.copy(part.matrix)
-    mesh.matrixWorldNeedsUpdate = true
     for (let i = 0; i < joints.length; i++) {
       const j = joints[i]
       matrix
@@ -109,5 +108,6 @@ export function walkerSkin(part: Skinned) {
       if (palette) matrix.toArray(palette, i * 16)
       else mesh.matrix.multiply(matrix)
     }
+    mesh.matrixWorld.multiplyMatrices(mesh.parent!.matrixWorld, mesh.matrix)
   }
 }
