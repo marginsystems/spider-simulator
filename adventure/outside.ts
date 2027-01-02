@@ -1,8 +1,8 @@
 import * as T from 'three'
 import {createWardrobe} from '../src/coats.ts'
 import {resolveRoaches} from './raiders.ts'
-import {pipeView} from './pipes.ts'
-import {scavenger, gardenView} from './gutter.ts'
+import {scavenger} from './gutter.ts'
+import {createFollow, arrival} from './follow.ts'
 import {createSling} from './sling.ts'
 import {ORIGIN} from './world.ts'
 import {createPip, NEST} from './pip.ts'
@@ -114,7 +114,7 @@ interface PathOptions {
 
 const $ = (s: string) => document.querySelector(s) as HTMLButtonElement,
   V = T.Vector3
-const {clamp, smoothstep, damp} = T.MathUtils
+const {clamp, smoothstep} = T.MathUtils
 const ahead = new V(0, 0, -1)
 const opening = -0.395,
   refuge = -1.065
@@ -371,7 +371,6 @@ async function build(
   await rest()
   const shadow = createSpiderContact(world)
   undo.push(shadow.dispose)
-  const startY = ORIGIN.y + 0.0052
   let indoorPower: number | null = null,
     exterior = false
   function light() {
@@ -449,7 +448,7 @@ async function build(
     player.relocate(path.ground, new V(x, 0.0052, z).add(ORIGIN), ahead)
     street.resetContacts()
     local()
-    cameraHeight = startY
+    follow.reset()
     hero.root.position.copy(player.pos)
     hero.root.quaternion.copy(player.orientation)
     hero.plant(player.surface)
@@ -460,7 +459,8 @@ async function build(
     player.outside = true
     player.useGround(path.ground)
     hero.shadow = shadow
-    cameraHeight = player.pos.y
+    follow.reset(true)
+    cam.pitch = arrival(cam.pitch)
     net.setStreet(true)
     weave.title = 'Cast a silk bridge and climb over the boards'
     checkpoint = 0
@@ -504,11 +504,9 @@ async function build(
   }
 
   const mark = new V(),
-    look = new V(),
-    lead = new V()
+    follow = createFollow(camera, {floor: path.ground, origin: ORIGIN, shoes, resolve: pip.resolve})
   let stage: Stretch | '' = '',
-    target: T.Vector3 | null = null,
-    cameraHeight = 0.0052
+    target: T.Vector3 | null = null
   function aim(bugs: RoachActor[]) {
     let best = Infinity,
       chosen: RoachActor | null = null
@@ -621,39 +619,7 @@ async function build(
     }
     game.wave = Math.max(0, (game.wave || 0) - dt)
   }
-  let accumulator = 0,
-    arm = 1
-  const eye = new V(),
-    sample = new V(),
-    offset = new V()
-  function orbit(dt: number) {
-    eye.subVectors(camera.position, ORIGIN)
-    offset.subVectors(eye, p)
-    let clear = 1
-    for (let i = 1; i <= 22; i++) {
-      const k = i / 22
-      sample.copy(p).addScaledVector(offset, k)
-      const x = sample.x,
-        z = sample.z
-      constrain(sample, p.z + (offset.z * (i - 1)) / 22, shoes, true)
-      pip.resolve(sample, true)
-      if (Math.abs(sample.x - x) + Math.abs(sample.z - z) + Math.abs(sample.y - p.y - offset.y * k) > 0.00001) {
-        clear = (i - 1) / 22
-        break
-      }
-    }
-    arm = Math.min(clear, damp(arm, clear, 11, dt))
-    if (arm < 1) {
-      camera.position.copy(player.pos).addScaledVector(offset, Math.max(0.055, arm))
-      camera.position.y += 0.062 * (1 - arm)
-      sample.subVectors(camera.position, ORIGIN)
-      constrain(sample, p.z, shoes, true)
-      pip.resolve(sample, true)
-      camera.position.copy(sample).add(ORIGIN)
-      look.lerp(player.pos, 1 - arm)
-    }
-    pipeView(p, camera.position, ORIGIN, dt)
-  }
+  let accumulator = 0
   function update(dt: number) {
     const frame = net.streetView(),
       playing = game.screen === 'play' && net.status === 'online'
@@ -704,33 +670,7 @@ async function build(
         accumulator -= 1 / 120
       }
     }
-    const angle = cam.yaw,
-      pitch = clamp(cam.pitch, 0.06, 1.15)
-    const distance = camera.aspect < 1 ? 0.099 : 0.082
-    const fov = camera.aspect < 1 ? 73 : 58
-    if (camera.fov !== fov) {
-      camera.fov = fov
-      camera.updateProjectionMatrix()
-    }
-    const streetView = smoothstep(-p.z, 0.25, 0.52) * (1 - smoothstep(-p.z, 1.62, 1.79))
-    cameraHeight = damp(cameraHeight, player.pos.y, 18, dt)
-    lead.set(-Math.sin(angle), 0, -Math.cos(angle))
-    const height = pitch + streetView * 0.28
-    camera.position
-      .set(player.pos.x, cameraHeight, player.pos.z)
-      .addScaledVector(lead, -distance * (1 + streetView * 0.53))
-    camera.position.y += distance * height * (1 + streetView * 0.9)
-    look.set(player.pos.x, cameraHeight, player.pos.z).addScaledVector(lead, 0.034 + streetView * 0.036)
-    const overhead = gardenView(p)
-    if (overhead) {
-      eye.copy(player.pos).addScaledVector(lead, -0.028)
-      eye.y += 0.15
-      camera.position.lerp(eye, overhead)
-      look.lerp(player.pos, overhead)
-    }
-    orbit(dt)
-    camera.lookAt(look)
-    camera.updateMatrixWorld()
+    follow.step(dt, player.pos, cam.yaw, cam.pitch)
     surroundings(dt, frame)
     const steppedOn = street.stage.visible && street.update(t, dt, p)
     if (playing && steppedOn && !silk.active && t > skipUntil) {

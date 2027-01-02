@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {BRINK, HALF, cloth, end, locate} from './towel.ts'
+import {arrival, lensOf, reachOf, seat} from './follow.ts'
 import type {Place} from './towel.ts'
 import type {MeshBVH} from 'three-mesh-bvh'
 import type {Player} from '../src/player.ts'
@@ -57,7 +58,8 @@ export function createTrail({camera, player, swatter, input, cam, towel = null}:
     glance = new V(),
     last = new V(),
     lastLook = new V(),
-    go = new T.Vector2()
+    go = new T.Vector2(),
+    below = {eye: new V(), look: new V()}
   const ahead = () => cam.yaw + (cam.hold || 0)
   let descending = false,
     s = 0,
@@ -99,7 +101,7 @@ export function createTrail({camera, player, swatter, input, cam, towel = null}:
       start = ENTER
       from.set(0.08, 1.32, facing)
       look.set(-Math.sin(facing), 0, -Math.cos(facing)).multiplyScalar(0.03)
-      startFov = camera.aspect < 1 ? 74 : 60
+      startFov = lensOf(camera.aspect)
     } else {
       locate(player.pos, place)
       u = clamp(place.u, -HOLD, HOLD)
@@ -136,10 +138,9 @@ export function createTrail({camera, player, swatter, input, cam, towel = null}:
       hang = wall()
     view.set(shoulder * (0.095 - 0.067 * hang), 0.061 + 0.018 * hang, -0.047 - 0.059 * hang)
     view.applyAxisAngle(b.set(0, 1, 0), swing * hang)
-    const dist = camera.aspect < 1 ? 0.099 : 0.082
-    const yaw = cam.yaw,
-      pitch = clamp(cam.pitch, 0.06, 1.15)
-    view.lerp(a.set(Math.sin(yaw) * dist, dist * pitch, Math.cos(yaw) * Math.min(dist, 0.078)), bottom)
+    const yaw = cam.yaw
+    seat(yaw, arrival(cam.pitch), reachOf(camera.aspect), -EXIT.y, below)
+    view.lerp(below.eye, bottom)
     view.z = Math.min(view.z, -0.504 - player.pos.z)
     to.setFromVector3(view)
     const turned = yaw - facing,
@@ -151,8 +152,8 @@ export function createTrail({camera, player, swatter, input, cam, towel = null}:
       .copy(player.pos)
       .addScaledVector(b.copy(look).applyAxisAngle(up1, turned), 1 - top)
       .addScaledVector(forward, 0.006 * hang)
-      .addScaledVector(a.set(-Math.sin(yaw), 0, -Math.cos(yaw)), bottom * 0.034)
-    camera.fov = lerp(startFov, camera.aspect < 1 ? 73 : 58, top)
+      .addScaledVector(below.look, bottom)
+    camera.fov = lerp(startFov, lensOf(camera.aspect), top)
   }
   function follow(dt: number) {
     drift *= Math.exp(-dt * 5.5)

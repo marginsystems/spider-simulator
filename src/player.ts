@@ -260,6 +260,7 @@ export function createPlayer(bvh: MeshBVH, events: Partial<PlayerEvents>) {
     s.mode = 'ground'
     s.climb = null
     s.pitch = s.roll = twisting = 0
+    course.on = course.over = course.held = false
     face()
   }
   function relocate(ground: MeshBVH, at: T.Vector3, direction: T.Vector3) {
