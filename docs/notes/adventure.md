@@ -192,7 +192,7 @@ What the comments in `adventure/` knew about the towel, the passage under the cu
 - iOS ends a page at about 1.5 to 2 GB. The way down took the page from 0.7 GB to 2.1 GB in Safari's engine at 440x796: 600 MB of unpacked pictures were never closed, and the 68 pictures inside the models came in at full size. With both put right it stays near 1.4 GB, and it is there after 18 s instead of 29 s.
 - On a phone every picture is unpacked in a worker of its own that ends right after (`shrinker.ts`). Safari frees the large bitmap only when the worker ends: with `close()` alone, 21 scans left 800 MB behind for minutes, with a worker each 120 MB.
 - `small` makes a model loader unpack the pictures inside a model the same way, at most 1024 wide.
-- `send` puts the pictures on the graphics card and closes them on a phone. `sendAgain` unpacks them once more after a graphics reset. The way down is thrown away at a reset when nobody is in it, and loads again on the next visit.
+- `send` puts the pictures on the graphics card and closes them on a phone. `sendAgain` unpacks them once more after a graphics reset. A picture that fails twice stays away alone, and every picture that is back gives the restore another 6 seconds (`goesOn`). The way down is thrown away at a reset when nobody is in it, and loads again on the next visit.
 - `flip` turns it upside down like any three.js texture. `size` is the size it has to have.
 - `old` lists the browsers three.js leaves out too, because their `ImageBitmap` ignores the options: Safari before 17 and Firefox before 98.
 - `userData.sent`: once the picture is on the graphics card, a computer keeps only the file. It is unpacked again if the card ever loses it.

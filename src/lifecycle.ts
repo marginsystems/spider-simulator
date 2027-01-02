@@ -36,7 +36,7 @@ interface LifecycleOptions {
   clearTimer?: (id: Timer) => void
 }
 interface ContextWatch {
-  restore?: (event: Event) => Promise<false | void> | void
+  restore?: (event: Event, goesOn: () => void) => Promise<false | void> | void
   onRestored?: (event: Event) => void
   onLost?: (event: Event) => void
   onStuck?: (why: string) => void
@@ -248,15 +248,20 @@ export function createLifecycle({
       if (disposed) return
       clearGiven()
       const mine = ++turn
-      given = setTimer(() => {
-        given = null
-        if (mine === turn && lost && !disposed) {
-          turn++
-          onStuck?.('The pictures of the kitchen did not come back.')
-        }
-      }, timeoutMs)
+      const wait = () => {
+        if (mine !== turn || disposed) return
+        clearGiven()
+        given = setTimer(() => {
+          given = null
+          if (mine === turn && lost && !disposed) {
+            turn++
+            onStuck?.('The pictures of the kitchen did not come back.')
+          }
+        }, timeoutMs)
+      }
+      wait()
       try {
-        await restore?.(event)
+        await restore?.(event, wait)
       } catch (e) {
         console.error(e)
         if (mine === turn && !disposed) {

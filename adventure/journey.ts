@@ -71,13 +71,13 @@ export function createJourney(context: JourneyContext) {
         return null
       }))
   }
-  async function restore() {
+  async function restore(goesOn: () => void) {
     if (PHONE && path && !net.street) {
       path.dispose()
       path = coming = null
       part = 0
     }
-    await sendAgain(context.lens.renderer)
+    await sendAgain(context.lens.renderer, goesOn)
     path?.restored()
   }
   function release() {

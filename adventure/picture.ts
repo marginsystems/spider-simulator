@@ -188,19 +188,24 @@ function letGo(worn: Set<Texture>) {
   first.image = null
   image.close()
 }
-export async function sendAgain(card: Card) {
+export async function sendAgain(card: Card, goesOn = () => {}) {
   await Promise.all(
     [...gone.values()].map(async ({again, worn}) => {
-      const image = await again(),
-        [first] = worn
-      if (!first) return image.close()
-      first.image = image
-      for (const t of worn) {
-        t.needsUpdate = true
-        card.initTexture(t)
+      try {
+        const image = await again().catch(again),
+          [first] = worn
+        goesOn()
+        if (!first) return image.close()
+        first.image = image
+        for (const t of worn) {
+          t.needsUpdate = true
+          card.initTexture(t)
+        }
+        first.image = null
+        image.close()
+      } catch (e) {
+        console.error(e)
       }
-      first.image = null
-      image.close()
     }),
   )
 }
