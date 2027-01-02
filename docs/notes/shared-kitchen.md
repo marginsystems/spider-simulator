@@ -158,7 +158,7 @@ What the multiplayer code in `src/net/` relies on and does not say by itself: nu
 - A quick leap can go all the way through a pickup between two poses, so a guest that touches one sends its state at once.
 - `poseRivals` samples everyone at the same instant before rendering. A rider may have joined the room before its base, and even the top of a tower needs the pose of the base.
 - The sampled anchors stay unchanged until every rider has rendered. Then the walker touches the visible bodies, whatever their order in the list.
-- No name is written across the menu, which is on the left of a wide window.
+- No name is written across the menu, which is on the left of a wide window. `#menu` bounds (`offsetLeft + offsetWidth`) are cached via `ResizeObserver` and `resize` instead of reading layout every frame in `poseRivals`.
 - Shell and legs keep updating while a rival is out of the picture or paused, so it comes back with the coat already parted.
 - On `visibilitychange`: a page in the background draws nothing, so it cannot host. It says so before it goes quiet.
 - `lay`: a host with an older version, or a round from before the towel lay there, seats flies on the bare table under it. They are lifted onto the towel here.

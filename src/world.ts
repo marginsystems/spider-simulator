@@ -69,6 +69,28 @@ type Painted = Picture<T.Texture> & {file: PackedFile<ArrayBuffer>; number: numb
 
 const at = (name: string) => new URL(name, document.baseURI).href
 
+let meshoptUsers = 0
+export async function withMeshopt<X>(
+  work: () => Promise<X>,
+  workers = 2,
+  meshopt: {useWorkers?(count: number): void} = MeshoptDecoder,
+) {
+  if (meshoptUsers++ === 0) {
+    try {
+      meshopt.useWorkers?.(workers)
+    } catch {}
+  }
+  try {
+    return await work()
+  } finally {
+    if (--meshoptUsers === 0) {
+      try {
+        meshopt.useWorkers?.(0)
+      } catch {}
+    }
+  }
+}
+
 export const loadLevel = async () => JSON.parse(new TextDecoder().decode(await get(at('data/level.json')))) as Level
 const breathe = () => new Promise<void>(r => setTimeout(r))
 
@@ -205,9 +227,8 @@ async function build(
   glb: ArrayBuffer,
   laid: (() => ArrayLike<number>) | null,
 ): Promise<Built> {
-  MeshoptDecoder.useWorkers?.(2)
   const loader = new GLTFLoader().setKTX2Loader(later as KTX2Loader).setMeshoptDecoder(MeshoptDecoder),
-    gltf = await loader.parseAsync(glb, '')
+    gltf = await withMeshopt(() => loader.parseAsync(glb, ''))
   await breathe()
 
   const anis = Math.min(16, renderer.capabilities.getMaxAnisotropy()),
@@ -251,6 +272,12 @@ async function build(
     }
   })
   gltf.scene.updateMatrixWorld(true)
+  gltf.scene.traverse(o => {
+    if (o !== gltf.scene) {
+      o.matrixAutoUpdate = false
+      o.matrixWorldAutoUpdate = false
+    }
+  })
 
   let total = 0
   for (const o of solids) total += o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count

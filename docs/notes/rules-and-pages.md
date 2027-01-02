@@ -95,6 +95,8 @@ Facts and reasons behind the page, the rules of a round, the saves, the loading 
 - `createNerve`: the shield can still protect a peaceful player, so it shows without hit points. Session stats belong to combat only.
 - `struckFrom(angle)`: 0 is ahead, which is the top of the screen. Positive angles are to the right.
 - `dressTag` is asked every frame, so what a tag wears is remembered as one number and nothing is touched while that stays the same.
+- `createMarks` dirty-checks transform and CSS custom property writes (`--s`, `--o`, `--r`), and `createLab` caches its HUD elements.
+- `index.html` preloads `data/pictures-1.0.bin`, `data/pictures-1.1.bin`, `data/pictures-1.2.bin` (the three 2 MiB chunks `tools/pieces.ts` cuts from `public/data/pictures-1.bin`, deleting the unsplit file in `dist/data/`) and `data/phone/light.webp` on `(pointer: coarse)`.
 
 ## `src/journal.ts`
 
@@ -292,6 +294,7 @@ Facts and reasons behind the page, the rules of a round, the saves, the loading 
 - `createPhoto`: `take()` gives the bare picture on a canvas, `words()` what to write on it, once `sure()` is done.
 - On another site the frame may refuse a download without a word. Saving the picture by hand (`byHand`) still works, so the note says how.
 - `button.focus()` comes before `showModal()`, because closing the dialog hands the focus back to it.
+- Both `shot` and `sheet` canvases are zeroed (`width = height = 0`) as soon as `print()` / `sheet.toBlob()` completes (and in `finally`) to release detached IOSurface memory immediately.
 
 ## `src/portal.ts`
 
@@ -315,7 +318,7 @@ Facts and reasons behind the page, the rules of a round, the saves, the loading 
 - `toggle(part)`: `part` is the section to show first, for whoever comes from one of the goals.
 - `record`: once a visit, on the third catch, when the hunt is on its way, it says what the next day brings.
 - `tick`: a kitchen can stay open for days. The shown hunt is kept current even in the menu, and at once for who comes back to the tab.
-- `update` draws again when the coat changed in Coats, which comes back to this page (see `collection.ts`).
+- `update` draws again when the coat changed in Coats, which comes back to this page (see `collection.ts`). It caches `matchMedia('(pointer:coarse)')` and `#tracker`, reuses its nameplate view object, and skips `plate.update` while closed.
 
 ## `src/remix.config.ts`
 

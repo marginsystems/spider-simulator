@@ -120,6 +120,7 @@ function silk(scene: T.Object3D, points: T.Vector3Tuple[], radius = 0.00014, col
     new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p => new V(...p))), 96, radius, 8),
     new T.MeshStandardMaterial({color, emissive: color, emissiveIntensity: 0.19, roughness: 0.41}),
   )
+  strand.matrixAutoUpdate = false
   scene.add(strand)
   return strand
 }
@@ -162,6 +163,7 @@ export async function createPassage(
   structure.updateMatrixWorld(true)
   let spoon: Piece | undefined
   structure.traverse((o: Bare | Piece) => {
+    o.matrixAutoUpdate = false
     if (!o.isMesh) return
     const m = o.material,
       id = m.name as Stuff
@@ -233,6 +235,7 @@ export async function createPassage(
   await rest()
   scene.add(structure)
   const water = waterSurfaces(scene, reflection, textures)
+  for (const surface of water.surfaces) surface.matrixAutoUpdate = false
   hidden.push(...water.surfaces)
   const drops = new T.InstancedMesh(
     new T.SphereGeometry(1, 16, 12),
@@ -257,6 +260,7 @@ export async function createPassage(
     group.updateMatrix()
     drops.setMatrixAt(i, group.matrix)
   }
+  drops.matrixAutoUpdate = false
   scene.add(drops)
 
   for (let i = 0; i < 6; i++) silk(scene, crossThread(i), 0.000105)

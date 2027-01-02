@@ -240,6 +240,13 @@ function aside(all: Iterable<HTMLElement> = $('#floaters').children as HTMLColle
 }
 export function createLab(slowed: () => number | string) {
   const el = $('#lab'),
+    title = $('#labTitle'),
+    why = $('#why'),
+    gapEl = $('#gap'),
+    speedEl = $('#speed'),
+    angleEl = $('#angle'),
+    airEl = $('#air'),
+    pathEl = $('#path'),
     state: {jumps: number; labTime: number; labOn?: boolean; aimed?: boolean} = {jumps: 0, labTime: 0}
   return (real: number, player: Leaper, playing: boolean) => {
     const live = playing && (player.charging || player.leaping)
@@ -251,32 +258,36 @@ export function createLab(slowed: () => number | string) {
     }
     if (!live) {
       state.aimed = false
-      if (on) swap($('#labTitle'), 'Landed')
+      if (on) swap(title, 'Landed')
       return
     }
     if (!state.aimed) {
       state.aimed = true
-      swap($('#why'), JUMPS[state.jumps++ % JUMPS.length])
+      swap(why, JUMPS[state.jumps++ % JUMPS.length])
     }
     const v = player.leap.length(),
       a = player.leaping ? player.angle : Math.asin(clamp(player.leap.y / Math.max(v, 1e-4), -1, 1)),
       from = player.leaping ? player.launch : player.pos,
       gap = Math.hypot(player.aim.x - from.x, player.aim.z - from.z)
-    swap($('#labTitle'), player.leaping ? `Slowed ${slowed()} times` : player.prey ? 'Locked on' : 'Aiming')
-    $('#gap').textContent = `${(gap * 100).toFixed(1)} cm`
-    $('#speed').textContent = `${v.toFixed(2)} m/s`
-    $('#angle').textContent = `${Math.round((a * 180) / Math.PI)}°`
-    $('#air').textContent =
-      `${Math.round((player.mode === 'air' ? Math.min(player.airTime, player.flight) : player.flight) * 1000)} ms`
+    swap(title, player.leaping ? `Slowed ${slowed()} times` : player.prey ? 'Locked on' : 'Aiming')
+    gapEl.textContent = `${(gap * 100).toFixed(1)} cm`
+    speedEl.textContent = `${v.toFixed(2)} m/s`
+    angleEl.textContent = `${Math.round((a * 180) / Math.PI)}°`
+    airEl.textContent = `${Math.round((player.mode === 'air' ? Math.min(player.airTime, player.flight) : player.flight) * 1000)} ms`
     const c = Math.cos(a)
-    $('#path').textContent = c > 0.2 ? `y = ${Math.tan(a).toFixed(2)}x − ${(G / (2 * v * v * c * c)).toFixed(1)}x²` : ''
+    pathEl.textContent = c > 0.2 ? `y = ${Math.tan(a).toFixed(2)}x − ${(G / (2 * v * v * c * c)).toFixed(1)}x²` : ''
   }
 }
 export function createMarks(camera: T.Camera) {
   const ret = $('#reticle'),
     prey = $('#prey'),
     tmp = new T.Vector3()
-  let close = false
+  let close = false,
+    wasR: boolean | null = null,
+    wasP: boolean | null = null,
+    lastRet = '',
+    lastPrey = '',
+    lastRot = ''
   return (
     near: {pos: T.Vector3} | null | undefined,
     player: Pick<Player, 'charging' | 'aim'>,
@@ -290,13 +301,22 @@ export function createMarks(camera: T.Camera) {
     const showR = playing && player.charging
     if (showR) {
       tmp.copy(player.aim).project(camera)
-      if (tmp.z < 1)
-        ret.style.transform = `translate(${((tmp.x * 50 + 50) * pane.w) / 100}px,${((50 - tmp.y * 50) * pane.h) / 100}px)`
+      if (tmp.z < 1) {
+        const next = `translate(${((tmp.x * 50 + 50) * pane.w) / 100}px,${((50 - tmp.y * 50) * pane.h) / 100}px)`
+        if (next !== lastRet) {
+          lastRet = next
+          ret.style.transform = next
+        }
+      }
     }
-    ret.style.setProperty('--s', showR ? 1 : 0.4)
-    ret.style.setProperty('--o', showR ? 1 : 0)
-    if (near && playing) {
-      tmp.copy(near.pos).project(camera)
+    if (showR !== wasR) {
+      wasR = showR
+      ret.style.setProperty('--s', showR ? 1 : 0.4)
+      ret.style.setProperty('--o', showR ? 1 : 0)
+    }
+    const showP = Boolean(near && playing)
+    if (showP) {
+      tmp.copy(near!.pos).project(camera)
       let x = tmp.x,
         y = tmp.y
       const behind = tmp.z > 1
@@ -312,10 +332,21 @@ export function createMarks(camera: T.Camera) {
         y /= k
         r = (Math.atan2(-x * pane.w, -y * pane.h) * 180) / Math.PI
       }
-      prey.style.transform = `translate(${((x * 50 + 50) * pane.w) / 100}px,${((50 - y * 50) * pane.h) / 100}px)`
-      prey.style.setProperty('--r', (off ? r : 0) + 'deg')
-      prey.style.setProperty('--o', 1)
-    } else prey.style.setProperty('--o', 0)
+      const next = `translate(${((x * 50 + 50) * pane.w) / 100}px,${((50 - y * 50) * pane.h) / 100}px)`,
+        rot = (off ? r : 0) + 'deg'
+      if (next !== lastPrey) {
+        lastPrey = next
+        prey.style.transform = next
+      }
+      if (rot !== lastRot) {
+        lastRot = rot
+        prey.style.setProperty('--r', rot)
+      }
+    }
+    if (showP !== wasP) {
+      wasP = showP
+      prey.style.setProperty('--o', showP ? 1 : 0)
+    }
   }
 }
 function pips(box: HTMLElement, left: number, most: number) {

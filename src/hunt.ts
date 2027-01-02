@@ -22,16 +22,19 @@ const ray = new T.Ray(),
   to = new T.Vector3(),
   turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 export function sighted(
-  flies: Prey[],
+  flies: readonly Prey[],
   {pos, up, bionic, riding}: Hunter,
   yaw: number,
   bvh: Pick<MeshBVH, 'raycastFirst'>,
   tilt = 0,
-) {
+  extra?: readonly Prey[] | null,
+): Prey | null {
   let best: Prey | null = null,
     score = 1
-  for (const f of flies)
-    if (f.alive && f.trip >= 1) {
+  const scan = (list: readonly Prey[]) => {
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i]
+      if (!f.alive || f.trip < 1) continue
       to.subVectors(f.pos, pos)
       const d = to.length()
       if (d < 0.02 || !ballistics(Math.hypot(to.x, to.z), to.y, bionic)) continue
@@ -51,11 +54,14 @@ export function sighted(
       if (k > score || off > 0.6) continue
       ray.origin.copy(pos).addScaledVector(up, 0.004)
       ray.direction.subVectors(f.pos, ray.origin).normalize()
-      const h = bvh.raycastFirst(ray, T.DoubleSide)
+      const h = bvh.raycastFirst(ray, T.DoubleSide, 0, d)
       if (h && h.distance < d - 0.012) continue
       score = k
       best = f
     }
+  }
+  scan(flies)
+  if (extra?.length) scan(extra)
   return best
 }
 export const hanging = ({pos, up, mode}: {pos: T.Vector3; up: T.Vector3; mode: string}) =>

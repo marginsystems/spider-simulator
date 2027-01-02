@@ -198,7 +198,7 @@ What the code of the animal, the flies, the camera, the light and the room does 
 
 ## `src/hunt.ts`
 
-- `sighted` picks what the spider is looking at: in range, near the middle of the view, nothing in the way. `extra` is for whatever should only be picked if nothing better is there, such as another spider next to a fly.
+- `sighted` picks what the spider is looking at: in range, near the middle of the view, nothing in the way. `extra` is for whatever should only be picked if nothing better is there, such as another spider next to a fly. Passing rivals as the optional sixth argument avoids spreading arrays per frame, and `bvh.raycastFirst` is bounded to `(0, d)`.
 - Hanging on a strand the spider may also leap straight down. Then the whole view counts, not only the way it faces.
 - `hanging` and `edge`: there is nothing to hunt under the table, and the flies on top cannot be reached through the wood. From there the way leads over the nearest edge, which goes into `out`.
 - `edge`: `was` is what it returned last. It gives 4 cm of hysteresis, so near a corner the answer does not jump from one edge to the other.
@@ -230,6 +230,7 @@ What the code of the animal, the flies, the camera, the light and the room does 
 - `mBokeh`: things behind the focus cannot bleed over sharp things in front of them.
 - `mBokeh`: silk is laid over the blurred picture later, so it stays out of it here. Only the view through the six wide eyes sees silk in this picture.
 - `mFill`: the spin noise is balanced over every 3x3 block, so one small box filter removes it. It reads the centre once and the eight neighbours in four pairs around it.
+- Non-overlapping half-res `HalfFloatType` targets are aliased: `mSoft` and `mBokeh` share one `scratch` target, and the `mips` downsample reads `pre` before `mBokeh` so `mFill` writes the finished bokeh back into `pre` (bound as `mEnd.uniforms.bokeh`) with zero read-write feedback loops, freeing 2 half-res render targets (15 total).
 - The view through its eyes: six wide eyes give a soft picture in which anything that moves lights up. Two big eyes are sharp, five degrees across, and free to wander.
 - The grain at the end is just enough to hide banding, and it stands still.
 - `stale`: a new size empties the canvas. So it is only taken on right before drawing, or the player would see the canvas black.
@@ -330,7 +331,8 @@ What the code of the animal, the flies, the camera, the light and the room does 
 - A graphics reset wipes the card. Then all pictures go again.
 - `later` stands in for the texture decoder while a `.glb` is read, and gives every texture out empty.
 - `owner` says which picture of a `.glb` file belongs to which texture. A copy of a texture shares its source, so the map is keyed by source.
-- `packed` and `plain`: `read` unpacks a picture, `place` puts it in, `drop` lets it go. What came too late to be used goes to `waste`.
+- `packed` and `plain`: `read` unpacks a picture, `place` puts it in, `drop` lets it go. What came too late to be used goes to `waste`. On phones `plain` decodes via `unpackAside` in a terminating worker so Safari releases the decoded bitmap promptly, and `drop()` nulls `texture.image` after `close()`.
+- `src/sky.ts`: on browsers whose `createImageBitmap` honours `imageOrientation: 'flipY'` (`flipBitmap`), `sky.webp` uploads directly from a `Texture(bitmap)` (`flipY: false`) without allocating a 4K `<canvas>` IOSurface (worker-decoded on phones via `unpackAside`); older browsers keep the `<canvas>` fallback.
 - `empty` transfers a buffer to size 0, which gives its memory back at once. Otherwise the browser lets hundreds of megabytes pile up before it cleans.
 - `packed`: `file` is a Blob or anything with `arrayBuffer()`. It can change: the next time the texture is sent it is that picture, larger or smaller.
 - `place` disposes the texture when the size changes, because its place on the card has the old size.
@@ -686,7 +688,8 @@ What the code of the animal, the flies, the camera, the light and the room does 
 - `downloads(6)`: geometry and the three lighting files get the first six slots. The texture batches go into the same queue, in the file order that `dress` expects.
 - `HOVER`: three props were packed a little above what carries them, by this many metres (1.15 mm for two cups, 1.65 mm for the carrot cake). At this scale it shows.
 - All geometry goes into one collision mesh for everything the spider can touch.
-- After `build`, nothing may hold on to `gltf`: it carries the whole file with it.
+- After `build`, nothing may hold on to `gltf`: it carries the whole file with it. Static descendants of `gltf.scene` freeze `matrixAutoUpdate = false` and `matrixWorldAutoUpdate = false` after `HOVER` and `updateMatrixWorld(true)`, while `gltf.scene` stays dynamic for `cook.group`.
+- `withMeshopt` reference-counts `MeshoptDecoder.useWorkers(2)` around GLB parses in `world.ts`, `cook/index.ts`, and `adventure/`, calling `useWorkers(0)` as soon as all active parses finish so idle WASM workers are not kept for the whole session.
 - `steps` in `dress` is what there is of each picture: the small one, and the larger sizes that have arrived since.
 - `all` disposes the worker pool of the decoder after each run. The decoder starts new workers when it is needed again.
 - `send` sends every picture to the graphics card, the first time and after a reset.

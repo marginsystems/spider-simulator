@@ -8,7 +8,7 @@ import {createLens} from '../src/lens.ts'
 import {createMirror, mirror} from '../src/mirror.ts'
 import {createRoom} from '../src/room.ts'
 import {createSky} from '../src/sky.ts'
-import {createWorldDisposer} from '../src/world.ts'
+import {createWorldDisposer, withMeshopt} from '../src/world.ts'
 import {createAudio} from '../src/audio.ts'
 import type {Mirror, Mirrored} from '../src/mirror.ts'
 import type {Shot} from '../src/room.ts'
@@ -808,7 +808,7 @@ test('createLens dispose removes resize listener and frees all targets, depthTex
     lens.dispose()
     lens.dispose()
     assert.equal(resizeListeners, 0, 'resize listener removed')
-    assert.equal(rtDisposes, 17)
+    assert.equal(rtDisposes, 15)
     assert.equal(depthDisposes, 1)
     assert.equal(matDisposes, 9)
     assert.equal(geoDisposes, 1)
@@ -1046,6 +1046,109 @@ test('createSky dispose removes contextrestored listener, disposes cubemap once,
   await pending
   assert.equal(midClosed, 1)
   assert.equal(allocated, 0)
+})
+
+test('createLens render aliases half-res targets with zero read-write feedback loops', t => {
+  const win = Object.assign(new EventTarget(), {
+    innerWidth: 640,
+    innerHeight: 360,
+    devicePixelRatio: 1,
+    location: {search: ''},
+  })
+  let current: T.WebGLRenderTarget | null = null
+  let passes = 0
+  const renderer = {
+    shadowMap: {},
+    debug: {},
+    info: {programs: [], reset() {}},
+    setSize() {},
+    getRenderTarget: () => current,
+    setRenderTarget(target: T.WebGLRenderTarget | null) {
+      current = target
+    },
+    render(obj: T.Object3D) {
+      if (!current) return
+      const mesh = (obj as T.Scene).children?.[0] as T.Mesh<T.BufferGeometry, T.ShaderMaterial> | undefined
+      if (!mesh?.material?.uniforms) return
+      passes++
+      for (const [key, u] of Object.entries(mesh.material.uniforms))
+        assert.notEqual(u.value, current.texture, `feedback loop on uniform ${key}`)
+    },
+    compile() {},
+  }
+  const sun = new T.DirectionalLight()
+  sun.shadow.map = new T.WebGLRenderTarget(8, 8)
+  t.after(() => sun.shadow.map?.dispose())
+  const lens = createLens(null, new T.Scene(), new T.PerspectiveCamera(58, 1, 0.0035, 14), sun, {renderer, win})
+  t.after(lens.dispose)
+  lens.render({time: 1, near: 0.05, far: 0.2})
+  assert.ok(passes >= 14)
+})
+
+test('createSky direct path skips canvas allocation, requests flipY decode, disposes panorama and closes bitmap', async () => {
+  const domElement = new EventTarget()
+  const flips: (boolean | undefined)[] = []
+  let drawn: T.Texture | null = null
+  let panoramaDisposed = 0
+  let closed = 0
+  let canvasCalls = 0
+  const sky = createSky({domElement}, new Blob(), {
+    direct: true,
+    decode: async (_file, flip) => {
+      flips.push(flip)
+      return {
+        width: 4096,
+        height: 2048,
+        close() {
+          closed++
+        },
+      } as ImageBitmap
+    },
+    createCanvas: () => {
+      canvasCalls++
+      return {width: 0, height: 0, getContext: () => ({drawImage() {}})}
+    },
+    makeCube: () => ({
+      texture: new T.Texture(),
+      fromEquirectangularTexture(_renderer, panorama) {
+        drawn = panorama
+        panorama.addEventListener('dispose', () => panoramaDisposed++)
+      },
+      dispose() {},
+    }),
+  })
+  await sky.fill()
+  assert.deepEqual(flips, [true])
+  assert.equal(canvasCalls, 0)
+  assert.equal(closed, 1)
+  assert.equal(panoramaDisposed, 1)
+  assert.equal(drawn!.flipY, false)
+  assert.equal(drawn!.mapping, T.EquirectangularReflectionMapping)
+  assert.equal(drawn!.colorSpace, T.SRGBColorSpace)
+  assert.equal(drawn!.image, null)
+  sky.dispose()
+})
+
+test('withMeshopt starts workers once for overlapping parses and releases them when all finish', async () => {
+  const calls: number[] = []
+  const meshopt = {useWorkers: (n: number) => void calls.push(n)}
+  let releaseA!: () => void, releaseB!: () => void
+  const a = withMeshopt(() => new Promise<string>(r => (releaseA = () => r('a'))), 2, meshopt)
+  const b = withMeshopt(
+    () =>
+      new Promise<void>((_r, reject) => {
+        releaseB = () => reject(new Error('boom'))
+      }),
+    2,
+    meshopt,
+  )
+  assert.deepEqual(calls, [2])
+  releaseA()
+  assert.equal(await a, 'a')
+  assert.deepEqual(calls, [2])
+  releaseB()
+  await assert.rejects(b, /boom/)
+  assert.deepEqual(calls, [2, 0])
 })
 
 test('createWorldDisposer frees KTX2, Meshopt workers, sky, atlas, pictures, BVH geometry, and probes idempotently', () => {

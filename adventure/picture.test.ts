@@ -36,7 +36,7 @@ test('A phone keeps the small picture and closes the large one', async t => {
     assert.deepEqual([image.width, image.height], [small, small])
     assert.deepEqual(
       made.map(({closed}) => closed),
-      [true, false],
+      most === Infinity ? [false] : [true, false],
     )
   }
 })

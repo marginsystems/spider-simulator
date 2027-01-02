@@ -58,7 +58,8 @@ How the person who holds the swatter is posed, lit and drawn, beyond what `tools
 - Skin: light goes a few millimetres round the edge in flesh and comes out red.
 - Nothing under a table mirrors the window, so reflections are scaled by the bounce light. The loose hairs of cloth catch light along the edge (`fuzz`).
 - A bright surface lights its own corners a little: the curve that softens the baked `_shade` is from Jimenez 2016. The inside of a shirt is dark (`inner`).
-- `loadLooks` loads with low priority, behind everything the game itself still wants, and hands the pictures to the graphics card one after the other. Every picture uses `RepeatWrapping`, because it tiles or fills its square.
+- `loadLooks` loads with low priority, behind everything the game itself still wants, and hands the pictures to the graphics card one after the other, immediately detaching CPU mipmap buffers (`dropMipmaps`) after `renderer.initTexture(t)`. Every picture uses `RepeatWrapping`, because it tiles or fills its square.
+- `restoreLooks` (exposed via `cook.restore()` and called from `survive()` in `src/main.ts`) re-decodes and re-uploads cook KTX2 textures from HTTP cache after `webglcontextrestored`, detaching their CPU mipmap buffers again right after upload.
 
 ## `src/cook/plan.ts`
 

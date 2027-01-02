@@ -18,6 +18,7 @@ export function spare(scene: T.Object3D, whole: T.InstancedMesh) {
   few.instanceMatrix.setUsage(T.DynamicDrawUsage)
   few.castShadow = true
   few.frustumCulled = false
+  few.matrixAutoUpdate = false
   few.count = 0
   few.onBeforeRender = () => {
     few.count = 0
@@ -80,8 +81,14 @@ export function dress(scene: T.Object3D, assets: T.Object3D[], shadow: ShadowMak
       }
     })
     scene.add(obj)
+    obj.updateMatrixWorld(true)
+    obj.traverse(o => {
+      o.matrixAutoUpdate = false
+    })
     const sh = shadow((box.max.x - box.min.x) * scale * 1.48, (box.max.z - box.min.z) * scale * 1.48, 0.83)
     sh.position.set(x, 0.0007, z)
+    sh.updateMatrix()
+    sh.matrixAutoUpdate = false
     return obj
   }
   put(can, -0.83, -0.24, 0.082, -0.87, Math.PI / 2)
@@ -107,6 +114,7 @@ export function dress(scene: T.Object3D, assets: T.Object3D[], shadow: ShadowMak
     grit.setColorAt(i, new T.Color().setHSL(0.064 + random() * 0.05, 0.06 + random() * 0.21, 0.055 + random() * 0.18))
   }
   grit.castShadow = grit.receiveShadow = true
+  grit.matrixAutoUpdate = false
   scene.add(grit)
   followers.push(spare(scene, grit))
   chips.updateMatrixWorld(true)
@@ -132,6 +140,7 @@ export function dress(scene: T.Object3D, assets: T.Object3D[], shadow: ShadowMak
       litter.setMatrixAt(j, m.matrix)
     }
     litter.castShadow = litter.receiveShadow = true
+    litter.matrixAutoUpdate = false
     scene.add(litter)
     followers.push(spare(scene, litter))
   })
@@ -148,6 +157,7 @@ export function waterFX(scene: T.Object3D) {
     220,
   )
   drops.frustumCulled = false
+  drops.matrixAutoUpdate = false
   drops.count = 0
   scene.add(drops)
   const particles: Drop[] = [],
@@ -174,6 +184,10 @@ export function waterFX(scene: T.Object3D) {
       }
     },
     tick(dt: number) {
+      if (!particles.length) {
+        drops.count = 0
+        return
+      }
       drops.count = 0
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i]
@@ -190,7 +204,7 @@ export function waterFX(scene: T.Object3D) {
         obj.updateMatrix()
         drops.setMatrixAt(drops.count++, obj.matrix)
       }
-      drops.instanceMatrix.needsUpdate = true
+      if (drops.count > 0) drops.instanceMatrix.needsUpdate = true
     },
   }
 }

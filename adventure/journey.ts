@@ -78,7 +78,7 @@ export function createJourney(context: JourneyContext) {
       part = 0
     }
     await sendAgain(context.lens.renderer, goesOn)
-    path?.restored()
+    await path?.restored(goesOn)
   }
   function release() {
     trail.reset()

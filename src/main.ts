@@ -420,8 +420,10 @@ function fresh() {
   cam.yaw = Math.atan2(-ahead.x, -ahead.z)
   cam.pitch = 0.2
   swap($('#points'), '0')
-  $('#combo').classList.remove('on')
-  $('#clock').classList.remove('late')
+  comboEl.classList.remove('on')
+  comboLeft = ''
+  clockEl.classList.remove('late')
+  ringOffset = -1
   document.body.classList.toggle('world', !!net)
   tape.start()
   hint('')
@@ -616,10 +618,11 @@ function caught(p: T.Vector3, air: boolean, bite: Bite, healed = false) {
   if (net && trials.catches === 3) profile.announce('Find Pip · Crawl down the towel')
   $('#points').textContent = game.score.toLocaleString('en')
   bump($('#points'))
-  $('#combo').textContent = '×' + game.combo
-  $('#combo').style.setProperty('--left', 1)
-  $('#combo').classList.add('on')
-  bump($('#combo'))
+  comboEl.textContent = '×' + game.combo
+  comboLeft = '1'
+  comboEl.style.setProperty('--left', 1)
+  comboEl.classList.add('on')
+  bump(comboEl)
   floater(p, '+' + points, camera, healed)
   audio.play('snap', game.combo)
   if (healed) audio.play('heal')
@@ -872,7 +875,7 @@ else if (window.OWA) $('#maker').removeAttribute('href')
 
 function leap(down: boolean) {
   if (down && journey?.path?.crossing) return
-  $('#leap').classList.toggle('down', down)
+  leapEl.classList.toggle('down', down)
   if (
     game.screen !== 'play' ||
     game.over ||
@@ -942,7 +945,7 @@ const hands = createInput({
       game.look = v
     },
     cancelLeap() {
-      $('#leap').classList.remove('down')
+      leapEl.classList.remove('down')
       player?.calm()
     },
     point(x, y) {
@@ -1012,7 +1015,8 @@ const events: PlayerEvents = {
     learn('line')
     audio.play('thwip')
     game.combo = 0
-    $('#combo').classList.remove('on')
+    comboLeft = ''
+    comboEl.classList.remove('on')
   },
 }
 const FILM = 1 / REMIX.spider.slowMotion,
@@ -1107,14 +1111,29 @@ function rules(dt: number, real: number) {
   }
   if (net && !tape.on) shelve()
   const {lapsed, ticked, shown, late, out} = run(game, dt)
-  if (lapsed) $('#combo').classList.remove('on')
-  if (game.combo) $('#combo').style.setProperty('--left', (game.comboTime / REMIX.round.comboSeconds).toFixed(2))
-  if (ticked) {
-    $<Tally>('#time').textContent = shown
-    if (late) audio.play('tick')
-    $('#clock').classList.toggle('late', late)
+  if (lapsed) {
+    comboLeft = ''
+    comboEl.classList.remove('on')
   }
-  ;($('#ring').style as Dashed).strokeDashoffset = 1 - Math.max(0, game.time / ROUND)
+  if (game.combo) {
+    const left = (game.comboTime / REMIX.round.comboSeconds).toFixed(2)
+    if (left !== comboLeft) {
+      comboLeft = left
+      comboEl.style.setProperty('--left', left)
+    }
+  }
+  if (ticked) {
+    timeEl.textContent = shown
+    if (late) audio.play('tick')
+    clockEl.classList.toggle('late', late)
+  }
+  if (!net) {
+    const offset = 1 - Math.max(0, game.time / ROUND)
+    if (offset !== ringOffset) {
+      ringOffset = offset
+      ;(ringEl.style as Dashed).strokeDashoffset = offset
+    }
+  }
   if (out) {
     learn('sleep')
     finish('time')
@@ -1170,14 +1189,7 @@ function rules(dt: number, real: number) {
   }
 }
 function target() {
-  const foes = net?.foes,
-    best = sighted(
-      foes?.length ? [...flies.flies, ...foes] : flies.flies,
-      player,
-      cam.yaw,
-      world.bvh,
-      dip(cam.pitch, cam.first || 0),
-    )
+  const best = sighted(flies.flies, player, cam.yaw, world.bvh, dip(cam.pitch, cam.first || 0), net?.foes)
   game.prey = best || (player.leaping ? game.prey : null)
   return best && at.copy(best.pos)
 }
@@ -1233,46 +1245,82 @@ function silkSounds(real: number) {
     audio.play('slide', r.zip * clamp(fast / 0.42, 0, 1))
   }
 }
+const nearFlies: (Fly | null)[] = [null, null, null, null],
+  nearDist = [Infinity, Infinity, Infinity, Infinity]
 function shadeGround() {
   const b = blockers.value,
-    set = (i: number, p: T.Vector3, r: number) => b[i].set(p.x, p.y, p.z, r)
-  set(0, tmp.set(0, 0.2, 3.6).applyMatrix4(spider.root.matrixWorld), 0.0043)
-  set(1, tmp.set(0, 0.2, -7.4).applyMatrix4(spider.root.matrixWorld), 0.0046)
-  spider.legs.forEach((l, i) =>
-    set(
-      2 + i,
-      tmp
-        .copy(l.foot)
-        .setY(l.foot.y + 0.9)
-        .applyMatrix4(spider.root.matrixWorld),
-      0.00095,
-    ),
-  )
-  const close = !flies
-    ? []
-    : flies.flies
-        .filter(f => f.g.visible && f.held <= 0)
-        .sort((p, q) => p.pos.distanceToSquared(player.pos) - q.pos.distanceToSquared(player.pos))
-  for (let i = 0; i < 4; i++)
-    if (close[i]) set(10 + i, close[i].pos, 0.0024)
+    mw = spider.root.matrixWorld
+  tmp.set(0, 0.2, 3.6).applyMatrix4(mw)
+  b[0].set(tmp.x, tmp.y, tmp.z, 0.0043)
+  tmp.set(0, 0.2, -7.4).applyMatrix4(mw)
+  b[1].set(tmp.x, tmp.y, tmp.z, 0.0046)
+  for (let i = 0; i < spider.legs.length; i++) {
+    const f = spider.legs[i].foot
+    tmp.set(f.x, f.y + 0.9, f.z).applyMatrix4(mw)
+    b[2 + i].set(tmp.x, tmp.y, tmp.z, 0.00095)
+  }
+  for (let i = 0; i < 4; i++) {
+    nearFlies[i] = null
+    nearDist[i] = Infinity
+  }
+  if (flies) {
+    const list = flies.flies
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i]
+      if (!f.g.visible || f.held > 0) continue
+      const d = f.pos.distanceToSquared(player.pos)
+      if (d >= nearDist[3]) continue
+      let k = 3
+      while (k > 0 && d < nearDist[k - 1]) {
+        nearDist[k] = nearDist[k - 1]
+        nearFlies[k] = nearFlies[k - 1]
+        k--
+      }
+      nearDist[k] = d
+      nearFlies[k] = f
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const f = nearFlies[i]
+    if (f) b[10 + i].set(f.pos.x, f.pos.y, f.pos.z, 0.0024)
     else b[10 + i].set(0, -9, 0, 0)
+  }
 }
 const nerve = createNerve(),
   marks = createMarks(camera),
-  reticle = $('#reticle')
+  reticle = $('#reticle'),
+  comboEl = $('#combo'),
+  ringEl = $('#ring'),
+  leapEl = $('#leap'),
+  timeEl = $<Tally>('#time'),
+  clockEl = $('#clock')
+let comboLeft = '',
+  ringOffset = -1,
+  reticleLocked = false,
+  leapReady = false,
+  leapAimed = false,
+  firstHunt = false
 const wayUp: {pos: T.Vector3; side: Side | null} = {pos: new V(), side: null}
 function interfaceMarks(near: Prey | null) {
   const playing = game.screen === 'play' && !game.over
   const ready = playing && player.mode === 'ground' && !player.charging && !!target() && !game.prey!.foe
-  const locked = playing && player.charging && player.prey && game.prey?.alive
+  const locked = Boolean(playing && player.charging && player.prey && game.prey?.alive)
   const duel = game.prey?.foe && (player.charging || player.leaping)
   if (coarse) {
-    reticle.classList.toggle('locked', !!locked)
-    const leap = $('#leap')
-    leap.classList.toggle('ready', ready)
-    leap.classList.toggle('aimed', !!locked)
+    if (locked !== reticleLocked) {
+      reticleLocked = locked
+      reticle.classList.toggle('locked', locked)
+    }
+    if (ready !== leapReady) {
+      leapReady = ready
+      leapEl.classList.toggle('ready', ready)
+    }
+    if (locked !== leapAimed) {
+      leapAimed = locked
+      leapEl.classList.toggle('aimed', locked)
+    }
     const label = locked ? 'Release' : playing && player.charging ? 'Aim' : ready && skills.novice ? 'Hold' : 'Pounce'
-    if (leap.textContent !== label) leap.textContent = label
+    if (leapEl.textContent !== label) leapEl.textContent = label
   }
   const under = playing && near && hanging(player)
   wayUp.side = under ? edge(player.pos, wayUp.side, wayUp.pos) : null
@@ -1295,20 +1343,30 @@ function tick(real: number) {
     pause('auto')
     together.draw()
   }
-  if (coarse)
-    document.body.classList.toggle(
-      'firstHunt',
+  if (coarse) {
+    const first =
       game.screen === 'play' &&
-        skills.novice &&
-        !game.over &&
-        game.caught < 2 &&
-        !journey?.active &&
-        !journey?.descending,
-    )
+      skills.novice &&
+      !game.over &&
+      game.caught < 2 &&
+      !journey?.active &&
+      !journey?.descending
+    if (first !== firstHunt) {
+      firstHunt = first
+      document.body.classList.toggle('firstHunt', first)
+    }
+  }
   if (journey?.active || journey?.descending) {
-    if (coarse && $('#leap').textContent !== 'Pounce') {
-      $('#leap').textContent = 'Pounce'
-      $('#leap').classList.remove('ready', 'aimed')
+    if (coarse) {
+      if (leapEl.textContent !== 'Pounce') leapEl.textContent = 'Pounce'
+      if (leapReady) {
+        leapReady = false
+        leapEl.classList.remove('ready')
+      }
+      if (leapAimed) {
+        leapAimed = false
+        leapEl.classList.remove('aimed')
+      }
     }
     clock += real
     wardrobe.wear(game.screen === 'coats' ? collection.preview : game.coat, pet.mark)
@@ -1363,13 +1421,15 @@ function tick(real: number) {
     if (ordered) {
       const shot = ordered
       ordered = null
+      let sheet: HTMLCanvasElement | null = null
       try {
-        const sheet = document.createElement('canvas')
+        sheet = document.createElement('canvas')
         sheet.width = lens.renderer.domElement.width
         sheet.height = lens.renderer.domElement.height
         sheet.getContext('2d')!.drawImage(lens.renderer.domElement, 0, 0)
         shot.resolve(sheet)
       } catch (e) {
+        if (sheet) sheet.width = sheet.height = 0
         shot.reject(e)
       }
     }
@@ -1693,6 +1753,7 @@ function survive(canvas: HTMLCanvasElement) {
     async restore(_event, goesOn) {
       await world?.send?.()
       goesOn()
+      await cook?.restore?.(goesOn)
       await journey?.restore(goesOn)
     },
     onRestored() {

@@ -175,6 +175,7 @@ test('a bitmap is closed once it is sent, and also when it comes too late', asyn
     )
   await send()
   assert.equal(open, 0)
+  assert.equal(texture.image, null)
   const one = send()
   await tick()
   const two = send()

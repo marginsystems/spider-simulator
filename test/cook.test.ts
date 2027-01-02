@@ -7,7 +7,7 @@ import {createCook} from '../src/cook/index.ts'
 import {createProp} from '../src/cook/prop.ts'
 import {FLOOR, createFeet, solid} from '../src/cook/plan.ts'
 import {FOUR, fourBones} from '../src/cook/bones.ts'
-import {createLooks} from '../src/cook/looks.ts'
+import {createLooks, dropMipmaps} from '../src/cook/looks.ts'
 import type {Body} from '../src/cook/body.ts'
 import type {Part} from '../src/cook/bones.ts'
 import type {Triple} from '../src/light.ts'
@@ -392,4 +392,14 @@ test("a slipper in the air is in nobody's way, and nobody there means nothing to
   g.feet[0].lift = 0.03
   assert.equal(solid(g.feet).length, 2)
   assert.deepEqual(solid([]), [])
+})
+test('dropMipmaps detaches CPU mipmap buffers and clears references after upload', () => {
+  const levels = [new Uint8Array(64), new Uint8Array(16)]
+  const texture = {mipmaps: levels.map(data => ({data, width: 4, height: 4}))}
+  dropMipmaps(texture)
+  assert.deepEqual(
+    texture.mipmaps.map(m => m.data),
+    [null, null],
+  )
+  assert.ok(levels.every(d => d.buffer.byteLength === 0))
 })

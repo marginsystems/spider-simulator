@@ -174,7 +174,6 @@ export async function crowd(
     matrix = new T.Matrix4(),
     bounds = new T.Box3()
   function present(camera: T.PerspectiveCamera) {
-    camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(scene.matrixWorld)
     frustum.setFromProjectionMatrix(matrix)

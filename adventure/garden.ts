@@ -6,6 +6,7 @@ import {lit} from '../src/light.ts'
 import {aside} from './aside.ts'
 import {NEST, spacing, depth as retreatDepth, lip} from './nest.ts'
 import {small} from './picture.ts'
+import {withMeshopt} from '../src/world.ts'
 import type {Ids} from './heavy.ts'
 import type {Resource, Rest, Slot, Tally} from './picture.ts'
 
@@ -115,6 +116,7 @@ function plant(root: T.Object3D, mesh: Piece, positions: Placement[], ground: nu
       group.setMatrixAt(i, pose)
     })
     group.computeBoundingSphere()
+    group.matrixAutoUpdate = false
     root.add(group)
   }
 }
@@ -426,6 +428,10 @@ async function reunion(root: T.Object3D, leaves: T.MeshStandardMaterial, rest: R
 
   await rest()
   await keepsake(home, rest)
+  home.updateMatrixWorld(true)
+  home.traverse(o => {
+    o.matrixAutoUpdate = false
+  })
 }
 
 export async function createGarden(
@@ -457,7 +463,7 @@ export async function createGarden(
     }
     return meshes
   }
-  const [trees, ferns, rocks] = await Promise.all(['tree_small_02', 'fern_02', 'rock_07'].map(load))
+  const [trees, ferns, rocks] = await withMeshopt(() => Promise.all(['tree_small_02', 'fern_02', 'rock_07'].map(load)))
   await Promise.all(trees.map(tree => plantTrees(root, tree)))
   await rest()
   for (const fern of ferns) plant(root, fern, beds[fern.name as Fern], -0.005)
@@ -488,6 +494,7 @@ export async function createGarden(
     }
     root.clear()
   }
+  root.matrixAutoUpdate = false
   scene.add(root)
   return root
 }

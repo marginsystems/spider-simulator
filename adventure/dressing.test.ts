@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {dress, spare, NEARBY} from './street/dressing.ts'
+import {dress, spare, waterFX, NEARBY} from './street/dressing.ts'
 
 const box = () => new T.BoxGeometry(0.01, 0.01, 0.01)
 function cast(mesh: T.InstancedMesh, eye: T.Camera) {
@@ -58,4 +58,24 @@ test('every kind of grit and litter spares the close shadow map', () => {
   )
   const near = sum(o => cast(o, narrow))
   assert.ok(near > 20 && near < 400, `${near} pieces near the spider`)
+})
+
+test('waterFX skips instanceMatrix uploads while no splash drops are active', () => {
+  const stage = new T.Group(),
+    fx = waterFX(stage),
+    drops = stage.children[0] as T.InstancedMesh,
+    v0 = drops.instanceMatrix.version
+  fx.tick(0.016)
+  fx.tick(0.016)
+  assert.equal(drops.count, 0)
+  assert.equal(drops.instanceMatrix.version, v0)
+  fx.burst(0, 0, false)
+  fx.tick(0.016)
+  assert.ok(drops.count > 0)
+  assert.ok(drops.instanceMatrix.version > v0)
+  for (let i = 0; i < 60; i++) fx.tick(0.1)
+  assert.equal(drops.count, 0)
+  const v1 = drops.instanceMatrix.version
+  fx.tick(0.016)
+  assert.equal(drops.instanceMatrix.version, v1)
 })

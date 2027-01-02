@@ -6,7 +6,8 @@ import {PHONE} from '../phone.ts'
 import {createActor} from './actor.ts'
 import {fourBones} from './bones.ts'
 import {solid} from './plan.ts'
-import {createLooks, loadLooks} from './looks.ts'
+import {createLooks, loadLooks, restoreLooks} from './looks.ts'
+import {withMeshopt} from '../world.ts'
 import {loadProbes} from './probes.ts'
 import {createProp} from './prop.ts'
 import {createCast, createShade, createSoles} from './shade.ts'
@@ -70,7 +71,11 @@ export function createCook({
   lean = () => phone,
 }: CookOptions) {
   let gone = false,
-    cook: CookView | null = null
+    cook: CookView | null = null,
+    textures: Record<string, T.CompressedTexture> | null = null,
+    loadingPictures: Promise<void> | null = null,
+    restoreTurn = 0,
+    restoring: Promise<void> = Promise.resolve()
   const undo: (() => void)[] = []
   let swept = false,
     building = false
@@ -79,6 +84,7 @@ export function createCook({
     at = (p: string) => new URL(p, document.baseURI).href
   const sweep = () => {
     swept = true
+    textures = null
     while (undo.length)
       try {
         undo.pop()!()
@@ -96,10 +102,17 @@ export function createCook({
       }),
     ])
     if (gone) return false
-    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(file, '')
+    const gltf = await withMeshopt(() => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(file, ''))
     if (gone) return false
     await breathe()
-    const pictures = await loadLooks({renderer, from, alive, breathe})
+    const loadPictures = loadLooks({renderer, from, alive, breathe})
+    loadingPictures = loadPictures.then(
+      p => {
+        if (!gone) textures = p
+      },
+      () => {},
+    )
+    const pictures = await loadPictures
     if (gone) {
       for (const t of Object.values(pictures)) t.dispose()
       return false
@@ -211,9 +224,32 @@ export function createCook({
       if (!lean() || (turn = !turn) || swatter.phase === 'slam')
         cook.shade.shoot(cook.actor.body.at('Spine1', middle).lerp(cook.actor.body.at('Pelvis', v), 0.5))
     },
+    restore(goesOn = () => {}) {
+      const mine = ++restoreTurn
+      const run = restoring.then(async () => {
+        if (gone || mine !== restoreTurn) return
+        if (loadingPictures) await loadingPictures
+        if (gone || mine !== restoreTurn || !textures) return
+        try {
+          await restoreLooks({
+            renderer,
+            from,
+            pictures: textures,
+            alive: () => !gone && mine === restoreTurn,
+            breathe,
+            goesOn,
+          })
+        } catch (e) {
+          console.error(e)
+        }
+      })
+      restoring = run
+      return run
+    },
     dispose() {
       if (gone) return
       gone = true
+      restoreTurn++
       if (!building) sweep()
       cook = null
     },

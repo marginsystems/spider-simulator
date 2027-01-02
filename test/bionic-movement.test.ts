@@ -97,3 +97,20 @@ test('a boosted runner still stops at a rival even at low frame rates', () => {
   }
   assert.ok(p.pos.z - rival.pos.z < 0.0221)
 })
+
+test('sighted checks extra targets without spreading and bounds bvh raycasts to target distance', () => {
+  const p = spider(),
+    foe = {alive: true, trip: 1, extra: 0.12, foe: 7, pos: p.pos.clone()}
+  foe.pos.z -= 0.06
+  const calls: [near: number | undefined, far: number | undefined][] = []
+  const bvh = {
+    raycastFirst(_ray: T.Ray, _side?: T.Side, near?: number, far?: number) {
+      calls.push([near, far])
+      return null
+    },
+  }
+  assert.equal(sighted([], p, 0, bvh, 0, [foe]), foe)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0][0], 0)
+  assert.ok(Math.abs(calls[0][1]! - 0.06) < 1e-6)
+})
