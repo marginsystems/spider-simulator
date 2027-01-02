@@ -1416,8 +1416,7 @@ function tick(real: number) {
     shadeGround()
     eyesight!.update(false)
     profile.update(camera, player)
-    journey.reflect()
-    expose(real, game.screen === 'play')
+    expose(real, game.screen === 'play', journey.reflect())
     if (ordered) {
       const shot = ordered
       ordered = null
@@ -1698,7 +1697,7 @@ function develop() {
     reject(e)
   }
 }
-function expose(real: number, playing: boolean) {
+function expose(real: number, playing: boolean, settled = false) {
   const speed = player.leaping ? 0 : clamp((player.vel.length() - 0.7) * 0.9, 0, 1)
   close.shadow.radius = turn.value = (turn.value + 1) % 32
   const below = smoothstep(-player.pos.y, 0.08, 0.57)
@@ -1717,6 +1716,7 @@ function expose(real: number, playing: boolean) {
     movers,
     animal: spider,
     mist: field.settled.value * (1 - 0.96 * below),
+    settled,
   })
 }
 const EXPOSURE = Number(query.get('ev')) || REMIX.light.exposure

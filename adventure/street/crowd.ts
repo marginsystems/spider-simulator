@@ -24,6 +24,7 @@ export interface FootEffects {
 
 interface WalkerCopy {
   model: T.Object3D
+  settle(): void
   mixer: T.AnimationMixer
   surfaces: (() => void)[]
   contacts: ReturnType<typeof soleShadow>[]
@@ -97,7 +98,9 @@ export async function crowd(
     const mixer = new T.AnimationMixer(model)
     mixer.clipAction(walk).play()
     scene.add(model)
-    return {model, mixer, surfaces, contacts, head: model.getObjectByName('DEF-head')!}
+    const settle = model.updateMatrixWorld.bind(model, true)
+    model.updateMatrixWorld = () => {}
+    return {model, settle, mixer, surfaces, contacts, head: model.getObjectByName('DEF-head')!}
   }
   const {shirts, trousers, skin: complexions, hair} = colors
   const actors: Walker[] = []
@@ -186,7 +189,7 @@ export async function crowd(
         bounds.max.set(worldX + 0.86, 2.35, z + 0.67)
         if (!frustum.intersectsBox(bounds) && Math.abs(worldX - eyeX) > 2.6) continue
         if (!copies[used]) copies.push(instance(source, walk))
-        const {model, mixer, head, surfaces, contacts} = copies[used++]
+        const {model, settle, mixer, head, surfaces, contacts} = copies[used++]
         if (!model.parent) scene.add(model)
         model.visible = true
         model.position.set(worldX, -floor * size, z)
@@ -203,7 +206,7 @@ export async function crowd(
           contact.scale.set((f.length * 2.48 + 0.032 + f.lift) / size, 1, (f.width * 2.64 + 0.034 + f.lift) / size)
           contact.material.uniforms.strength.value = 0.97 * Math.exp(-f.lift * 43)
         }
-        model.updateMatrixWorld(true)
+        settle()
         for (const apply of surfaces) apply()
       }
       for (let i = used; i < copies.length; i++) {

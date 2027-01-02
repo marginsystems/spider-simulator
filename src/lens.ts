@@ -47,6 +47,7 @@ export interface Shot {
   movers?: T.Vector3[] | null
   animal?: Animal | null
   mist?: number
+  settled?: boolean
 }
 interface Rehearsal {
   tell?: () => void
@@ -354,6 +355,7 @@ export function createLens(
     movers = null,
     animal = null,
     mist = 1,
+    settled = false,
   }: Shot) {
     if (disposed) return
     fit()
@@ -363,7 +365,12 @@ export function createLens(
     common.aperture.value = aperture
     steady.nudge(W, H)
     renderer.setRenderTarget(frame)
-    renderer.render(scene, camera)
+    scene.matrixWorldAutoUpdate = !settled
+    try {
+      renderer.render(scene, camera)
+    } finally {
+      scene.matrixWorldAutoUpdate = true
+    }
     const b = mBeam.uniforms
     b.mist.value = mist
     b.shadowMap.value = sun.shadow.map!.texture

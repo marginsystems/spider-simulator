@@ -828,7 +828,8 @@ async function build(
       surroundings(dt, net.streetView())
     },
     reflect() {
-      if (p.y < 0.24)
+      return (
+        p.y < 0.24 &&
         water.reflect(
           mirrorHidden,
           path.surfaces,
@@ -836,6 +837,7 @@ async function build(
           street.road.spread(),
           scene,
         )
+      )
     },
     async restored(goesOn = () => {}) {
       const old = streetMap

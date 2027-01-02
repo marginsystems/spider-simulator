@@ -142,9 +142,7 @@ export function createJourney(context: JourneyContext) {
     get path() {
       return path
     },
-    reflect() {
-      path?.reflect()
-    },
+    reflect: () => !!path?.reflect(),
     exposure: () => (path ? path.exposure() : 1.48),
     dispose() {
       gone = true

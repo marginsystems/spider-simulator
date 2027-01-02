@@ -229,30 +229,33 @@ export function waterView(lens: WaterLens, scene: T.Scene, camera: T.Perspective
   }
   function reflect(hidden: T.Object3D[], surfaces: T.Object3D[], road: boolean, margin = 1, within?: T.Object3D) {
     const {nearby, wet} = sight.find(camera, surfaces, road)
-    if (!nearby && !wet) return
+    if (!nearby && !wet) return false
     const some = crop(Math.max(wet ? margin : 0, nearby ? 0.1 : 0))
     reflectCamera(camera, mirror, dir, ORIGIN.y)
     const shown = hidden.filter(o => o.visible)
     const old = renderer.getRenderTarget(),
       auto = renderer.shadowMap.autoUpdate
     for (const o of shown) o.visible = false
+    scene.updateMatrixWorld()
+    scene.matrixWorldAutoUpdate = false
     try {
       if (some && within) {
         mirror.updateMatrixWorld()
         narrowTo(part, cut).multiply(mirror.projectionMatrix).multiply(mirror.matrixWorldInverse)
-        within.updateMatrixWorld()
         cull(within, narrow.setFromProjectionMatrix(cut), culled)
       }
       renderer.shadowMap.autoUpdate = false
       renderer.setRenderTarget(reflection)
       renderer.render(scene, mirror)
     } finally {
+      scene.matrixWorldAutoUpdate = true
       renderer.setRenderTarget(old)
       renderer.shadowMap.autoUpdate = auto
       for (const o of culled) o.visible = true
       culled.length = 0
       for (const o of shown) o.visible = true
     }
+    return true
   }
   return {reflection, reflect, fit, shrink, dispose: () => reflection.dispose()}
 }
