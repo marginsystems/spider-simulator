@@ -201,6 +201,8 @@ Facts and reasons behind the page, the rules of a round, the saves, the loading 
 - A graphics reset wipes every picture on the card. The game waits (`steady`: nothing may be drawn before the pictures are back), then takes them again and fades back in. `room.picture()` comes last: if it fails, the round still goes on. Away from the table it needs the kitchen's light back for a moment, see `indoors` in `adventure/threshold.ts`.
 - `mark` writes `boot: ` performance marks for `tools/start-time.ts`.
 - `software(...)`: without the graphics card loading alone takes minutes, so that is said right away.
+- `next`: on a phone every step of the loading waits until the graphics chip has finished the one before (`src/graphics.ts`). JavaScript hands out drawing work faster than an older iPhone can do it. Four of them lost the picture 4 to 16 seconds after opening the game, between 1 and 2 January 2027, and WebKit takes the whole context away when a single drawing job fails. No such phone was at hand, so the cause is a guess.
+- `wakeGraphics`: after such a loss the next page got no WebGL at all for a while. It asks four times within 2.1 seconds before the game says so.
 - `start` order: first the spider, alone, on a level bit of nothing. Then the kitchen, built out of sight: its shapes come first and are put together while the driver is still busy with the spider. While the pictures are on their way, all shaders are built and everything is drawn once where nobody sees it.
 - The towel's weave follows once the kitchen's own pictures are in. Until then, or without it, it is plain cotton.
 - `others`: if `net/join.ts` does not load here, `enter()` asks again and says so.
@@ -320,6 +322,11 @@ Facts and reasons behind the page, the rules of a round, the saves, the loading 
 - `tick`: a kitchen can stay open for days. The shown hunt is kept current even in the menu, and at once for who comes back to the tab.
 - `update` draws again when the coat changed in Coats, which comes back to this page (see `collection.ts`). It caches `matchMedia('(pointer:coarse)')` and `#tracker`, reuses its nameplate view object, and skips `plate.update` while closed.
 
+## `src/graphics.ts`
+
+- `ASKED` has to say exactly what three.js asks for with the options in `createLens`. The first call decides what the canvas gets, three.js then receives the same context.
+- `createCatchUp`: a fence changes its state only between tasks, so it is read once per frame. `LONGEST` is a second at 60 frames: a browser that never answers must not stop the loading.
+
 ## `src/remix.config.ts`
 
 - The fun parts of the game in one place: plain values, no logic. `npm run dev` shows a change at once. `REMIX.md` says what each value does and how to swap the animals.
@@ -358,6 +365,7 @@ Facts and reasons behind the page, the rules of a round, the saves, the loading 
 - `film`: every reflection is seen from the middle of the table.
 - `fixed` is what never moves: the room and its lights.
 - `picture` turns reflections down to nothing (`environmentIntensity` 0) and does not take them off. Without them every shader of the kitchen would be built once more, just for this. The sun's shadow is drawn along with the first face of the cube.
+- `furnish` takes the picture of the finished kitchen behind the loading screen, one of the six sides per pause. In one go it was the longest job of the whole start: about 660 draws. Nothing else is drawn meanwhile (`awake`), the dark last frame stays on screen. A graphics reset in between calls `picture`, which takes all of it at once and ends the one under way.
 
 ## `src/round.ts`
 

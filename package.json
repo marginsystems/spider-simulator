@@ -1,6 +1,6 @@
 {
   "name": "spider-simulator",
-  "version": "1.48.2",
+  "version": "1.48.3",
   "private": true,
   "description": "A jumping spider, a breakfast table and a flyswatter. Third-person Three.js browser game.",
   "license": "MIT",

@@ -55,6 +55,7 @@ import {createView, dip} from './view.ts'
 import {createCamera} from './camera.ts'
 import {createRemains} from './crushed.ts'
 import {createRoom} from './room.ts'
+import {ASKED, createCatchUp, wakeGraphics} from './graphics.ts'
 import {createMirror, mirror} from './mirror.ts'
 import {NOTES, found, find, told} from './notes.ts'
 import {coat, createWardrobe} from './coats.ts'
@@ -1872,8 +1873,14 @@ function stuck(why: string) {
 let dawn: Dawn | null = null
 const mark = (step: string) => performance.mark?.('boot: ' + step)
 async function start() {
-  lens = createLens($('#world') as HTMLCanvasElement, scene, camera, sun)
-  survive($('#world') as HTMLCanvasElement)
+  const canvas = $('#world') as HTMLCanvasElement
+  await wakeGraphics(
+    () => canvas.getContext('webgl2', ASKED),
+    () => new Promise<void>(r => setTimeout(r, 700)),
+  )
+  if (lifecycle.disposed) return
+  lens = createLens(canvas, scene, camera, sun)
+  survive(canvas)
   soft = software(lens.renderer.getContext())
   if (soft && !TEST)
     flow($('#menu'), () => {
@@ -1990,8 +1997,9 @@ async function start() {
     )
   })
   looks.catch(() => {})
-  const pause = async () => {
-      await frame()
+  const next = PHONE ? createCatchUp(renderer.getContext() as WebGL2RenderingContext, frame) : frame,
+    pause = async () => {
+      await next()
       await steady()
     },
     drawn = (roots: T.Object3D[]) => {
@@ -2049,9 +2057,11 @@ async function start() {
   for (const o of shown) o.visible = true
   world.scene.visible = true
   world.show(scene)
-  const dark = room
-  room = createRoom(renderer, scene, sun, undefined, scenery)
-  dark.dispose()
+  awake = false
+  await room.furnish(scenery, pause)
+  if (lifecycle.disposed) return
+  awake = true
+  mark('room')
   eyesight.forget()
   player = createPlayer(bvh, events)
   player.reset()

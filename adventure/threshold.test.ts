@@ -69,11 +69,14 @@ function setup() {
     null!,
     world,
     sun,
-    () => {
-      const taken = Object.assign(shot(), {saw: look()})
-      shots.push(taken)
-      return taken
-    },
+    () => ({
+      step() {
+        const taken = Object.assign(shot(), {saw: look()})
+        shots.push(taken)
+        return taken
+      },
+      drop() {},
+    }),
     [kitchen, sun],
   )
   const underneath = grid()

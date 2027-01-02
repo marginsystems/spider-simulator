@@ -2,17 +2,19 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {createRoom} from '../src/room.ts'
-import type {Shot} from '../src/room.ts'
+import type {Film, Shot} from '../src/room.ts'
 
 type Taken = Shot & {gone: boolean; saw: T.Object3D[]; lit: number; sun: boolean}
 
-function setup() {
+function setup(sides = 0) {
   const scene = new T.Scene(),
     sun = new T.DirectionalLight(),
     table = new T.Group(),
-    shots: Taken[] = []
+    shots: Taken[] = [],
+    looks: {saw: T.Object3D[]; lit: number}[] = []
   scene.add(sun, table)
-  const shoot = (_: T.WebGLRenderer, s: T.Scene) => {
+  let dropped = 0
+  const take = (s: T.Scene) => {
     const shot = {
       texture: new T.Texture(),
       gone: false,
@@ -26,7 +28,21 @@ function setup() {
     shots.push(shot)
     return shot
   }
-  return {scene, sun, table, shots, shoot}
+  const shoot = (_: T.WebGLRenderer, s: T.Scene): Film => {
+    let left = sides
+    return {
+      step() {
+        if (!left) return take(s)
+        left--
+        looks.push({saw: s.children.filter(o => o.visible), lit: s.environmentIntensity})
+        return null
+      },
+      drop() {
+        dropped++
+      },
+    }
+  }
+  return {scene, sun, table, shots, looks, shoot, dropped: () => dropped}
 }
 test('the room is pictured again, without the animals in it', () => {
   const {scene, sun, table, shots, shoot} = setup(),
@@ -61,4 +77,41 @@ test('a picture that fails still brings the animals back', () => {
   broken = true
   assert.throws(() => room.picture(), /lost again/)
   assert.equal(spider.visible, true)
+})
+test('a phone pictures the finished room one side at a time and shows the animals in between', async () => {
+  const {scene, sun, table, shots, looks, shoot, dropped} = setup(6),
+    room = createRoom(null!, scene, sun, shoot),
+    spider = new T.Group(),
+    lamp = new T.Group(),
+    between: boolean[] = []
+  scene.add(spider, lamp)
+  looks.length = 0
+  await room.furnish([sun, table, lamp], async () => {
+    between.push(spider.visible && scene.environmentIntensity === 1 && scene.environment === shots[0].texture)
+  })
+  assert.deepEqual(between, Array(6).fill(true))
+  assert.equal(looks.length, 6)
+  for (const look of looks) assert.deepEqual(look, {saw: [sun, table, lamp], lit: 0})
+  assert.deepEqual(shots[1].saw, [sun, table, lamp])
+  assert.equal(scene.environment, shots[1].texture)
+  assert.deepEqual([shots[0].gone, shots[1].gone, dropped()], [true, false, 2])
+})
+test('a graphics reset while the room is being pictured keeps the picture taken after it', async () => {
+  const {scene, sun, table, shots, shoot, dropped} = setup(6),
+    room = createRoom(null!, scene, sun, shoot)
+  let pauses = 0
+  await room.furnish([sun, table], async () => {
+    if (++pauses === 3) room.picture()
+  })
+  assert.equal(pauses, 3)
+  assert.equal(shots.length, 2)
+  assert.equal(scene.environment, shots[1].texture)
+  assert.deepEqual([shots[1].gone, dropped()], [false, 3])
+})
+test('a room that is closed while it is being pictured stays closed', async () => {
+  const {scene, sun, table, shots, shoot, dropped} = setup(6),
+    room = createRoom(null!, scene, sun, shoot)
+  await room.furnish([sun, table], async () => room.dispose())
+  assert.equal(scene.environment, null)
+  assert.deepEqual([shots.length, shots[0].gone, dropped()], [1, true, 2])
 })

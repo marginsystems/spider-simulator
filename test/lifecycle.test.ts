@@ -946,7 +946,7 @@ test('createRoom dispose clears scene.environment only when still owned and is i
   const shoot = () => {
     const s = makeShot()
     shots.push(s)
-    return s
+    return {step: () => s, drop() {}}
   }
 
   const roomA = createRoom(null!, scene, sun, shoot)
