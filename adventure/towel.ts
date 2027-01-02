@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {lit} from '../src/light.ts'
-import {picture} from './picture.ts'
-import type {Pause, Sent} from './picture.ts'
+import {picture, send} from './picture.ts'
+import type {Pause} from './picture.ts'
 
 type Weave = 'map' | 'normalMap' | 'roughnessMap'
 type Maps = Record<Weave, T.Texture>
@@ -343,10 +343,13 @@ export function createTowel() {
   group.fetch = async () => {
     const all = await fetchThreads()
     return async (renderer, pause, softly) => {
-      for (const [, t] of all) {
+      const loads = send(
+        renderer,
+        all.map(([, t]) => t),
+      )
+      for (const load of loads) {
         await pause()
-        renderer.initTexture(t)
-        ;(t.userData as Sent).sent?.()
+        load()
       }
       for (const [key, t] of all) {
         material[key]!.dispose()

@@ -5,6 +5,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {lit} from '../src/light.ts'
 import {aside} from './aside.ts'
 import {NEST, spacing, depth as retreatDepth, lip} from './nest.ts'
+import {small} from './picture.ts'
 import type {Ids} from './heavy.ts'
 import type {Resource, Rest, Slot, Tally} from './picture.ts'
 
@@ -433,7 +434,7 @@ export async function createGarden(
 ): Promise<Garden> {
   const root = new T.Group() as Garden
   root.name = 'Garden'
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const loader = small(new GLTFLoader()).setMeshoptDecoder(MeshoptDecoder)
   const load = async (name: string) => {
     const {scene} = await loader.loadAsync(new URL('path/' + name + '/model.glb', document.baseURI).href, tally?.(name))
     scene.updateMatrixWorld(true)

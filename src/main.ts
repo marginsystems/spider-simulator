@@ -1690,7 +1690,11 @@ const steady = async () => {
 }
 function survive(canvas: HTMLCanvasElement) {
   lifecycle.watchContext(canvas, {
-    restore: () => world?.send?.(),
+    async restore(_event, goesOn) {
+      await world?.send?.()
+      goesOn()
+      await journey?.restore(goesOn)
+    },
     onRestored() {
       cam.dawn = game.still = 0
       eyesight?.forget()

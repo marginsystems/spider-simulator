@@ -306,6 +306,48 @@ test('webglcontextlost calls preventDefault, pauses RAF, guards timeout, and res
   lc.dispose()
 })
 
+test('a slow restore that goes on is never called stuck', async () => {
+  const h = createHarness({hidden: false, startNow: 1000})
+  const stuck: string[] = []
+  let goesOn = () => {},
+    done = () => {}
+  const lc = createLifecycle({
+    onFrame() {},
+    doc: h.doc,
+    win: h.win,
+    raf: h.raf,
+    caf: h.caf,
+    now: h.now,
+    setTimer: h.setTimer,
+    clearTimer: h.clearTimer,
+  })
+  lc.watchContext(h.canvas, {
+    restore: (_event, more) =>
+      new Promise<void>(r => {
+        goesOn = more
+        done = r
+      }),
+    onStuck: why => void stuck.push(why),
+    timeoutMs: 6000,
+  })
+  h.canvas.dispatchEvent(new Event('webglcontextlost', {cancelable: true}))
+  h.canvas.dispatchEvent(new Event('webglcontextrestored'))
+  for (let i = 0; i < 4; i++) {
+    h.advanceTimers(5000)
+    goesOn()
+    assert.equal(h.pendingTimers.size, 1)
+  }
+  assert.deepEqual(stuck, [])
+  done()
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.equal(lc.lost, false)
+  goesOn()
+  h.advanceTimers(10000)
+  assert.deepEqual(stuck, [])
+  lc.dispose()
+})
+
 test('hung async restore fires onStuck after timeoutMs and ignores late resolution', async () => {
   const h = createHarness({hidden: false, startNow: 1000})
   let restoredCalls = 0
