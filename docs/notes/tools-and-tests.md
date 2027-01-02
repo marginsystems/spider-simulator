@@ -58,13 +58,13 @@ What each tool does, the command that runs it, and what the tests protect, as fa
 ## `tools/check-journey.ts`
 
 - Checks the way down in a browser with the real room clock, wire, controls and spider movement. Run `node tools/check-journey.ts`. Draw calls are stubs, the visual pass runs separately.
-- `descend` sets `flies.ahead` to give nothing. Otherwise a fly sits right in the way to help a beginner and is caught in passing.
+- No fly notices the spiders of this check: `open` tells the flies that the spider is far below the table, as the game does while it is paused. 18 flies land where they like, and coming within 14 mm of one is a catch, so now and then a run failed with "nobody has to catch a fly first". `unnoticed` counts the frames of a walk in which the game did hand over the real position and the check withheld it. If that position ever takes another way to the flies, every run fails, not one in twenty.
+- `window.flies` is the wrapper of the shared kitchen, and the table asks the object below it. Something changed on the wrapper alone, such as `ahead`, never reaches the table. Change it on the prototype.
 - `renderer.render` is replaced so that both simulations run without uploading two complete copies of the tunnel and the street to a software GPU. Matrix updates stay, because aim, camera tracking and the kitchen's visibility tests need them.
 - A load that breaks off must leave nothing behind for the next try to stand beside. It is tried once while the files come, and once when everything is all but there.
 - Only objects that the way down adds are compared. The kitchen itself still changes behind the menu: a body for whoever comes next joins it, and the backdrop of the loading screen leaves.
 - The way down is prepared at the menu, where no swatter gets a spider that sits and waits.
 - The observer stays in the kitchen, sheltered by the pause, while the other client streams the route. This avoids a swat during a long load on a machine with only a CPU.
-- One catch is allowed on the way back up. A fly may sit right where the spider comes up: beginners who go without for long get calm flies, and walking into one is a catch.
 
 ## `tools/check-line.ts`
 

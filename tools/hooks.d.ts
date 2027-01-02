@@ -151,6 +151,7 @@ declare global {
     netRequests: number
     samples: Set<number | undefined>
     trail: TrailPoint[] | Set<string | undefined>
+    unnoticed: number
     fromBelow: Object3D[]
     leftBehind(): string[]
     seen: (string | undefined)[]

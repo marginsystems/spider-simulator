@@ -5,6 +5,7 @@ import {createServer} from 'vite'
 import {ORIGIN} from '../adventure/world.ts'
 import type {Browser, Page} from 'playwright-core'
 import type {Scene} from 'three'
+import type {Flies} from '../src/flies.ts'
 import type {ClientMessage} from '../src/net/wire.ts'
 import type {TrailPoint} from './hooks.d.ts'
 
@@ -84,7 +85,7 @@ async function enter(page: Page) {
 async function descend(page: Page, identity: Identity) {
   console.log('    Spider', identity.id, 'has not caught anything.')
   await page.evaluate(() => {
-    window.flies.ahead = () => null
+    window.unnoticed = 0
     window.player.pos.set(0.44, 0.0052, -0.357)
     window.player.safe.copy(window.player.pos)
     window.player.vel.set(0, 0, 0)
@@ -121,6 +122,7 @@ async function descend(page: Page, identity: Identity) {
     id: window.net.me,
     life: window.net.run.life,
     caught: window.game.caught,
+    unnoticed: window.unnoticed,
     status: window.net.status,
     hidden: document.querySelector<HTMLElement>('#rivals')!.hidden,
     climbing: (window.trail as Trail).filter(([y, body]) => [y, body].some(v => v < -0.05 && v > -0.7)).length,
@@ -143,6 +145,7 @@ async function descend(page: Page, identity: Identity) {
   }))
   assert.equal(result.id, identity.id)
   assert.equal(result.life, identity.life)
+  assert.ok(result.unnoticed, 'the game no longer tells the flies here where the spider is')
   assert.equal(result.caught, 0, 'nobody has to catch a fly first')
   assert.equal(result.status, 'online')
   assert.ok(!result.hidden, 'the list of players stays on the way down')
@@ -185,7 +188,15 @@ export async function checkJourney() {
       console.log(
         '    Connected spider',
         await page.evaluate(() => {
-          const {renderer} = window.lens
+          const {renderer} = window.lens,
+            kitchen = Object.getPrototypeOf(window.flies) as Flies,
+            {update} = kitchen,
+            away = new window.T.Vector3(0, -9, 0)
+          window.unnoticed = 0
+          kitchen.update = (dt, time, spider, ...rest) => {
+            if (spider.y > away.y) window.unnoticed++
+            return update(dt, time, away, ...rest)
+          }
           renderer.render = (scene, camera) => {
             scene.updateMatrixWorld()
             if (!camera.parent) camera.updateMatrixWorld()
@@ -321,7 +332,7 @@ export async function checkJourney() {
       await next.evaluate(
         () =>
           window.scene === window.originScene &&
-          window.game.caught < 2 &&
+          !window.game.caught &&
           !document.querySelector<HTMLElement>('#rivals')!.hidden &&
           window.game.screen === 'play' &&
           window.net.status === 'online',
