@@ -68,6 +68,9 @@ async function open(phone?: boolean, soft?: boolean) {
     if (m.type() === 'error') bad.push(m.text() + ' ' + m.location().url)
   })
   await page.addInitScript(() => {
+    const still = new CSSStyleSheet()
+    still.replaceSync('#menu,#notes,#closet,#journal{transition:none!important}')
+    document.adoptedStyleSheets = [still]
     window.draws = 0
     for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'] as const)
       WebGL2RenderingContext.prototype[k] = () => {

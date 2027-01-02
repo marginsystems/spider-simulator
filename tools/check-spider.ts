@@ -321,7 +321,7 @@ export async function fitSpider(page: Page) {
   await page.fill('#petName', '')
   await page.tap('#nameSave')
   await page.evaluate(() => document.querySelector<HTMLButtonElement>('#titles button:enabled')?.click())
-  await page.addStyleTag({content: '#journal,#support,#photo,#snap{transition:none!important}'})
+  await page.addStyleTag({content: '#support,#photo,#snap{transition:none!important}'})
   await page.evaluate(() => {
     document.querySelector('#journalAccount')!.textContent = 'Playing as WWWWWWWWWWWWWWWWWWWWWWWW'
     document.querySelector('#standing')!.textContent = 'Level 10 ★12  ·  500 XP to ★13'

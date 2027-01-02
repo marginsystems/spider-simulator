@@ -135,7 +135,6 @@ export async function checkCoats(page: Page, url: string) {
 export async function fitCoats(page: Page) {
   await page.tap('#collection')
   await page.waitForSelector('#closet:not([inert])')
-  await page.addStyleTag({content: '#closet{transition:none!important}'})
   for (const [width, height] of [
     [390, 844],
     [320, 568],
